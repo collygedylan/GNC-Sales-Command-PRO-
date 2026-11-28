@@ -1,4 +1,5 @@
 import {clearForeignGitEnvironment} from './source-git-environment.mjs';
+import {readProductionRelease,verifyStagedProduction} from './verify-agmetric-promotion.mjs';
 import { readFile, readdir, access } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -125,7 +126,7 @@ async function artifactContracts(artifact, expected) {
     await geometry;
 }
 
-try {
+async function verifyLocalSourceAndArtifact() {
   await verifyErpCronRelease(read);
   const syntax = checkSyntax(syntaxFiles[0]);
   const monolith = monolithFailures(root);
@@ -174,6 +175,13 @@ try {
   await artifactChecks;
   await Promise.all(featureChecks);
   await syntax;
+}
+
+try {
+  const flag=process.argv.indexOf('--artifact-root');
+  const production=flag>=0 ? await readProductionRelease(root) : null;
+  if (production) await verifyStagedProduction(root,path.resolve(process.argv[flag+1]),production);
+  else await verifyLocalSourceAndArtifact();
 } catch (error) { fail(error.message); }
 const elapsed = performance.now() - started;
 if (elapsed >= 2000) fail(`fast lock exceeded 2 seconds (${Math.round(elapsed)} ms)`);

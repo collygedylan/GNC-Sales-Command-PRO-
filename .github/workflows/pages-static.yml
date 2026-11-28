@@ -27,8 +27,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  fast-gate:
+  hosting-source:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      promoted: ${{ steps.binding.outputs.promoted }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the paired Pages tree for a production promotion
+        id: binding
+        shell: bash
+        run: |
+          if test -f deployments/agmetric-production.json; then
+            git fetch --no-tags --depth=1 origin refs/heads/gh-pages
+            node scripts/verify-agmetric-promotion.mjs "$(git rev-parse FETCH_HEAD)"
+            echo 'promoted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'promoted=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  fast-gate:
+    needs: hosting-source
+    if: github.ref == 'refs/heads/main' && needs.hosting-source.outputs.promoted == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     outputs:
