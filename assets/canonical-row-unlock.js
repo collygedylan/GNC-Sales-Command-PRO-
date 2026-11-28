@@ -1,11 +1,26 @@
 
+/**
+ * @param {string} prefix
+ * @returns {boolean} Dispatches the permitted row unlock and suppresses the default event.
+ */
 function unlockProtectedSection(prefix) {
     const item = activeItem;
     if (!canUnlockCompletedRow(item)) { showRowEditRestrictedToast(prefix); return false; }
+    void unlockCanonicalInventoryRow(item,prefix);
+    return false;
+}
+
+/**
+ * @param {object} item
+ * @param {string} [prefix]
+ * @returns {Promise<boolean>} Single-flight result of unlocking this exact row.
+ */
+function unlockCanonicalInventoryRow(item,prefix = 'lsn-') {
+    if (!canUnlockCompletedRow(item)) return Promise.resolve(false);
     const state = getManagerAssignedColumnState(), key = getCompletedRowUnlockKey(item);
-    if (!key) return false;
+    if (!key) return Promise.resolve(false);
     const pending = state.pendingRowUnlocks ||= new Map();
-    if (pending.has(key)) return false;
+    if (pending.has(key)) return pending.get(key);
     const overrides = state.unlockedRowsByKey ||= new Map();
     const signature = String(item.LAST_UPDATED || item.last_updated || '');
     state.failedRowUnlocks?.delete(key);
@@ -14,14 +29,16 @@ function unlockProtectedSection(prefix) {
         if (row) Object.assign(row, {completed:false, is_completed:false, locked:false, row_locked:false,
             DATE_COMPLETED:null, date_completed:null, completed_at:null});
     }
-    protectedEditState[prefix] = key;
-    clearProtectedTimers(prefix);
-    applyProtectedEditState(prefix);
+    if (item === activeItem) {
+        protectedEditState[prefix] = key;
+        clearProtectedTimers(prefix);
+        applyProtectedEditState(prefix);
+    }
     const scope = getSupabaseReadIdentityScope();
     const task = serializeSuspendTagRowWrite({UNIQUE_ID:key}, () => persistCanonicalRowUnlock(state, item, prefix, key, signature, scope), 'unlock|' + signature);
     pending.set(key, task);
     task.finally(() => { if (pending.get(key) === task) pending.delete(key); }).catch(() => {});
-    return false;
+    return task;
 }
 
 async function sendCanonicalRowUnlock(key, signature, current) {
@@ -39,6 +56,15 @@ async function sendCanonicalRowUnlock(key, signature, current) {
     return result;
 }
 
+/**
+ * @param {object} state
+ * @param {object} item
+ * @param {string} prefix
+ * @param {string} key
+ * @param {string} signature
+ * @param {string} scope
+ * @returns {Promise<boolean>} Whether the durable unlock receipt was accepted.
+ */
 async function persistCanonicalRowUnlock(state, item, prefix, key, signature, scope) {
     const current = () => scope === getSupabaseReadIdentityScope() && state === getManagerAssignedColumnState();
     const delays = [150,400,900];

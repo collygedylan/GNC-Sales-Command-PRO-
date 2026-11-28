@@ -1,0 +1,168 @@
+html body #app-wrapper [data-superadmin-lens] > [data-lens-trigger] {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  padding-inline: 8px;
+}
+
+#app-wrapper [data-superadmin-lens] {
+  position: relative;
+}
+
+#app-wrapper [data-lens-menu] {
+  position: absolute;
+  z-index: 80;
+  inset: calc(100% + 6px) 0 auto auto;
+  width: min(420px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid #38664f;
+  border-radius: 12px;
+  color: #effcf4;
+  background: #103220;
+  box-shadow: 0 12px 24px #081c1280;
+}
+
+#app-wrapper [data-superadmin-preview-banner]:has([data-superadmin-lens]) {
+  position: relative;
+}
+#app-wrapper [data-superadmin-preview-banner] [data-superadmin-lens] {
+  position: static;
+}
+#app-wrapper [data-superadmin-preview-banner] [data-lens-menu] {
+  right: 8px;
+}
+
+#app-wrapper [data-lens-menu] input,
+#app-wrapper [data-lens-choices] button {
+  width: 100%;
+  min-height: 36px;
+  padding-inline: 8px;
+  text-align: start;
+}
+
+#app-wrapper [data-lens-choices] {
+  max-height: min(50vh, 390px);
+  overflow-y: auto;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #main-scroll-area {
+  overflow: hidden !important;
+  padding: 0 0 max(64px, var(--bottom-nav-height, 0px), var(--mobile-bottom-nav-height, 0px)) !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper
+:is(#view-wrapper, #view-home:not(.hidden), #home-dashboard-content:not(.hidden), #home-dashboard-modules:not(.hidden)) {
+  box-sizing: border-box;
+  display: flex !important;
+  flex: 1 1 0 !important;
+  flex-direction: column;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home:not(.hidden) {
+  padding: 8px 10px !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #home-dashboard-modules:not(.hidden) {
+  padding: 0 !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
+  --home-columns: 3;
+  --home-gap: 6px;
+  --home-icon: 22px;
+  --home-label: 12px;
+  width: 100% !important;
+  max-inline-size: none !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  margin: 0 !important;
+  grid-template-columns: repeat(var(--home-columns), minmax(0, 1fr)) !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(0, 1fr) !important;
+  align-content: stretch !important;
+  gap: var(--home-gap) !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 4px !important;
+  background: linear-gradient(150deg, #103220, #081c12) !important;
+  font-weight: 700;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--home-label) !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile > :is(i, svg) {
+  font-size: var(--home-icon) !important;
+  width: var(--home-icon) !important;
+  height: var(--home-icon) !important;
+  flex: none;
+}
+
+[data-lens-self] > button { width: 100%; text-align: left; }
+
+@media (min-width: 1024px) {
+  html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home:not(.hidden) {
+    padding: 16px 2.2vw !important;
+  }
+
+  html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
+    --home-columns: 4;
+    --home-gap: 14px;
+    --home-icon: 32px;
+    --home-label: 16px;
+  }
+
+  html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"]:has(> :nth-child(13 of button:not([hidden], .hidden))) {
+    --home-columns: 6;
+  }
+
+  html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"]:not(:has(> :nth-child(7 of button:not([hidden], .hidden)))) {
+    --home-columns: 3;
+  }
+}
+
+@media (max-width: 640px) {
+  #app-wrapper #header-user {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+html body.current-view-home.global-back-active:has(#home-dashboard-grid > [data-home-department-module])
+#app-wrapper #app-top-chrome #global-header-search-row > :is(#global-header-inline-back, #global-header-inline-title):not([hidden], [popover], .hidden) {
+  display: inline-flex !important;
+}
+
+#view-home [data-home-department] {
+  min-width: 0;
+}

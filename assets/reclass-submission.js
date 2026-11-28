@@ -51,7 +51,6 @@ function announcePendingArgosReclassMove(state) {
     showToast('Saving Moves', 'The move is saved on this device and awaiting confirmation.');
     return true;
 }
-
 async function prepareEvalWorkReclassMove(setup, payload, inquiry) {
     const { transactionState: state, identityKey } = setup;
     state.backgroundSubmission = true;
@@ -78,16 +77,6 @@ async function prepareEvalWorkReclassMove(setup, payload, inquiry) {
         }
     });
     return true;
-}
-
-function focusEvalWorkSetupAssignee(button) {
-    setTimeout(() => {
-        try {
-            button?.focus({ preventScroll: true });
-        } catch {
-            globalThis.safeIgnoreProbeError?.('openEvalWorkSetupFromReclass');
-        }
-    }, 30);
 }
 
 async function confirmArgosReclassMoveSubmission(submission, inquiryPayload) {
@@ -181,7 +170,6 @@ function resetArgosReclassSubmitButton({ apply, state, isContextCurrent }) {
         setArgosInventoryTransactionAction(state.action || 'reclass');
     }
 }
-
 async function submitArgosInventoryTransaction(event = null, confirmedPayload = null) {
     event?.preventDefault?.();
     const state = argosInventoryTransactionState;
@@ -248,7 +236,6 @@ function createArgosReclassActionProposal(normalized, uid, entry, rule, globalHo
     };
     return true;
 }
-
 function toggleArgosReclassV3Action(button = null, action = '', sourceUid = '') {
     const normalized = String(action || '').trim().toLowerCase();
     const card = button && button.closest ? button.closest('[data-reclass-row-card]') : null;
@@ -286,7 +273,6 @@ function toggleArgosReclassV3Action(button = null, action = '', sourceUid = '') 
     captureEvalWorkLocalDraftSoon(0);
     return false;
 }
-
 function handleArgosReclassV3ProposalInput(input = null) {
     const card = input && input.closest ? input.closest('[data-reclass-row-card]') : null;
     const uid = String(card && card.getAttribute('data-reclass-row-card') || '').trim();
@@ -296,7 +282,7 @@ function handleArgosReclassV3ProposalInput(input = null) {
     if (!proposal || !field) return false;
     if (['move_up', 'move_down'].includes(action)) {
         const splitIndex = Number(input.getAttribute('data-reclass-split-index'));
-        if (['quantity', 'destinationSeason'].includes(field) && Number.isInteger(splitIndex) && proposal.splits && proposal.splits[splitIndex]) proposal.splits[splitIndex][field] = String(input.value ?? '');
+        if (['quantity', 'destinationSeason', 'destinationLocation'].includes(field) && Number.isInteger(splitIndex) && proposal.splits && proposal.splits[splitIndex]) proposal.splits[splitIndex][field] = String(input.value ?? '');
         else return false;
         const entry = getArgosReclassRowEditorEntry(uid);
         card.querySelectorAll('[data-reclass-move-balance]').forEach((node) => {
@@ -313,7 +299,7 @@ function handleArgosReclassV3ProposalInput(input = null) {
     proposal[field] = value;
     if (action === 'sheared' && field === 'quantity') {
         const preview = card && card.querySelector('[data-sheared-request-preview="true"]');
-        if (preview) preview.textContent = value.trim() ? `${value.trim()}-->#` : '—';
+        if (preview) preview.textContent = value.trim() ? `${value.trim()}-->#` : 'â€”';
     }
     if (field === 'reason' && RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action)) {
         document.querySelectorAll('[data-reclass-v3-proposal-field="reason"]').forEach((other) => {
@@ -322,4 +308,71 @@ function handleArgosReclassV3ProposalInput(input = null) {
     }
     markArgosReclassProposalEdited(uid);
     return true;
+}
+async function reassignEvalWork(workId = '') {
+    const work = getEvalWorkById(workId);
+    if (!work || !evalWorkManager) return false;
+    await ensureAssignableAppUsers(false).catch(() => []);
+    const selectedEmails = await openGroupedBloomNcrRecipientModal([], getEvalWorkAssigneeUsernames(work).map(resolveRequestRecipientEmail).filter(Boolean), {
+        brandLabel: 'GNC PH Eval Work', title: 'Reassign Eval Work', confirmLabel: 'Use Evaluators',
+        searchPlaceholder: 'Search Eval users...', selectionNoun: 'evaluator', appUsersOnly: true,
+        allowedUsernames: eligibleEvalRoster('evaluation'), requiredEmails: []
+    });
+    if (selectedEmails === null) return false;
+    const assigneeUsernames = eligiblePickerRows(getEvalWorkAssigneesByEmails(selectedEmails),'evaluation').map(entry=>entry.username);
+    if (!assigneeUsernames.length) return false;
+    try {
+        const result = await evalWorkApi('reassign', { workId: work.id, expectedVersion: work.version, assigneeUsernames });
+        Object.assign(work, result.data || {});
+        showToast('Eval Work Reassigned', `${assigneeUsernames.length} evaluator${assigneeUsernames.length === 1 ? '' : 's'} selected. Their assignment email is queued.`);
+        scheduleRequestRender(0, 0, true);
+    } catch (error) { showToast('Reassign Failed', String(error && error.message ? error.message : 'Could not reassign Eval Work.'), true); }
+    return false;
+}
+
+async function chooseEvalWorkAssignee() {
+    await ensureAssignableAppUsers(false).catch(() => []);
+    const state = evalWorkSetupState.transactionState || argosInventoryTransactionState || {};
+    const selectedEmails = await openGroupedBloomNcrRecipientModal([state.item].filter(Boolean), (evalWorkSetupState.assigneeUsernames || []).map(resolveRequestRecipientEmail).filter(Boolean), {
+        brandLabel: 'GNC PH Eval Work',
+        title: 'Select Evaluator',
+        confirmLabel: 'Use Evaluators',
+        searchPlaceholder: 'Search Eval users...',
+        previewLabel: 'Review assignment',
+        selectionNoun: 'evaluator',
+        appUsersOnly: true,
+        allowedUsernames: eligibleEvalRoster('reclass'), recipientCapability:'reclass',
+        requiredEmails: []
+    });
+    if (selectedEmails === null) return false;
+    const assignees = eligiblePickerRows(getEvalWorkAssigneesByEmails(selectedEmails),'reclass');
+    if (!assignees.length) {
+        showToast('Choose Evaluators', 'Select at least one Eval user with an email address.', true);
+        return false;
+    }
+    evalWorkSetupState.assigneeUsernames = assignees.map((entry) => entry.username);
+    syncEvalWorkSetupSummary();
+    return false;
+}
+
+async function chooseEvalWorkCompletionRecipients() {
+    const state = evalWorkSetupState.transactionState || argosInventoryTransactionState || {};
+    const selected = await openGroupedBloomNcrRecipientModal([state.item].filter(Boolean), evalWorkSetupState.completionRecipients || [], {
+        brandLabel: 'GNC PH Eval Work',
+        title: 'Select Completion Recipients',
+        recipientCapability: 'reclass',
+        requiredEmails: []
+    });
+    if (selected !== null) evalWorkSetupState.completionRecipients = dedupeRequestEmailRecipients(selected || []);
+    syncEvalWorkSetupSummary();
+    return false;
+}
+function focusEvalWorkSetupAssignee(button) {
+    setTimeout(() => {
+        try {
+            button?.focus({ preventScroll: true });
+        } catch {
+            globalThis.safeIgnoreProbeError?.('openEvalWorkSetupFromReclass');
+        }
+    }, 30);
 }

@@ -1,6 +1,32 @@
+function syncManagersHeaderChrome() {
+    const tab = String(activeHomeTab || 'dashboard').trim().toLowerCase();
+    const driveAroundLayout = tab === MANAGER_EVAL_REPORTS_2_VIEW;
+    const blockClearingLayout = tab === MANAGER_BLOCK_CLEARING_VIEW;
+    const meta = tab === 'dashboard'
+        ? { label: 'Manager Modules', description: 'Managers' }
+        : getManagerModuleMeta(tab);
+    const managersView = document.getElementById('view-managers');
+    const title = document.getElementById('manager-module-title');
+    const input = document.getElementById('managers-search');
+    const clearBtn = document.getElementById('managers-search-clear');
+    const searchContainer = document.getElementById('managers-search-container');
+    if (managersView) managersView.classList.toggle('manager-eval2-drive-shell', driveAroundLayout);
+    if (managersView) managersView.classList.toggle('manager-block-clearing-shell', blockClearingLayout);
+    if (title) title.innerText = meta.label || 'Managers';
+    if (searchContainer) searchContainer.classList.toggle('hidden', tab === MANAGER_ORDERS_VIEW || tab === MANAGER_PRODUCTION_SCHEDULE_VIEW || tab === MANAGER_HR_COMMAND_VIEW || tab === MANAGER_COMPANY_DIRECTORY_VIEW);
+    if (input) {
+        input.placeholder = getManagersSearchPlaceholder();
+        if (document.activeElement !== input && input.value !== managersSearchTerm) input.value = managersSearchTerm;
+    }
+    if (clearBtn) clearBtn.classList.toggle('hidden', !String(managersSearchTerm || '').trim());
+    return false;
+}
+
+/** @returns {void} Renders the authorized manager workspace in its mounted view. */
 function renderManagers() {
     if(typeof syncInventoryExcelBars==='function') syncInventoryExcelBars();
     if (getCurrentVisibleViewId() !== 'managers') return;
+    mountBloomscapesDepartmentShortcuts('managers');
     if (activeHomeTab === AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW) ensureSeasonSalesNoteAccessFresh();
     const container = document.getElementById('managers-content');
     if (!container) return;
@@ -10,10 +36,17 @@ function renderManagers() {
         return;
     }
     const tabs = resolveManagerRenderTabs();
-    if (!tabs || keepManagerModuleSurface(container)) return;
+    if (!tabs) return;
+    syncManagerModuleSubview(container, tabs);
+    if (keepManagerModuleSurface(container)) return;
     let html = buildManagerRenderHtml(tabs);
-    if (typeof renderManagerTableManagementWorkspace === 'function' && (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW || getManagerTableManagementKey(activeHomeTab))) html = renderManagerTableManagementWorkspace(html, activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW ? managerTableManagementSelection : getManagerTableManagementKey(activeHomeTab));
+    if (usesManagerTableShell()) {
+        const table=activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW ? managerTableManagementSelection : getManagerTableManagementKey(activeHomeTab);
+        html=renderManagerTableManagementWorkspace(html,table);
+    }
     patchManagerRenderedSurface(container, html);
+    if (bloomscapesWorkflowTab(activeHomeTab)) mountBloomscapesWorkflowPanel(container, activeHomeTab);
+    if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) void mountBloomscapesSandboxStatus(container);
     if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) bindEvalReport2DrillCommands(container);
     mountManagerPrimarySurfaces(container, tabs.canViewRuntimeWatchdog);
     mountManagerPagedApprovals(container);
@@ -76,7 +109,10 @@ function resolveManagerRenderTabs() {
     const access = getManagersToolAccess();
     const managerApprovalTabs = getManagerApprovalTabs(access);
     const managerToolTabs = getManagerToolTabs(access);
+    if (nativeAuthSessionActive) managerToolTabs.push(...BLOOMSCAPES_WORKFLOW_TABS.filter(tab=>tab.id!=='bloomscapes-radio'));
     const allowedTabs = new Set();
+    if (nativeAuthSessionActive) allowedTabs.add('bloomscapes-radio');
+    if (canViewBloomscapesArchitecture(currentUser, nativeAuthProfile, nativeAuthSessionActive)) allowedTabs.add(BLOOMSCAPES_ARCHITECTURE_TAB);
     allowedTabs.add('dashboard');
     const canViewRuntimeWatchdog = ['dylan_collyge', 'megan_kelly', 'jd_jones'].includes(String(currentUser || '').trim().toLowerCase());
     if (canViewRuntimeWatchdog) allowedTabs.add(MANAGER_RUNTIME_WATCHDOG_VIEW);
@@ -93,6 +129,7 @@ function resolveManagerRenderTabs() {
 }
 
 function keepManagerModuleSurface(container) {
+    if (bloomscapesFarmWorkspaceSelection() && keepBloomscapesFarmWorkspace(container)) return true;
     if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
     if (activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW) destroyManagerTableManagement();
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW && managerTableManagementInstance?.root?.isConnected
@@ -124,12 +161,15 @@ function keepManagerModuleSurface(container) {
     // User & Role Access has its own authenticated canonical resolver.
     // Keep that editor available when the optional legacy audit matrix
     // cannot load; renderAccessControlPanel provides its own fallback.
-    if (activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
+    if (!bloomscapesWorkflowTab(activeHomeTab) && activeHomeTab !== BLOOMSCAPES_ARCHITECTURE_TAB && activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
     if (activeHomeTab !== 'productivity') selectedProductivityUser = '';
     return false;
 }
 
 function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, canViewRuntimeWatchdog }) {
+    if (bloomscapesFarmWorkspaceSelection()) return '<div id="bloomscapes-native-farm-root"></div>';
+    if (bloomscapesWorkflowTab(activeHomeTab)) return renderBloomscapesWorkflowPanel(activeHomeTab);
+    if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) return renderBloomscapesArchitecturePanel();
     if (activeHomeTab === 'dashboard') return renderManagerModulePicker(access, managerApprovalTabs, managerToolTabs);
     if (activeHomeTab === MANAGER_RUNTIME_WATCHDOG_VIEW && canViewRuntimeWatchdog) return renderManagerRuntimeWatchdogPanel();
     if (activeHomeTab === MANAGER_APPROVAL_HOME_VIEW) return renderManagerApprovalHomePanel(managerApprovalTabs);
@@ -142,7 +182,7 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
     if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) return renderTransactionsKeyedPanel();
     if (activeHomeTab === MANAGER_ORDERS_VIEW) return renderManagerOrdersPanel();
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) return renderManagerTableManagementPanel();
-    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return renderManagerAssignedItemsExportPanel();
+    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return globalThis.renderManagerAssignedItemsExportPanel();
     if (activeHomeTab === MANAGER_CUSTOMER_REP_MAP_VIEW) return '<div id="manager-customer-rep-map-root" role="region" aria-label="Customer assignment management"></div>';
     if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return renderManagerEvalReportsPanel();
     if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return renderManagerEvalReports2Panel();
@@ -190,6 +230,14 @@ function patchManagerRenderedSurface(container, html) {
 }
 
 function mountManagerPrimarySurfaces(container, canViewRuntimeWatchdog) {
+    if ((activeHomeTab==='dashboard' || activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW && !managerTableManagementSelection)
+        && currentUser==='dylan_collyge' && getManagersToolAccess().canManageAccessControl) {
+        void warmBloomscapesDirectoryRoster();
+    }
+    if (bloomscapesFarmWorkspaceSelection()) {
+        mountBloomscapesFarmWorkspace(container.querySelector('#bloomscapes-native-farm-root'),bloomscapesFarmWorkspaceSelection());
+        return;
+    }
     if (typeof syncManagerTableManagementViewport === 'function') syncManagerTableManagementViewport();
     if (activeHomeTab === MANAGER_RUNTIME_WATCHDOG_VIEW && canViewRuntimeWatchdog) void refreshRuntimeWatchdogPanel();
     else if (activeHomeTab === 'dashboard' && canViewRuntimeWatchdog) void refreshRuntimeWatchdogBadge();
@@ -244,6 +292,7 @@ function updateManagerApprovalCount(host, result) {
 }
 
 function mountManagerAuxiliarySurfaces(container) {
+    if (typeof mountManagerContinuousSurfaces==='function') mountManagerContinuousSurfaces(container,activeHomeTab);
     if (activeHomeTab === MANAGER_SEASON_PRIORITY_VIEW && useManagerReportPages('season-priority')) {
         mountManagerSeasonPriorityReportRows(container.querySelector('#manager-season-priority-report-rows'));
     }
@@ -301,4 +350,50 @@ function renderManagerEvalReport2Viewport() {
         if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW
             && Number(latestViewRenderTokensByView.managers) === token) renderManagerEvalReport2Records();
     });
+}
+
+function shouldRetainManagerModuleDuringAccessRefresh(tab, allowedTabs, accessState, username, retainedAccess, accessDenied) {
+    const activeTab = String(tab || '').trim().toLowerCase();
+    const userKey = getRequestCapabilityUsernameKey(username);
+    const snapshot = accessState?.snapshot;
+    const snapshotUser = getRequestCapabilityUsernameKey(snapshot?.username || accessState?.username || '');
+    const refreshPending = accessState?.stale === true || ['loading', 'error'].includes(String(accessState?.status || ''));
+    return activeTab !== 'dashboard' && !allowedTabs.has(activeTab) && refreshPending
+        && !!snapshot && !!userKey && userKey === snapshotUser && retainedAccess === true && accessDenied !== true;
+}
+
+function hasDirectManagerUserDirectory() {
+    return activeHomeTab===MANAGER_ACCESS_CONTROL_VIEW && !managerTableManagementSelection;
+}
+
+function usesManagerTableShell() {
+    return typeof renderManagerTableManagementWorkspace==='function' && !hasDirectManagerUserDirectory() &&
+        (activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW || getManagerTableManagementKey(activeHomeTab));
+}
+
+function renderManagerModulePicker(access = getManagersToolAccess(), approvalTabs = null, toolTabs = null) {
+    const options=getManagerModuleOptions(access,approvalTabs,toolTabs).filter(option=>
+        option.id===MANAGER_ACCESS_CONTROL_VIEW || !getManagerTableManagementKey(option.id));
+    const search=normalizeSearchValue(managersSearchTerm || '');
+    const cards=options.map(option=>{
+        const meta=getManagerModuleMeta(option.id);
+        return {...option,...meta,label:option.label || meta.label};
+    }).filter(option=>!search || managerTextMatchesSearch([option.label,option.description,option.id]));
+    if (!cards.length) {
+        return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No manager modules match that search.</div>';
+    }
+    return '<div class="manager-module-grid">'+cards.map(renderManagerModuleCard).join('')+'</div>';
+}
+
+function renderManagerModuleCard(option) {
+    const label=option.label || 'Module';
+    const description=option.description || 'Open a manager workflow.';
+    const name=esc(label+': '+description);
+    const key=option.id===MANAGER_RUNTIME_WATCHDOG_VIEW ? 'watchdog-monitor' : esc(option.id);
+    const count=option.id===MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW ? getManagerUnassignedItemcodes().length : 0;
+    const badge=count ? '<span data-manager-unassigned-badge class="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-950">'+count+' unassigned</span>' : '';
+    return '<button type="button" class="manager-module-card" data-manager-module="'+key+'" title="'+name+'" aria-label="'+name+
+        '" onclick="return setHomeTab(\''+escJsAttrValue(option.id)+'\')">'+
+        '<span class="manager-module-icon"><i class="ph-bold '+esc(option.icon || 'ph-squares-four')+'"></i></span>'+
+        '<span class="manager-module-title">'+esc(label)+'</span>'+badge+'</button>';
 }

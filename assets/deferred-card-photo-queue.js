@@ -1,34 +1,38 @@
 const DEFERRED_CARD_PHOTO_PENDING = 'img[data-deferred-card-photo="1"]:not([data-photo-hydrated="1"]):not([data-photo-observed="1"])';
-
-function hydrateMountedInventoryCardThumbnail(card) {
+/** Schedule thumbnail hydration for a mounted inventory card. @param {Element} card @param {unknown} _row @param {number} index @returns {void} */
+function hydrateMountedInventoryCardThumbnail(card, _row, index) {
+    configureBloomscapesCardWindowNode(card);
     const isAvCard = card.classList.contains('app-av-catalog-card');
     const selector = isAvCard ? '.app-av-photo-slide img' : 'img.app-drive-card-thumbnail';
     const img = card.querySelector(`${selector}[data-deferred-card-photo="1"]`);
     if (!img) return;
-    if (isElementNearViewport(img)) {
-        img.loading = 'eager';
+    const firstAvPhoto = isAvCard && Number.isInteger(index) && index < 8;
+    if (firstAvPhoto || isElementNearViewport(img)) {
+        img.loading = firstAvPhoto ? 'eager' : 'lazy';
+        img.decoding = 'async';
         hydrateDeferredCardPhoto(img);
     } else {
         const scope = card.closest(isAvCard ? '#av-content' : '#drive-content');
         scheduleDeferredCardPhotoHydration(scope || card);
     }
 }
-
+/** Refresh the photo hydration queue for the mounted inventory window. @param {Element} container @param {string} view @returns {void} */
 function refreshInventoryCardWindowPhotos(container, view) {
     tuneNativeImagePerformance(container);
     scheduleDeferredCardPhotoHydration(container);
     if (view === 'av') queueAvCardPhotoHydration(container, 0);
 }
-
+/** Release deferred image work when its card leaves the mounted window. @param {Element} card @returns {void} */
 function releaseUnmountedDeferredCardPhotos(card) {
-    for (const img of card.querySelectorAll('img[data-photo-observed="1"]')) {
+    for (const img of card.querySelectorAll('img')) {
         deferredCardPhotoObserver?.unobserve(img);
+        abortBloomscapesThumbnail(img);
         delete img.dataset.photoObserved;
         delete img.dataset.photoObservedSrc;
     }
     deferredCardPhotoHydrationRoots.delete(card);
 }
-
+/** Schedule deferred thumbnail hydration for one mounted root. @param {Element|Document} root @returns {void} */
 function scheduleDeferredCardPhotoHydration(root = document) {
     const requestedRoot = root?.querySelectorAll ? root : document;
     deferredCardPhotoHydrationRoots.delete(requestedRoot);
@@ -46,7 +50,7 @@ function isLiveDeferredPhotoRoot(root) {
 }
 
 function requestDeferredCardPhotoFrame() {
-    if (deferredCardPhotoHydrationFrame || deferredCardPhotoHydrationIdleTimer) return;
+    if (document.hidden || deferredCardPhotoHydrationFrame || deferredCardPhotoHydrationIdleTimer) return;
     deferredCardPhotoHydrationFrame = requestAnimationFrame(runDeferredCardPhotoFrame);
 }
 
@@ -138,7 +142,7 @@ function continuePendingDeferredCardPhotos(roots, delayMs = 48) {
 function deferCardPhotoRoots(roots, delayMs) {
     if (!roots.length) return;
     [...roots].reverse().forEach(root => deferredCardPhotoHydrationRoots.add(root));
-    if (deferredCardPhotoHydrationFrame || deferredCardPhotoHydrationIdleTimer) return;
+    if (document.hidden || deferredCardPhotoHydrationFrame || deferredCardPhotoHydrationIdleTimer) return;
     deferredCardPhotoHydrationIdleTimer = window.setTimeout(() => {
         deferredCardPhotoHydrationIdleTimer = 0;
         requestDeferredCardPhotoFrame();
@@ -168,12 +172,12 @@ function resolveDeferredPhotoSources(img) {
     }
     return {src,fallbackSrc:getDeferredCardPhotoFallbackSrc(src)};
 }
-
+/** Resolve the AV content root to use for thumbnail hydration. @param {Element|Document} root @returns {Element|Document} */
 function getAvCardPhotoHydrationScope(root = document) {
     if (root?.querySelectorAll && root !== document) return root;
     return document.getElementById('av-content') || document;
 }
-
+/** Check whether the root currently contains AV card thumbnails. @param {Element|Document} root @returns {boolean} */
 function isAvCardPhotoHydrationRelevant(root = document) {
     const scope = getAvCardPhotoHydrationScope(root);
     if (scope.isConnected === false) return false;
@@ -206,7 +210,7 @@ function handleDeferredCardPhotoLoadFailure(img = null) {
     placeholder.textContent = 'NO PHOTO';
     host.appendChild(placeholder);
 }
-
+/** Load a deferred thumbnail only while its element and expected source still match. @param {HTMLImageElement|null} img @param {string} expectedSrc @returns {void} */
 function hydrateDeferredCardPhoto(img = null, expectedSrc = '') {
     if (!img || img.dataset.photoHydrated === '1') return;
     if (img.isConnected === false) {
@@ -230,11 +234,14 @@ function hydrateDeferredCardPhoto(img = null, expectedSrc = '') {
             if (placeholder) placeholder.remove();
         });
     }
+    delete img.dataset.photoCancelled;
+    img.loading='lazy';img.decoding='async';
     img.dataset.photoHydrated = '1';
     img.dataset.photoHydratedSrc = src;
     img.onerror = () => {
-        if (!img || !img.dataset) return;
+        if (!img || !img.dataset || img.dataset.photoCancelled==='1') return;
         if (img.dataset.photoHydratedSrc !== src) return;
+        if(img.closest('.app-av-hero'))return handleAvCardPhotoError(img);
         img.dataset.photoLoadFailed = '1';
         handleDeferredCardPhotoLoadFailure(img);
     };

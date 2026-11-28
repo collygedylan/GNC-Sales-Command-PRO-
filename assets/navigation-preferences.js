@@ -7,11 +7,12 @@
     const FIXED_VIEWS = new Set(['menu', 'home', 'communication', 'aura', 'bloom']);
     const ICONS = { aura: 'ph-microphone', drive: 'ph-car', tasks: 'ph-clipboard-text', docks: 'ph-truck', request: 'ph-list-checks', bloom: 'ph-handbag', sales: 'ph-handshake', 'sales-office': 'ph-desktop', 'historical-requests': 'ph-clock-counter-clockwise', 'request-history': 'ph-clock-counter-clockwise', 'sales-credit': 'ph-receipt', 'credit-request': 'ph-check-square', 'sales-inventory': 'ph-storefront', production: 'ph-plant', managers: 'ph-users-three', reports: 'ph-chart-bar', av: 'ph-notebook', 'hl-order': 'ph-truck', 'bunch-note': 'ph-notepad', eval_reports_2: 'ph-chart-line-up', 'manager-eval-reports': 'ph-chart-bar', 'inventory-suggestion': 'ph-lightbulb', 'inv-consolidation': 'ph-arrows-in-line-horizontal', 'request-sales-impact': 'ph-currency-dollar', 'archive-requests': 'ph-clock-counter-clockwise', 'archive-orders': 'ph-package', 'archive-reserves': 'ph-bookmark', 'archive-drive': 'ph-car', 'queue-pending': 'ph-list-checks', 'queue-suspend': 'ph-pause-circle', 'queue-moves': 'ph-map-pin', 'queue-recount': 'ph-counter-clockwise', 'queue-eval-work': 'ph-clipboard-text', 'queue-shear-list': 'ph-scissors', 'queue-bunch-notes': 'ph-notepad', 'queue-bunch-count-review': 'ph-check-circle' };
     const FOOTER_IDS = { aura: 'footer-aura-btn', menu: 'footer-menu-btn', home: 'footer-home-btn', communication: 'footer-communication-btn', drive: 'footer-drive-btn', tasks: 'footer-tasks-btn', managers: 'footer-managers-btn', docks: 'footer-docks-btn', request: 'footer-request-btn', bloom: 'footer-cart-btn' };
-    const LABELS = { av:'AV', 'hl-order':'HL Order', 'sales-office':'Sales Office', 'sales-inventory':'Inventory', production:'Production', 'take-back':'Take Back', 'weather-hold':'Weather Hold', 'shear-list':'Shear List', qc:'QC', office:'Office', aura: 'AURA', drive: 'Drive', tasks: 'Tasks', docks: 'Docks', request: 'Que', managers: 'Manager', bloom: 'Bloom', home: 'Home', menu: 'Menu', communication: 'Comm', eval_reports_2: 'Eval Reports #2', 'manager-eval-reports': 'Eval Reports', 'inventory-suggestion': 'Inventory Suggestion', 'inv-consolidation': 'Inv Consolidation', 'request-sales-impact': 'Request Sales Impact ($)', 'archive-requests': 'Historical Requests', 'archive-orders': 'Historical SOC Open Orders', 'archive-reserves': 'Historical SOC Reserves', 'archive-drive': 'Historical Drive Around', 'queue-pending': 'Que · Request', 'queue-suspend': 'Que · Suspend', 'queue-moves': 'Que · Location Moves', 'queue-recount': 'Que · Recount', 'queue-eval-work': 'Que · Eval Work', 'queue-shear-list': 'Que · Shear List', 'queue-bunch-notes': 'Que · Bunch Notes', 'queue-bunch-count-review': 'Que · Bunch Count Review' };
-    let hooks = {}, state = null, inflight = null, generation = 0;
+    const LABELS = { av:'AV', 'hl-order':'HL Order', 'sales-office':'Sales Office', 'sales-inventory':'Inventory', production:'Production', 'take-back':'Take Back', 'weather-hold':'Weather Hold', 'shear-list':'Shear List', qc:'QC', office:'Office', aura: 'AURA', drive: 'Drive', tasks: 'Tasks', docks: 'Docks', request: 'Que', managers: 'Manager', bloom: 'Bloom', home: 'Home', menu: 'Menu', communication: 'Push to Talk', eval_reports_2: 'Reports', 'manager-eval-reports': 'Eval Reports', 'inventory-suggestion': 'Inventory Suggestion', 'inv-consolidation': 'Inv Consolidation', 'request-sales-impact': 'Request Sales Impact ($)', 'archive-requests': 'Historical Requests', 'archive-orders': 'Historical SOC Open Orders', 'archive-reserves': 'Historical SOC Reserves', 'archive-drive': 'Historical Drive Around', 'queue-pending': 'Que · Request', 'queue-suspend': 'Que · Suspend', 'queue-moves': 'Que · Location Moves', 'queue-recount': 'Que · Recount', 'queue-eval-work': 'Que · Eval Work', 'queue-shear-list': 'Que · Shear List', 'queue-bunch-notes': 'Que · Bunch Notes', 'queue-bunch-count-review': 'Que · Bunch Count Review' };
+    const BACKGROUND_REFRESH_MS = 300000;
+    let hooks = {}, state = null, inflight = null, generation = 0, bound = false;
     let footerObserver = null, lastFooter = null;
     let confirmedFooter = null;
-    let refreshFailures = 0, retryNotBefore = 0;
+    let refreshFailures = 0, retryNotBefore = 0, shortcutWriter;
     const text = value => String(value == null ? '' : value);
     const esc = value => text(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const username = () => text(typeof hooks.username === 'function' ? hooks.username() : hooks.username).trim().toLowerCase();
@@ -36,6 +37,7 @@
         return typeof value.override === 'boolean' ? value.allowed === true : !!baseline;
     }
     function permitted(view) {
+        if (root.isBloomscapesNavigationPreview?.()) return hooks.canDisplay?.(view) === true;
         const value = entry(view);
         if (fullVisibility()) return typeof hooks.canDisplay === 'function' ? hooks.canDisplay(view) === true : true;
         if (typeof hooks.canDisplay === 'function') {
@@ -57,6 +59,8 @@
     }
     function adopt(value) {
         if (!value || !Array.isArray(value.views) || text(value.username).toLowerCase() !== username()) return;
+        const views = value.views.map(item => item.view === 'eval_reports_2' ? {...item,label:LABELS.eval_reports_2} : item);
+        value = {...value,views};
         const changed = JSON.stringify(state) !== JSON.stringify(value);
         if (currentState() && Number(value.footerRevision) < Number(state.footerRevision)) {
             value = { ...value, shortcuts: state.shortcuts, footerRevision: state.footerRevision };
@@ -76,16 +80,29 @@
         return result && Object.prototype.hasOwnProperty.call(result, 'data') ? result.data : result;
     }
     async function refresh() {
-        if (!username()) return null;
+        if (!username() || root.document?.hidden === true) return null;
         if (inflight) return inflight;
         const token = generation, user = username();
-        inflight = call('get').then(value => { if (token === generation && user === username()) { adopt(value); refreshFailures = 0; retryNotBefore = 0; } return value; })
-            .catch(error => { if (token === generation && user === username()) { refreshFailures += 1; retryNotBefore = Date.now() + Math.min(300000, 30000 * 2 ** Math.min(refreshFailures, 4)); } throw error; })
+        retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS;
+        inflight = call('get').then(value => {
+            if (token === generation && user === username()) { adopt(value); refreshFailures = 0; }
+            return value;
+        }).catch(error => {
+            if (token === generation && user === username()) {
+                refreshFailures = Math.min(refreshFailures + 1, 3);
+                retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS * 2 ** (refreshFailures - 1);
+            }
+            throw error;
+        })
             .finally(() => { if (token === generation) inflight = null; });
         return inflight;
     }
     function reset() {
         generation++; state = null; inflight = null; confirmedFooter = null; refreshFailures = 0; retryNotBefore = 0;
+    }
+    function refreshVisibleNavigationPreferences() {
+        if (root.document.visibilityState !== 'visible' || !username() || inflight || Date.now() < retryNotBefore) return;
+        void refresh().catch(() => {});
     }
     function restoreConfirmedFooter() {
         if (!username() || confirmedFooter?.user === username()) return;
@@ -96,10 +113,17 @@
             if (Array.isArray(legacy)) confirmedFooter = {user: username(), shortcuts: legacy};
         } catch {}
     }
+    function bindNavigationPreferenceLifecycle() {
+        if (bound || !root.document) return;
+        bound = true;
+        root.document.addEventListener('visibilitychange', refreshVisibleNavigationPreferences);
+        root.addEventListener('online', refreshVisibleNavigationPreferences);
+    }
     function configure(options = {}) {
         const oldUser = username(); hooks = { ...hooks, ...options };
         if (oldUser !== username()) reset();
         restoreConfirmedFooter();
+        bindNavigationPreferenceLifecycle();
         return api;
     }
     function message(error) {
@@ -116,6 +140,15 @@
         container.querySelectorAll('button,input,select,textarea').forEach(node => { node.disabled = busy || node.dataset.protected === 'true'; });
         container.setAttribute('aria-busy', String(busy));
     }
+    function queueShortcutSave(shortcuts,container) {
+        shortcutWriter ||= createBloomscapesShortcutWriter({
+            revision:()=>currentState()?.footerRevision,commandId,
+            send:(draft,command)=>call('save_shortcuts',{shortcuts:draft},command),
+            adopt,message,status
+        });
+        const user = username(), token = generation;
+        shortcutWriter(shortcuts,container,()=>token===generation && user===username());
+    }
     async function renderShortcutEditor(container) {
         if (!container) return;
         container.classList.add('gnc-navigation-editor');
@@ -123,37 +156,72 @@
         try {
             await refresh();
             const snapshot = currentState(); if (!snapshot) throw new Error('NAVIGATION_AUTH_REQUIRED');
-            const available = snapshot.views.filter(item => item.selectable && !FIXED_VIEWS.has(item.view) && permitted(item.view));
-            const storageKey = `gnc-navigation-shortcuts-v1:${username()}`;
-            let draft = normalizedShortcuts(snapshot.shortcuts, key => available.some(item => item.view === key));
-            try { const retained = JSON.parse(root.localStorage?.getItem(storageKey) || 'null'); if (Array.isArray(retained)) draft = normalizedShortcuts(retained, key => available.some(item => item.view === key)); } catch {}
-            let selected = Math.min(Math.max(draft.length - 1, 0), 3), saving = false;
-            const labelFor = view => available.find(item => item.view === view)?.label || LABELS[view] || view || 'Empty slot';
-            const persistLocal = () => { try { root.localStorage?.setItem(storageKey, JSON.stringify(draft)); } catch {} };
-            const save = async () => {
-                if (saving) return;
-                saving = true; markBusy(container, true); status(container, 'Saving shortcuts…');
-                try {
-                    const saved = await call('save_shortcuts', { shortcuts: draft }, { commandId: commandId(), expectedRevision: snapshot.footerRevision });
-                    adopt(saved); snapshot.footerRevision = saved.footerRevision; draft = normalizedShortcuts(saved.shortcuts, key => available.some(item => item.view === key)); persistLocal();
-                    renderMarkup(); status(container, 'Shortcuts saved and the dock is updated.');
-                } catch (error) { status(container, message(error), true); }
-                finally { saving = false; markBusy(container, false); }
-            };
-            const change = next => { draft = normalizedShortcuts(next, key => available.some(item => item.view === key)); persistLocal(); renderMarkup(); void save(); };
-            const renderMarkup = () => {
-                container.innerHTML = `<h2>Footer shortcuts</h2><p>Tap or click a slot, then choose its module. Menu, Home, Comm and AURA stay fixed.</p><div class="gnc-navigation-slots">${Array.from({ length: 4 }, (_, i) => `<button type="button" class="gnc-navigation-slot" data-nav-slot="${i}" aria-selected="${selected===i}"><span>Slot ${[3,4,6,7][i]}</span><strong>${esc(labelFor(draft[i]))}</strong></button>`).join('')}</div><div class="gnc-navigation-reorder" aria-label="Selected slot controls"><button type="button" data-nav-left aria-label="Move selected shortcut left">←</button><button type="button" data-nav-remove>× Remove</button><button type="button" data-nav-right aria-label="Move selected shortcut right">→</button></div><button type="button" data-nav-add>+ Add to first empty slot</button><div class="gnc-navigation-modules" aria-label="Available modules">${available.map(item=>`<button type="button" data-nav-module="${esc(item.view)}" aria-pressed="${draft[selected]===item.view}">${esc(item.label)}</button>`).join('')}</div><p data-nav-status role="status"></p><div class="gnc-navigation-actions"><button type="button" data-nav-defaults>Use defaults</button><button type="button" data-nav-reload>Reload saved settings</button></div>`;
-                container.querySelectorAll('[data-nav-slot]').forEach(node => { node.onclick=()=>{selected=Number(node.dataset.navSlot);renderMarkup();}; });
-                container.querySelectorAll('[data-nav-module]').forEach(node => { node.onclick=()=>{const view=node.dataset.navModule;const next=draft.filter(value=>value!==view);next.splice(Math.min(selected,next.length),0,view);change(next.slice(0,4));}; });
-                container.querySelector('[data-nav-left]').onclick=()=>{if(selected<1||selected>=draft.length)return;const next=[...draft];[next[selected-1],next[selected]]=[next[selected],next[selected-1]];selected--;change(next);};
-                container.querySelector('[data-nav-right]').onclick=()=>{if(selected<0||selected>=draft.length-1)return;const next=[...draft];[next[selected],next[selected+1]]=[next[selected+1],next[selected]];selected++;change(next);};
-                container.querySelector('[data-nav-remove]').onclick=()=>{if(selected>=draft.length)return;const next=[...draft];next.splice(selected,1);selected=Math.min(selected,Math.max(0,next.length-1));change(next);};
-                container.querySelector('[data-nav-add]').onclick=()=>{selected=Math.min(draft.length,3);renderMarkup();};
-                container.querySelector('[data-nav-defaults]').onclick=()=>{selected=0;change(normalizedShortcuts(null,key=>available.some(item=>item.view===key)));};
-                container.querySelector('[data-nav-reload]').onclick=()=>{try{root.localStorage?.removeItem(storageKey);}catch{}renderShortcutEditor(container);};
-            };
-            renderMarkup();
+            installShortcutEditor(container,snapshot);
         } catch { container.innerHTML = '<p role="alert">Unable to load shortcuts.</p><button type="button" data-nav-retry>Retry</button>'; container.querySelector('button').onclick = () => renderShortcutEditor(container); }
+    }
+    function installShortcutEditor(container,snapshot) {
+        const available = snapshot.views.filter(item => item.selectable && !FIXED_VIEWS.has(item.view) && permitted(item.view));
+        const storageKey = 'gnc-navigation-shortcuts-v1:' + username();
+        const editor = {container,available,storageKey,user:username(),generation};
+        editor.draft = normalizeShortcutDraft(editor,readShortcutDraft(storageKey) || snapshot.shortcuts);
+        editor.selected = Math.min(Math.max(editor.draft.length - 1,0),3);
+        drawShortcutEditor(editor);
+        container.onclick = event => dispatchShortcutEditor(editor,event.target.closest('button'));
+    }
+    function readShortcutDraft(key) {
+        try {
+            const stored = JSON.parse(root.localStorage?.getItem(key) || 'null');
+            return Array.isArray(stored) ? stored : null;
+        } catch { return null; }
+    }
+    function normalizeShortcutDraft(editor,draft) {
+        return normalizedShortcuts(draft,key=>editor.available.some(item=>item.view===key));
+    }
+    function drawShortcutEditor(editor) {
+        const {container,available,draft,selected} = editor;
+        const labelFor = view => available.find(item=>item.view===view)?.label || LABELS[view] || view || 'Empty slot';
+        container.innerHTML = `<h2>Footer shortcuts</h2><p>Tap or click a slot, then choose its module. Menu, Home, Comm and AURA stay fixed.</p><div class="gnc-navigation-slots">${Array.from({ length: 4 }, (_, i) => `<button type="button" class="gnc-navigation-slot" data-nav-slot="${i}" aria-selected="${selected===i}"><span>Slot ${[3,4,6,7][i]}</span><strong>${esc(labelFor(draft[i]))}</strong></button>`).join('')}</div><div class="gnc-navigation-reorder" aria-label="Selected slot controls"><button type="button" data-nav-left aria-label="Move selected shortcut left">←</button><button type="button" data-nav-remove>× Remove</button><button type="button" data-nav-right aria-label="Move selected shortcut right">→</button></div><button type="button" data-nav-add>+ Add to first empty slot</button><div class="gnc-navigation-modules" aria-label="Available modules">${available.map(item=>`<button type="button" data-nav-module="${esc(item.view)}" aria-pressed="${draft[selected]===item.view}">${esc(item.label)}</button>`).join('')}</div><p data-nav-status role="status"></p><div class="gnc-navigation-actions"><button type="button" data-nav-defaults>Use defaults</button><button type="button" data-nav-reload>Reload saved settings</button></div>`;
+    }
+    function dispatchShortcutEditor(editor,button) {
+        if (!button || editor.user!==username() || editor.generation!==generation) return;
+        const next = [...editor.draft];
+        const {selected,container,storageKey} = editor;
+        if (button.hasAttribute('data-nav-reload')) {
+            try { root.localStorage?.removeItem(storageKey); } catch { return; }
+            return void renderShortcutEditor(container);
+        }
+        if (button.dataset.navSlot !== undefined || button.hasAttribute('data-nav-add')) {
+            editor.selected = button.dataset.navSlot === undefined ? Math.min(next.length,3) : Number(button.dataset.navSlot);
+            return drawShortcutEditor(editor);
+        }
+        if (button.hasAttribute('data-nav-defaults')) {
+            editor.selected = 0;
+            return saveShortcutEditorDraft(editor,null);
+        }
+        if (button.hasAttribute('data-nav-remove')) {
+            if (selected>=next.length) return;
+            next.splice(selected,1);
+            editor.selected = Math.min(selected,Math.max(0,next.length-1));
+            return saveShortcutEditorDraft(editor,next);
+        }
+        if (button.dataset.navModule) {
+            const view = button.dataset.navModule;
+            const ordered = next.filter(value=>value!==view);
+            ordered.splice(Math.min(selected,ordered.length),0,view);
+            return saveShortcutEditorDraft(editor,ordered.slice(0,4));
+        }
+        const index = selected + (button.hasAttribute('data-nav-left') ? -1 : 1);
+        if (selected>=next.length || index<0 || index>=next.length) return;
+        [next[selected],next[index]] = [next[index],next[selected]];
+        editor.selected = index;
+        saveShortcutEditorDraft(editor,next);
+    }
+    function saveShortcutEditorDraft(editor,next) {
+        editor.draft = normalizeShortcutDraft(editor,next);
+        try { root.localStorage?.setItem(editor.storageKey,JSON.stringify(editor.draft)); } catch {}
+        drawShortcutEditor(editor);
+        status(editor.container,'Shortcuts updated on this device.');
+        queueShortcutSave(editor.draft,editor.container);
     }
     function lockedView(row, user) {
         return ['home', 'access-control'].includes(row.view)
@@ -244,18 +312,25 @@
         if (button.id === FOOTER_IDS.bloom) return 'bloom';
         return '';
     }
-    function applyFooter(container) {
-        if (!container || !root.document) return;
-        container.classList.add('gnc-personal-footer');
-        let pool = root.document.getElementById('gnc-footer-button-pool');
-        if (!pool) { pool = root.document.createElement('div'); pool.id = 'gnc-footer-button-pool'; pool.hidden = true; container.after(pool); }
-        // Bloom is a header action; AURA owns its former footer slot without rewriting saved preferences.
+    function getFooterChoices() {
         const custom = shortcuts();
         const canCommunicate = fullVisibility() || (typeof hooks.canDisplay === 'function' ? hooks.canDisplay('communication') : !hooks.canAccess || hooks.canAccess('communication'));
-        const choices = ['menu','home',custom[0],custom[1],canCommunicate ? 'communication' : null,custom[2],custom[3],'aura']
-            .map((view, index) => view || `unavailable-${index + 1}`);
-        // Keep unchanged buttons attached during touch/keyboard activation.
-        // Only removed shortcuts move into the pool; badges and handlers survive.
+        const choices = ['menu','home',custom[0],custom[1],canCommunicate ? 'communication' : null,custom[2],custom[3],'aura'];
+        if (root.usesBloomscapesEffectiveNavigation?.()) {
+            return choices.filter(view => view && (view === 'menu' || view === 'home' || hooks.canDisplay?.(view)));
+        }
+        return choices.map((view, index) => view || `unavailable-${index + 1}`);
+    }
+    function footerChoicesAlreadyMounted(container, choices) {
+        if (container.children.length !== choices.length) return false;
+        return choices.every((view, index) => {
+            const button = container.children[index];
+            const slot = String(index + 1);
+            return footerButtonView(button) === view && button.dataset.footerSlot === slot && button.style.gridColumn === slot
+                && !button.hidden && !button.classList.contains('hidden') && (!view.startsWith('unavailable-') || button.disabled);
+        });
+    }
+    function mountFooterChoices(container, pool, choices) {
         const chosenViews = new Set(choices);
         Array.from(container.querySelectorAll('.footer-nav-btn')).forEach(button => {
             const view = footerButtonView(button);
@@ -268,17 +343,38 @@
             button.style.gridColumn = String(index + 1);
             button.dataset.footerSlot = String(index + 1);
             button.classList.remove('hidden'); button.hidden = false;
-            const position = choices.slice(0,index).filter(Boolean).length;
-            if (container.children[position] !== button) container.insertBefore(button, container.children[position] || null);
+            if (container.children[index] !== button) container.insertBefore(button, container.children[index] || null);
         });
-        container.style.setProperty('--gnc-footer-count', String(choices.length));
+    }
+    function observeFooterHeight(container) {
         const measure = () => {
             const height = Math.ceil(container.getBoundingClientRect().height);
             if (height > 0) root.document.documentElement.style.setProperty('--gnc-personal-footer-height', `${height}px`);
             if (typeof hooks.onFooterResize === 'function') hooks.onFooterResize(height);
         };
-        if (lastFooter !== container && root.ResizeObserver) { footerObserver?.disconnect(); footerObserver = new root.ResizeObserver(measure); footerObserver.observe(container); lastFooter = container; }
-        measure();
+        if (!root.ResizeObserver) return measure();
+        if (lastFooter === container) return;
+        footerObserver?.disconnect();
+        footerObserver = new root.ResizeObserver(measure);
+        footerObserver.observe(container);
+        lastFooter = container;
+    }
+    function applyFooter(container) {
+        if (!container || !root.document) return;
+        if (!container.classList.contains('gnc-personal-footer')) container.classList.add('gnc-personal-footer');
+        let pool = root.document.getElementById('gnc-footer-button-pool');
+        if (!pool) {
+            pool = root.document.createElement('div');
+            pool.id = 'gnc-footer-button-pool';
+            pool.hidden = true;
+            container.after(pool);
+        }
+        const choices = getFooterChoices();
+        // The current grants choose the slots. Keep matching nodes wired in place.
+        if (!footerChoicesAlreadyMounted(container, choices)) mountFooterChoices(container, pool, choices);
+        const count = String(choices.length);
+        if (container.style.getPropertyValue('--gnc-footer-count') !== count) container.style.setProperty('--gnc-footer-count', count);
+        observeFooterHeight(container);
     }
     const api = { configure, refresh, reset, allowed, shortcuts, applyFooter, renderShortcutEditor, renderAccessEditor,
         get snapshot() { return currentState(); }, normalizedShortcuts, DEFAULT_SHORTCUTS };

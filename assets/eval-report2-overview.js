@@ -75,19 +75,22 @@ function evalAggregateDashboardState() {
     const permission = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
     const previous = window.__evalAggregateDashboard;
     if (previous?.owner === owner && previous.permission === permission) return previous;
-    const selected = previous?.owner === owner ? previous.selected : '';
-    return window.__evalAggregateDashboard = { owner, permission, selected, model: null, source: null,
-        pending: null, attempted: false, error: '' };
+    const retained = previous?.owner === owner ? previous : null;
+    return window.__evalAggregateDashboard = { owner, permission, selected:retained?.selected || '',
+        nurseryReport:retained?.nurseryReport || null, model:null, source:null, pending:null, attempted:false, error:'' };
 }
 
+/** @returns {boolean} */
 function isEvalAggregateDashboardVisible() {
     return !evalAggregateDashboardState().selected;
 }
 
+/** @returns {void} */
 function enterEvalAggregateDashboard() {
     evalAggregateDashboardState().selected = '';
 }
 
+/** @returns {boolean} */
 function showEvalAggregateDashboard() {
     if (!canViewManagerEvalReports2()) return false;
     enterEvalAggregateDashboard();
@@ -97,8 +100,11 @@ function showEvalAggregateDashboard() {
     return false;
 }
 
+/** @returns {boolean} */
 function backEvalAggregateDashboard() {
-    const { selected } = evalAggregateDashboardState();
+    const state=evalAggregateDashboardState();
+    if (backNurseryPlanningReport(state)) return true;
+    const { selected } = state;
     if (!selected) return false;
     if (selected === 'field-audit') {
         const audit = fieldAuditState();
@@ -138,9 +144,16 @@ function getEvalAggregateDashboardModel(state = evalAggregateDashboardState()) {
     return state.model;
 }
 
+function isPublishedScheduleReportActive(state) {
+    if (!state.nurseryReport) return false;
+    const report = currentNurseryPlanningReport(state);
+    return report?.tab === 'schedule' || report?.showSchedule === true;
+}
+
 function queueEvalAggregateDashboardRefresh(force = false) {
     if (!canViewManagerEvalReports2()) return;
     const state = evalAggregateDashboardState();
+    if (isPublishedScheduleReportActive(state)) return;
     if (state.pending || !force && (state.source?.ready || state.attempted)) return;
     state.attempted = true;
     state.error = '';
@@ -151,10 +164,11 @@ function queueEvalAggregateDashboardRefresh(force = false) {
         if (getCurrentVisibleViewId() !== 'managers' || activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW
             || evalAggregateDashboardState() !== state || !canViewManagerEvalReports2()) return;
         if (!evalAggregateDashboardSource().ready) state.error ||= 'Showing loaded rows. Retry to refresh inventory.';
-        if (!state.selected || state.selected === 'field-audit') scheduleManagersRender(true);
+        if (!isPublishedScheduleReportActive(state) && (!state.selected || state.selected === 'field-audit')) scheduleManagersRender(true);
     });
 }
 
+/** @returns {void} */
 function syncEvalOverviewAuditRows() {
     const state = evalAggregateDashboardState();
     if (state.selected !== 'field-audit') return;
@@ -167,12 +181,14 @@ function syncEvalOverviewAuditRows() {
     audit.inventoryReady = state.source.ready;
 }
 
+/** @returns {void} */
 function refreshVisibleEvalOverview() {
     if (activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW || getCurrentVisibleViewId() !== 'managers' || !canViewManagerEvalReports2()) return;
-    const { selected } = evalAggregateDashboardState();
-    if (!selected || selected === 'field-audit') scheduleManagersRender(true);
+    const state = evalAggregateDashboardState();
+    if (!isPublishedScheduleReportActive(state) && (!state.selected || state.selected === 'field-audit')) scheduleManagersRender(true);
 }
 
+/** @param {string} reportId @returns {boolean} */
 function openEvalAggregateReport(reportId) {
     if (!canViewManagerEvalReports2()) return false;
     const state = evalAggregateDashboardState();
@@ -196,25 +212,9 @@ function openEvalAggregateReport(reportId) {
     return false;
 }
 
-function renderEvalOverviewCard(report) {
-    return `<article class="eval-aggregate-card" data-eval-aggregate-report="${escapeHtml(report.id)}">
-        <div class="eval-aggregate-card-copy"><h3>${escapeHtml(report.label)}</h3><p>${escapeHtml(report.description)}</p></div>
-        <dl class="eval-aggregate-metrics"><div><dt>Total On Hand</dt><dd data-eval-aggregate-units>${report.units.toLocaleString('en-US')}</dd></div>
-        <div><dt>Extended Value</dt><dd data-eval-aggregate-value>${fieldAuditMoney(report.value)}</dd></div></dl>
-        <p class="eval-aggregate-coverage">${report.lots.toLocaleString('en-US')} inventory ${report.lots === 1 ? 'row' : 'rows'}
-        ${report.missingPrices ? ' · ' + report.missingPrices + ' without a list price' : ''}</p>
-        <button type="button" class="eval-aggregate-go" onclick="return openEvalAggregateReport('${escJsAttrValue(report.id)}')"
-            aria-label="View report: ${escapeHtml(report.label)}">View Report <span aria-hidden="true">→</span></button>
-    </article>`;
-}
-
+/** @returns {*} */
 function renderEvalAggregateDashboard() {
     const state = evalAggregateDashboardState();
-    const model = getEvalAggregateDashboardModel(state);
     queueEvalAggregateDashboardRefresh();
-    const status = state.error || (state.source.ready ? 'Live inventory' : 'Showing loaded inventory');
-    return `<section class="eval-aggregate-dashboard" aria-labelledby="eval-aggregate-title" data-eval-aggregate-dashboard>
-        <header class="eval-aggregate-heading"><div><h2 id="eval-aggregate-title">Eval Reports #2</h2><p role="status">${escapeHtml(status)}</p></div>
-        ${state.error ? '<button type="button" class="eval-aggregate-retry" onclick="queueEvalAggregateDashboardRefresh(true)">Retry totals</button>' : ''}</header>
-        <div class="eval-aggregate-grid">${model.reports.map(renderEvalOverviewCard).join('')}</div></section>`;
+    return renderOperationalInventoryReports(state);
 }

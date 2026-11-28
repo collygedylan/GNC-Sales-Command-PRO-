@@ -1,62 +1,234 @@
-
+/**
+ * @param {unknown} dockNum ERP dock value.
+ * @returns {string} Unpadded dock number or Unassigned.
+ */
 function normalizeDockViewDockKey(dockNum = '') {
-    const normalized = String(dockNum ?? '').trim().replace(/^dock\s*/i, '').replace(/[.]0+$/, '');
-    return /^[0-9]+$/.test(normalized) && /[1-9]/.test(normalized)
-        ? normalized.replace(/^0+(?=[0-9])/, '') : 'Unassigned';
+    return normalizeDockKey(dockNum) || 'Unassigned';
 }
 
+/**
+ * @param {unknown} stopNum ERP drop number or stop label.
+ * @returns {string} Normalized stop or Unassigned.
+ */
 function normalizeDockViewStopKey(stopNum = '') {
     const normalized = String(stopNum || '').trim().replace(/^(?:drop|stop)\s*/i, '').replace(/^(-?\d+)\.0+$/, '$1');
     return normalized || 'Unassigned';
 }
 
-function firstDockValue(row, keys) {
-    return firstDockNonEmpty(...keys.map(key => row[key]));
+/**
+ * @param {...unknown} values Ordered ERP field aliases.
+ * @returns {unknown} First populated value or an empty string.
+ */
+function firstDockNonEmpty(...values) {
+    for (const value of values) {
+        if (value !== null && value !== undefined && String(value).trim() !== '') return value;
+    }
+    return '';
 }
 
-function getDockOrderBusinessKey(row = {}) {
-    const value = (...keys) => firstDockValue(row, keys);
-    const code = String(value('ITEMCODE','itemcode')).trim().toUpperCase().replace(/[.]+$/, '');
-    const dock = normalizeDockViewDockKey(value('DOCK','dock','DOCK_NUM','dock_num'));
-    const drop = normalizeDockViewStopKey(value('STOPNUMBER','stopnumber','STOP','stop','DROP_NUMBER','drop_number','DROP','drop'));
-    const location = String(value('LOCATIONCODE','locationcode','LOCATION','location')).trim().toUpperCase();
-    if (!code || dock === 'Unassigned' || drop === 'Unassigned') return '';
-    const quantity = Number(String(value('QUANTITYORDERED','quantityordered','QTY','qty','ORDERED_QTY','ordered_qty') || 0).replace(/,/g,''));
-    return JSON.stringify([dock,drop,code,location,String(value('CONSIGNEENAME','consigneename','CONSIGNEE','consignee')).trim(),Number.isFinite(quantity)?quantity:0]);
+function normalizeSocDockIdentifiers(item) {
+    item.UNIQUE_ID = firstDockNonEmpty(item.UNIQUE_ID, item.unique_id, item.id, item.ID, '');
+    item.SUSPEND = firstDockNonEmpty(item.SUSPEND, item.suspend, item.Suspend, item['Suspend'], '');
+    item.SUSPENDTO = firstDockNonEmpty(
+        item.SUSPENDTO,
+        item.suspendto,
+        item.SUSPEND_TO,
+        item.suspend_to,
+        item['SUSPEND-TO'],
+        item['suspend-to'],
+        item['SUSPEND TO'],
+        item['suspend to'],
+        item.SuspendTo,
+        item['Suspend-To'],
+        item['Suspend To'],
+        ''
+    );
+    item.SUSPEND_TO = firstDockNonEmpty(item.SUSPEND_TO, item.SUSPENDTO, '');
+    item.DOCK_NUM = firstDockNonEmpty(
+        item.DOCK_NUM,
+        item.dock_num,
+        item.DOCK_NUMBER,
+        item.dock_number,
+        item.DOCKNUMBER,
+        item.docknumber,
+        item.DOCK_NO,
+        item.dock_no,
+        item.DOCKNO,
+        item.dockno,
+        item.DOCK,
+        item.dock,
+        ''
+    );
+    const rawDock=String(item.DOCK_NUM || '').trim();
+    if (/^T[0-9]+/i.test(rawDock) && !firstDockNonEmpty(item.TRIPNUMBER,item.tripnumber,'')) item.TRIPNUMBER=rawDock;
+    item.DOCK_NUM = normalizeDockViewDockKey(item.DOCK_NUM);
+    item.DOCK = item.DOCK_NUM;
 }
 
-function normalizeDockSuspendRequestValue(value = '') {
-    return String(value || '').trim().toUpperCase().replace(/[\s_-]+/g, ' ');
+function normalizeSocDockStopAndTrip(item) {
+    item.STOPNUMBER = firstDockNonEmpty(
+        item.STOPNUMBER,
+        item.stopnumber,
+        item.STOP_NUMBER,
+        item.stop_number, item.DROP_NUMBER, item.drop_number,
+        item.STOPNO,
+        item.stopno,
+        item.STOP,
+        item.stop,
+        item.DROP,
+        item.drop,
+        ''
+    );
+    item.STOPNUMBER = normalizeDockViewStopKey(item.STOPNUMBER);
+    item.TRIPNUMBER = firstDockNonEmpty(
+        item.TRIPNUMBER,
+        item.tripnumber,
+        item.TRIP_NUMBER,
+        item.trip_number,
+        item.TRIPNO,
+        item.tripno,
+        item.TRIP,
+        item.trip,
+        ''
+    );
 }
 
-function getDockSuspendValue(item = null) {
-    return normalizeDockSuspendRequestValue(firstDockValue(item || {}, ['SUSPEND', 'suspend', 'Suspend']));
+function normalizeSocDockDetails(item) {
+    item.SALESREPNAME = firstDockNonEmpty(item.SALESREPNAME, item.salesrepname, item.SALESREP, item.salesrep, item.SALES_REP, item.sales_rep, item.SALESREPID, item.salesrepid, 'Unknown Rep');
+    item.CUSTOMERNAME = firstDockNonEmpty(item.CUSTOMERNAME, item.customername, item.CUSTOMER, item.customer, 'Unknown Customer');
+    item.CONSIGNEENAME = firstDockNonEmpty(item.CONSIGNEENAME, item.consigneename, item.CONSIGNEE, item.consignee, '');
+    for (const [key, aliases] of Object.entries({
+        ITEMCODE:['itemcode','itemcode_canonical'], LOCATIONCODE:['locationcode','LOCATION','location'],
+        COMMONNAME:['commonname','COMMON_NAME','common_name'], CONTSIZE:['contsize','printedcontainercode','containersort'],
+        LOTCODE:['lotcode'], SALEYEAR:['saleyear'], SEASON:['season'], PRIORITY:['priority','PRI','pri'],
+        QUANTITYORDERED:['quantityordered','QTY','qty','ORDERED_QTY','ordered_qty'],
+        PLANSTART:['planstart','PLAN_START','plan_start'], AV_NOTE:['av_note'], DOCK_NOTE:['dock_note'], SALES_NOTE:['sales_note','salesnote']
+    })) item[key] = firstDockNonEmpty(item[key], ...aliases.map(alias => item[alias]), '');
+    item._search = [
+        item.COMMONNAME,
+        item.commonname,
+        item.PLANT_NAME,
+        item.plant_name,
+        item.CUSTOMERNAME,
+        item.CONSIGNEENAME,
+        item.SALESREPNAME,
+        item.DOCK_NUM,
+        item.STOPNUMBER,
+        item.TRIPNUMBER,
+        item.LOCATIONCODE,
+        item.locationcode,
+        item.ITEMCODE,
+        item.itemcode
+    ].map((value) => String(value || '').trim()).filter(Boolean).join(' ').toLowerCase();
 }
 
-function isDockSuspendDcRequestSource(item = null) {
-    if (!item || !['SUSPEND', 'SUSPENDED'].includes(getDockSuspendValue(item))) return false;
-    const dock = firstDockValue(item, ['DOCK_NUM', 'dock_num', 'DOCK', 'dock']);
-    const closed = item.suspend_completed === true || item.SUSPEND_COMPLETED === true || item.completed === true;
-    const candidate = String(item.suspend_candidate_state || item.SUSPEND_CANDIDATE_STATE || '').toLowerCase();
-    const status = String(item.status || item.STATUS || '').toLowerCase();
-    return normalizeDockViewDockKey(dock) !== 'Unassigned' && !closed
-        && !['approved', 'rejected', 'replaced', 'denied', 'canceled', 'cancelled'].includes(candidate)
-        && !['complete', 'completed', 'deleted'].includes(status);
+/**
+ * @param {object} item Loaded SOC order row.
+ * @returns {object} Input row with canonical Dock aliases populated.
+ */
+function normalizeSocDockRowAliases(item) {
+    if (!item) return item;
+    normalizeSocDockIdentifiers(item);
+    normalizeSocDockStopAndTrip(item);
+    normalizeSocDockDetails(item);
+    return item;
 }
 
-function isDockSuspendDcRequestMirrorRow(item = null) {
-    if (!item) return false;
-    const text = (...keys) => String(firstDockValue(item, keys) || '').trim().toLowerCase();
-    const isSuspendTag = item.IS_SUSPEND_TAG === true || item.is_suspend_tag === true
-        || ['true', '1', 'yes'].includes(text('IS_SUSPEND_TAG', 'is_suspend_tag'));
-    const uniqueId = String(firstDockValue(item, ['UNIQUE_ID', 'unique_id']) || '').trim();
-    return isSuspendTag || text('REQUEST_TYPE', 'request_type') === 'suspend_tag' || isDockSuspendDcRequestSource(item)
-        || item.DOCK_SUSPEND_DC_REQUEST === true
-        || String(item.DOCK_SUSPEND_DC_REQUEST || '').trim().toLowerCase() === 'true'
-        || /^dock_suspend_dc_/i.test(uniqueId) || !!(item.DOCK_SUSPEND_SOURCE_UID || item.dock_suspend_source_uid)
-        || (text('SOURCE_TABLE', 'source_table') === 'ph_soc_master' && text('REQUEST_SOURCE', 'request_source') === 'docks');
+function setSuspendQuantityAliases(row, aliases, value) {
+    if (value === null || value === undefined || String(value).trim() === '') return;
+    aliases.forEach(key => { row[key] = value; });
 }
 
+/**
+ * @param {object} row Dock presentation row.
+ * @param {object} source Physical Suspend quantity source.
+ * @returns {object} Input row with source-backed quantity aliases.
+ */
+function applyDockSuspendQuantityAliases(row, source) {
+    if (!row || typeof row !== 'object') return row;
+    const sourceSnapshot = source && source.SNAPSHOT && typeof source.SNAPSHOT === 'object' ? source.SNAPSHOT : {};
+    const rowSnapshot = row.SNAPSHOT && typeof row.SNAPSHOT === 'object' ? row.SNAPSHOT : {};
+    // The active Suspend view owns these exact-tuple metrics. Generic
+    // SOC normalization may have supplied a placeholder PTRAVAILABLE=0.
+    const exactViewMetrics = source?.IS_SUSPEND_TAG === true || source?.is_suspend_tag === true;
+    const setAliases = (aliases, value) => setSuspendQuantityAliases(row, aliases, value);
+    applyDockSuspendPrimaryQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases);
+    applyDockSuspendAvailableQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases);
+    return row;
+}
+
+const dockReviewedQuantityAliases = ['PTRREVIEWED', 'ptrreviewed', 'PTR_REVIEWED', 'ptr_reviewed',
+    'PTRREVIEW', 'ptrreview', 'REVIEWED', 'reviewed'];
+const dockAvailableQuantityAliases = ['PTRAVAILABLE', 'ptravailable', 'PRTAVAILABLE', 'prtavailable',
+    'LOC_AVAIL', 'loc_avail', 'LOC_AVAILABLE', 'loc_available', 'LOCAVA', 'locava', 'AVAILABLE', 'available'];
+
+function applyDockSuspendPrimaryQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases) {
+    setAliases(['PTRONHAND', 'ptronhand', 'PTR_ON_HAND', 'ptr_on_hand'], firstDockNonEmpty(
+        exactViewMetrics ? firstDockNonEmpty(source.ON_HAND, source.on_hand) : null,
+        source && source.PTRONHAND,
+        source && source.ptronhand,
+        source && source.PTR_ON_HAND,
+        source && source.ptr_on_hand,
+        source && source.EXT_PTRONHAND,
+        source && source.ext_ptronhand,
+        sourceSnapshot.PTRONHAND,
+        sourceSnapshot.ptronhand,
+        sourceSnapshot.PTR_ON_HAND,
+        sourceSnapshot.ptr_on_hand,
+        row.PTRONHAND,
+        row.ptronhand,
+        rowSnapshot.PTRONHAND,
+        rowSnapshot.ptronhand,
+        ''
+    ));
+    setAliases(dockReviewedQuantityAliases, firstDockNonEmpty(
+        exactViewMetrics ? firstDockNonEmpty(source.REVIEW, source.review) : null,
+        ...dockReviewedQuantityAliases.map(key => source && source[key]),
+        sourceSnapshot.PTRREVIEWED,
+        sourceSnapshot.ptrreviewed,
+        sourceSnapshot.PTR_REVIEWED,
+        sourceSnapshot.ptr_reviewed,
+        sourceSnapshot.PTRREVIEW,
+        sourceSnapshot.ptrreview,
+        row.PTRREVIEWED,
+        row.ptrreviewed,
+        rowSnapshot.PTRREVIEWED,
+        rowSnapshot.ptrreviewed,
+        ''
+    ));
+}
+
+function applyDockSuspendAvailableQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases) {
+    setAliases(dockAvailableQuantityAliases, firstDockNonEmpty(
+        exactViewMetrics ? firstDockNonEmpty(source.AVAILABLE, source.available) : null,
+        ...dockAvailableQuantityAliases.map(key => source && source[key]),
+        sourceSnapshot.PTRAVAILABLE,
+        sourceSnapshot.ptravailable,
+        row.PTRAVAILABLE,
+        row.ptravailable,
+        rowSnapshot.PTRAVAILABLE,
+        rowSnapshot.ptravailable,
+        ''
+    ));
+    setAliases(['S_LTS', 's_lts'], firstDockNonEmpty(
+        exactViewMetrics ? firstDockNonEmpty(source.OPEN_STOCK, source.open_stock) : null,
+        source && source.S_LTS,
+        source && source.s_lts,
+        sourceSnapshot.S_LTS,
+        sourceSnapshot.s_lts,
+        row.S_LTS,
+        row.s_lts,
+        rowSnapshot.S_LTS,
+        rowSnapshot.s_lts,
+        ''
+    ));
+}
+
+/**
+ * @param {object} row Inventory or note row.
+ * @param {...string} keys Field names in order of precedence.
+ * @returns {*} First nonblank original field value, or an empty string.
+ */
 function liveInventoryCardValue(row, ...keys) {
     for (const key of keys) for (const alias of [key, key.toLowerCase()]) {
         const value = row?.[alias];
@@ -79,6 +251,14 @@ function resolveLiveInventoryCardPhotoMatch(primary, note, canonical, number, ca
     return quantity === '' ? null : quantity;
 }
 
+/**
+ * @param {object} primary Physical inventory row providing identity and stored evidence.
+ * @param {Array} selected Inventory rows included in the card totals.
+ * @param {Array} atLocation Inventory rows at the selected location.
+ * @param {Array} rows Candidate inventory rows.
+ * @param {object} options Canonical display, notes, and quantity/identity resolvers.
+ * @returns {object} Display metrics and evidence for the physical inventory card.
+ */
 function hydrateLiveInventoryCardDisplay(primary, selected, atLocation, rows, options) {
     const text = value => String(value || '').trim().toUpperCase();
     const location = value => options.normalizeLocation(value) || text(value);
@@ -134,6 +314,11 @@ function mergeLiveInventoryCardPair(prior, row, getPhotos) {
     return merged;
 }
 
+/**
+ * @param {Array} [rows] Source inventory rows in display order.
+ * @param {Function} [getPhotos] Extracts photo URLs for merged rows.
+ * @returns {Array} Rows grouped by complete physical identity.
+ */
 function mergeLiveInventoryCardRows(rows = [], getPhotos = parsePhotoCsvValues) {
     if (rows.length && rows.every(row => !row || /^fi_\d+$/.test(String(row.DOM_ID || '')))) return rows;
     const groups = new Map();
@@ -141,6 +326,7 @@ function mergeLiveInventoryCardRows(rows = [], getPhotos = parsePhotoCsvValues) 
     for (const row of rows) {
         if (!row) continue;
         const tuple = ['ITEMCODE','LOCATIONCODE','LOTCODE'].map(key => String(liveInventoryCardValue(row,key)).trim().toUpperCase());
+        if (bloomscapesRowFarm(row) === '60-HL') tuple.push('60-HL');
         const key = tuple.every(Boolean) ? JSON.stringify(tuple) : row;
         const prior = groups.get(key);
         if (!prior) { groups.set(key,row); continue; }
@@ -150,240 +336,47 @@ function mergeLiveInventoryCardRows(rows = [], getPhotos = parsePhotoCsvValues) 
     return mergedAny ? [...groups.values()] : rows;
 }
 
-function firstDockNonEmpty(...values) {
-    for (const value of values) {
-        if (value !== null && value !== undefined && String(value).trim() !== '') return value;
-    }
-    return '';
-}
-
-function normalizeSocDockIdentifiers(item) {
-    item.UNIQUE_ID = firstDockNonEmpty(item.UNIQUE_ID, item.unique_id, item.id, item.ID, '');
-    item.SUSPEND = firstDockNonEmpty(item.SUSPEND, item.suspend, item.Suspend, item['Suspend'], '');
-    item.SUSPENDTO = firstDockNonEmpty(
-        item.SUSPENDTO,
-        item.suspendto,
-        item.SUSPEND_TO,
-        item.suspend_to,
-        item['SUSPEND-TO'],
-        item['suspend-to'],
-        item['SUSPEND TO'],
-        item['suspend to'],
-        item.SuspendTo,
-        item['Suspend-To'],
-        item['Suspend To'],
-        ''
-    );
-    item.SUSPEND_TO = firstDockNonEmpty(item.SUSPEND_TO, item.SUSPENDTO, '');
-    item.DOCK_NUM = firstDockNonEmpty(
-        item.DOCK_NUM,
-        item.dock_num,
-        item.DOCK_NUMBER,
-        item.dock_number,
-        item.DOCKNUMBER,
-        item.docknumber,
-        item.DOCK_NO,
-        item.dock_no,
-        item.DOCKNO,
-        item.dockno,
-        item.DOCK,
-        item.dock,
-        ''
-    );
-    const rawDock=String(item.DOCK_NUM || '').trim();
-    if (/^T[0-9]+/i.test(rawDock) && !firstDockNonEmpty(item.TRIPNUMBER,item.tripnumber,'')) item.TRIPNUMBER=rawDock;
-    item.DOCK_NUM = normalizeDockViewDockKey(item.DOCK_NUM);
-    item.DOCK = item.DOCK_NUM;
-}
-
-function normalizeSocDockStopAndTrip(item) {
-    item.STOPNUMBER = firstDockNonEmpty(
-        item.STOPNUMBER,
-        item.stopnumber, item.DROP_NUMBER, item.drop_number,
-        item.STOP_NUMBER,
-        item.stop_number,
-        item.STOPNO,
-        item.stopno,
-        item.STOP,
-        item.stop,
-        item.DROP,
-        item.drop,
-        ''
-    );
-    item.STOPNUMBER = normalizeDockViewStopKey(item.STOPNUMBER);
-    item.TRIPNUMBER = firstDockNonEmpty(
-        item.TRIPNUMBER,
-        item.tripnumber,
-        item.TRIP_NUMBER,
-        item.trip_number,
-        item.TRIPNO,
-        item.tripno,
-        item.TRIP,
-        item.trip,
-        ''
-    );
-}
-
-function normalizeSocDockDetails(item) {
-    item.SALESREPNAME = firstDockNonEmpty(item.SALESREPNAME, item.salesrepname, item.SALESREP, item.salesrep, item.SALES_REP, item.sales_rep, item.SALESREPID, item.salesrepid, 'Unknown Rep');
-    item.CUSTOMERNAME = firstDockNonEmpty(item.CUSTOMERNAME, item.customername, item.CUSTOMER, item.customer, 'Unknown Customer');
-    item.CONSIGNEENAME = firstDockNonEmpty(item.CONSIGNEENAME, item.consigneename, item.CONSIGNEE, item.consignee, '');
-    for (const [key, aliases] of Object.entries({
-        ITEMCODE:['itemcode','itemcode_canonical'], LOCATIONCODE:['locationcode','LOCATION','location'],
-        COMMONNAME:['commonname','COMMON_NAME','common_name'], CONTSIZE:['contsize','printedcontainercode','containersort'],
-        LOTCODE:['lotcode'], SALEYEAR:['saleyear'], SEASON:['season'], PRIORITY:['priority','PRI','pri'],
-        QUANTITYORDERED:['quantityordered','QTY','qty','ORDERED_QTY','ordered_qty'],
-        PLANSTART:['planstart','PLAN_START','plan_start'], AV_NOTE:['av_note'], DOCK_NOTE:['dock_note'], SALES_NOTE:['sales_note','salesnote']
-    })) item[key] = firstDockNonEmpty(item[key], ...aliases.map(alias => item[alias]), '');
-    item._search = [
-        item.COMMONNAME,
-        item.commonname,
-        item.PLANT_NAME,
-        item.plant_name,
-        item.CUSTOMERNAME,
-        item.CONSIGNEENAME,
-        item.SALESREPNAME,
-        item.DOCK_NUM,
-        item.STOPNUMBER,
-        item.TRIPNUMBER,
-        item.LOCATIONCODE,
-        item.locationcode,
-        item.ITEMCODE,
-        item.itemcode
-    ].map((value) => String(value || '').trim()).filter(Boolean).join(' ').toLowerCase();
-}
-
-function normalizeSocDockRowAliases(item) {
-    if (!item) return item;
-    normalizeSocDockIdentifiers(item);
-    normalizeSocDockStopAndTrip(item);
-    normalizeSocDockDetails(item);
-    return item;
-}
-
-function setSuspendQuantityAliases(row, aliases, value) {
-    if (value === null || value === undefined || String(value).trim() === '') return;
-    aliases.forEach(key => { row[key] = value; });
-}
-
-function applyDockSuspendQuantityAliases(row, source) {
-    if (!row || typeof row !== 'object') return row;
-    const sourceSnapshot = source && source.SNAPSHOT && typeof source.SNAPSHOT === 'object' ? source.SNAPSHOT : {};
-    const rowSnapshot = row.SNAPSHOT && typeof row.SNAPSHOT === 'object' ? row.SNAPSHOT : {};
-    // The active Suspend view owns these exact-tuple metrics. Generic
-    // SOC normalization may have supplied a placeholder PTRAVAILABLE=0.
-    const exactViewMetrics = source?.IS_SUSPEND_TAG === true || source?.is_suspend_tag === true;
-    const setAliases = (aliases, value) => setSuspendQuantityAliases(row, aliases, value);
-    applyDockSuspendPrimaryQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases);
-    applyDockSuspendAvailableQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases);
-    return row;
-}
-
-function applyDockSuspendPrimaryQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases) {
-    setAliases(['PTRONHAND', 'ptronhand', 'PTR_ON_HAND', 'ptr_on_hand'], firstDockNonEmpty(
-        exactViewMetrics ? firstDockNonEmpty(source.ON_HAND, source.on_hand) : null,
-        source && source.PTRONHAND,
-        source && source.ptronhand,
-        source && source.PTR_ON_HAND,
-        source && source.ptr_on_hand,
-        source && source.EXT_PTRONHAND,
-        source && source.ext_ptronhand,
-        sourceSnapshot.PTRONHAND,
-        sourceSnapshot.ptronhand,
-        sourceSnapshot.PTR_ON_HAND,
-        sourceSnapshot.ptr_on_hand,
-        row.PTRONHAND,
-        row.ptronhand,
-        rowSnapshot.PTRONHAND,
-        rowSnapshot.ptronhand,
-        ''
-    ));
-    setAliases(['PTRREVIEWED', 'ptrreviewed', 'PTR_REVIEWED', 'ptr_reviewed', 'PTRREVIEW', 'ptrreview', 'REVIEWED', 'reviewed'], firstDockNonEmpty(
-        exactViewMetrics ? firstDockNonEmpty(source.REVIEW, source.review) : null,
-        source && source.PTRREVIEWED,
-        source && source.ptrreviewed,
-        source && source.PTR_REVIEWED,
-        source && source.ptr_reviewed,
-        source && source.PTRREVIEW,
-        source && source.ptrreview,
-        source && source.REVIEWED,
-        source && source.reviewed,
-        sourceSnapshot.PTRREVIEWED,
-        sourceSnapshot.ptrreviewed,
-        sourceSnapshot.PTR_REVIEWED,
-        sourceSnapshot.ptr_reviewed,
-        sourceSnapshot.PTRREVIEW,
-        sourceSnapshot.ptrreview,
-        row.PTRREVIEWED,
-        row.ptrreviewed,
-        rowSnapshot.PTRREVIEWED,
-        rowSnapshot.ptrreviewed,
-        ''
-    ));
-}
-
-function applyDockSuspendAvailableQuantities(row, source, sourceSnapshot, rowSnapshot, exactViewMetrics, setAliases) {
-    setAliases(['PTRAVAILABLE', 'ptravailable', 'PRTAVAILABLE', 'prtavailable', 'LOC_AVAIL', 'loc_avail', 'LOC_AVAILABLE', 'loc_available', 'LOCAVA', 'locava', 'AVAILABLE', 'available'], firstDockNonEmpty(
-        exactViewMetrics ? firstDockNonEmpty(source.AVAILABLE, source.available) : null,
-        source && source.PTRAVAILABLE,
-        source && source.ptravailable,
-        source && source.PRTAVAILABLE,
-        source && source.prtavailable,
-        source && source.LOC_AVAIL,
-        source && source.loc_avail,
-        source && source.LOC_AVAILABLE,
-        source && source.loc_available,
-        source && source.LOCAVA,
-        source && source.locava,
-        source && source.AVAILABLE,
-        source && source.available,
-        sourceSnapshot.PTRAVAILABLE,
-        sourceSnapshot.ptravailable,
-        row.PTRAVAILABLE,
-        row.ptravailable,
-        rowSnapshot.PTRAVAILABLE,
-        rowSnapshot.ptravailable,
-        ''
-    ));
-    setAliases(['S_LTS', 's_lts'], firstDockNonEmpty(
-        exactViewMetrics ? firstDockNonEmpty(source.OPEN_STOCK, source.open_stock) : null,
-        source && source.S_LTS,
-        source && source.s_lts,
-        sourceSnapshot.S_LTS,
-        sourceSnapshot.s_lts,
-        row.S_LTS,
-        row.s_lts,
-        rowSnapshot.S_LTS,
-        rowSnapshot.s_lts,
-        ''
-    ));
-}
-
+/**
+ * @returns {object} Initial unassigned dock team and trip state.
+ */
 function getDefaultDockTeamInfo() {
-    return { checker: '', inspector: '', mistake: '', status: 'Loading', tripnumber: '', dockNum: '', revision: 0, updatedAt: '' };
+    return { checker: '', inspector: '', mistake: '', status: '', tripnumber: '', dockNum: '', revision: 0, updatedAt: '' };
 }
 
+/**
+ * @param {string} [tripNumber] Trip identifier from the dock feed.
+ * @returns {string} Trimmed uppercase identifier.
+ */
 function normalizeDockTeamTripKey(tripNumber = '') {
     return String(tripNumber || '').trim().toUpperCase();
 }
 
+/**
+ * @param {string} [dockNum] Dock number or label.
+ * @returns {string} Display label for the dock, including the unassigned case.
+ */
 function formatDockViewDockLabel(dockNum = '') {
     const normalized = normalizeDockViewDockKey(dockNum);
     if (!normalized || normalized === 'Unassigned') return normalized || 'Unassigned';
     return /^dock\b/i.test(normalized) ? normalized : `Dock ${normalized}`;
 }
 
+/**
+ * @param {Array} [items] Source dock order rows.
+ * @returns {Array} Active suspend rows deduplicated by order and candidate group.
+ */
 function getActiveSuspendDockRows(items = []) {
     const groups = new Set(), orders = new Set();
-    return items.filter(row => {
+    return dockScopedOrderSource(items).filter(row => {
         const state = String(row.suspend_candidate_state || row.SUSPEND_CANDIDATE_STATE || '').toLowerCase();
+        if (state === 'option') return false;
         const cancellation = state === 'canceled' && !!(row.cancel_reason || row.CANCEL_REASON);
         if (!cancellation && ['replaced', 'denied', 'canceled'].includes(state)) return false;
         const order = getDockOrderBusinessKey(row);
         if (order && orders.has(order)) return false;
         if (order) orders.add(order);
         const group = row.suspend_candidate_group || row.SUSPEND_CANDIDATE_GROUP;
-        if (!group || state === 'approved') return true;
+        if (!group || state === 'approved' || state === 'fulfilled') return true;
         if (groups.has(group)) return false;
         groups.add(group); return true;
     });

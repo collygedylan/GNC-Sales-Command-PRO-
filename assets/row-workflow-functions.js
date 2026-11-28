@@ -12,26 +12,7 @@ function isSpecOnlyAvNoteContext(item) {
         || /location/i.test(String(item.APP_TAB_ASSIGNMENT || item.app_tab_assignment || ''));
 }
 
-function buildAvNoteSpecialOptions(prefix) {
-    const spec=String(document.getElementById(prefix+'spec')?.value || '').trim();
-    const button=(value,label)=>`<button type="button" class="av-note-dropdown-option" data-av-note-option="${value}" data-av-note-prefix="${escapeHtml(prefix)}" role="option" onpointerdown="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event,{fromPressStart:true})" ontouchstart="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event,{fromPressStart:true})" onmousedown="event.preventDefault()" onclick="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event)">${escapeHtml(label)}</button>`;
-    return button('__SPEC_ONLY__',`✓ SPEC ONLY (${spec ? 'SPEC - '+spec : 'No AV Note'})`)+button('__CLEAR_AV_NOTE__','✕ Clear AV Note (Blank)');
-}
 
-function openInlineAvNoteList(prefix, options = {}) {
-    if (!AV_NOTE_DROPDOWN_PREFIXES.includes(prefix) || !canEditRowDetails(prefix)) return false;
-    const input=document.getElementById(getAvNoteInputIdForPrefix(prefix)),list=document.getElementById(getAvNoteDropdownListIdForPrefix(prefix));
-    if (!input || !list || input.disabled) return false;
-    if (requestAvNoteSheetState.prefix === prefix) closeRequestAvNoteSheet(list);
-    input.readOnly=false;input.inputMode='text';list.dataset.avNotePresentation='inline';
-    list.style.setProperty('position','relative','important');list.style.setProperty('inset','auto','important');
-    list.style.setProperty('max-height','180px','important');list.style.setProperty('overflow-y','auto','important');
-    const label=input.parentElement?.parentElement?.querySelector('label span');
-    if(label)label.textContent=isSpecOnlyAvNoteContext(activeItem)?'AV NOTE (OPTIONAL — SPEC ONLY OK)':'AV Note';
-    avNoteRenderedKeys[prefix]='';
-    filterAvNotes(prefix,{...options,inline:true,showAll:options.searchText===undefined});
-    return false;
-}
 
 function applyExplicitAvNotePayload(payload,row,options = {}) {
     const captured=options.markDoneSnapshot?.payload;
@@ -95,37 +76,8 @@ async function warmDrivePhotoSaveForRow(item) {
 
 
 function getManagerAssignableOwnerUsers() {
-            const state = getManagerAssignedColumnState();
-            const warehouse = typeof warehouseAssignedItemsInventory === 'undefined' ? null : warehouseAssignedItemsInventory;
-            const inventory = typeof fullInventory === 'undefined' ? null : fullInventory;
-            const cached = state.rosterSources;
-            if (!cached || cached.warehouse !== warehouse || cached.inventory !== inventory || cached.rows !== state.rows
-                || cached.defaults !== state.defaultOwnersByCode || cached.epoch !== state.dataEpoch) {
-                const existing = new Set();
-                for (const source of [warehouse, inventory, state.rows, state.defaultOwnersByCode?.values()]) {
-                    for (const row of source || []) {
-                        for (const raw of [row.ASSIGNEDTO, row.assignedto, row.DEFAULT_ASSIGNEDTO, row.default_assignedto]) {
-                            if (raw) existing.add(raw);
-                        }
-                    }
-                }
-                state.rosterSources = {warehouse, inventory, rows:state.rows, defaults:state.defaultOwnersByCode,
-                    epoch:state.dataEpoch, owners:new Set([...existing].map(normalizeEvalAssignableUser).filter(Boolean))};
-            }
-            const existingOwners = state.rosterSources.owners;
-            const matrixEvaluators = (globalThis.GncUserAccessControl?.state?.userAccess || [])
-                .filter(entry => /^(eval|evaluator)$/i.test(String(entry.role || '').trim())).map(entry => entry.username);
-            const directory = [...getAssignableAppUserOptions().map(entry => entry.username), ...matrixEvaluators];
-            return Array.from(new Set([...directory, ...EVAL_ASSIGNMENT_ROSTER_USERS, ...evalAssignableUsers, ...existingOwners]
-                .map(normalizeEvalAssignableUser).filter(user => user && (existingOwners.has(user) || (user !== 'ellen_ward' && !EVAL_TASK_INACTIVE_USERS.has(user))))))
-                .sort((a, b) => a.localeCompare(b));
-        }
-
-        function setManagerAssignedViewMode(value = 'unique') {
-            getManagerAssignedColumnState().viewMode = value === 'rows' ? 'rows' : 'unique';
-            scheduleManagersRender(true);
-            return false;
-        }
+    return eligibleAssignmentNames();
+}
 
         function setManagerAssignedPlantGroupFilter(value = '') {
             const state = getManagerAssignedColumnState();
@@ -212,29 +164,6 @@ async function postPhotoUploadWithTransientRetry(formData, options = {}) {
             }
         }
 
-        function applySuspendTagInventoryReceipt(result, scope, identity = null) {
-            if (scope !== getSupabaseReadIdentityScope()) return false;
-            const rows = Array.isArray(result?.inventoryRows) ? result.inventoryRows : result?.inventoryRow ? [result.inventoryRow] : [];
-            let applied = false;
-            for (const row of rows) {
-                if (!row?.unique_id || !row.itemcode || !row.locationcode || isFalseBlockLocation(row.locationcode)) continue;
-                if (identity && (rows.length !== 1 || !matchesSuspendTagInventoryIdentity(row, identity))) continue;
-                const target = Object.fromEntries(Object.entries(row).map(([key,value])=>[key.toUpperCase(),value]));
-                target.SOURCE_TABLE = 'ph_master_inventory';
-                reconcileConfirmedDriveEvidence({ok:true,code:'SAVED',canonicalConfirmed:true,row,locationRows:[row]}, target, 'req-', {scope,photoOnly:true,preserveDetailDraft:true});
-                const state = getManagerAssignedColumnState();
-                if (state.noteScope !== scope) state.locationSalesNotes = new Map();
-                state.noteScope = scope;
-                const notes = state.locationSalesNotes ||= new Map();
-                const code = getRequestItemCodeOptionItemCode(target);
-                const prior = notes.get(code) || [];
-                const previous = prior.find(note => note.unique_id === row.unique_id);
-                notes.set(code, [...prior.filter(note => note.unique_id !== row.unique_id),
-                    {...previous,...row,pick_note:row.pic_note,loc_match_pct:row.match}]);
-                applied = true;
-            }
-            return applied;
-        }
 function collectAllActiveItemDetailPhotos(targetRow = null, prefix = '') {
     return collectStrictItemDetailPhotos(targetRow, prefix);
 }
@@ -255,63 +184,6 @@ function mergeActiveItemDetailPhotoFields(row, prefix = '') {
     if (prefix === 'flyer-') keys.push('FLYER_PHOTO_LINK');
     for (const key of keys) row[key] = row[key.toLowerCase()] = csv;
     return photos;
-}
-
-        async function publishRowEvaluationToMasterAndNotes(item, patch, options = null) {
-    if (typeof item === 'string') {
-        item = masterInventoryById.get(item) || await loadExactMasterDetailRow(item);
-        options ||= {prefix:'lsn-',complete:true};
-    }
-    if (!item) throw new Error('Exact inventory row is required.');
-    if (!canPublishRowEvidenceCommand(item,options)) throw new Error('ROW_EVALUATION_FORBIDDEN');
-    if (options?.seasonSalesOffice === true) return publishSeasonSalesOfficeEvaluation(item, patch, options);
-    if (options?.requestWork) return publishRequestWorkEvaluation(item, patch, options);
-    if (!options || options.suspendCompletionScope) {
-        const completionScope = options?.suspendCompletionScope || getSupabaseReadIdentityScope();
-        const source = findDockSuspendDcRequestSourceRow(item) || item;
-        const identity = getSuspendTagInventoryIdentity(item, source);
-        const target = findLinkedMasterRow(item) || getQueueCardInventoryRow(item,'request')
-            || await resolveSuspendTagInventoryRow(item,source,identity);
-        if (!target) throw new Error('Exact inventory row is required.');
-        const inventoryIdentity = resolveSuspendEvaluationInventoryIdentity(item, target, identity);
-        patch = withCanonicalEvaluationMatchQuantity(target, patch);
-        const rollback = options?.memoryRollback || beginRowEvaluationMemoryPublication(target,patch,completionScope);
-        try {
-            const result = await runSuspendTagRowCommand('save',item,patch,options?.photoProof ? getDockSuspendCompletionRevision(options.photoProof.row) : getDockSuspendCompletionRevision(item),{
-                completionScope:options?.preserveNavigation === true ? null : completionScope, requireInventoryReceipt:true,inventoryIdentity,inventoryMasterUid:String(target.UNIQUE_ID || target.unique_id),onConfirmed:options?.onConfirmed,
-                ...(options?.photoProof ? {photoProof:options.photoProof,serialized:options.serialized === true} : {})
-            });
-            if (!result) rollback();
-            else rollback.commit?.();
-            return result;
-        } catch (error) { rollback(); throw error; }
-    }
-    const scope = options.scope || getSupabaseReadIdentityScope();
-    const target = options.photoOnly === true ? item : findLinkedMasterRow(item) || item;
-    const uid = String(target.UNIQUE_ID || target.unique_id || '').trim();
-    if (!uid || !['','ph_master_inventory'].includes(String(target.SOURCE_TABLE || target.source_table || ''))) throw new Error('Exact inventory row is required.');
-    if (options.receipt?.row && String(options.receipt.row.UNIQUE_ID || options.receipt.row.unique_id || '') !== uid) throw new Error('EVALUATION_RECEIPT_IDENTITY_MISMATCH');
-    if (!options.receipt) patch = withCanonicalEvaluationMatchQuantity(target, patch);
-    const baseline = options.receipt ? null : options.baseline ?? buildSecureDriveEvidenceBaseline(target);
-    const rollback = !options.receipt && options.photoOnly !== true ? options.memoryRollback || beginRowEvaluationMemoryPublication(target,patch,scope) : () => {};
-    try {
-        const result = options.receipt || await saveSecureDriveEvidence(target, options.prefix, patch, options.complete, baseline);
-        confirmEvaluationProjection(result,target,rollback,options.onConfirmed,scope);
-        if (options.isCurrent && !options.isCurrent()) return {result,applied:null};
-        if (options.photoOnly === true) {
-            const canonical = getCommittedDriveEvidenceReceipt(result,target).row;
-            if (!isSameDriveEvidenceLocation(canonical,options.photoIdentity || target,true)) throw new Error('The saved photo location could not be verified. Reopen the item.');
-        }
-        try {
-            const applied = reconcileConfirmedDriveEvidence(result,target,options.prefix,{scope,photoOnly:options.photoOnly === true,preserveDetailDraft:options.preserveDetailDraft === true});
-            return {result,applied};
-        } catch (error) {
-            if (options.photoOnly !== true) throw error;
-            globalThis.reportHandledRuntimeIssue?.('persistDrivePhotoAttachment','COMMITTED_PHOTO_REFRESH_DEFERRED');
-            queueVisibleDatasetCatchup(0);
-            return {result,applied:null,projectionDeferred:true};
-        }
-    } catch (error) { rollback(); throw error; }
 }
 
         async function publishFlyerInventoryEvidence(item, payload = {}) {
@@ -352,9 +224,8 @@ function mergeActiveItemDetailPhotoFields(row, prefix = '') {
                 add(option, id ? `rep:${normalizeRequestSalesrepId(id) || id}` : `user:${username}`);
             });
             const options=Array.from(optionsByIdentity.values()).sort((a, b) => a.label.localeCompare(b.label));
-            if (!matrixAccess) return options;
-            const roster=new Set(matrixAccess.getAccessSalesReps().map(rep=>matrixAccess.normalizeAccessUsername(rep.username)));
-            return mergeRequestModalRepOptions(options).filter(option=>matrixAccess.canRequestSalesRep(resolveUserAccessMatrix(),option.username||option.label));
+            const eligible=eligibleRequestRepOptions(mergeRequestModalRepOptions(options));
+            return matrixAccess ? eligible.filter(option=>matrixAccess.canRequestSalesRep(resolveUserAccessMatrix(),option.username||option.label)) : eligible;
         }
 
         function currentSuspendSourceSnapshot(operation, payload) {
@@ -445,93 +316,26 @@ function mergeActiveItemDetailPhotoFields(row, prefix = '') {
             if (options.ownerOnly && state.viewProps && state.view && state.viewHost?.isConnected) {
                 state.view.update({...state.viewProps,ownerDrafts:{...state.defaultDrafts},pendingCodes:new Set(state.defaultPending||[]),selectedCodes:new Set(managerEvalAssignmentSelection)});
                 clearTimeout(state.ownerPaintTimer);
-                const settle = () => { if(state!==getManagerAssignedColumnState())return;if(state.defaultPending?.size){state.ownerPaintTimer=setTimeout(settle,350);return;}updateManagerAssignedItemsView();scheduleManagersRender(true); };
-                state.ownerPaintTimer=setTimeout(settle,350);
+                state.ownerPaintTimer=setTimeout(()=>{
+                    if (state!==getManagerAssignedColumnState() || state.defaultPending?.size || !state.viewHost?.isConnected) return;
+                    updateManagerAssignedItemsView();
+                    scheduleManagersRender(true);
+                },350);
                 return;
             }
             if (state.view && state.viewHost?.isConnected) state.view.update(getManagerAssignedItemsViewProps());
             const snapshot = getManagerAssignedSelectionSnapshot();
-            const checkbox = document.querySelector('[data-assigned-select-all-visible]');
-            if (checkbox) {
-                checkbox.checked = snapshot.rows.length > 0 && snapshot.selectedRows.length === snapshot.rows.length;
-                checkbox.indeterminate = snapshot.selectedRows.length > 0 && snapshot.selectedRows.length < snapshot.rows.length;
-                const label = checkbox.parentElement;
-                if (label?.lastChild?.nodeType === 3) label.lastChild.textContent = 'Select All Filtered (' + snapshot.rows.length + ')';
-            }
-            const bulk = document.querySelector('[data-manager-assign-selected]');
-            if (bulk) {
-                const count = snapshot.selectedRows.length;
-                bulk.textContent = '✓ Reassign (' + (count || snapshot.rows.length) + ')';
-                bulk.disabled = !snapshot.rows.length || [...snapshot.codes].some(code => state.defaultPending?.has(code));
-            }
-            const all = document.querySelector('[data-manager-assign-filtered]');
-            if (all) { all.textContent = 'Assign All Filtered (' + snapshot.rows.length + ')'; all.disabled = !snapshot.rows.length || [...snapshot.codes].some(code => state.defaultPending?.has(code)); }
+            refreshAssignedItemSelection(snapshot);
+            refreshAssignedItemBulkActions(snapshot,state);
         }
-
-        function applyOptimisticItemcodeOwners(codes, assignee) {
-            const state = getManagerAssignedColumnState(), wanted = new Set(codes), snapshots = [];
-            const fields = ['DEFAULT_ASSIGNEDTO','default_assignedto','DEFAULT_OWNER','default_owner','ASSIGNEDTO','assignedto','effective_worker','EFFECTIVE_WORKER','zone_override_active','assignment_reason'];
-            const defaults = state.defaultOwnersByCode ||= state.itemcodeDefaultOwners instanceof Map ? state.itemcodeDefaultOwners : new Map();
-            const previousDefaults = new Map();
-            for (const code of wanted) {
-                const previous = defaults.get(code);
-                const optimistic = { ...previous, itemcode_normalized: code, assignedto: assignee };
-                previousDefaults.set(code, {previous, optimistic});
-                defaults.set(code, optimistic);
-            }
-            state.itemcodeDefaultOwners = defaults;
-            const seen = new Set();
-            [warehouseAssignedItemsInventory, fullInventory, state.warehouseAssignedItems, state.itemcodeDefaultOwners, state.inventoryRowAssignments, state.fullInventory, state.rows, state.data, state.displayCache?.rows].filter(Array.isArray).forEach(rows => rows.forEach(row => {
-                if (seen.has(row) || !wanted.has(buildManagerEvalAssignmentKey(row.ITEMCODE || row.itemcode || row.itemcode_normalized))) return;
-                seen.add(row); const before = Object.fromEntries(fields.map(field => [field, { exists: Object.hasOwn(row, field), value: row[field] }]));
-                snapshots.push({ row, before });
-                fields.slice(0,8).forEach(field => { row[field] = assignee; }); row.zone_override_active = false; row.assignment_reason = assignee ? 'itemcode_default' : 'unassigned';
-            }));
-            state.dataEpoch = (state.dataEpoch || 0) + 1;
-            clearWarehouseAssignedItemCaches();
-            if (state.displayCache) {
-                const targets = getManagerItemLowStockTargetsState();
-                state.displayCache.signature = getManagerAssignedDisplaySignature(state, state.displayCache.input === fullInventory, targets.revision);
-                state.filteredCache = new Map();
-            }
-            invalidateManagerEvalReport2Cache();
-            const refreshOwners = () => {
-                state.assignedFilterIndex = null;
-                state.filteredCache = new Map();
-                if (typeof getCardEvalOwnerIndex === 'function') getCardEvalOwnerIndex(state, true);
-                if (state === getManagerAssignedColumnState() && typeof refreshSuspendOwnerViews === 'function') refreshSuspendOwnerViews();
-            };
-            refreshOwners();
-            return () => {
-                for (const [code, {previous, optimistic}] of previousDefaults) {
-                    const active = state.defaultOwnersByCode;
-                    if (active?.get(code) !== optimistic) continue;
-                    if (previous === undefined) active.delete(code);
-                    else active.set(code, previous);
-                }
-                snapshots.forEach(({row,before}) => {
-                    if (row.default_owner !== assignee) return;
-                    for (const [field, prior] of Object.entries(before)) {
-                        if (prior.exists) row[field] = prior.value;
-                        else delete row[field];
-                    }
-                });
-                state.dataEpoch++;
-                clearWarehouseAssignedItemCaches();
-                invalidateManagerEvalReport2Cache();
-                refreshOwners();
-            };
-        }
-
-
-        function getManagerAssignedItemsViewProps(rows = null, totalRows = null) {
+        function getManagerAssignedItemsViewProps(_rows = null, totalRows = null) {
             const state = getManagerAssignedColumnState();
             const low = getManagerItemLowStockTargetsState();
             const pageSource = state.viewPageSource && useManagerReportPages('assigned-items') ? { ...state.viewPageSource,
                 query: buildManagerReportPageQuery('assigned-items', 'rows'), refreshKey: state.viewRefreshKey || 0 } : null;
             if (pageSource) {
                 state.viewNormalizeRow ||= (row, index) => normalizeWarehouseAssignedItemRow(enrichManagerAssignedPlantGroups([row])[0], index);
-                state.viewPageStateHandler ||= (page, offset, result) => {
+                state.viewPageStateHandler ||= (page, _offset, result) => {
                     const nextRevision = page?.sourceRevision || state.viewPageRevision || '';
                     const nextError = result?.error ? String(result.error.message || result.error) : '';
                     const nextMetadata = page?.metadata || state.viewMetadata || {};
@@ -626,36 +430,6 @@ function canViewNurseryCommandTables(user = currentUser) {
             const matrix = typeof resolveUserAccessMatrix === 'function' ? resolveUserAccessMatrix(user) : null;
             return matrix?.view_permissions?.view_nursery_command_tables === 'Y';
         }
-function getNurseryTableManagementOptions(identity) {
-    return {
-nurseryIdentity: identity,
-                    nurseryApprovedBy: String(currentUser || 'Reviewer'),
-                    nurseryAuthorized: () => identity === getSupabaseReadIdentityScope() && canViewNurseryCommandTables(),
-                    inventory: () => fullInventory,
-                    inventoryReady: () => getDatasetState('master').rowCompleteness === 'complete',
-                    onBunchNoteSaved: (row, decision) => {
-                        const uid = String(row?.unique_id || row?.UNIQUE_ID || '');
-                        const live = !row?.synthetic && fullInventory.find(item => String(item.unique_id || item.UNIQUE_ID || '') === uid);
-                        if (live) live.approved_bunch_note = decision?.notes || '';
-                        invalidateDriveResolvedCardState();
-                    },
-                    onBunchNoteError: message => showToast('Bunch Note save failed', message, true),
-                    inventoryRevision: () => getDatasetLoadSignature('master') + ':' + resolvedViewStateEpoch,
-                    nurserySendPdf: async (payload, commandId) => {
-                        if (identity !== getSupabaseReadIdentityScope() || !canViewNurseryCommandTables()) throw new Error('NURSERY_ACCESS_DENIED');
-                        const result = await postAppFunctionJson(APP_API_FUNCTION_URL, {action:'bunch_note',operation:'nursery_pdf',payload,commandId}, {timeoutMs:45000,idempotencyKey:commandId});
-                        if(identity !== getSupabaseReadIdentityScope()) throw staleSupabaseReadScopeError();
-                        if(!result?.ok) throw new Error(result?.message || 'PDF email was not queued.');
-                        return result.data;
-                    },
-                    nurseryRequest: async ({table,operation,payload}) => {
-                        if (identity !== getSupabaseReadIdentityScope() || !canViewNurseryCommandTables()) throw new Error('NURSERY_ACCESS_DENIED');
-                        const result = await supabaseRpc('nursery_command_v23127', {p_table:table,p_operation:operation,p_payload:payload}, {timeoutMs:30000});
-                        if (identity !== getSupabaseReadIdentityScope()) throw staleSupabaseReadScopeError();
-                        return result;
-                    },
-    };
-}
 
         function isAllowedAppHostname(hostname = window.location.hostname, protocol = window.location.protocol) {
             const host = String(hostname).toLowerCase();
@@ -670,7 +444,8 @@ nurseryIdentity: identity,
 function openManagerTableManagement(table = '') {
             const key = getManagerTableManagementKey(table) || String(table || '').trim().toLowerCase();
             if (!key) managersSearchTerm = '';
-            const available = new Set(getManagerTableManagementItems().map(item => item.id));
+            const available = new Set(managerTableItemsWithConsolidation(getManagerTableManagementItems()).map(item => item.id));
+            const archive = managerTableArchiveRoute(key);
             if (key && !available.has(key)) {
                 if (key === 'photo-history' && !canOpenPhotoHistory()) return false;
                 if (key === 'assigned-items' && canViewAssignedItemsExport()) {
@@ -685,10 +460,7 @@ function openManagerTableManagement(table = '') {
                     managerTableManagementSelection = key; managerTableManagementDirectOpen = true;
                     try { return setHomeTab(MANAGER_ACCESS_CONTROL_VIEW); } finally { managerTableManagementDirectOpen = false; }
                 }
-                if (key === 'historical-requests' && canUseHistoricalRequests()) return navigateQuickAccessView('archive-requests');
-                if (key === 'historical-drive-mode' && canUseHistoricalRequests()) return navigateQuickAccessView('archive-drive');
-                if (key === 'historical-soc-open-orders' && canUseHistoricalRequests()) return navigateQuickAccessView('archive-orders');
-                if (key === 'historical-soc-reserves' && canUseHistoricalRequests()) return navigateQuickAccessView('archive-reserves');
+                if (archive && canUseHistoricalRequests()) return navigateQuickAccessView(archive);
                 return false;
             }
             if (key === 'photo-history') return openDylanPhotoHistory({ readOnly: true });
@@ -699,10 +471,7 @@ function openManagerTableManagement(table = '') {
                 try { if (getCurrentVisibleViewId() !== 'managers') switchView('managers'); setHomeTab(legacyTab); if (key !== 'assigned-items') renderManagers(); return false; }
                 finally { managerTableManagementDirectOpen = false; }
             }
-            if (key === 'historical-requests') return navigateQuickAccessView('archive-requests');
-            if (key === 'historical-drive-mode') return navigateQuickAccessView('archive-drive');
-            if (key === 'historical-soc-open-orders') return navigateQuickAccessView('archive-orders');
-            if (key === 'historical-soc-reserves') return navigateQuickAccessView('archive-reserves');
+            if (archive) return navigateQuickAccessView(archive);
             managerTableManagementSelection = key;
             destroyManagerTableManagement();
             if (getCurrentVisibleViewId() !== 'managers') switchView('managers');
@@ -720,9 +489,11 @@ function getManagerTableManagementLegacyTab(key = '') {
     return {'assigned-items':'assigned-items-export','customer-assignments':'customer-rep-map','user-role-access':'access-control','production-schedule':'production-schedule','av-note-users':'av-blanks-photo-bypass','season':'season-settings','season-priority':'season-priority'}[key] || '';
 }
 function renderManagerTableManagementWorkspace(content, selected = '') {
-    return renderManagerTableWorkspaceMarkup(content,selected,getManagerTableManagementItems(),
+    const items = managerTableItemsWithConsolidation(getManagerTableManagementItems());
+    return renderManagerTableWorkspaceMarkup(consolidationWorkspaceContent(content,selected),selected,items,
         typeof managersSearchTerm === 'string' ? managersSearchTerm : '',esc);
 }
+Object.assign(globalThis,{openManagerTableManagement,renderManagerTableManagementWorkspace});
 function syncManagerTableManagementViewport() {
     const root = document.getElementById('view-table-management');
     if (!root) return;
@@ -948,24 +719,28 @@ function getInventoryLocationPhotos(row) {
         async function loadManagerItemcodeDefaultOwners(force = false) {
             const state = getManagerAssignedColumnState(), scope = getSupabaseReadIdentityScope();
             if (state.defaultOwnersPromise) return state.defaultOwnersPromise;
+            if (bloomscapesFarmState.busy) return state.defaultOwnersByCode;
             const ownerEpoch = state.ownerWriteAt;
             if (!force && Date.now() - Number(state.defaultOwnersCheckedAt || 0) < 60000) return state.defaultOwnersByCode;
             state.defaultOwnersCheckedAt = Date.now();
-            state.defaultOwnersPromise = fetchAllSupabaseRows('ph_itemcode_default_owners', 'select=*&order=itemcode_normalized.asc').then(rows => {
-                if (state !== getManagerAssignedColumnState() || scope !== getSupabaseReadIdentityScope()) return null;
+            const farm = getBloomscapesFarm();
+            state.defaultOwnersPromise = readBloomscapesAssignedOwnerSnapshot(farm).then(snapshot => {
+                if (state !== getManagerAssignedColumnState() || scope !== getSupabaseReadIdentityScope() || farm !== getBloomscapesFarm()) return null;
                 if (ownerEpoch !== state.ownerWriteAt || state.defaultPending?.size) { state.defaultOwnersCheckedAt = 0; return state.defaultOwnersByCode; }
                 const previous = state.defaultOwnersByCode || new Map();
-                const next = new Map(rows.map(row => {
+                const next = new Map(expandBloomscapesOwnerDefaults(snapshot).map(row => {
                     const code = buildManagerEvalAssignmentKey(row.itemcode_normalized), old = previous.get(code);
                     return [code, old && Number(old.revision) > Number(row.revision) ? old : row];
                 }));
-                if (state.itemcodeDefaultOwners && previous.size === next.size && [...next].every(([code, row]) => {
+                const overridesUnchanged = state.bloomscapesOwners?.overrideKey === JSON.stringify([snapshot.blocks,snapshot.overrides]);
+                if (overridesUnchanged && state.itemcodeDefaultOwners && previous.size === next.size && [...next].every(([code, row]) => {
                     const old = previous.get(code);
                     return old && old.revision === row.revision && old.assignedto === row.assignedto && old.plant_group_code === row.plant_group_code;
                 })) return previous;
                 state.defaultOwnersByCode = next;
                 state.dataEpoch = (state.dataEpoch || 0) + 1;
                 state.itemcodeDefaultOwners = state.defaultOwnersByCode;
+                publishBloomscapesOwnerIndex(state,snapshot);
                 getCardEvalOwnerIndex(state, true);
                 refreshSuspendOwnerViews();
                 if (isViewVisible('managers')) scheduleHydratedViewRender('managers');
@@ -1067,14 +842,6 @@ async function mirrorConfirmedItemcodeOwners(codes, assignee, scope) {
     if(!response.ok)throw await createSupabaseReadResponseError(response,'Owner mirror failed');
 }
 
-function getAssignedQueueOwner(row, index = getCardEvalOwnerIndex(getManagerAssignedColumnState(), true)) {
-    if (isDockSuspendDcRequestMirrorRow(row) || isDockSuspendDcRequestSource(row)) return resolveSuspendOwner(row);
-    const code = buildManagerEvalAssignmentKey(row?.ITEMCODE || row?.itemcode || row?.ITEM || row?.item);
-    const mapped=index.exact.get(code) || index.family.get(code.slice(0,6));
-    if(mapped) return mapped;
-    return '';
-}
-
 function canUserEditRow(user, row) {
     return resolveCanonicalRowAccess(user, row).canEdit;
 }
@@ -1134,18 +901,6 @@ function getPhysicalSuspendTagKey(row) {
     return fields.every(Boolean) ? JSON.stringify(fields) : '';
 }
 
-function uniquePhysicalSuspendTags(rows) {
-    const seen = new Set(), orders = new Set();
-    return rows.filter(row => {
-        const status = String(row.STATUS || row.status || '').toLowerCase();
-        if (row.suspend_completed === true || row.SUSPEND_COMPLETED === true || row.completed === true
-            || status === 'deleted' || ['complete','completed'].includes(status) && !['SUSPEND','SUSPENDED'].includes(String(row.SUSPEND || row.suspend || '').toUpperCase())) return false;
-        const key = getPhysicalSuspendTagKey(row), order = getDockOrderBusinessKey(row);
-        if (!key || seen.has(key) || order && orders.has(order)) return false;
-        seen.add(key); if (order) orders.add(order);
-        return true;
-    });
-}
 
 function getCardEvalOwnerIndex(state, assignedItemsOnly = false) {
     const defaults = state.itemcodeDefaultOwners || state.defaultOwnersByCode;
@@ -1215,7 +970,7 @@ function buildSuspendEvalUserFilter(items = [], id = 'suspend-eval-user-filter')
     const selected = getSuspendEvalUserFilter(tab);
     if (selected !== 'ALL' && !counts.has(selected)) counts.set(selected, 0);
     const option = (value, label, count) => '<option value="'+escapeHtml(value)+'"'+(value === selected ? ' selected' : '')+'>'+escapeHtml(label)+' ('+count+')</option>';
-    const options = [...counts.keys()].filter(user => user !== 'Unassigned').sort().map(user => option(user,user,counts.get(user)));
+    const options = eligiblePickerRows([...counts.keys()],'queue',user=>user).sort().map(user => option(user,user,counts.get(user)));
     if (counts.has('Unassigned')) options.push(option('Unassigned','Unassigned',counts.get('Unassigned')));
     return '<label class="workflow-control"><span>Assigned User / Eval User</span><select id="'+id+'" onchange="return setSuspendEvalUserFilter(this.value)">'+option('ALL','All Users',items.length)+options.join('')+'</select></label>';
 }
@@ -1285,40 +1040,7 @@ function isSuspendPullItemMatch(code, sourceCode) {
 function openSuspendPullPicker(uniqueId) {
     const source = findDockSuspendDcRequestMirrorRowByUniqueId(uniqueId);
     if (!source || !canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser, source).canManageLocations) return false;
-    const scope = getSupabaseReadIdentityScope();
-    const dialog = document.createElement('dialog');
-    dialog.className = 'suspend-pull-picker';
-    dialog.setAttribute('aria-label', 'Change / Add Location');
-    dialog.innerHTML = '<h2>Change / Add Location</h2><div data-manual></div><div data-locations></div><footer><button type="button" data-detail>More tag options</button><button type="button" data-cancel>Cancel</button></footer>';
-    dialog.addEventListener('close', () => dialog.remove(), {once:true});
-    document.body.appendChild(dialog);
-    dialog.showModal();
-    const paint = () => {
-        if (!dialog.open) return;
-        if (scope !== getSupabaseReadIdentityScope()) { dialog.close(); return; }
-        const options = getRequestItemCodeOptionRows(source);
-        if (!dialog.querySelector('input')) dialog.querySelector('[data-manual]').innerHTML = buildSuspendManualPullSelector(source, options, true);
-        dialog.querySelector('[data-locations]').innerHTML = options.map(row => {
-            const loc = row.LOCATIONCODE || row.locationcode;
-            const lot = row.LOTCODE || row.lotcode || '';
-            return '<article><span>' + escapeHtml([row.ITEMCODE || row.itemcode,lot].filter(Boolean).join(' · ')) + '</span><button type="button" data-add="' + escapeHtml(getRequestItemCodeOptionMasterId(row)) + '">➕ Add Location to Suspend Tag</button><button type="button" data-pull="' + escapeHtml(getRequestItemCodeOptionMasterId(row)) + '">✓ Select Location (' + escapeHtml(loc) + ')</button></article>';
-        }).join('');
-    };
-    dialog.onclick = event => {
-        const button = event.target.closest('button');
-        if (!button) return;
-        if (scope !== getSupabaseReadIdentityScope()) { dialog.close(); return; }
-        if (button.hasAttribute('data-enter')) { chooseSuspendPullLocation(source, dialog); return; }
-        if (button.hasAttribute('data-add')) { const row = getRequestItemCodeOptionRows(source).find(row => getRequestItemCodeOptionMasterId(row) === button.dataset.add); if (row) void addSelectedDockSuspendDcRequestOptions([row],source).then(paint); return; }
-        if (button.hasAttribute('data-pull')) { dialog.close(); void changeSuspendPullLocation(uniqueId, button.dataset.pull, 'replace_location'); }
-        if (button.hasAttribute('data-detail')) { dialog.close(); openDockSuspendDcRequestUpdate(uniqueId, { preferredTab:'request', openAvOptions:true }); }
-        if (button.hasAttribute('data-cancel')) dialog.close();
-    };
-    paint();
-    if (!getRequestItemCodeOptionRows(source).length) hydrateSuspendTagItemOptions([source]);
-    const refresh = suspendTagItemHydration.get(getRequestItemCodeOptionItemCode(source))?.promise;
-    if (refresh) void refresh.then(() => { if (dialog.open && scope === getSupabaseReadIdentityScope()) { ensureRequestItemCodeOptionState(source).cachedSignature = ''; paint(); } });
-    return false;
+    return openSuspendFulfillmentPicker(source);
 }
 
 function buildSuspendLocationOptionActions(source, row) {
@@ -1329,18 +1051,7 @@ function buildSuspendLocationOptionActions(source, row) {
     return '<div class="suspend-location-actions"><label>Split quantity <input type="number" min="1" step="1" aria-label="Split pull quantity" id="suspend-split-' + escapeHtml(masterUid) + '"></label><button type="button" onclick="event.stopPropagation(); return changeSuspendPullLocation(\'' + uid + '\',\'' + masterUid + '\',\'replace_location\')">✓ Select Location (' + location + ')</button><button type="button" onclick="event.stopPropagation(); return changeSuspendPullLocation(\'' + uid + '\',\'' + masterUid + '\',\'split_location\', document.getElementById(\'suspend-split-' + masterUid + '\').value)">➕ Add ' + location + ' to Split Order</button></div>';
 }
 
-function showMoreSuspendPullLocations() {
-    const state = ensureRequestItemCodeOptionState(activeItem);
-    const selector = '[data-request-itemcode-option="true"]';
-    const selected = new Set(Array.from(document.querySelectorAll(selector + ':checked'), input => input.value));
-    state.visiblePullLimit = (state.visiblePullLimit || 12) + 24;
-    renderRequestMatchingInventoryOptions(activeItem, 'request', {skipLoad:true});
-    for (const input of document.querySelectorAll(selector)) if (!input.disabled && selected.has(input.value)) input.checked = true;
-    syncSuspendAvOptionSelectionControls();
-    return false;
-}
-
-function buildSuspendManualPullSelector(item, rows, modal = false) {
+function buildSuspendManualPullSelector(rows, modal = false) {
     const choices = rows.filter(row => !isFalseBlockLocation(row.LOCATIONCODE || row.locationcode));
     const options = choices.map(row => {
         const location = row.LOCATIONCODE || row.locationcode;
@@ -2091,22 +1802,7 @@ function getAvRowPhotoUrls(row = {}) {
         .flatMap(value => getPhotoUrlList(value || '')).filter(url => /^https?:\/\//i.test(url)))];
 }
 function isValidPhotoRow(row) {
-    if (!row) return false;
-    row = resolveCanonicalInventoryRow(row) || row;
-    const onHand = Number(String(row.PTRONHAND ?? row.ptronhand ?? row.ON_HAND ?? row.on_hand ?? row.ONHAND ?? row.onhand ?? '').replace(/,/g,''));
-    if (!(onHand > 0)) return false;
-    const stored = row.LOC_PHOTO_MATCH ?? row.loc_photo_match ?? row.LOC_MATCH_QTY ?? row.loc_match_qty;
-    const hasStoredMatch = stored != null && String(stored).trim() !== '';
-    if (hasStoredMatch && !(Number(String(stored).replace(/,/g,'')) > 0)) return false;
-    const pctValue = row.LOC_MATCH_PCT ?? row.loc_match_pct ?? row.MATCH_PCT ?? row.match_pct ?? row.MATCH ?? row.match;
-    if (!hasStoredMatch && pctValue != null && String(pctValue).trim() !== '') {
-        const pct = Number(String(pctValue).replace(/[% ,]/g,''));
-        if (!(Math.round(Math.min(100,pct)*onHand/100) > 0)) return false;
-    }
-    return getAvRowPhotoUrls(row).some(url => {
-        const stamp = getPhotoEntryDateMs(url,row);
-        return Number.isFinite(stamp) && stamp <= Date.now() && !isPhotoDateMsExpired(stamp);
-    });
+    return currentCanonicalAvPhotoUrls(row).length > 0;
 }
 function hasValidRowPhoto(row) {
     return isValidPhotoRow(row);
@@ -2159,115 +1855,13 @@ function recoverAgDataPreboot() {
 }
 
 // Shared, account-scoped inventory filters. Candidate rows already passed each module's access and search gates.
-function getInventoryExcelFields(scope = '') {
-    const fields = [['username','Username / Eval User'],['plantgroupcode','Plant Group Code'],['commonname','Common Name'],['contsize','Container Size'],['blockalpha','Block'],['locationcode','Location'],['season','Season'],['lotcode','Lot']];
-    if (scope === 'drive') fields.push(['salesyear','Year'],['holdstopcode','Hold/Stop']);
-    if (['request','evalwork','locationwork','recount','queueshear'].includes(scope)) return [];
-    if (scope === 'suspend') return fields.filter(([key]) => key === 'plantgroupcode');
-    const nativeFields = {drive:['commonname','locationcode'],av:['contsize'],eval2:['username','locationcode','season','contsize']};
-    return fields.filter(([key]) => !nativeFields[scope]?.includes(key));
-}
-function getInventoryExcelState(scope) {
-    const owner = getSupabaseReadIdentityScope();
-    const cache = getInventoryExcelState.cache;
-    if (!cache || cache.owner !== owner) getInventoryExcelState.cache = {owner, scopes:new Map()};
-    const states = getInventoryExcelState.cache.scopes;
-    if (!states.has(scope)) states.set(scope,{scope,owner,rows:[],filters:{},facts:new WeakMap(),revision:0});
-    return states.get(scope);
-}
-function inventoryExcelKey(value) { return String(value ?? '').trim().toLowerCase(); }
-function getInventoryExcelFacts(row, state) {
-    if (!row || typeof row !== 'object') return [];
-    if (state.facts.has(row)) return state.facts.get(row);
-    const input = row.sourceRow ? {...row.values,...row.sourceRow} : row.row && typeof row.row === 'object' ? {...row,...row.row} : row;
-    const parts = Array.isArray(input.lines) && input.lines.length ? input.lines.map(line=>({...input,...line})) : [input];
-    const facts = parts.map(item => {
-        const field = (...keys) => { for (const key of keys) { const value=item[key] ?? item[key.toUpperCase()]; if(value != null && String(value).trim()) return value; } return ''; };
-        const code = String(field('itemcode','item_code','item')).toUpperCase();
-        const metadata = typeof masterInventoryByItemCode !== 'undefined' ? masterInventoryByItemCode.get(code)?.[0] : null;
-        const fallback = (...keys) => field(...keys) || keys.map(key=>metadata?.[key] ?? metadata?.[key.toUpperCase()]).find(value=>value != null && String(value).trim()) || '';
-        const location = field('locationcode','source_locationcode','location');
-        const user = Array.isArray(item.assigned_usernames) ? item.assigned_usernames : typeof resolveSuspendOwner === 'function' ? resolveSuspendOwner(item) : field('assignedto','eval_user','username') || 'Unassigned';
-        const values = {username:user,plantgroupcode:fallback('plantgroupcode','plt_grp','plant_group_code'),commonname:fallback('commonname','common_name'),contsize:state.scope==='drive'?field('contsize','container_size'):fallback('contsize','container_size'),blockalpha:field('blockalpha','block_alpha') || String(location).match(/^[A-Za-z]+/)?.[0] || '',locationcode:location,season:field('season'),lotcode:field('lotcode','lot'),holdstopcode:field('holdstopcode','hold_stop_code')};
-        if (state.scope === 'drive') {
-            const lot = String(values.lotcode || '').trim().match(/^(\d{2}|\d{4})\.([A-Za-z][A-Za-z0-9]*)$/);
-            values.salesyear = field('salesyear','sales_year') || (lot ? String(lot[1].length === 2 ? 2000 + Number(lot[1]) : Number(lot[1])) : '');
-            values.season = field('season') || (lot ? lot[2].toUpperCase() : '');
-        }
-        return Object.fromEntries(Object.entries(values).map(([key,value])=>[key,[...new Set((Array.isArray(value)?value:[value]).map(v=>String(v??'').trim() || (key==='username'?'Unassigned':'(Blank)')))]]));
-    });
-    state.facts.set(row,facts); return facts;
-}
-function inventoryExcelFactMatches(fact, filters, ignore = '') {
-    return Object.entries(filters).every(([key,values])=>key===ignore || values===null || fact[key]?.some(value=>values.has(inventoryExcelKey(value))));
-}
-function inventoryExcelRowMatches(row, state, ignore = '') {
-    return getInventoryExcelFacts(row,state).some(fact=>inventoryExcelFactMatches(fact,state.filters,ignore));
-}
-function getInventoryExcelOptions(state, field) {
-    const counts = new Map();
-    const candidates = state.scope === 'drive' ? getDriveExcelFacetRows(state.rows, field) : state.rows;
-    const filters = { ...state.filters };
-    if (state.scope === 'av' && getAvPhotoMode() === 'valid_photos') delete filters.season;
-    for (const row of candidates) {
-        const facts = getInventoryExcelFacts(row, state).filter(fact => inventoryExcelFactMatches(fact, filters, field));
-        const values = new Map(facts.flatMap(fact => (fact[field] || []).map(value => [inventoryExcelKey(value), value])));
-        for (const [key, label] of values) {
-            const entry = counts.get(key) || { key, label, count: 0 };
-            entry.count++;
-            counts.set(key, entry);
-        }
-    }
-    return [...counts.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
-}
-function applyInventoryExcelFilters(scope, rows) {
-    const state = getInventoryExcelState(scope);
-    const allowed = new Set(getInventoryExcelFields(scope).map(([key]) => key));
-    for (const key of Object.keys(state.filters)) if (!allowed.has(key)) delete state.filters[key];
-    state.rows = Array.isArray(rows) ? rows : []; state.facts = new WeakMap();
-    if (typeof document !== 'undefined' && !state.paintPending) { state.paintPending=true; setTimeout(()=>{state.paintPending=false;mountInventoryExcelFilters(scope);},0); }
-    return Object.keys(state.filters).length ? state.rows.filter(row=>inventoryExcelRowMatches(row,state,scope === 'av' && getAvPhotoMode() === 'valid_photos' ? 'season' : '')) : state.rows;
-}
-function getInventoryExcelHost(scope) {
-    const hosts = {drive:'view-drive',av:'view-av',docks:'view-docks',suspend:'view-request',request:'view-request',evalwork:'view-request',locationwork:'view-request',recount:'view-request',shear:'view-shear-list',queueshear:'view-request',smart:'smart-moves-intelligence-panel',eval1:'view-managers',eval2:'view-managers',reclass:'argos-reclass-item-inquiry'};
-    const host=document.getElementById(hosts[scope]);
-    if (!host || host.closest('.hidden') || host.style.display==='none') return null;
-    const view = typeof getCurrentVisibleViewId === 'function' ? getCurrentVisibleViewId() : '';
-    if (['eval1','eval2'].includes(scope) && (view!=='managers' || activeHomeTab !== (scope==='eval2'?MANAGER_EVAL_REPORTS_2_VIEW:MANAGER_EVAL_REPORTS_VIEW))) return null;
-    if (hosts[scope]==='view-request') {
-        const tab=normalizeRequestTabValue(activeReqTab), tabs={suspend:['suspend-tag'],request:['pending','reps'],evalwork:['eval-work','shear-test'],locationwork:['location-work','moves'],recount:['recount'],queueshear:['shear-list']};
-        if(!tabs[scope]?.includes(tab)) return null;
-    }
-    if (scope === 'drive') return host.querySelector('#drive-advanced-filters [data-inventory-excel-mount="drive"]');
-    if (scope === 'av') return host.querySelector('#av-filter-options');
-    if (scope === 'suspend') return host.querySelector('[data-inventory-excel-mount="suspend"]');
-    if (hosts[scope] === 'view-request') return null;
-    if (scope === 'eval2') return host.querySelector('.manager-eval2-native-filters .mobile-browse-filter-panel');
-    return host;
-}
-function getVisibleInventoryExcelFields(scope) {
-    return getInventoryExcelFields(scope).filter(([field]) => scope !== 'av' || getAvPhotoMode() !== 'valid_photos' || field !== 'season');
-}
-function mountInventoryExcelFilters(scope) {
-    if (scope === 'drive') mountDriveExcelHeaderFilters();
-    if (scope === 'drive' || scope === 'request') document.querySelectorAll('[data-inventory-excel-scope="'+scope+'"]').forEach(bar=>{if(scope==='request'||!bar.closest('#drive-advanced-filters'))bar.remove();});
-    const host=getInventoryExcelHost(scope); if(!host) return;
-    let bar=host.querySelector('[data-inventory-excel-scope]');
-    if(bar && bar.dataset.inventoryExcelScope!==scope) {bar.remove();bar=null;}
-    if(!bar) {bar=document.createElement('section');bar.className='inventory-excel-bar';bar.dataset.inventoryExcelScope=scope;host.appendChild(bar);}
-    if(bar.contains(document.activeElement) && bar.querySelector('[data-excel-search]')) return;
-    const state=getInventoryExcelState(scope), signature=JSON.stringify([state.revision,state.rows.length,scope === 'av' && getAvPhotoMode(),getInventoryExcelFields(scope).map(([k])=>[k,state.filters[k]?[...state.filters[k]]:null])]);
-    bar.hidden=false;
-    if(bar.dataset.signature===signature) return;
-    bar.dataset.signature=signature;bar.innerHTML=inventoryExcelBarHtml(scope);
-}
 function openInventoryExcelFilter(scope, field, anchor = null) {
     const state=getInventoryExcelState(scope), options=getInventoryExcelOptions(state,field);
     state.open={field,options,query:'',draft:new Set(state.filters[field] || options.map(x=>x.key)),beforeSearch:null};
     const host=getInventoryExcelPopoverHost(scope,true); if(!host) return false;
     host.innerHTML='<div class="inventory-excel-popover excel-filter-panel" role="dialog" aria-label="Filter values"><input data-excel-search placeholder="Search values..." aria-label="Search values" oninput="searchInventoryExcelFilter(\''+scope+'\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();applyInventoryExcelFilter(\''+scope+'\');}"><div class="inventory-excel-actions"><button type="button" onclick="return bulkInventoryExcelFilter(\''+scope+'\',true)">Select All</button><button type="button" onclick="return bulkInventoryExcelFilter(\''+scope+'\',false)">Clear All</button></div><div class="inventory-excel-options" data-excel-options></div><div class="inventory-excel-actions"><button type="button" onclick="return applyInventoryExcelFilter(\''+scope+'\')">Apply</button><button type="button" onclick="return closeInventoryExcelPopover(\''+scope+'\')">Cancel</button></div></div>';
     paintInventoryExcelOptions(scope);
-    if (['drive','av','suspend','eval2'].includes(scope)) positionDriveExcelPopover(host, anchor || document.activeElement);
+    positionDriveExcelPopover(host, anchor || document.activeElement);
     host.querySelector('input')?.focus();return false;
 }
 window.openInventoryExcelFilter = openInventoryExcelFilter;
@@ -2291,19 +1885,6 @@ function applyInventoryExcelFilter(scope) {
     refreshInventoryExcelView(scope);return false;
 }
 function clearInventoryExcelFilter(scope,field='') {const state=getInventoryExcelState(scope);if(field)delete state.filters[field];else state.filters={};state.open=null;state.revision++;refreshInventoryExcelView(scope);return false;}
-function refreshInventoryExcelView(scope) {
-    closeInventoryExcelPopover(scope);
-    if(scope==='av'){avResolvedBaseStateKey='';avSharedFilteredRowsCacheKey='';scheduleAVRender(0);}
-    else if(scope==='drive'){driveBaseFilterCacheKey='';renderDrive();}
-    else if(scope==='docks')renderDocks();
-    else if(scope==='smart')renderSmartMovesIntelligence();
-    else if(scope==='shear')renderShearList();
-    else if(scope==='eval2'){managerEvalReport2ProgressiveRowsState?.observer?.disconnect();managerEvalReport2ProgressiveRowsState=null;resetManagerEvalReport2Drill();scheduleManagersRender(true);}
-    else if(scope==='eval1'){getManagerReportPageController().refresh('eval1');scheduleManagersRender(true);}
-    else if(scope==='reclass')paintReclassInventoryExcel();
-    else {completedPendingRequestRender=null;renderRequest();}
-    mountInventoryExcelFilters(scope);
-}
 
 function paintReclassInventoryExcel() {
     const state=getInventoryExcelState('reclass'), rows=argosInventoryTransactionState?.inquiryModel?.locationRows || [];
@@ -2320,14 +1901,6 @@ function getAvCrossSeasonPhotoAudit() {
     const term=getAvSearchBoxValue();if(term)expected=filterBySearch(expected,term,isAvCustomerSalesBucket(activeAvSalesBucket)?'av_reserves':'av_open');
     const shown=new Set(current.items.map(getAvReserveLocationUniqueKey));
     return {active:true,allSeasons:true,missing:expected.filter(row=>!shown.has(getAvReserveLocationUniqueKey(row))).length};
-}
-function getInventoryExcelParityAudit() {
-    for(const [scope,state] of getInventoryExcelState.cache?.scopes || []) {
-        const host=getInventoryExcelHost(scope);if(!host || !state.rows.length)continue;
-        const bar=host.querySelector('[data-inventory-excel-scope="'+scope+'"]');
-        if(!bar || getVisibleInventoryExcelFields(scope).some(([key])=>!bar.querySelector('[data-field="'+key+'"]')))return {missing:true};
-    }
-    return {missing:false};
 }
 
 function getManagerEvalReport1ExcelPage(query) {
@@ -2518,21 +2091,10 @@ function renderProjectSandboxResult(payload){let modal=document.getElementById('
 async function retrySavedInventoryProject(){let payload;try{payload=JSON.parse(localStorage.getItem(inventoryProjectCacheKey()+':draft')||'null');}catch{}if(!payload)return false;const scope=getSupabaseReadIdentityScope();try{const result=await inventoryProjectApi('project_create_from_bloom',payload);if(scope!==getSupabaseReadIdentityScope())return false;if(!result?.project?.id||!Array.isArray(result.rows))throw Error('Project receipt missing.');inventoryProjects=[...inventoryProjects.filter(p=>p.id!==result.project.id),result.project];inventoryProjectRows=[...inventoryProjectRows.filter(r=>r.project_id!==result.project.id),...result.rows];cacheInventoryProjects();localStorage.removeItem(inventoryProjectCacheKey()+':draft');syncRequestTabButtons();renderQueueInventoryProjects(true);showToast('Project saved','The saved draft is now published.');}catch(error){showToast('Project draft',error.message,true);}return false;}
 
 function isReclassExplanationExempt() {
-    return typeof getVerifiedReclassAdministrator === 'function' && !!getVerifiedReclassAdministrator();
+    return typeof getVerifiedReclassExplanationExemption === 'function' && getVerifiedReclassExplanationExemption();
 }
 function getReclassExplanation(uid) {
     return String(getArgosReclassRowProposalMap(String(uid || ''), false)?.reclassExplanation || '').trim();
-}
-function updateReclassExplanation(input) {
-    const uid = input?.getAttribute('data-reclass-explanation-uid');
-    if (!uid) return false;
-    getArgosReclassRowProposalMap(uid, true).reclassExplanation = String(input.value || '');
-    argosInventoryTransactionState.reclassDraftsByRowUid = argosReclassMultiActionState.rowProposals;
-    input.removeAttribute('aria-invalid');
-    input.style.borderColor = '#34d399';
-    markArgosReclassProposalEdited(uid);
-    captureEvalWorkLocalDraftSoon(0);
-    return true;
 }
 function requireReclassExplanation(uid) {
     if (!canStageArgosReclassRow(uid)) return false;
@@ -2542,10 +2104,6 @@ function requireReclassExplanation(uid) {
     if (input) { input.setAttribute('aria-invalid','true'); input.style.borderColor='#f87171'; input.focus(); }
     showToast('Reclass Explanation Required', 'Reclass Explanation is required before submitting a Reclass.', true);
     return false;
-}
-function buildReclassExplanationField(uid) {
-    const exempt = isReclassExplanationExempt();
-    return '<label class="argos-reclass-row-field argos-reclass-row-field--wide" style="display:block;margin:12px 0"><strong>' + (exempt ? 'Reclass Explanation (Optional for Admin)' : 'Reclass Explanation * (Required)') + '</strong><textarea class="reclass-explanation-input argos-reclass-row-input" data-reclass-explanation-uid="' + escapeHtml(uid) + '" aria-label="Reclass Explanation" aria-required="' + !exempt + '" rows="3" maxlength="4000" style="display:block;width:100%;background:#052e24;color:#ecfdf5;border:1px solid #34d399;border-radius:10px;padding:12px" oninput="updateReclassExplanation(this)">' + escapeHtml(getReclassExplanation(uid)) + '</textarea></label>';
 }
 function collectReclassExplanations(draft) {
     const holds = new Set((draft.holdStopProposals || []).map(row => row.sourceUid));
@@ -2645,7 +2203,6 @@ function fieldAuditDrill(block = '', location = '', blockRows = false) {
     return false;
 }
 function fieldAuditBack() {const s=fieldAuditState();return s.location?fieldAuditDrill(s.block):fieldAuditDrill();}
-function fieldAuditSort(key) { const s=fieldAuditState();s.direction=s.sort===key?-s.direction:1;s.sort=key;s.page=0;paintFieldAuditReport();return false; }
 function fieldAuditMode(flat) {fieldAuditState().flat=flat;fieldAuditState().page=0;paintFieldAuditReport();return false;}
 function fieldAuditSwitch(surface, mode) {fieldAuditState().modes[surface]=mode;if(surface==='drive')renderDrive();else renderManagers();return false;}
 function fieldAuditSwitcher(surface) {const mode=fieldAuditState().modes[surface];return '<div class="field-audit-switcher" role="group" aria-label="Reports"><button type="button" aria-pressed="'+(mode==='audit')+'" onclick="return fieldAuditSwitch(\''+surface+'\',\'audit\')">'+(surface==='drive'?'S Y ≤ 26':'Season Y ≤ 2026 Field Audit')+'</button><button type="button" aria-pressed="'+(mode==='legacy')+'" onclick="return fieldAuditSwitch(\''+surface+'\',\'legacy\')">All Existing Reports · Low Stock · Not in F1</button></div>';}
@@ -2848,26 +2405,6 @@ function buildSelectedAvNote(note = '', prefix = '', options = {}) {
     return label && spec && !/^N\s*\/?\s*A$/i.test(spec) ? `${label} / SPEC - ${spec}` : label;
 }
 
-function openAvNotePicker(prefix = '', event = null) {
-    const safePrefix = String(prefix || '').trim();
-    if (!AV_NOTE_DROPDOWN_PREFIXES.includes(safePrefix)) return false;
-    if (event?.cancelable) event.preventDefault();
-    event?.stopPropagation?.();
-    if (!canEditRowDetails(safePrefix)) { showRowEditRestrictedToast(safePrefix); return false; }
-    const input = document.getElementById(getAvNoteInputIdForPrefix(safePrefix));
-    const list = document.getElementById(getAvNoteDropdownListIdForPrefix(safePrefix));
-    if (!input || !list || input.disabled) return false;
-    closeDetailMeasurementKeyboard(false, { blur:true });
-    document.activeElement?.blur?.();
-    list.dataset.avNotePresentation='modal';
-    list.style.removeProperty('max-height');
-    if (!list.classList.contains('hidden') && requestAvNoteSheetState.prefix === safePrefix) return false;
-    hideAllAvNoteDropdowns(safePrefix);
-    avNoteRenderedKeys[safePrefix] = '';
-    filterAvNotes(safePrefix, { showAll:true, fromDropdownButton:true });
-    list.scrollTop = 0;
-    return false;
-}
 
 function handleAvNotePickerPress(event) {
     const option = getAvNoteOptionFromEvent(event);
@@ -2914,43 +2451,6 @@ function getDriveExcelFacetRows(rows,field) {
     const plant=buildDrivePlantFilterState(rows).filteredItems;
     const columns=applyDriveColumnFiltersToItems(plant);
     return applyDriveQuickFiltersToItems(columns,'excel-facet:'+field+':'+getInventoryExcelState('drive').revision+':'+driveBaseFilterCacheKey+':'+drivePlantFilterStateCacheKey+':'+buildDriveColumnFilterStateKey());
-}
-function getInventoryExcelPopoverHost(scope, create = false) {
-    if (!['drive','av','suspend','eval2'].includes(scope)) return getInventoryExcelHost(scope)?.querySelector('[data-excel-popover]');
-    let host = document.getElementById(scope + '-excel-popover');
-    if (host || !create) return host;
-    host = document.createElement('div');
-    host.id = scope + '-excel-popover';
-    host.className = 'inventory-excel-portal';
-    host.hidden = true;
-    if (typeof host.showPopover === 'function') host.setAttribute('popover', 'auto');
-    document.body.appendChild(host);
-    document.addEventListener('pointerdown', event => {
-        if (!host.hidden && !host.contains(event.target) && !host.anchor?.contains(event.target)) closeInventoryExcelPopover(scope);
-    }, { passive: true });
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') closeInventoryExcelPopover(scope);
-    });
-    window.addEventListener('scroll', event => {
-        if (host.hidden || host.contains(event.target)) return;
-        const rect = host.anchor?.getBoundingClientRect?.();
-        if (!rect || Math.abs(rect.left - host.anchorLeft) > 1 || Math.abs(rect.top - host.anchorTop) > 1) closeInventoryExcelPopover(scope);
-    }, { capture: true, passive: true });
-    window.addEventListener('resize', () => {
-        if (!host.hidden) positionDriveExcelPopover(host, host.anchor);
-    }, { passive: true });
-    return host;
-}
-function positionDriveExcelPopover(host,anchor) {
-    const rect=anchor?.getBoundingClientRect?.() || {left:8,bottom:100},width=Math.min(340,window.innerWidth-16);
-    host.anchor=anchor;host.anchorLeft=rect.left;host.anchorTop=rect.top;host.style.width=width+'px';host.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-width-8))+'px';
-    host.style.top=Math.max(8,Math.min(rect.bottom+6,window.innerHeight-180))+'px';
-    host.hidden=false;if(typeof host.showPopover==='function' && !host.matches(':popover-open'))host.showPopover();
-}
-function closeInventoryExcelPopover(scope) {
-    const host=getInventoryExcelPopoverHost(scope);if(!host)return false;
-    if(host.classList.contains('inventory-excel-portal')){if(typeof host.hidePopover==='function' && host.matches(':popover-open'))host.hidePopover();host.hidden=true;host.anchor=null;}
-    host.replaceChildren();return false;
 }
 
 function syncDriveAdvancedFilterPopover(details) {

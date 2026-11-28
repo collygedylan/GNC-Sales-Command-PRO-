@@ -16,8 +16,8 @@ if (!window.GncRuntimeWatchdog) {
   const RUNTIME_ERROR_TYPES = new Set(['UNHANDLED_JS_EXCEPTION', 'UNHANDLED_PROMISE_REJECTION', 'UI_LOCKOUT_BANNER']);
   const MAX_RUNTIME_REPORTS_PER_MINUTE = 12;
   const state = { durableRuntimeErrors:false, runtimeReportTimes:[], preAuthErrors:[], hadAuthenticatedSession:false, memoryOnly: false, remoteReportAttempted: false, diagnostics: [], configured: false, apiUrl: '', username: '', role: '', revisions: {}, pending: new Map(), seen: new Set(), report: null, getSubModule: null, reportQueue: [], reportQueueOwner: '', reportTimer: null, reportRetryMs: 1000, reportGeneration: 0, reportFlushGeneration: null, viewKey: '', viewVisitId: 0, viewStartedAt: Date.now(), viewBaselines: new Map(), measuredViews: new Set() };
-  const HANDLED_SCOPES = new Set(['preboot_auto_recovery','av_valid_photos_cross_season_guard','excel_style_filters_parity_guard','erp_filename_date_order_guard','detail_auto_return_on_mark_done_guard','thumbnail_broken_image_auto_heal','docks_no_trip_number_guard','docks_suspend_sync_guard',"addProductionWorkflowRow","applyBloomActionRowFormPayloadToLocalRow","applyCropRollLocalMasterPatch","applyCurrentUserLanguagePreference","applyDeferredShellReloadIfHidden","applyGlobalBackState","applyRealtimeChange","applyRequestRenderMarkup","bindToastDismissInteractions","broadcastDriveEvidenceLease","buildAvOptionEvalSnapshot","canSeeRecountRequestTab","canSeeShearListRequestTab","cancelAllDriveEvidenceSaves","cancelChatVoiceRecording","cancelDriveEvidenceSavesForItem","captureAppFilterState","captureEvalWorkLocalDraftSoon","clampIosDocumentScrollToTop","cleanupRealtime","clearAppApiWriteProxyUnavailable","clearBiometricLoginState","clearBootCacheForShellUpdate","clearChunkRenderTimersByKey","clearCropRollDriveViewCaches","clearDockMistakeIssuePhotoPreviewUrl","clearEvalWorkLocalDraft","clearExplicitLogoutMarker","clearNcrDraft","clearPendingPhotoPreview","clearPersistedManualSyncStartupState","clearScheduledCachePersist","clearShellForceRefreshMarkerIfCurrent","clearShellStaleRecoveryMarkerIfCurrent","closeDetailMeasurementKeyboard","closeLoginBlockingLayers","coerceAvOptionEvalObject","completeDetailMeasurementKeyboard","confirmCropRollCompletionPayloadSaved","copyTextWithFallback","createRuntimeWatchdogPanelOrNoop","discardAppliedAfterDenial","ensureAppEmailRecipientUsers","ensureCurrentShellBuild","ensureHlOrderAvailability","ensureProductivityHistoryBackfill","ensureRequestSchemaCompatible","ensureSubmittedRequestRowsRenderedBeforeEmail","executeBatchAction","extractPhotoDateIsoFromText_","finalizeChatVoiceRecording","focusChatRecipientInput","focusCropRollPriorityReviewField","focusDetailMeasurementNextField","focusInventoryEditMockModalField","focusNextMobileTextEntryField","focusSearchInputImmediately","forceCropRollCompletionVisibilityRefresh","forceShellBuildReload","formatInventoryEditMockTimestamp","getAppFilterStateStorageKey","getAppLiveEventClientId","getAvOptionEvalUserOptions","getBloomActionRowCurrentSeasonItemCodeHoldStop","getBloomActionRowSourceCandidates","getBloomPurposeRecipientOptions","getCropRollInquiryDecisionRowsForLookup","getDeferredCardPhotoObserver","getDockSuspendCompletionErrorMessage","getDockSuspendCompletionState","getEvalTaskRuleCandidateItems","getGroupedBloomNcrRecipientOptions","getIosRuntimeMainScrollTop","getIosRuntimePrimaryContentElement","getIosRuntimeVisibleViewId","getManagerBlockClearingCache","getManagerShortageCancelRows","getOffHoldPriorityChangeCandidates","getOffHoldPriorityChangeDefaultPriority","getRequestModalLookupOwnerSignature","getRequestSubmissionController","getSeasonSalesOfficeCompletionState","getShellServiceWorkerRegistration","handleCropRollFormFieldFocus","handleManagersSearch","handleRequestSwipeStart","hydrateInventoryConsolidationCache","initializeStartupPerformanceMode","installInternalLongTaskObserver","isDriveSpreadsheetGridMode","isIosRuntimeViewMostlyBlank","loadAdvertisementFabricImage","loadDockIssuePhotoSource","loadMainThreadPhotoSource","logIosFixedShellDiagnostics","logShellDiagnostics","makeRequestArchiveIdempotencyKey","manageAppPasskeys","markAppApiWriteProxyUnavailable","markDepartmentCalendarSeen","markMobilePushRefreshComplete","markSeasonSensitiveViewsDirty","maybeForceLatestStandaloneShell","maybePruneAppLiveEvents","maybeShowForegroundChatNotification","maybeShowForegroundDepartmentCalendarNotification","normalizeDepartmentCalendarArrayValue","normalizeIosNativeDetailMeasurementInput","normalizeRequestEmailThreadRow","notifyManagerUnassignedItems","openAppShellAfterLogin","openBloomPickerModal","openCropRollDuplicatePriorityResolver","openCropRollFinalPriorityPicker","openDetailMeasurementKeyboard","openEvalWorkAvNoteSheet","openEvalWorkSetupFromReclass","openLeafAssistant","openManagerEvalReport2BatchSetup","openPhotoModal","openSalesOfficeAvNoteModal","parseRemoteAppSeasonSettingsRow","parseRemoteAvBlanksPhotoBypassSettingsRow","persistAppAccessSnapshot","persistAppFilterStateNow","persistCropRollFormDrafts","persistDockSuspendCompletionState","persistEvalWorkLocalDraft","persistFallbackNcrCompletedRows","persistInventoryConsolidationCache","persistOutdoorModePreference","persistRequestCapabilities","persistSeasonSalesOfficeCompletionState","persistVerifiedLoginRecord","prepareIosCameraPickerOpen","prepareIosNativeDetailMeasurementInput","preserveAvNoteTextFocus","primeOpsPilotAppearanceForVerifiedUser","primePhotoModalAroundIndex","processDylanFileProcessedToasts","readAppFilterStateSnapshot","readEvalWorkOfflineDraftRows","reconcileArgosReclassInquiryMarkup","recordGncPerfStat","recordLinkedRequestUpdateDiagnostic","recoverStandaloneShellController","refreshIosRuntimeVisibleView","refreshNativeRoleAndCapabilities","registerAppPasskey","rememberDeferredShellReload","rememberIosRuntimeRecoveryReload","removeNcrDraftPhoto","removeNotOnInventoryPhoto","renderChat","renderDriveAltLocPanel","renderExistingRequestFolderPickerFailure","renderRequestQtyStepCurrentItem","renderRequestThisLocationPanel","repairIosRuntimeLayout","requestAdminRecipientUsersForSelector","requestIosRuntimeShellVersion","requireCurrentRequestReuseDecision","resetLoginUiState","resetNotOnInventoryDraftState","resetTransientScrollGestureState","restoreDetailMeasurementFieldFocus","restoreRequestModalActiveTextState","restoreRequestSuspendTagSearchInputState","restoreSearchInputFocusIfSafe","resumeSuspendTagApproval","returnToCropRollLocationAfterDone","runAfterShellInteractive","runDirectTrackedNavigation","runInventoryStatusMutation","runWithDriveEvidenceCrossTabLock","runtime-operation","runtime-render","saveCompletedMoveIds","saveCropRollDetailCompletionRow","saveCropRollDetailForm","saveCropRollFinalPriorityPromptCompletedRow","saveCropRollInquiryDecisionFields","saveCropRollInquiryRow","saveCropRollReviewPriority","saveMoveActualMovedMap","saveMoveTaMap","scheduleBackgroundLoginValidation","scheduleChunkRenderTimeout","scheduleDeferredShellReloadAfterTyping","scrollMainAreaToTop","selectEvalWorkOrigin","setAdaptivePerformanceLevel","setBloomShiftReportColumnSearch","setCompletedRequestFolderReadMap","setEvalWorkDetailView","setExplicitLogoutMarker","setFlyerCompletePushMap","setIosRuntimeMainScrollTop","setMainAreaScrollTop","setPendingRequestArchiveMap","setProductionWorkflowFilter","setProductionWorkflowPanelHtml","setShearDriveFilter","setShellStaleRecoveryMarker","setStoredTargetShellBuild","setWeatherHoldInventoryFilter","shareBloomPurposeEmail","shareInventoryItems","shareRequestFolder","shell-bootstrap","showForcedPasswordChangeGate","signInWithAppPasskey","startChatVoicePress","startLoginNetworkTrace","stopChatVoiceRecorderStream","stopGrowerScoutRecorderStream","stopLeafSpeechPlayback","stopLeafVoiceInput","submitShearList","subscribeCurrentDeviceForPush","supabaseRpc","syncBloomActionRowFormModalUi","syncEvalWorkSetupSummary","syncRequestHeaderSearchChrome","syncShellBuildUrl","teardownDetailPresentation","triggerDetailKeyboardHaptic","trimDeferredCardPhotoHydrationState","trimDeferredChromeSyncTasks","trimInternalPlainObject","unsubscribeEvalWorkRealtime","updateDashboardSyncSummary","upsertBloomPickerOrderDraft","writeLocalAppSeasonSettings","writeLocalAvBlanksPhotoBypassSettings","writeReclassDeliveryJobs"]);
-  const HANDLED_CODES = new Set(['PHOTO_SEASON_SCOPE','FILTER_PARITY','DUPLICATE_TAG','RESURRECTED_TAG','LOCATION_MISMATCH','DUPLICATE_CARD','HIERARCHY_MISMATCH','HANDLED_OPERATION_FAILURE', 'READ_FAILED', 'MUTATION_FAILED', 'HYDRATION_FAILED', 'RENDER_FAILED', 'SYNC_FAILED']);
+  const HANDLED_SCOPES = new Set(['walkie_push_enrollment','preboot_auto_recovery','av_valid_photos_cross_season_guard','excel_style_filters_parity_guard','erp_filename_date_order_guard','detail_auto_return_on_mark_done_guard','thumbnail_broken_image_auto_heal','docks_no_trip_number_guard','docks_suspend_sync_guard',"addProductionWorkflowRow","applyBloomActionRowFormPayloadToLocalRow","applyCropRollLocalMasterPatch","applyCurrentUserLanguagePreference","applyDeferredShellReloadIfHidden","applyGlobalBackState","applyRealtimeChange","applyRequestRenderMarkup","bindToastDismissInteractions","broadcastDriveEvidenceLease","buildAvOptionEvalSnapshot","canSeeRecountRequestTab","canSeeShearListRequestTab","cancelAllDriveEvidenceSaves","cancelChatVoiceRecording","cancelDriveEvidenceSavesForItem","captureAppFilterState","captureEvalWorkLocalDraftSoon","clampIosDocumentScrollToTop","cleanupRealtime","clearAppApiWriteProxyUnavailable","clearBiometricLoginState","clearBootCacheForShellUpdate","clearChunkRenderTimersByKey","clearCropRollDriveViewCaches","clearDockMistakeIssuePhotoPreviewUrl","clearEvalWorkLocalDraft","clearExplicitLogoutMarker","clearNcrDraft","clearPendingPhotoPreview","clearPersistedManualSyncStartupState","clearScheduledCachePersist","clearShellForceRefreshMarkerIfCurrent","clearShellStaleRecoveryMarkerIfCurrent","closeDetailMeasurementKeyboard","closeLoginBlockingLayers","coerceAvOptionEvalObject","completeDetailMeasurementKeyboard","confirmCropRollCompletionPayloadSaved","copyTextWithFallback","createRuntimeWatchdogPanelOrNoop","discardAppliedAfterDenial","ensureAppEmailRecipientUsers","ensureCurrentShellBuild","ensureHlOrderAvailability","ensureProductivityHistoryBackfill","ensureRequestSchemaCompatible","ensureSubmittedRequestRowsRenderedBeforeEmail","executeBatchAction","extractPhotoDateIsoFromText_","finalizeChatVoiceRecording","focusChatRecipientInput","focusCropRollPriorityReviewField","focusDetailMeasurementNextField","focusInventoryEditMockModalField","focusNextMobileTextEntryField","focusSearchInputImmediately","forceCropRollCompletionVisibilityRefresh","forceShellBuildReload","formatInventoryEditMockTimestamp","getAppFilterStateStorageKey","getAppLiveEventClientId","getAvOptionEvalUserOptions","getBloomActionRowCurrentSeasonItemCodeHoldStop","getBloomActionRowSourceCandidates","getBloomPurposeRecipientOptions","getCropRollInquiryDecisionRowsForLookup","getDeferredCardPhotoObserver","getDockSuspendCompletionErrorMessage","getDockSuspendCompletionState","getEvalTaskRuleCandidateItems","getGroupedBloomNcrRecipientOptions","getIosRuntimeMainScrollTop","getIosRuntimePrimaryContentElement","getIosRuntimeVisibleViewId","getManagerBlockClearingCache","getManagerShortageCancelRows","getOffHoldPriorityChangeCandidates","getOffHoldPriorityChangeDefaultPriority","getRequestModalLookupOwnerSignature","getRequestSubmissionController","getSeasonSalesOfficeCompletionState","getShellServiceWorkerRegistration","handleCropRollFormFieldFocus","handleManagersSearch","handleRequestSwipeStart","hydrateInventoryConsolidationCache","initializeStartupPerformanceMode","installInternalLongTaskObserver","isDriveSpreadsheetGridMode","isIosRuntimeViewMostlyBlank","loadAdvertisementFabricImage","loadDockIssuePhotoSource","loadMainThreadPhotoSource","logIosFixedShellDiagnostics","logShellDiagnostics","makeRequestArchiveIdempotencyKey","manageAppPasskeys","markAppApiWriteProxyUnavailable","markDepartmentCalendarSeen","markMobilePushRefreshComplete","markSeasonSensitiveViewsDirty","maybeForceLatestStandaloneShell","maybePruneAppLiveEvents","maybeShowForegroundChatNotification","maybeShowForegroundDepartmentCalendarNotification","normalizeDepartmentCalendarArrayValue","normalizeIosNativeDetailMeasurementInput","normalizeRequestEmailThreadRow","notifyManagerUnassignedItems","openAppShellAfterLogin","openBloomPickerModal","openCropRollDuplicatePriorityResolver","openCropRollFinalPriorityPicker","openDetailMeasurementKeyboard","openEvalWorkAvNoteSheet","openEvalWorkSetupFromReclass","openLeafAssistant","openManagerEvalReport2BatchSetup","openPhotoModal","openSalesOfficeAvNoteModal","parseRemoteAppSeasonSettingsRow","parseRemoteAvBlanksPhotoBypassSettingsRow","persistAppAccessSnapshot","persistAppFilterStateNow","persistCropRollFormDrafts","persistDockSuspendCompletionState","persistEvalWorkLocalDraft","persistFallbackNcrCompletedRows","persistInventoryConsolidationCache","persistOutdoorModePreference","persistRequestCapabilities","persistSeasonSalesOfficeCompletionState","persistVerifiedLoginRecord","prepareIosCameraPickerOpen","prepareIosNativeDetailMeasurementInput","preserveAvNoteTextFocus","primeOpsPilotAppearanceForVerifiedUser","primePhotoModalAroundIndex","processDylanFileProcessedToasts","readAppFilterStateSnapshot","readEvalWorkOfflineDraftRows","reconcileArgosReclassInquiryMarkup","recordGncPerfStat","recordLinkedRequestUpdateDiagnostic","recoverStandaloneShellController","refreshIosRuntimeVisibleView","refreshNativeRoleAndCapabilities","registerAppPasskey","rememberDeferredShellReload","rememberIosRuntimeRecoveryReload","removeNcrDraftPhoto","removeNotOnInventoryPhoto","renderChat","renderDriveAltLocPanel","renderExistingRequestFolderPickerFailure","renderRequestQtyStepCurrentItem","renderRequestThisLocationPanel","repairIosRuntimeLayout","requestAdminRecipientUsersForSelector","requestIosRuntimeShellVersion","requireCurrentRequestReuseDecision","resetLoginUiState","resetNotOnInventoryDraftState","resetTransientScrollGestureState","restoreDetailMeasurementFieldFocus","restoreRequestModalActiveTextState","restoreRequestSuspendTagSearchInputState","restoreSearchInputFocusIfSafe","resumeSuspendTagApproval","returnToCropRollLocationAfterDone","runAfterShellInteractive","runDirectTrackedNavigation","runInventoryStatusMutation","runWithDriveEvidenceCrossTabLock","runtime-operation","runtime-render","saveCompletedMoveIds","saveCropRollDetailCompletionRow","saveCropRollDetailForm","saveCropRollFinalPriorityPromptCompletedRow","saveCropRollInquiryDecisionFields","saveCropRollInquiryRow","saveCropRollReviewPriority","saveMoveActualMovedMap","saveMoveTaMap","scheduleBackgroundLoginValidation","scheduleChunkRenderTimeout","scheduleDeferredShellReloadAfterTyping","scrollMainAreaToTop","selectEvalWorkOrigin","setAdaptivePerformanceLevel","setBloomShiftReportColumnSearch","setCompletedRequestFolderReadMap","setEvalWorkDetailView","setExplicitLogoutMarker","setFlyerCompletePushMap","setIosRuntimeMainScrollTop","setMainAreaScrollTop","setPendingRequestArchiveMap","setProductionWorkflowFilter","setProductionWorkflowPanelHtml","setShearDriveFilter","setShellStaleRecoveryMarker","setStoredTargetShellBuild","setWeatherHoldInventoryFilter","shareBloomPurposeEmail","shareInventoryItems","shareRequestFolder","shell-bootstrap","showForcedPasswordChangeGate","signInWithAppPasskey","startChatVoicePress","startLoginNetworkTrace","stopChatVoiceRecorderStream","stopGrowerScoutRecorderStream","stopLeafSpeechPlayback","stopLeafVoiceInput","submitShearList","subscribeCurrentDeviceForPush","supabaseRpc","syncBloomActionRowFormModalUi","syncEvalWorkSetupSummary","syncRequestHeaderSearchChrome","syncShellBuildUrl","teardownDetailPresentation","triggerDetailKeyboardHaptic","trimDeferredCardPhotoHydrationState","trimDeferredChromeSyncTasks","trimInternalPlainObject","unsubscribeEvalWorkRealtime","updateDashboardSyncSummary","upsertBloomPickerOrderDraft","writeLocalAppSeasonSettings","writeLocalAvBlanksPhotoBypassSettings","writeReclassDeliveryJobs"]);
+  const HANDLED_CODES = new Set(['LOCAL_PREVIEW_RESTORED','PHOTO_SEASON_SCOPE','FILTER_PARITY','DUPLICATE_TAG','RESURRECTED_TAG','LOCATION_MISMATCH','DUPLICATE_CARD','HIERARCHY_MISMATCH','HANDLED_OPERATION_FAILURE', 'READ_FAILED', 'MUTATION_FAILED', 'HYDRATION_FAILED', 'RENDER_FAILED', 'SYNC_FAILED']);
   const handledRing = [];
   const handledSeen = new Set();
   const FIELD_TYPES = new Set(['UI_ERROR_BANNER_SHOWN','UI_CONTROL_BAR_EMPTY','UI_GEOMETRY_ANOMALY','QUEUE_BADGE_MISMATCH','CLIENT_VERSION_DRIFT','RPC_FAILURE']);
@@ -44,45 +44,13 @@ if (!window.GncRuntimeWatchdog) {
   }
   const bannerSelector = '.error-banner,.workflow-error-banner,.load-error,[data-kind="error"],[role="alert"][aria-live="assertive"]';
   function observeError(title, message, shown = false, kind = 'UI_ERROR_BANNER_SHOWN', driveCommand = '') {
-    const value = (String(title || '').slice(0,160) + ' ' + String(message || '').slice(0,900)).trim();
-    if (kind === 'RPC_FAILURE' && (document.hidden || document.visibilityState === 'hidden' || message?.name === 'AbortError' || message?.code === 'REQUEST_ABORTED')) return false;
-    if (kind === 'UI_ERROR_BANNER_SHOWN' && !shown) return false;
-    if (!value || isIgnorableRuntimeNoise(value) || /REQUEST_ABORTED|AbortError|watchdog_(log|list|resolve)_event|resolve_runtime_watchdog_events_v23158/i.test(value)) return false;
-    const sql = value.match(/(?:^|[^a-z0-9])(55P03|42501|P0001)(?![a-z0-9])/i);
-    const http = value.match(/\b(?:http|status|returned|rpc)[\s:_(]*(400|401|403|409|500|504)\b/i);
-    const code = /lock.*timed? ?out|lock timeout/i.test(value) ? 'LOCK_TIMEOUT' : sql ? sql[1].toUpperCase() : http ? 'HTTP_' + http[1] :
-      /timed?\s*out|timeout/i.test(value) ? 'TIMEOUT' : /remains? locked|unlock not confirmed/i.test(value) ? 'ROW_LOCKED' :
-      /move not saved/i.test(value) ? 'MOVE_NOT_SAVED' : /restricted|forbidden|denied|do not have access|only update rows assigned/i.test(value) ? 'RESTRICTED' :
-      /failed to fetch|networkerror|connection lost/i.test(value) ? 'NETWORK' : shown || /could not|failed|\berror\b|DATABASE_/i.test(value) ? (/save|write/i.test(value) ? 'SAVE_FAILED' : /load|refresh/i.test(value) ? 'LOAD_FAILED' : /required|invalid/i.test(value) ? 'VALIDATION_REQUIRED' : 'OPERATION_FAILED') : '';
-    if (!code || code === 'VALIDATION_REQUIRED') return false;
-    const scope = /suspend|complete tag/i.test(value) ? 'suspend-tag' : /unlock|row remains locked/i.test(value) ? 'unlock' :
-      /reclass|move not saved/i.test(value) ? 'reclass' : /request/i.test(value) ? 'request' : kind === 'RPC_FAILURE' ? 'rpc' : FIELD_SCOPES.has(view()) ? view() : 'ui';
-    return reportField(kind, scope, code, driveCommand);
+    return observeWatchdogError({document,isIgnorableRuntimeNoise,FIELD_SCOPES,view,reportField},title,message,shown,kind,driveCommand);
   }
-  function reportField(type, scope, code, driveCommand = '') {
-    if (!state.configured || !state.username || !FIELD_TYPES.has(type) || !FIELD_SCOPES.has(scope) || !FIELD_CODES.has(code)) return false;
-    const current = view().replace(/[^a-z0-9-]/g,'').slice(0,60) || 'unknown';
-    const command = /^drive-[a-z0-9_-]{8,175}$/i.test(driveCommand) ? driveCommand : '';
-    const key = [state.username,current,scope,type,code,command].join('|'), now = Date.now();
-    if (fieldSeen.has(key) && now - fieldSeen.get(key) < 60000) return false;
-    fieldSeen.delete(key); fieldSeen.set(key,now);
-    if (fieldSeen.size > MAX_QUEUED_REPORTS) fieldSeen.delete(fieldSeen.keys().next().value);
-    record(type,{view_id:current,sub_module:scope,error_message:[type,scope,code].join(':'),driveCommand:command,suspected_functions:[scope]});
-    return true;
+  function reportField(type, scope, code, driveCommand = '', operation = {}) {
+    return reportWatchdogField({state,FIELD_TYPES,FIELD_SCOPES,FIELD_CODES,view,fieldSeen,MAX_QUEUED_REPORTS,record},type,scope,code,driveCommand,operation);
   }
-  function inspectIntegrity(root,current) {
-    if (!state.username || document.hidden || !global.innerHeight || current === 'login' || current === 'unknown') return;
-    inspectWatchdogFooter(global, document, reportField);
-    if (!['request','que'].includes(current)) return;
-    const bar = document.getElementById('request-filter-toolbar') || root.querySelector?.('[data-que-tabs]');
-    if (!state.queueAtRoot || state.queueAtRoot()) {
-      const issue = global.inspectWatchdogQueueControls(bar, isVisibleParityNode);
-      if (issue) reportField(issue === 'EMPTY_TABS' ? 'UI_CONTROL_BAR_EMPTY' : 'UI_GEOMETRY_ANOMALY','queue',issue);
-    }
-    const audit = state.getQueueAudit?.(root);
-    inspectQueueBadge(audit);
-    if (audit?.foreign) reportField('QUEUE_BADGE_MISMATCH','queue','FOREIGN_OWNER');
-  }
+  const confirmEmptyQueueControls = createWatchdogQueueEmptyConfirmation(
+      (run,delay)=>global.setTimeout(run,delay),timer=>global.clearTimeout(timer));
   function inspectQueueBadge(audit) {
     const badge = document.getElementById('footer-request-badge') || document.querySelector('#nav-que [data-badge]');
     if (!isVisibleParityNode(badge)) return;
@@ -94,12 +62,7 @@ if (!window.GncRuntimeWatchdog) {
     if (corrected === '99+') reportField('QUEUE_BADGE_MISMATCH','queue','BADGE_CAPPED');
     else if (Number(corrected) > audit?.total) reportField('QUEUE_BADGE_MISMATCH','queue','BADGE_EXCESS');
   }
-  function inspectBanner(node) {
-    if (!node || !isVisibleParityNode(node) || node.closest?.('#runtime-watchdog-events, #runtime-watchdog-header-badge')) return;
-    const value = String(node.textContent || '').trim().slice(0,1024);
-    if (['success','input-guidance'].includes(node.dataset?.kind) || !node.matches?.(bannerSelector)) return;
-    if (value && (!node.getClientRects || node.getClientRects().length)) observeError('', value, true, 'UI_ERROR_BANNER_SHOWN', node.dataset?.driveCommand);
-  }
+  const inspectBanner=createWatchdogBannerInspector(bannerSelector,isVisibleParityNode,observeError,()=>state.username);
   function safeIgnoreProbeError() { /* Intentional capability/storage probe; no telemetry. */ }
   function reportHandledRuntimeIssue(scope, errorCode, _meta) {
     try {
@@ -117,7 +80,7 @@ if (!window.GncRuntimeWatchdog) {
       handledSeen.add(key);
       handledRing.push(Object.freeze({ timestamp: Date.now(), version, scope: safeScope, errorCode: safeCode, clusterId, owningSkill, fingerprint }));
       if (handledRing.length > 100) { const old = handledRing.shift(); handledSeen.delete([old.version, old.scope, old.fingerprint].join('|')); }
-      capture({ code: safeCode }, safeScope);
+      if (safeScope !== 'thumbnail_broken_image_auto_heal' || safeCode !== 'LOCAL_PREVIEW_RESTORED') capture({ code: safeCode }, safeScope);
       return true;
     } catch { return false; /* Terminal observer boundary: never recurse. */ }
   }
@@ -139,7 +102,7 @@ if (!window.GncRuntimeWatchdog) {
     state.hadAuthenticatedSession = true;
     const initial = state.preAuthErrors.splice(0);
     if (!state.durableRuntimeErrors) return;
-    for (const event of initial) send({...event, username:state.username, normalized_role:normalizedRole(state.role)});
+    for (const event of initial) sendWatchdogEvent({...event, username:state.username, normalized_role:normalizedRole(state.role)});
   }
   function rememberReportKey(key) {
     state.seen.add(key);
@@ -157,30 +120,14 @@ if (!window.GncRuntimeWatchdog) {
     if (path.includes('..')) return '';
     const source = path.match(/(?:^|\/)(assets\/[a-z0-9_./-]+\.(?:m?js)|index\.html)$/i)?.[1];
     if (!source) return '';
-    return source.slice(0, 140) + ':' + Math.min(9999999, Math.max(0, Number(line) || 0)) + ':' + Math.min(99999, Math.max(0, Number(column) || 0));
+    return source.slice(0, 140) + ':' + Math.min(9999999, Math.max(0, Number(line) || 0)) + ':' + Math.min(9999999, Math.max(0, Number(column) || 0));
   }
   function runtimeDiagnostic(details = {}) {
-    const message = String(details.error_message || '').slice(0, 1000);
-    // Keep structural error categories and app source coordinates, never arbitrary message payloads.
-    const allowedNames = /^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|AggregateError|DOMException|SecurityError|QuotaExceededError|InvalidStateError|NetworkError|TimeoutError)$/;
-    const requestedName = String(details.runtime_error_name || message.match(/^([A-Za-z]+Error):/)?.[1] || 'Error');
-    const name = allowedNames.test(requestedName) ? requestedName : 'Error';
-    const code = /cannot (?:read|set) (?:properties|property) of (?:undefined|null)/i.test(message) ? 'NULL_OR_UNDEFINED_PROPERTY'
-      : /is not defined/i.test(message) ? 'NOT_DEFINED' : /is not a function/i.test(message) ? 'NOT_A_FUNCTION'
-      : /not (?:iterable|an object)/i.test(message) ? 'INVALID_VALUE_TYPE' : /maximum call stack|too much recursion/i.test(message) ? 'STACK_OVERFLOW'
-      : /unexpected (?:token|identifier|end)/i.test(message) ? 'SYNTAX_FAILURE' : /script error/i.test(message) ? 'SCRIPT_ERROR' : 'UNHANDLED_ERROR';
-    let source = runtimeSource(details.runtime_source, details.runtime_line, details.runtime_column);
-    if (!source) for (const line of String(details.runtime_stack || '').slice(0, 3000).split('\n').slice(0, 8)) {
-      const match = line.match(/((?:https?:\/\/|\/|assets\/)[^\s)]+):(\d+):(\d+)/);
-      if (match && (source = runtimeSource(match[1], match[2], match[3]))) break;
-    }
-    return { error_message:name + ': ' + code + (source ? ' @ ' + source : ''), suspected_functions:source ? [source] : [] };
+    return global.GncWatchdogLocalDiagnostics.runtimeWatchdogDiagnostic(details,runtimeSource);
   }
   function sanitizeQueuedRuntimeEvent(event) {
     if (!RUNTIME_ERROR_TYPES.has(event.event_type)) return event;
-    const safe = /^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|AggregateError|DOMException|SecurityError|QuotaExceededError|InvalidStateError|NetworkError|TimeoutError): (?:NULL_OR_UNDEFINED_PROPERTY|NOT_DEFINED|NOT_A_FUNCTION|INVALID_VALUE_TYPE|STACK_OVERFLOW|SYNTAX_FAILURE|SCRIPT_ERROR|UNHANDLED_ERROR)(?: @ (?:assets\/[a-z0-9_./-]+\.(?:m?js)|index\.html):\d{1,7}:\d{1,5})?$/i;
-    const diagnostic = safe.test(String(event.error_message || '')) ? {error_message:event.error_message,
-      suspected_functions:event.error_message.includes(' @ ') ? [event.error_message.split(' @ ')[1]] : []} : runtimeDiagnostic(event);
+    const diagnostic = global.GncWatchdogLocalDiagnostics.restoreWatchdogDiagnostic(event) ?? runtimeDiagnostic(event);
     const sanitized = {...event, ...diagnostic};
     sanitized.fingerprint = fingerprint(sanitized);
     return sanitized;
@@ -269,25 +216,30 @@ if (!window.GncRuntimeWatchdog) {
       if (state.reportQueue.length && state.reportQueueOwner === state.username && state.reportFlushGeneration === null) scheduleReportRetry();
     }
   }
-  function send(event) {
+  function retainPreAuthRuntimeError(event) {
+    if (state.hadAuthenticatedSession || global.__agdataSessionBoundary || !RUNTIME_ERROR_TYPES.has(event.event_type)) return;
+    const initial = {...event, username:'', normalized_role:'unknown', sub_module:'pre-auth-boot', dataset_revisions_snapshot:{}};
+    initial.fingerprint = fingerprint(initial);
+    if (!state.preAuthErrors.some(row => row.fingerprint === initial.fingerprint)) state.preAuthErrors.push(initial);
+    if (state.preAuthErrors.length > 20) state.preAuthErrors.shift();
+  }
+
+  function durableWatchdogEvent(event) {
+    if (!state.memoryOnly || FIELD_TYPES.has(event.event_type) || global.GncWatchdogLocalDiagnostics.isHandledWatchdogEvent(event)) return event;
+    state.diagnostics.push({event_type:event.event_type, view_id:event.view_id, timestamp:Date.now()});
+    if (state.diagnostics.length > 100) state.diagnostics.shift();
+    if (isDurableRuntimeEvent(event)) return event;
+    if (state.remoteReportAttempted || state.reportQueue.length || !RUNTIME_ERROR_TYPES.has(event.event_type)) return null;
+    return {...event, error_message:event.event_type, suspected_functions:[]};
+  }
+
+  function sendWatchdogEvent(input) {
     if (!state.configured || !state.username || state.reportQueueOwner !== state.username) {
-      if (!state.hadAuthenticatedSession && !global.__agdataSessionBoundary && RUNTIME_ERROR_TYPES.has(event.event_type)) {
-        const initial = {...event, username:'', normalized_role:'unknown', sub_module:'pre-auth-boot', dataset_revisions_snapshot:{}};
-        initial.fingerprint = fingerprint(initial);
-        if (!state.preAuthErrors.some(row => row.fingerprint === initial.fingerprint)) state.preAuthErrors.push(initial);
-        if (state.preAuthErrors.length > 20) state.preAuthErrors.shift();
-      }
+      retainPreAuthRuntimeError(input);
       return;
     }
-    if (state.memoryOnly && !FIELD_TYPES.has(event.event_type)) {
-      const diagnostic = { event_type: event.event_type, view_id: event.view_id, timestamp: Date.now() };
-      state.diagnostics.push(diagnostic);
-      if (state.diagnostics.length > 100) state.diagnostics.shift();
-      if (!isDurableRuntimeEvent(event)) {
-        if (state.remoteReportAttempted || state.reportQueue.length || !RUNTIME_ERROR_TYPES.has(event.event_type)) return;
-        event = { ...event, error_message: event.event_type, suspected_functions: [] };
-      }
-    }
+    const event=durableWatchdogEvent(input);
+    if (!event) return;
     const key = reportKey(event);
     if (state.seen.has(key) || state.reportQueue.some(row => reportKey(row) === key)) return;
     rememberReportKey(key);
@@ -313,29 +265,20 @@ if (!window.GncRuntimeWatchdog) {
     if (event.dataset_revisions_snapshot?.drive_command?.revision) {
       event.fingerprint += '|' + state.username + '|' + event.dataset_revisions_snapshot.drive_command.revision;
     }
-    send(event); return event;
+    sendWatchdogEvent(event); return event;
   }
   function capture(error, operation = 'unknown') {
-    if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR' || isIgnorableRuntimeNoise(error?.code || error?.message)) return false;
-    const owner = String(operation).replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 160) || 'unknown';
-    const code = String(error?.code || error?.name || 'Error').replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 64);
-    // Do not send payloads, credentials, row data or arbitrary exception messages.
-    // This sensor never mutates app state or repairs code. Its own transport failure
-    // is intentionally terminal, so observing an error cannot recurse into itself.
-    if (state.memoryOnly && state.configured) return reportField('RPC_FAILURE', 'rpc', FIELD_CODES.has(code) ? code : 'ERROR');
-    try { record('OPERATIONAL_FAILURE', { severity: 'high', error_message: `${owner} failed (${code || 'Error'})`, suspected_functions: [owner] }); }
-    catch { return false; }
-    return true;
+    return global.GncWatchdogLocalDiagnostics.routeWatchdogCapture({document,state,isIgnorableRuntimeNoise,FIELD_CODES,reportField,record},error,operation,HANDLED_CODES,runtimeSource,captureWatchdogOperation);
   }
   function isVisibleParityNode(node) { return !!node && !node.hidden && !node.closest?.('.hidden, [hidden], [aria-hidden="true"]'); }
   function hasEvalLoadingText(root) {
-    return [...root.querySelectorAll('*')].some(node => node.children.length === 0 && isVisibleParityNode(node)
-      && /^Loading(?:\.{3}|\u2026)$/i.test(String(node.textContent || '').trim()));
+    return [...root.querySelectorAll('*')].some(node => node.children.length === 0
+      && /^Loading(?:\.{3}|\u2026)$/i.test(String(node.textContent || '').trim()) && isVisibleParityNode(node));
   }
   function findVisibleLoadingIndicator(root) {
     return [...root.querySelectorAll('.skeleton, .skeleton-bar, [aria-busy="true"], .loading, [data-loading="true"]')]
-      .find(isVisibleParityNode) || [...root.querySelectorAll('*')].find(node => node.children.length === 0 && isVisibleParityNode(node)
-        && /LOADING DATA\.\.\./i.test(node.textContent || ''));
+      .find(isVisibleParityNode) || [...root.querySelectorAll('*')].find(node => node.children.length === 0
+        && /LOADING DATA\.\.\./i.test(node.textContent || '') && isVisibleParityNode(node));
   }
   function inspectDataParity(root, current, currentSubModule) {
     const eval2 = current === 'managers' && currentSubModule === 'eval-reports-2';
@@ -352,7 +295,7 @@ if (!window.GncRuntimeWatchdog) {
           && key === `${state.reportGeneration}:${current}:${currentSubModule}` && hasEvalLoadingText(nextRoot)) {
           record('DATA_PARITY_MISMATCH', { view_id: current, sub_module: currentSubModule,
             duration_ms: Math.max(PARITY_STALL_MS, Date.now() - startedAt),
-            error_message: 'Eval Reports #2 Loading... rows persisted beyond 2000ms',
+            error_message: 'Reports Loading... rows persisted beyond 2000ms',
             suspected_functions: ['renderManagerEvalReport2Records', 'mountPagedManagerReport'] });
         }
       }, PARITY_STALL_MS) };
@@ -419,22 +362,9 @@ if (!window.GncRuntimeWatchdog) {
     reportHandledRuntimeIssue('docks_no_trip_number_guard','TRIP_DOCK_INVALID');
     state.recoverDocks?.();
   }
-  let prebootFlush = null, prebootRetry = null, lastFilterProbe = 0, bootReadyOwner = '';
-  function flushPrebootRecoveries() {
-    if (prebootFlush || !state.configured || !state.username || typeof state.report !== 'function' || document.hidden) return prebootFlush;
-    if (global.__agdataHomeReadyUser !== state.username || bootReadyOwner === state.username + ':' + state.reportGeneration) return;
-    const generation = state.reportGeneration, username = state.username, reporter = state.report;
-    const version = String(global.__APP_RELEASE_VERSION__ || '').match(/(?:AgData v|v)?(\d+\.\d+\.\d+)/)?.[1];
-    if (!version) return;
-    const event = {event_type:'OPERATIONAL_FAILURE',severity:'low',app_version:version,username,normalized_role:normalizedRole(state.role),view_id:'home',sub_module:'preboot_auto_recovery',duration_ms:0,error_message:'SHELL_READY',cluster_id:'Cluster 1',owning_skill:'agdata-zero-lockout-guard',suspected_functions:['preboot_auto_recovery'],dataset_revisions_snapshot:{},fingerprint:'preboot_auto_recovery:ready:'+version+':'+username};
-    prebootFlush = Promise.resolve().then(() => reporter(event)).then(result => {
-      if (result === false || result?.ok === false) throw new Error('PREBOOT_RECEIPT_PENDING');
-      if (state.reportGeneration !== generation || state.username !== username) return;
-      bootReadyOwner = username + ':' + generation;
-      try { global.localStorage?.setItem('agdata_preboot_recovery_log','[]'); } catch {}
-    }).catch(() => { if (prebootRetry === null) prebootRetry = global.setTimeout(() => { prebootRetry = null; void flushPrebootRecoveries(); }, 30000); }).finally(() => { prebootFlush = null; });
-    return prebootFlush;
-  }
+  let lastFilterProbe = 0;
+  const reportPrebootHealth = createPrebootHealthReporter(global);
+  function flushPrebootRecoveries() { return reportPrebootHealth(state); }
   function av_valid_photos_cross_season_guard() {
     const audit=state.getAvPhotoAudit?.();
     if(audit?.active && (audit.allSeasons!==true || audit.missing>0)) {
@@ -465,7 +395,8 @@ if (!window.GncRuntimeWatchdog) {
       thumbnail_broken_image_auto_heal(root); docks_no_trip_number_guard(root,current);
     }
     inspectDataParity(root, current, currentSubModule);
-    inspectIntegrity(root,current);
+    inspectWatchdogOperationalIntegrity({state,global,document,view,visible:isVisibleParityNode,reportField,
+      confirm:confirmEmptyQueueControls,inspectQueueBadge},root,current);
     if(state.username && !document.hidden && ['docks','request','que'].includes(current)) docks_suspend_sync_guard();
     const key = `${current}:${currentSubModule}`;
     if (key !== state.viewKey) { state.viewKey = key; state.viewVisitId++; state.viewStartedAt = Date.now(); }
@@ -489,27 +420,12 @@ if (!window.GncRuntimeWatchdog) {
   }
   global.addEventListener('error', event => { if (!isExpectedRuntimeCancellation(event.error) && !isIgnorableRuntimeNoise(event.message)) record('UNHANDLED_JS_EXCEPTION', { severity: 'high', error_message: String(event.message || 'Unhandled error'), runtime_error_name:event.error?.name, runtime_source:event.filename, runtime_line:event.lineno, runtime_column:event.colno, runtime_stack:event.error?.stack }); });
   global.addEventListener('unhandledrejection', event => { const message = String(event.reason?.message || event.reason || 'Unhandled rejection'); if (!isExpectedRuntimeCancellation(event.reason) && !isIgnorableRuntimeNoise(message)) record('UNHANDLED_PROMISE_REJECTION', { severity: 'high', error_message: message, runtime_error_name:event.reason?.name, runtime_stack:event.reason?.stack }); });
-  let inspectionPending = false;
-  const observer = new MutationObserver(records => {
+  const scheduleInspection = createWatchdogInspectionScheduler(global, () => {
     if (!state.username || document.hidden) return;
-    for (const entry of records || []) {
-      const target = entry.target?.nodeType === 3 ? entry.target.parentElement : entry.target;
-      const banner = target?.closest?.(bannerSelector);
-      if (banner) inspectBanner(banner);
-      for (const node of entry.addedNodes || []) if (node.nodeType === 1 && node.matches?.(bannerSelector)) inspectBanner(node);
-    }
-    if (inspectionPending) return;
-    inspectionPending = true;
-    (global.requestAnimationFrame || global.setTimeout)(() => {
-      inspectionPending = false;
-      try {
-        if (!state.username || document.hidden) return;
-        inspect();
-        for (const node of document.querySelectorAll?.(bannerSelector) || []) inspectBanner(node);
-      } catch { safeIgnoreProbeError('watchdog-inspect'); }
-    }, 80);
-  });
-  if (document.documentElement) observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'aria-busy', 'data-loading', 'data-eval-report-counts-ready', 'data-eval-report-count'] });
+    inspect();
+    for (const node of document.querySelectorAll?.(bannerSelector) || []) inspectBanner(node);
+  },safeIgnoreProbeError);
+  installWatchdogSurfaceObserver(document,MutationObserver,view,()=>!!state.username && !document.hidden,bannerSelector,inspectBanner,scheduleInspection);
   document.addEventListener?.('error', event => { if (state.username && event.target?.matches?.('.photo-thumb img, .saved-photo-tile img')) thumbnail_broken_image_auto_heal(event.target.parentElement); }, true);
   global.addEventListener('online', () => { state.reportRetryMs = 1000; if (state.reportTimer !== null) { global.clearTimeout(state.reportTimer); state.reportTimer = null; } void flushPendingReports(); });
   document.addEventListener?.('visibilitychange', () => {
@@ -519,7 +435,7 @@ if (!window.GncRuntimeWatchdog) {
     } else void flushPendingReports();
   });
   global.GncRuntimeWatchdog = Object.freeze({
-    configure(options = {}) { state.getAvPhotoAudit=options.getAvPhotoAudit;state.recoverAvPhotoScope=options.recoverAvPhotoScope;state.getExcelFilterAudit=options.getExcelFilterAudit;state.recoverExcelFilters=options.recoverExcelFilters; state.filenameOrderValid=options.filenameOrderValid; state.recoverFilenameOrder=options.recoverFilenameOrder; state.recoverDocks=options.recoverDocks; state.getDocksSuspendAudit=options.getDocksSuspendAudit; state.getQueueAudit=options.getQueueAudit; state.queueAtRoot=options.queueAtRoot; state.recountQueue=options.recountQueue; state.recoverRead=options.recoverRead; state.memoryOnly = options.memoryOnly === true; state.durableRuntimeErrors = options.durableRuntimeErrors === true; const username = String(options.username || '').trim().toLowerCase(); if (username !== state.username || username !== state.reportQueueOwner) { state.reportGeneration += 1; state.revisions = {}; if (state.reportTimer !== null) { global.clearTimeout(state.reportTimer); state.reportTimer = null; } state.reportRetryMs = 1000; loadReportQueue(username); } state.apiUrl = String(options.apiUrl || ''); state.username = username; state.role = String(options.role || ''); state.report = options.reportEvent; state.getSubModule = options.getSubModule; state.configured = true; state.revisions = options.datasetRevisions && typeof options.datasetRevisions === 'object' ? options.datasetRevisions : state.revisions; flushInitialRuntimeErrors(); inspect(); void flushPendingReports(); void flushPrebootRecoveries(); },
+    configure(options = {}) { state.getAvPhotoAudit=options.getAvPhotoAudit;state.recoverAvPhotoScope=options.recoverAvPhotoScope;state.getExcelFilterAudit=options.getExcelFilterAudit;state.recoverExcelFilters=options.recoverExcelFilters; state.filenameOrderValid=options.filenameOrderValid; state.recoverFilenameOrder=options.recoverFilenameOrder; state.recoverDocks=options.recoverDocks; state.getDocksSuspendAudit=options.getDocksSuspendAudit; state.getQueueAudit=options.getQueueAudit; state.queueAtRoot=options.queueAtRoot; state.recountQueue=options.recountQueue; state.recoverRead=options.recoverRead; state.memoryOnly = options.memoryOnly === true; state.durableRuntimeErrors = options.durableRuntimeErrors === true; const username = String(options.username || '').trim().toLowerCase(); if (username !== state.username || username !== state.reportQueueOwner) { state.reportGeneration += 1; state.revisions = {}; if (state.reportTimer !== null) { global.clearTimeout(state.reportTimer); state.reportTimer = null; } state.reportRetryMs = 1000; loadReportQueue(username); } state.apiUrl = String(options.apiUrl || ''); state.username = username; state.role = String(options.role || ''); state.report = options.reportEvent; state.getSubModule = options.getSubModule; state.configured = true; state.revisions = options.datasetRevisions && typeof options.datasetRevisions === 'object' ? options.datasetRevisions : state.revisions; flushInitialRuntimeErrors(); scheduleInspection(); void flushPendingReports(); void flushPrebootRecoveries(); },
     expectDetailReturn(recover) { if (state.recoveringDetail) return; state.detailReturn = recover; global.setTimeout(() => detail_auto_return_on_mark_done_guard(),0); },
     deferReadTimeout, recoverReadTimeout,
     toTransportEvent(event) {

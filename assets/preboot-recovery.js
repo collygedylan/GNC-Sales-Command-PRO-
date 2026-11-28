@@ -1,3 +1,4 @@
+/** @returns {void} Applies the saved outdoor display preference. */
 function applyPrebootOutdoorPreference() {
   try {
     const mode = localStorage.getItem('gnc_outdoor_mode_v1');
@@ -7,13 +8,19 @@ function applyPrebootOutdoorPreference() {
   } catch { globalThis.safeIgnoreProbeError?.('shell-bootstrap'); }
 }
 
+/**
+ * @param {object} env Browser boot environment.
+ * @returns {boolean} Whether an unexpired remembered session is present.
+ */
 function hasPrebootRememberedSession(env) {
   try {
     if (env.window.__agdataSessionBoundary === true || env.localStorage.getItem('gnc_explicit_logout_v1') === '1') return false;
     const profile = JSON.parse(env.localStorage.getItem('gnc_native_auth_profile_v1') || 'null');
-    const session = JSON.parse(env.localStorage.getItem('sb-kzrnyjsosryejjejliii-auth-token') || env.sessionStorage.getItem('sb-kzrnyjsosryejjejliii-auth-token') || 'null');
+    const authKey = env.window.GncBloomscapesEnvironment?.authStorageKey;
+    const nativeToken = authKey && (env.localStorage.getItem(authKey) || env.sessionStorage.getItem(authKey));
+    const session = JSON.parse(nativeToken || 'null');
     if (profile && profile.id && profile.username && session && session.user && session.user.id === profile.id
-      && (session.access_token || session.refresh_token) && !profile.disabled_at && !profile.must_change_password
+      && (session.access_token && Number(session.expires_at) * 1000 > Date.now()) && !profile.disabled_at && !profile.must_change_password
       && (!profile.locked_until || Date.parse(profile.locked_until) <= Date.now())) return true;
     const record = JSON.parse(env.sessionStorage.getItem('gnc_app_session_v1') || 'null');
     return !!(record && record.token && record.username && Number(record.expiresAt) > Date.now() && !record.mustChangePassword);
@@ -81,6 +88,11 @@ function checkPreboot(state) {
   recoverPreboot(state, 'BOOT_TIMEOUT');
 }
 
+/**
+ * @param {string} version Application release.
+ * @param {object} env Browser boot environment.
+ * @returns {void} Installs the scoped boot recovery handlers.
+ */
 function installAgDataPrebootRecovery(version, env = globalThis) {
   const state = { version, env, recovered: false, timer: null, key: 'agdata_sw_recovered_' + version.replace(/\./g, '_') };
   const { window, document } = env;
@@ -106,12 +118,4 @@ function installAgDataPrebootRecovery(version, env = globalThis) {
     if (!window.__agdataBootComplete) recoverPreboot(state, 'STARTUP_REJECTION');
   });
   state.timer = env.setTimeout(() => checkPreboot(state), 2200);
-}
-
-function guardRememberedSessionBeforePaint() {
-
-  if (window.hasAgDataRememberedSession()) {
-    window.__agdataDisarmBootGuards();
-    document.documentElement.classList.add('agdata-retained-prepaint', 'agdata-authenticated-boot');
-  }
 }

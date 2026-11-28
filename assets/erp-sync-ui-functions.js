@@ -51,10 +51,8 @@ function completeOperationalErpSyncStatus(status = {}, now = Date.now()) {
     return { ...status, percent, ...(status.status === 'complete' ? { status: status.active ? 'running' : 'incomplete', finishedAt: '' } : {}) };
 }
 
-function driveManualErpSyncFromStatus(status = {}, resume = false) {
+function driveManualErpSyncFromStatus(status = {}) {
     if (manualSyncStartPending || !status.active || !status.runId || document.hidden || navigator.onLine === false || !canRunManualInventoryImport()) return false;
-    const soc = status.currentStage === 'soc' && status.sourceProgress?.soc;
-    const readyToPublish = soc && !soc.publicationConfirmed && Number(soc.rowsTotal)>0 && Number(soc.rowsStaged)>=Number(soc.rowsTotal);
     // The sequential foreground driver keeps advancing even while cloud status is running.
     const owner = getSupabaseReadIdentityScope(), current = window.erpSyncContinuationDriver;
     if (current?.owner === owner && current?.runId === status.runId) return false;
@@ -73,6 +71,7 @@ function renderErpSyncProgressModal() {
         closeErpSyncProgressModal();
         return;
     }
+    if (nativeAuthSessionActive) return renderSelectedErpSyncModal(modal);
     const state = completeOperationalErpSyncStatus(manualSyncStatusState || {});
     const cards = erpSyncProgressCards(state, dashboardSyncMetadataSummaries || []);
     const overall = Math.floor(cards.reduce((sum, card) => sum + card.percent, 0) / (cards.length || 5));
@@ -118,6 +117,14 @@ function renderErpSyncProgressCard(card) {
     return `<article class="erp-sync-file" data-sync-file="${card.key}"><strong>${card.label}</strong><div class="erp-sync-name">${escape(card.fileName)}</div><progress max="100" value="${card.percent}" aria-label="${card.label} progress"></progress><div>${card.percent}% · ${escape(labels[card.stage] || card.stage)}</div><small>${counts}${updated}</small>${error}</article>`;
 }
 
+let erpHomeWideViewport;
+
+function erpHomeViewportBand() {
+    if (!window.matchMedia) return window.innerWidth >= 768 ? 'desktop' : 'mobile';
+    erpHomeWideViewport ||= window.matchMedia('(min-width: 768px)');
+    return erpHomeWideViewport.matches ? 'desktop' : 'mobile';
+}
+
 function bindErpHomeStatusPanel(panel) {
     const summary = panel.querySelector('summary');
     if (summary && summary.dataset.viewportChoiceBound !== 'true') {
@@ -128,10 +135,14 @@ function bindErpHomeStatusPanel(panel) {
         });
         summary.dataset.viewportChoiceBound = 'true';
     }
-    const band = window.innerWidth >= 768 ? 'desktop' : 'mobile';
-    if (panel.dataset.viewportUserControlled !== 'true' && panel.dataset.viewportDefaultBand !== band) panel.open = true;
-    panel.dataset.viewportDefaultBand = band;
-    panel.dataset.viewportDefaultApplied = 'true';
+    if (panel.dataset.viewportUserControlled !== 'true') {
+        const band = erpHomeViewportBand();
+        if (panel.dataset.viewportDefaultBand !== band) {
+            panel.open = true;
+            panel.dataset.viewportDefaultBand = band;
+        }
+    }
+    if (panel.dataset.viewportDefaultApplied !== 'true') panel.dataset.viewportDefaultApplied = 'true';
     panel.classList.toggle('hidden', !canViewDashboardSyncStatus());
 }
 
@@ -139,14 +150,17 @@ function erpHomeRunScriptLabel(manualSyncActive, progress) {
     if (window.googleScriptRunInFlight) return 'Starting...';
     if (manualSyncActive && isAutoManualSyncStatus()) return progress.text ? `Auto ${progress.text}` : 'Auto Sync';
     if (isRunScriptActive || manualSyncActive) return progress.text ? `Sync ${progress.text}` : 'Syncing...';
-    return 'Run Script';
+    return 'Manual Sync Override';
 }
 
 function syncGoogleScriptButton() {
     const button = document.getElementById('run-google-script-btn');
     if (!button) return;
-    const label = button.querySelector('[data-run-script-label]');
     const isVisible = canRunManualInventoryImport();
+    const group = button.closest('#drawer-manual-sync');
+    if (group) group.hidden = !isVisible;
+    if (isVisible || group?.querySelector('#erp-sync-target-multiselect')) mountHomeSyncMultiselect(button,isVisible);
+    const label = button.querySelector('[data-run-script-label]');
     const panel = document.getElementById('dashboard-sync-accordion');
     if (panel) bindErpHomeStatusPanel(panel);
     const localRunInFlight = !!isRunScriptActive || !!window.googleScriptRunInFlight;
@@ -155,7 +169,8 @@ function syncGoogleScriptButton() {
     button.disabled = !recovering && (manualSyncStartPending || !!window.googleScriptRunInFlight);
     button.classList.toggle('opacity-60', localRunInFlight);
     button.classList.toggle('cursor-wait', localRunInFlight);
-    if (label) label.innerText = erpHomeRunScriptLabel(hasActiveManualSync(), getManualSyncProgressInfo());
+    const title = erpHomeRunScriptLabel(hasActiveManualSync(), getManualSyncProgressInfo());
+    if (label && label.textContent!==title) label.textContent = title;
 }
 
 function openErpSyncProgressModal() {
@@ -172,7 +187,7 @@ function openErpSyncProgressModal() {
     modal.style.display = 'flex';
     renderErpSyncProgressModal();
     if (manualSyncStatusState?.active) driveManualErpSyncFromStatus(manualSyncStatusState, true);
-    startErpSyncProgressPolling(modal);
+    if (!nativeAuthSessionActive) startErpSyncProgressPolling(modal);
     modal.querySelector('[data-sync-close]')?.focus();
     updateGlobalBackButton();
     return false;
@@ -199,7 +214,7 @@ function startErpSyncProgressPolling(modal) {
             inFlight = false;
         }
     };
-    window.erpSyncModalTimer = setInterval(poll, 5000);
+    window.erpSyncModalTimer = window.BloomscapesBatteryGovernor.schedule('erp-progress',poll,45000);
     void poll();
 }
 
@@ -211,7 +226,7 @@ function closeErpSyncProgressModal() {
         const backdrop = modal.closest('.erp-sync-progress-backdrop');
         if (backdrop) backdrop.hidden = true;
     }
-    clearInterval(window.erpSyncModalTimer);
+    window.erpSyncModalTimer?.();
     window.erpSyncModalTimer = null;
     if (typeof clearManualSyncStatusPoll === 'function') clearManualSyncStatusPoll();
     if (typeof clearReclassDeliveryPollTimer === 'function') clearReclassDeliveryPollTimer();

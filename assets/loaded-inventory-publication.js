@@ -54,6 +54,7 @@ function hydrateLoadedRequestEvalMeta(item) {
 }
 
 function hydrateLoadedRequestRow(item) {
+    hydrateBloomscapesMissingRequestStock(item);
     if (!item.DOM_ID) item.DOM_ID = 'req_' + item.UNIQUE_ID;
     item.REQ_STATUS = normalizeRequestStatus(firstNonEmptyValue(item.REQ_STATUS, item.req_status, item.STATUS, 'Pending')) || 'Pending';
     item.REQ_ARCHIVED = item.REQUEST_HISTORY ? false : (item.REQ_ARCHIVED === true || item.REQ_ARCHIVED === 1
@@ -121,4 +122,59 @@ function processAndLoadData(payload) {
     finishLoadedInventoryPublication(res, hasMaster, changedDatasetKeys, clearOps);
     if (hasMaster || changedDatasetKeys.includes('avOpen')) restoreBloomCartSelection();
     if (hasMaster || changedDatasetKeys.includes('warehouseAssignedItems')) refreshVisibleEvalOverview();
+    rememberBloomscapesFarmPublication(true);
+}
+
+function publishPreparedBloomscapesFarm(snapshot) {
+    const state = getManagerAssignedColumnState();
+    fullInventory = snapshot.inventory;
+    socInventory = snapshot.soc;
+    reservesInventory = snapshot.reserves;
+    if (Array.isArray(snapshot.cav)) {
+        const rows = formatFetchedRows(snapshot.cav,'ph_cav_import');
+        publishLoadedCustomerInventory({cavData:rows,cavAvBlankKeysData:rows});
+    }
+    warehouseAssignedItemsInventory = snapshot.assigned;
+    avOpenInventory = snapshot.av;
+    socRawSourceRows = snapshot.socRaw;
+    socRawSourceRowsReady = true;
+    suspendSocDisplayIdentity = getSuspendSocDisplayIdentity();
+    state.fullInventory = fullInventory;
+    state.defaultOwnersByCode = snapshot.defaultOwnersByCode;
+    state.itemcodeDefaultOwners = state.defaultOwnersByCode;
+    state.defaultOwnersCheckedAt = Date.now();
+    managerEvalAssignmentSelection.clear();
+    clearWarehouseAssignedItemCaches();
+    installMasterInventoryIndexMaps(snapshot.indexes);
+    // Each row receipt is checked against this gate, its exact farm scope and live revision.
+    acceptedLocOnHandAggregateReceipt.valid = false;
+    invalidateMasterDerivedInventories();
+    invalidateResolvedViewStateCaches();
+    if (snapshot.owners) publishBloomscapesOwnerIndex(state,snapshot.owners,snapshot.assignedMap);
+    else state.bloomscapesOwners = {farm:snapshot.farm,epoch:state.dataEpoch,owner:getSupabaseReadIdentityScope(),index:snapshot.assignedMap};
+    for (const [key,rows] of [['master',fullInventory],['soc',socInventory],['reserves',reservesInventory],['warehouseAssignedItems',warehouseAssignedItemsInventory]]) {
+        Object.assign(getDatasetState(key),{initialLoaded:true,fullLoaded:true,rowCompleteness:'complete',fieldCoverage:'full',
+            expectedRowCount:rows.length,lastLoadedAt:new Date(snapshot.loadedAt).toISOString()});
+    }
+    productionDisplayMasterReceipt = {rows:fullInventory,readScope:getSupabaseReadIdentityScope(),
+        permission:String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '')};
+    snapshot.reportEpoch = resolvedViewStateEpoch;
+    pruneBloomscapesFarmInventoryCaches();
+    scheduleCanonicalInventoryPrewarm();
+}
+
+function captureBloomscapesFarmPublication(snapshot,invalidateDrive=false) {
+    const state = getManagerAssignedColumnState();
+    const cached = state.bloomscapesOwners;
+    if (invalidateDrive || snapshot.inventory!==fullInventory || snapshot.reportEpoch!==resolvedViewStateEpoch) snapshot.reportTabs=null;
+    if (invalidateDrive || snapshot.inventory!==fullInventory) snapshot.driveProjection = null;
+    Object.assign(snapshot,{inventory:fullInventory,soc:socInventory,reserves:reservesInventory,
+        assigned:warehouseAssignedItemsInventory,av:avOpenInventory,socRaw:socRawSourceRows,
+        defaultOwnersByCode:state.defaultOwnersByCode,
+        assignedMap:cached?.farm===snapshot.farm && cached.epoch===state.dataEpoch ? cached.index : null});
+    snapshot.indexes = {byId:masterInventoryById,lookup:masterInventoryLookup,byItemCode:masterInventoryByItemCode,
+        byLocation:state.inventoryByLocationMap,byExactKey:state.inventoryByExactKeyMap || new Map(),
+        byItemLoc:masterInventoryByNormalizedItemLocation,byItemLocationOnHand:masterInventoryByItemLocationOnHand,
+        byNormalizedItemLocation:masterInventoryByNormalizedItemLocation,byItemPrefix:state.inventoryByItemPrefixMap};
+    scheduleBloomscapesWarmAssignments(snapshot);
 }

@@ -28,7 +28,8 @@ async function persistDrivePhotoAttachment(job) {
         job.baseline = buildSecureDriveEvidenceBaseline(current);
         job.payload = {
             photo_link: appendPhotoCsvValue(job.baseline.photo_link, job.upload.publicUrl),
-            photo_name: appendPhotoCsvValue(job.baseline.photo_name, job.upload.fileName)
+            photo_name: appendPhotoCsvValue(job.baseline.photo_name, job.upload.fileName),
+            photo_date:rowPhotoCaptureDate(new Date(job.preview.createdAt))
         };
     }
     // The location-scoped RPC owns authorization, replay, and serialization.
@@ -101,7 +102,6 @@ function queueDrivePhotoAttachment(item, prefix, file, fileName, formFields = nu
         identity: Object.fromEntries(['UNIQUE_ID', 'ITEMCODE', 'LOCATIONCODE', 'LOTCODE'].map(key => [key, String(item[key] || item[key.toLowerCase()] || '')])) };
     drivePhotoAttachments.set(job.id, job);
     if (isQueuedDetailPhoto(prefix)) stageDetailPhotoCapture(job);
-    setDrivePhotoAttachmentStatus(job, 'Uploading');
     retryDrivePhotoAttachment(job.id);
     return true;
 }

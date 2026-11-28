@@ -58,6 +58,10 @@ function resolveDetailItemBySource(uid, sourceView = '', options = {}) {
         if (task) return task;
     }
     if (view === 'request') return resolveRequestDetailCard(id, identity, exact);
+    if (['sales','sales-office'].includes(view) && identity && options.sourceDomId) {
+        const row = findItemByDomId(options.sourceDomId);
+        return exact(row) ? row : null;
+    }
     if (view === 'sales-office') return salesOfficeInventoryById.get(id) || findItemByUniqueId(id);
     if (view === 'docks') return dockDisplayInventoryById.get(id) || socInventoryById.get(id) || findItemByUniqueId(id);
     const row = findItemByUniqueId(id);
@@ -141,7 +145,12 @@ function getCanonicalCardMatchDisplay(item, view) {
 }
 
 function buildEvalOwnerBadge(item) {
-    return '<span class="card-eval-owner">EVAL: ' + escapeHtml(getSuspendEvalOwner(item) || 'Unassigned') + '</span>';
+    const owner=getSuspendEvalOwner(item) || '';
+    const label='EVAL: '+escapeHtml(owner || 'Unassigned');
+    const code=String(item?.ITEMCODE || item?.itemcode || '').trim();
+    if (!code || !canManageEvalItemcodeAssignments()) return '<span class="card-eval-owner">'+label+'</span>';
+    return '<button type="button" class="card-eval-owner" data-fast-press-ignore data-owner-item="'+escapeHtml(code)+'" data-owner-value="'+escapeHtml(owner)+
+        '" onclick="event.stopPropagation();openEligibleItemOwnerPicker(this)">'+label+'</button>';
 }
 
 function prepareInventoryCardItem(item, sourceView, colorClass, renderMeta) {

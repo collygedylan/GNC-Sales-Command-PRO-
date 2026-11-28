@@ -29,6 +29,7 @@ function buildSalesWorkspaceSideBindings(array, read, stateReady) {
             commit: (value) => { takeBackRows = value.rows; takeBackRowsById = value.byId; takeBackDataLoaded = true; takeBackSchemaReady = true; }
         },
         'side:po': {
+            enabled: () => !nativeAuthSessionActive,
             scope: (ctx) => ctx.poSeason || '27F1',
             stage: async (ctx) => array(await fetchPoManagementRows(ctx.poSeason), 'PO Management'),
             commit: (rows, ctx) => { if ((ctx.poSeason || '27F1') === (poManagementState.season || '27F1')) stateReady(poManagementState, { rows }); }
@@ -39,8 +40,10 @@ function buildSalesWorkspaceSideBindings(array, read, stateReady) {
 function buildChatSideBindings(array, read, stateReady, emitCommunicationSourceRefresh) {
     return {
         'side:chat': {
+            enabled:(ctx)=>!nativeAuthSessionActive || ctx.view==='chat',
             scope: (ctx) => ctx.username,
             stage: async (ctx) => {
+                if (nativeAuthSessionActive) {await connectBloomscapesMessages();return {native:true};}
                 const own = array(await chatApiGet(CHAT_PARTICIPANTS_TABLE, `select=*&username=eq.${encodeURIComponent(ctx.username)}&is_archived=eq.false&order=joined_at.desc`, 'Chat participants', ctx)).map(normalizeChatParticipant).filter(Boolean);
                 const ids = Array.from(new Set(own.map((entry) => entry.conversationId).filter(Boolean)));
                 if (!ids.length) return { conversations: [], participants: own, messages: [], ids };
@@ -53,6 +56,7 @@ function buildChatSideBindings(array, read, stateReady, emitCommunicationSourceR
                 return { ids, conversations: array(conversations).map(normalizeChatConversation).filter(Boolean), participants: array(participants).map(normalizeChatParticipant).filter(Boolean), messages: array(messages).map(normalizeChatMessage).filter(Boolean).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)) };
             },
             commit: (value) => {
+                if (value.native) return;
                 chatConversations = value.conversations; chatParticipants = value.participants; chatMessages = value.messages; chatDataLoaded = true;
                 if (activeChatConversationId && !value.ids.includes(activeChatConversationId)) activeChatConversationId = '';
                 emitCommunicationSourceRefresh('communications-chat',
@@ -129,8 +133,8 @@ function buildHoldRiskSideBindings(array, read, stateReady) {
         },
         'side:managerEvalSettings': {
             enabled: () => canViewManagerEvalReports() || canViewManagerEvalReports2(),
-            stage: async () => normalizeManagerEvalReportSettings(await supabaseRpc('get_eval_report_settings', {}, { timeoutMs: 15000 })),
-            commit: (value) => { managerEvalReportSettings = value; stateReady(managerEvalReportSettingsState, { fallback: false }); invalidateManagerEvalReportCache(); }
+            stage: async () => nativeAuthSessionActive ? loadBloomscapesEvalSettings() : normalizeManagerEvalReportSettings(await supabaseRpc('get_eval_report_settings', {}, { timeoutMs: 15000 })),
+            commit: (value) => { managerEvalReportSettings = value; stateReady(managerEvalReportSettingsState, { fallback: nativeAuthSessionActive }); invalidateManagerEvalReportCache(); }
         }
     };
 }
@@ -172,9 +176,8 @@ function buildItemLowStockTargetsSideBindings(api, array, read, stateReady) {
             scope: (ctx) => ctx.transactions,
             stage: async (ctx) => {
                 const state = ctx.transactions;
-                const result = await postAppFunctionJson(APP_API_FUNCTION_URL, { action: 'inventory_transaction_history', filter_action: state.action || 'all', search: state.search || managersSearchTerm || '', dateStart: state.dateStart || '', dateEnd: state.dateEnd || '', limit: 100, offset: state.offset || 0 }, { timeoutMs: 45000, label: 'Transaction History' });
-                if (!result || result.ok === false || result.httpOk === false) throw new Error(result?.message || 'Transaction history could not load.');
-                return { rows: array(result.rows, 'Transaction history'), hasMore: result.hasMore === true, count: result.count };
+                const data=await readInventoryTransactionListPage(state,state.offset || 0);
+                return {...data,rows:array(data.rows,'Transaction history')};
             },
             commit: (rows) => { stateReady(inventoryTransactionHistoryState, rows); if (typeof refreshInventoryTransactionHistoryResults === 'function') refreshInventoryTransactionHistoryResults(); }
         }
@@ -213,15 +216,11 @@ function buildTransactionsKeyedSideBindings(array, stateReady) {
         },
         'side:access': {
             enabled: () => canViewAccessControl(), scope: (ctx) => ctx.accessQuery,
-            stage: async (ctx) => {
-                const value = normalizeAccessControlMatrix(await supabaseRpc(isKaylaLimitedAccessManagerUser() ? 'get_limited_access_control_matrix_v1' : 'get_access_control_matrix_v2', { p_query: ctx.accessQuery }, { timeoutMs: 20000 }));
-                if (!value) throw new Error('ACCESS_CONTROL_RESPONSE_INVALID');
-                return value;
-            },
+            stage: (ctx) => readAccessControlMatrixWindow(ctx.accessQuery),
             commit: (value) => { stateReady(accessControlAdminState, { data: value, capabilities: value.capabilities }); }
         },
         'side:codex': {
-            enabled: (ctx) => ctx.username === 'dylan_collyge', scope: (ctx) => ctx.codexTaskId,
+            enabled: (ctx) => !nativeAuthSessionActive && ctx.username === 'dylan_collyge', scope: (ctx) => ctx.codexTaskId,
             stage: async (ctx) => {
                 const capabilities = await invokeCodexOpsApi('capabilities', {}, 20000);
                 if (capabilities?.canView !== true || capabilities.submissionEnabled !== true) return { capabilities, tasks: [], activeTask: null };

@@ -1,9 +1,155 @@
+/** @param {string} prefix Evidence editor prefix. @returns {boolean} Whether the photo is queued from the detail editor. */
+function isQueuedDetailPhoto(prefix) {
+    return prefix === 'req-' || SECURE_DRIVE_EVIDENCE_PREFIXES.has(prefix);
+}
 
+function getRowPhotoUploadIdentity(job, master) {
+    if (!master) return job.identity;
+    return {
+        UNIQUE_ID: master.UNIQUE_ID || master.unique_id,
+        ITEMCODE: master.ITEMCODE || master.itemcode,
+        LOCATIONCODE: master.LOCATIONCODE || master.locationcode,
+        LOTCODE: master.LOTCODE || master.lotcode
+    };
+}
+
+function queuedRequestPhotoMaster(row) {
+    const bound = canonicalInventoryLinkedUid(row);
+    if (!bound) return null;
+    const candidate = findLinkedMasterRow(row);
+    return canonicalInventoryRowUid(candidate) === bound ? candidate : null;
+}
+
+async function resolveQueuedRowPhotoMaster(job, signal) {
+    if (job.prefix === 'dock-') return findLinkedMasterRow(job.item);
+    if (job.prefix !== 'req-') return null;
+    if (isDockSuspendDcRequestMirrorRow(job.item)) return resolveSuspendPhotoMaster(job.item, signal);
+    return queuedRequestPhotoMaster(job.item);
+}
+
+function cachedQueuedRequestPhotoMaster(job) {
+    if (job.prefix !== 'req-') return null;
+    return isDockSuspendDcRequestMirrorRow(job.item) ? findLinkedMasterRow(job.item) : queuedRequestPhotoMaster(job.item);
+}
+
+async function prepareQueuedRowPhoto(job) {
+    if (job.prefix === 'req-' && job.item && !isDockSuspendDcRequestMirrorRow(job.item)
+        && !canonicalInventoryLinkedUid(job.item)) return null;
+    const cached = cachedQueuedRequestPhotoMaster(job);
+    const masterUid = canonicalInventoryLinkedUid(job.item);
+    if (cached && canonicalInventorySameLot(job.item, cached)
+        && (!masterUid || masterUid === canonicalInventoryRowUid(cached))) return cached;
+    const controller = new AbortController();
+    const cancel = () => controller.abort(job.uploadController.signal.reason);
+    job.uploadController.signal.addEventListener('abort', cancel, {once:true});
+    const timeoutMs = job.prefix === 'req-' ? 25000 : 500;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await waitForOperationalPrerequisite(() => resolveQueuedRowPhotoMaster(job, controller.signal), {
+            signal:controller.signal, current:() => isCurrentDrivePhotoAttachment(job), timeoutMs
+        });
+    } catch (error) {
+        if (controller.signal.aborted && !job.uploadController.signal.aborted) {
+            throw Object.assign(new Error('Photo row preparation timed out.'), {code:'TRANSPORT_TIMEOUT'});
+        }
+        throw error;
+    } finally {
+        clearTimeout(timer);
+        job.uploadController.signal.removeEventListener('abort', cancel);
+    }
+}
+
+function acceptQueuedRowPhotoUpload(job, uploaded) {
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    const publicUrl = normalizeStoragePublicUrl(uploaded?.publicUrl);
+    if (uploaded?.ok !== true || !publicUrl) throw new Error('Photo upload did not return a confirmed object.');
+    if (job.upload?.publicUrl === publicUrl) return;
+    job.upload = {
+        publicUrl, fileName:String(uploaded.filePath || job.fileName).split('/').pop(),
+        filePath:uploaded.filePath, receipt:uploaded.receipt
+    };
+    setDrivePhotoAttachmentStatus(job,'Saving');
+}
+
+async function getQueuedRowPhotoHeaders(job) {
+    if (nativeAuthSessionActive && nativeAuthAccessToken && nativeAuthProfile?.id
+        && nativeAuthProfile.active !== false && !nativeAuthProfile.disabled_at
+        && String(nativeAuthProfile.username || '').trim().toLowerCase() === String(currentUser || '').trim().toLowerCase()) {
+        return {apikey:SUPABASE_KEY, Authorization:'Bearer ' + nativeAuthAccessToken};
+    }
+    return waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(), {
+        signal:job.uploadController.signal, current:() => isCurrentDrivePhotoAttachment(job), timeoutMs:25000
+    });
+}
+
+async function retainPreparedRowPhoto(job, optimized) {
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    await job.blobBackup;
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    job.optimizedPhoto = optimized;
+    job.blobBackup = retainDetailPhotoBlob(job, optimized.blob);
+    await job.blobBackup;
+}
+
+/** @param {object} job Queued exact-row photo and owner metadata. @returns {Promise<void>} Binary receipt and publication-ready state. */
+async function uploadRowPhotoAttachment(job) {
+    job.uploadController = new AbortController();
+    const detailPhoto = isQueuedDetailPhoto(job.prefix);
+    if (detailPhoto && !job.optimizedPhoto) {
+        const optimized = await optimizePhotoBlobForUpload(job.file, job.fileName, {mainOnly:false});
+        await retainPreparedRowPhoto(job, optimized);
+    }
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    if (job.status !== 'Uploading') setDrivePhotoAttachmentStatus(job,'Uploading');
+    const master = await prepareQueuedRowPhoto(job);
+    const nativeHeaders = SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix) ? await getQueuedRowPhotoHeaders(job) : null;
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    const identity = getRowPhotoUploadIdentity(job, master);
+    const nativeMaster = master && (SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix) || isDockSuspendDcRequestMirrorRow(job.item)) ? { UNIQUE_ID: identity.UNIQUE_ID } : null;
+    const uploaded = await uploadPhotoViaAppApi(job.prefix, job.file, job.fileName, job.file.type || 'image/jpeg', {
+        timeoutMs:detailPhoto ? 25000 : 4000,
+        signal:job.uploadController.signal, isCurrent:() => isCurrentDrivePhotoAttachment(job),
+        singleUploadAttempt:job.prefix !== 'dock-',
+        preparedPhoto:job.optimizedPhoto,
+        nativeMaster, nativeHeaders, sourceView:job.sourceView, onStorageUploaded:uploaded => acceptQueuedRowPhotoUpload(job, uploaded),
+        formFields:{...(job.formFields || {masterUid:identity.UNIQUE_ID,itemCode:identity.ITEMCODE,
+            locationCode:identity.LOCATIONCODE,lotCode:identity.LOTCODE}),...capturedPhotoSourceFields(job)}
+    });
+    acceptQueuedRowPhotoUpload(job, uploaded);
+    if (!uploaded.thumbnailUploads) return;
+    job.thumbnailSettlement = uploaded.thumbnailUploads.then(results => {
+        if (results.some(result => result.status === 'rejected')) {
+            globalThis.reportHandledRuntimeIssue?.('uploadRowPhotoAttachment','PHOTO_THUMBNAIL_UPLOAD_FAILED');
+        }
+    });
+    registerPendingPhotoUpload(job.item,job.prefix,job.thumbnailSettlement,true);
+    if (detailPhoto) globalThis.protectCameraPhotoUpload?.(job.thumbnailSettlement);
+}
+
+function capturedPhotoSourceFields(job) {
+    if (job.prefix!=='req-') return {};
+    return isDockSuspendDcRequestMirrorRow(job.item)
+        ? {suspendTagId:getDockSuspendDcRequestSourceUid(job.item)}
+        : {requestId:job.identity.UNIQUE_ID,queuedPhotoId:job.id};
+}
+
+/** @param {object} job Current owner’s photo attachment. @param {string} status Photo transfer or publication state. @returns {void} */
+function setDrivePhotoAttachmentStatus(job, status) {
+    if (!isCurrentDrivePhotoAttachment(job)) return;
+    job.status = status;
+    getPendingPhotoPreviewEntries(job.item, job.prefix).forEach(entry => {
+        if (entry.id === job.preview.id) Object.assign(entry, { status, uploadId:job.id, scope:job.scope, storageUrl:job.upload?.publicUrl });
+    });
+    refreshPendingPhotoUiForItem(job.item, job.prefix, status === 'Optimizing');
+}
+
+/** @param {string} [value] Stored CSV photo evidence. @returns {string[]} Photo URLs with data URL delimiters preserved. */
 function parsePhotoCsvValues(value = '') {
     return String(value || '').replace(/(data:image\/[^,]+),/gi, '$1\u0000').split(',')
         .map(entry => entry.replace('\u0000', ',').trim()).filter(Boolean);
 }
 
+/** @param {object} row Evidence row or linked projection. @returns {string} Exact linked row key, or an empty string when unverifiable. */
 function strictInventoryPhotoLocationKey(row) {
     if (!row || !canonicalInventorySameLot(row, row)) return '';
     const master = resolveCanonicalInventoryTarget(row, masterInventoryById, masterInventoryByItemCode);
@@ -16,6 +162,7 @@ function strictInventoryPhotoLocationKey(row) {
     return JSON.stringify([uid, part('ITEMCODE'), part('LOCATIONCODE'), canonicalInventoryLot(target)]);
 }
 
+/** @param {object} [row] Current inventory evidence. @param {object|null} [note] Confirmed location note. @returns {number} Current matched photo quantity. */
 function calculateLiveLocPhotoMatch(row = {}, note = null) {
     const number = (...values) => {
         for (const value of values) {
@@ -38,6 +185,7 @@ function calculateLiveLocPhotoMatch(row = {}, note = null) {
     return Math.max(0, Math.min(available, initial - Math.max(0, baseline - available)));
 }
 
+/** @param {string} uid Physical master row UID. @returns {boolean} Whether that row has a detached write still in progress. */
 function hasDetachedDrivePhotoWrite(uid) {
     for (const job of drivePhotoAttachments.values()) {
         if (job.identity.UNIQUE_ID === uid && job.running && job.commandRow?.__drivePhotoAbort) return true;
@@ -45,6 +193,7 @@ function hasDetachedDrivePhotoWrite(uid) {
     return false;
 }
 
+/** @param {object} item Current detail row. @param {string} prefix Evidence field prefix. @param {Blob} file Captured image. @returns {unknown} Queued upload result. */
 function queueDetailRowPhoto(item, prefix, file) {
     assertPhotoMutationSurface(prefix);
     const normalized = String(prefix || '').trim().toLowerCase();
@@ -55,6 +204,9 @@ function queueDetailRowPhoto(item, prefix, file) {
         if (owner !== item) mergeRequestPhotoFields(item, owner);
         item = owner;
     }
+    if (normalized !== 'req-' && canUnlockCompletedRow(item) && isProtectedSectionCompleted(normalized,item)) {
+        void unlockCanonicalInventoryRow(item,normalized);
+    }
     const fileName = buildInventoryRowPhotoFileName(item,file,{extension:'jpg'});
     return queueDrivePhotoAttachment(item,normalized,file,fileName);
 }
@@ -62,11 +214,6 @@ function queueDetailRowPhoto(item, prefix, file) {
 const ROW_PHOTO_TRANSFER_RETRY_DELAYS = [300, 800];
 const DETAIL_PHOTO_RETRY_DELAYS = [1000, 2500, 5000];
 const ROW_PHOTO_SAVE_RETRY_DELAYS = [300, 800, 1500];
-let detailPhotoTransferTail = Promise.resolve();
-
-function isQueuedDetailPhoto(prefix) {
-    return prefix === 'req-' || SECURE_DRIVE_EVIDENCE_PREFIXES.has(prefix);
-}
 
 function isRetryablePhotoTransfer(error) {
     if (error?.name === 'AbortError' || ['REQUEST_ABORTED', 'DATASET_READ_SCOPE_CHANGED'].includes(error?.code)) return false;
@@ -120,120 +267,6 @@ function resetPhotoAttachmentConflict(job, conflict) {
     return true;
 }
 
-function getRowPhotoUploadIdentity(job, master) {
-    if (!master) return job.identity;
-    return {
-        UNIQUE_ID: master.UNIQUE_ID || master.unique_id,
-        ITEMCODE: master.ITEMCODE || master.itemcode,
-        LOCATIONCODE: master.LOCATIONCODE || master.locationcode,
-        LOTCODE: master.LOTCODE || master.lotcode
-    };
-}
-
-async function resolveQueuedRowPhotoMaster(job, signal) {
-    if (job.prefix === 'req-' && isDockSuspendDcRequestMirrorRow(job.item)) {
-        return resolveSuspendPhotoMaster(job.item, signal);
-    }
-    return ['req-', 'dock-'].includes(job.prefix) ? findLinkedMasterRow(job.item) : null;
-}
-
-async function prepareQueuedRowPhoto(job) {
-    const cached = job.prefix === 'req-' ? findLinkedMasterRow(job.item) : null;
-    const masterUid = canonicalInventoryLinkedUid(job.item);
-    if (cached && canonicalInventorySameLot(job.item, cached)
-        && (!masterUid || masterUid === canonicalInventoryRowUid(cached))) return cached;
-    const controller = new AbortController();
-    const cancel = () => controller.abort(job.uploadController.signal.reason);
-    job.uploadController.signal.addEventListener('abort', cancel, {once:true});
-    const timeoutMs = job.prefix === 'req-' ? 25000 : 500;
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        return await waitForOperationalPrerequisite(() => resolveQueuedRowPhotoMaster(job, controller.signal), {
-            signal:controller.signal, current:() => isCurrentDrivePhotoAttachment(job), timeoutMs
-        });
-    } catch (error) {
-        if (controller.signal.aborted && !job.uploadController.signal.aborted) {
-            throw Object.assign(new Error('Photo row preparation timed out.'), {code:'TRANSPORT_TIMEOUT'});
-        }
-        throw error;
-    } finally {
-        clearTimeout(timer);
-        job.uploadController.signal.removeEventListener('abort', cancel);
-    }
-}
-
-function acceptQueuedRowPhotoUpload(job, uploaded) {
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    const publicUrl = normalizeStoragePublicUrl(uploaded.publicUrl);
-    if (!publicUrl) throw new Error('Photo upload did not return a saved photo.');
-    job.upload = {
-        publicUrl, fileName:String(uploaded.filePath || job.fileName).split('/').pop(),
-        filePath:uploaded.filePath, receipt:uploaded.receipt
-    };
-    setDrivePhotoAttachmentStatus(job,'Saving');
-}
-
-async function getQueuedRowPhotoHeaders(job) {
-    if (nativeAuthSessionActive && nativeAuthAccessToken && nativeAuthProfile?.id
-        && nativeAuthProfile.active !== false && !nativeAuthProfile.disabled_at
-        && String(nativeAuthProfile.username || '').trim().toLowerCase() === String(currentUser || '').trim().toLowerCase()) {
-        return {apikey:SUPABASE_KEY, Authorization:'Bearer ' + nativeAuthAccessToken};
-    }
-    return waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(), {
-        signal:job.uploadController.signal, current:() => isCurrentDrivePhotoAttachment(job), timeoutMs:25000
-    });
-}
-
-async function retainPreparedRowPhoto(job, optimized) {
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    await job.blobBackup;
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    job.optimizedPhoto = optimized;
-    job.blobBackup = retainDetailPhotoBlob(job, optimized.blob);
-    await job.blobBackup;
-}
-
-async function uploadRowPhotoAttachment(job) {
-    setDrivePhotoAttachmentStatus(job,'Uploading');
-    job.uploadController = new AbortController();
-    const detailPhoto = isQueuedDetailPhoto(job.prefix);
-    if (detailPhoto && !job.optimizedPhoto) {
-        const optimized = await optimizePhotoBlobForUpload(job.file, job.fileName, {mainOnly:false});
-        await retainPreparedRowPhoto(job, optimized);
-    }
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    const master = await prepareQueuedRowPhoto(job);
-    const nativeHeaders = SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix) ? await getQueuedRowPhotoHeaders(job) : null;
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    const identity = getRowPhotoUploadIdentity(job, master);
-    const nativeMaster = master && SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix) ? { UNIQUE_ID: identity.UNIQUE_ID } : null;
-    const uploaded = await uploadPhotoViaAppApi(job.prefix, job.file, job.fileName, job.file.type || 'image/jpeg', {
-        timeoutMs:detailPhoto ? 25000 : 4000,
-        signal:job.uploadController.signal, isCurrent:() => isCurrentDrivePhotoAttachment(job),
-        singleUploadAttempt:job.prefix !== 'dock-',
-        preparedPhoto:job.optimizedPhoto,
-        nativeMaster, nativeHeaders, sourceView:job.sourceView, onStorageUploaded:uploaded => acceptQueuedRowPhotoUpload(job, uploaded),
-        formFields:{...(job.formFields || {masterUid:identity.UNIQUE_ID,itemCode:identity.ITEMCODE,
-            locationCode:identity.LOCATIONCODE,lotCode:identity.LOTCODE}),...capturedPhotoSourceFields(job)}
-    });
-    acceptQueuedRowPhotoUpload(job, uploaded);
-    if (!uploaded.thumbnailUploads) return;
-    job.thumbnailSettlement = uploaded.thumbnailUploads.then(results => {
-        if (results.some(result => result.status === 'rejected')) {
-            globalThis.reportHandledRuntimeIssue?.('uploadRowPhotoAttachment','PHOTO_THUMBNAIL_UPLOAD_FAILED');
-        }
-    });
-    registerPendingPhotoUpload(job.item,job.prefix,job.thumbnailSettlement,true);
-    if (detailPhoto) globalThis.protectCameraPhotoUpload?.(job.thumbnailSettlement);
-}
-
-function capturedPhotoSourceFields(job) {
-    if (job.prefix!=='req-') return {};
-    return isDockSuspendDcRequestMirrorRow(job.item)
-        ? {suspendTagId:getDockSuspendDcRequestSourceUid(job.item)}
-        : {requestId:job.identity.UNIQUE_ID,queuedPhotoId:job.id};
-}
-
 async function persistQueuedRowPhoto(job) {
     return retryPhotoOperation(job, () => {
         const conflict = job.commandRow?.__driveEvidenceConflict;
@@ -274,11 +307,11 @@ function runRowPhotoAttachmentWithRetry(job) {
         return enqueueRowPhotoSave(job, retryPhotoOperation(job, upload, ROW_PHOTO_TRANSFER_RETRY_DELAYS, isRetryablePhotoTransfer));
     }
     const transfer = () => retryPhotoOperation(job, upload, DETAIL_PHOTO_RETRY_DELAYS, isRetryableDetailPhotoTransfer);
-    const uploaded = detailPhotoTransferTail.then(transfer);
-    detailPhotoTransferTail = Promise.allSettled([uploaded]).then(() => job.thumbnailSettlement);
+    const uploaded = runDetailPhotoTransfer(transfer);
     return enqueueRowPhotoSave(job, uploaded);
 }
 
+/** @param {string} id Pending photo attachment ID. @returns {boolean} False after handling a retry interaction. */
 function retryDrivePhotoAttachment(id) {
     const job = drivePhotoAttachments.get(id);
     if (!job || job.running || !isCurrentDrivePhotoAttachment(job)) return false;
@@ -286,7 +319,7 @@ function retryDrivePhotoAttachment(id) {
     if (conflict && !resetPhotoAttachmentConflict(job,conflict)) return false;
     if (!isPhotoMutationSurface(job.prefix,job.sourceView)) return false;
     if (job.status === 'Save failed') { job.upload = null; job.commandRow = null; job.payload = null; }
-    setDrivePhotoAttachmentStatus(job,'Uploading');
+    setDrivePhotoAttachmentStatus(job,isQueuedDetailPhoto(job.prefix) && !job.optimizedPhoto ? 'Optimizing' : 'Uploading');
     job.running = true;
     const run = runRowPhotoAttachmentWithRetry(job);
     job.promise = run;
@@ -308,61 +341,18 @@ function getScopedDetailRowPhotoJobs(item, prefix) {
         && String(job.identity.UNIQUE_ID) === uid && (!prefix || job.prefix === prefix));
 }
 
+/** @param {object} item Captured evidence row. @param {string} [prefix] Evidence editor prefix. @returns {Promise[]} Current owner’s matching photo jobs. */
 function getDetailRowPhotoUploadPromises(item, prefix = '') {
     return getScopedDetailRowPhotoJobs(item, prefix).map(job => job.promise).filter(Boolean);
 }
 
+/** @param {object} item Request row. @returns {string[]} Matching photo intent IDs owned by the active account. */
 function getQueuedRequestPhotoIds(item) {
     return getScopedDetailRowPhotoJobs(item,'req-').map(job => job.id);
 }
 
+/** @param {object} item Captured evidence row. @param {string} [prefix] Evidence editor prefix. @returns {boolean} Whether matching jobs or pending previews remain. */
 function hasUnsettledDetailRowPhotos(item, prefix = '') {
     return getScopedDetailRowPhotoJobs(item, prefix).length > 0
         || getPendingPhotoPreviewEntries(item, prefix).some(entry => entry.status !== 'Uploaded');
-}
-
-function setDrivePhotoAttachmentStatus(job, status) {
-    if (!isCurrentDrivePhotoAttachment(job)) return;
-    job.status = status;
-    getPendingPhotoPreviewEntries(job.item, job.prefix).forEach(entry => {
-        if (entry.id === job.preview.id) Object.assign(entry, { status, uploadId:job.id, scope:job.scope, storageUrl:job.upload?.publicUrl });
-    });
-    refreshPendingPhotoUiForItem(job.item, job.prefix);
-}
-
-async function uploadPhotoViaAppApi(prefix = 'default', blob = null, fileName = 'photo.jpg', contentType = 'image/jpeg', options = {}) {
-    if (!blob) throw new Error('Missing photo file.');
-    const hasDirectFallback = hasDirectSupabaseWriteFallbackConfigured();
-    assertPhotoMutationSurface(prefix,options.sourceView);
-    const useNativeUpload = (nativeAuthSessionActive && SECURE_DRIVE_EVIDENCE_PREFIXES.has(prefix)) || !APP_API_DB_WRITE_PROXY_ENABLED || (hasDirectFallback && isAppApiWriteProxyTemporarilyUnavailable());
-    const nativeEvidenceUpload = (nativeAuthSessionActive && options.nativeMaster) || (useNativeUpload && SECURE_DRIVE_EVIDENCE_PREFIXES.has(prefix));
-    const optimized = options.preparedPhoto || await optimizePhotoBlobForUpload(blob, fileName, {mainOnly:false});
-    if (options.signal?.aborted || (options.isCurrent && !options.isCurrent())) throw Object.assign(new Error('Photo session changed.'), { code: 'REQUEST_ABORTED' });
-    blob = optimized.blob || blob;
-    contentType = optimized.contentType || contentType;
-    const safeFileName = String(optimized.fileName || fileName || 'photo.jpg').trim() || 'photo.jpg';
-    const formData = new FormData();
-    formData.append('prefix', String(prefix || 'default').trim() || 'default');
-    formData.append('uploadContract', 'plant-photo-v2');
-    formData.append('fileName', safeFileName);
-    formData.append('file', blob, safeFileName);
-    if (optimized.thumbnail144Blob) formData.append('thumbnail144', optimized.thumbnail144Blob, safeFileName);
-    if (optimized.thumbnail320Blob) formData.append('thumbnail320', optimized.thumbnail320Blob, safeFileName);
-    formData.append('displayWidth', String(optimized.width || 0));
-    formData.append('displayHeight', String(optimized.height || 0));
-    formData.append('thumbnail144Width', String(optimized.thumbnail144Width || 0));
-    formData.append('thumbnail144Height', String(optimized.thumbnail144Height || 0));
-    formData.append('thumbnail320Width', String(optimized.thumbnail320Width || 0));
-    formData.append('thumbnail320Height', String(optimized.thumbnail320Height || 0));
-    if (options && options.formFields && typeof options.formFields === 'object') {
-        Object.entries(options.formFields).forEach(([key, value]) => {
-            const safeKey = String(key || '').trim();
-            if (safeKey && value !== null && typeof value !== 'undefined') formData.append(safeKey, String(value));
-        });
-    }
-    const payload = await sendPreparedRowPhotoUpload(formData, nativeEvidenceUpload, options);
-    if (!payload || payload.ok !== true || !payload.publicUrl) {
-        throw new Error(String(payload && (payload.error || payload.message) || 'Secure photo upload failed.'));
-    }
-    return payload;
 }

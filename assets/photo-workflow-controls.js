@@ -24,7 +24,7 @@ function updateTaskDetailQuickCameraState(sourceView = activeDetailSourceView ||
     }
     const prefix = tabPrefix || (isRequestContext ? 'req-' : getTaskDetailQuickPhotoPrefix(item, activeTaskTab, safeSourceView));
     const canCapture = prefix === 'ncr-' ? canEditNcrWorkflow(item) : canEditRowDetails(prefix, item);
-    if (!prefix || !isPhotoMutationSurface(prefix,safeSourceView) || !canCapture) {
+    if (!prefix || prefix === 'req-' || !isPhotoMutationSurface(prefix,safeSourceView) || !canCapture) {
         wrapper.classList.add('hidden');
         wrapper.classList.remove('task-detail-camera-quick--request');
         input.dataset.detailPhotoPrefix = '';
@@ -38,7 +38,6 @@ function updateTaskDetailQuickCameraState(sourceView = activeDetailSourceView ||
 
 function applyCameraPermissions(sourceView, taskContextItem = activeItem) {
     const safeSourceView = String(sourceView || '').trim().toLowerCase();
-    document.body.dataset.photoMutationSource = safeSourceView;
     document.body.dataset.photoMutationSource = safeSourceView;
     const camSsn = document.getElementById('camera-btn-ssn');
     const camLsn = document.getElementById('camera-btn-lsn');
@@ -88,9 +87,6 @@ async function handlePhotoUpload(input, prefix) {
         return;
     }
     const itemToUpload = activeItem;
-    if ((isIOSDevice() || isStandaloneApp()) && document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) {
-        document.activeElement.blur();
-    }
     if (navigator.onLine === false && !['ssn-','lsn-','na-','req-','dock-'].includes(prefix)) {
         showToast('Offline', 'No service. Photo could not upload.', true);
         input.value = '';

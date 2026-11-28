@@ -3,12 +3,12 @@ function setHomeTab(tab = 'dashboard') {
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_TABLE_MANAGEMENT_VIEW) return openManagerTableManagement();
     if (requestedTab === 'action-discrepancy') return openManagerTableManagement(requestedTab);
     if (requestedTab === MANAGER_SALES_REPS_VIEW) return openManagerSalesRepsModule();
+    if (!managerTableManagementDirectOpen && requestedTab===MANAGER_ACCESS_CONTROL_VIEW) return openDirectManagerUserDirectory();
     if (!managerTableManagementDirectOpen && typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(requestedTab)) return openManagerTableManagement(getManagerTableManagementKey(requestedTab));
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return openManagerTableManagement('assigned-items');
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_COMPANY_DIRECTORY_VIEW) return openManagerTableManagement('company-directory');
     if (!managerTableManagementDirectOpen && requestedTab === ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW) return openManagerTableManagement('inquiry-coverage');
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_CUSTOMER_REP_MAP_VIEW) return openManagerTableManagement('customer-assignments');
-    if (!managerTableManagementDirectOpen && requestedTab === MANAGER_ACCESS_CONTROL_VIEW) return openManagerTableManagement('user-role-access');
     if (requestedTab === 'hours' && canAccessView('hours')) {
         activeHomeTab = 'dashboard';
         selectedProductivityUser = '';
@@ -23,10 +23,15 @@ function setHomeTab(tab = 'dashboard') {
     if (nextTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) scheduleAssignedItemsChrome();
     else globalThis.renderHomeOrManagersNow(true);
     if (typeof syncHomeDashboardBodyMode === 'function') syncHomeDashboardBodyMode();
+    syncManagersHeaderChrome();
+    syncGlobalHeaderChrome({reason:'manager-module',force:true});
     return false;
 }
 
 function resolveAllowedHomeTab(requestedTab) {
+    if (nativeAuthSessionActive && bloomscapesWorkflowTab(requestedTab)) return requestedTab;
+    if (requestedTab === BLOOMSCAPES_ARCHITECTURE_TAB &&
+        canViewBloomscapesArchitecture(currentUser, nativeAuthProfile, nativeAuthSessionActive)) return requestedTab;
     if (requestedTab === MANAGER_RUNTIME_WATCHDOG_VIEW && ['dylan_collyge', 'megan_kelly', 'jd_jones'].includes(String(currentUser || '').trim().toLowerCase())) return MANAGER_RUNTIME_WATCHDOG_VIEW;
     if (requestedTab === 'productivity' && canViewProductivityHome()) return 'productivity';
     if (requestedTab === MANAGER_APPROVAL_HOME_VIEW && getManagersToolAccess().canViewApproval) return MANAGER_APPROVAL_HOME_VIEW;
@@ -113,6 +118,7 @@ function enterNextHomeTab(previousTab, nextTab) {
 }
 
 function hydrateNextHomeTab(nextTab) {
+    if (bloomscapesFarmWorkspaceSelection(nextTab)) return;
     if (isManagerApprovalTab(nextTab)) {
         ensureDatasetLoaded('master', 'full').then(() => scheduleManagersRender(true)).catch(() => {});
         if (isNcrApprovalTaskView(nextTab)) scheduleNcrApprovalTaskRowsRefresh(nextTab, { force: true });
@@ -154,62 +160,6 @@ function hydrateNextHomeTab(nextTab) {
     }
     if (nextTab === MANAGER_DELIVERY_RECOVERY_VIEW) loadRequestDeliveryRecoveryQueue(false).catch(() => {});
     if (nextTab === MANAGER_SEASON_PRIORITY_VIEW) loadManagerSeasonPriority(true);
-}
-
-function hydrateAssignedItemsHomeTab() {
-    const loadAssignmentSources = () => {
-        if (activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW || !canViewAssignedItemsExport()) return;
-        const ready = () => { refreshAssignedItemLookups(); scheduleHydratedViewRender('managers'); };
-        refreshAssignedItemLookups();
-        void loadManagerItemcodeDefaultOwners();
-        ensureDatasetLoaded('master', 'full', { preserveRequestedMode: true })
-            .then(ready).catch(() => {});
-        ensureDatasetLoaded('warehouseAssignedItems', 'full', {
-            force: !warehouseAssignedItemsInventory.length,
-            bypassLiveSyncCoordinator: !warehouseAssignedItemsInventory.length,
-            retryOnCancellation: !warehouseAssignedItemsInventory.length,
-            preserveRequestedMode: true
-        }).then(ready).catch(() => {});
-    };
-    if (getManagerAssignedColumnState().opening) requestAnimationFrame(() => setTimeout(loadAssignmentSources, 0));
-    else loadAssignmentSources();
-}
-
-
-function resolveManagerAssignedOwnerEvidence(row, state, useMaster) {
-    const code = buildManagerEvalAssignmentKey(row.ITEMCODE || row.itemcode);
-    const ledger = state.defaultOwnersByCode?.get(code);
-    const exact = useMaster ? getWarehouseAssignedRowForItem(row) : row;
-    const exactDefault = exact?.default_assignedto ?? exact?.DEFAULT_ASSIGNEDTO;
-    const mirrorDefault = row.default_owner ?? row.DEFAULT_OWNER ?? row.default_assignedto ?? row.DEFAULT_ASSIGNEDTO;
-    const mirrorWorker = row.effective_worker ?? row.EFFECTIVE_WORKER ?? row.assignedto ?? row.ASSIGNEDTO;
-    const revision = Number(exact?.default_revision ?? exact?.DEFAULT_REVISION ?? row.default_revision ?? row.DEFAULT_REVISION ?? 0);
-    const ledgerCurrent = ledger && Number(ledger.revision || 0) >= revision;
-    const owner = ledgerCurrent ? ledger.assignedto ?? '' : exactDefault ?? mirrorDefault ?? '';
-    const exactWorker = exact?.assignedto ?? exact?.ASSIGNEDTO;
-    const pending = state.defaultPending?.has(code) === true;
-    const zone = exact ? isManagerEvalZoneAssignment(exact) || (pending && exact.ASSIGNMENT_REASON === 'zone_zoe')
-        : mirrorWorker === 'zoe_green' && mirrorWorker !== mirrorDefault;
-    const worker = zone ? (pending ? 'zoe_green' : exactWorker ?? mirrorWorker)
-        : ledgerCurrent && exact ? owner : exactWorker ?? mirrorWorker;
-    const known = useMaster || !!exact || mirrorWorker != null;
-    const exactReason = exact?.assignment_reason ?? exact?.ASSIGNMENT_REASON;
-    const reason = zone ? exactReason || 'zone_zoe' : exactReason ?? row.assignment_reason ?? (owner ? 'itemcode_default' : 'unassigned');
-    return { owner, worker: worker ?? owner, revision: ledgerCurrent ? Number(ledger.revision || 0) : revision, zone, known, reason };
-}
-
-function projectManagerAssignedOwnerRow(row, index, state, useMaster) {
-    const evidence = resolveManagerAssignedOwnerEvidence(row, state, useMaster);
-    if (!evidence.known) return null;
-    const draft = state.defaultDrafts?.[buildManagerEvalAssignmentKey(row.ITEMCODE || row.itemcode)];
-    const hasDraft = draft && !draft.error;
-    const owner = hasDraft ? draft.assignedto : evidence.owner;
-    const worker = hasDraft && !evidence.zone ? owner : evidence.worker;
-    const uid = String(row.MASTER_UNIQUE_ID || row.master_unique_id || (useMaster ? row.UNIQUE_ID || row.unique_id : '') || '');
-    return normalizeWarehouseAssignedItemRow({ ...row, MASTER_UNIQUE_ID: uid, master_unique_id: uid,
-        ASSIGNEDTO: worker, assignedto: worker, effective_worker: worker, DEFAULT_ASSIGNEDTO: owner, default_assignedto: owner,
-        DEFAULT_REVISION: evidence.revision, default_revision: evidence.revision, assignment_reason: evidence.reason,
-        zone_override_active: evidence.zone }, index);
 }
 
 function appendManagerAssignedCandidateGroup(groups, lists, total) {
@@ -288,4 +238,11 @@ function scheduleAssignedItemsChrome() {
             globalThis.renderHomeOrManagersNow(true);
         }
     }, 0));
+}
+
+function openDirectManagerUserDirectory() {
+    managerTableManagementSelection='';
+    managerTableManagementDirectOpen=true;
+    try {return setHomeTab(MANAGER_ACCESS_CONTROL_VIEW);}
+    finally {managerTableManagementDirectOpen=false;}
 }

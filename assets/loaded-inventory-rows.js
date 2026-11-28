@@ -59,6 +59,7 @@ function publishLoadedOfficeInventory(res, hasMaster) {
 }
 
 let suspendSocDisplayIdentity = null;
+const loadedSocHydrationReceipts = new WeakMap();
 
 function getSuspendSocDisplayIdentity() {
     return JSON.stringify([getSupabaseReadIdentityScope(), appAccessSnapshotState.snapshot?.dataPermissionVersion || '']);
@@ -69,16 +70,38 @@ function getSuspendSocDisplayRows() {
     return socInventory;
 }
 
+function loadedSocHydrationKey(res) {
+    if (!res._verifiedLiveSync || res._fromCache || !res._locOnHandReceiptRevision) return '';
+    const owner=getSupabaseReadIdentityScope(), permission=res._locOnHandReceiptPermission;
+    if (!permission || owner!==res._locOnHandReceiptScope || permission!==appAccessSnapshotState.snapshot?.dataPermissionVersion
+        || hasProductionLiveSyncDraft() || confirmedDriveEvidenceRows.size || Object.keys(getPendingEditsCache()).length) return '';
+    const master=getDatasetState('master'), revision=String(res._locOnHandReceiptRevision);
+    if (!/^[1-9]\d*$/.test(revision) || master.fieldCoverage!=='full' || !master.fullLoaded
+        || master.rowCompleteness!=='complete' || !master.liveVerifiedScope || master.liveVerifiedPermission!==permission
+        || String(master.liveVerifiedRevision)!==revision) return '';
+    return JSON.stringify([owner,permission,master.liveVerifiedScope,currentMasterPreparationSeasonKey(),revision]);
+}
+
+function publishLoadedSocRows(res,key) {
+    const previous=loadedSocHydrationReceipts.get(socInventory);
+    const incoming=Object.hasOwn(res,'socData');
+    if (!incoming && key && previous?.key===key && previous.raw===socRawSourceRows
+        && previous.count===socInventory.length) return;
+    if (incoming) {
+        socRawSourceRows = cloneDockSourceRows(res.socData || []);
+        socRawSourceRowsReady = true;
+        suspendSocDisplayIdentity = getSuspendSocDisplayIdentity();
+    }
+    const source = incoming ? cloneDockSourceRows(socRawSourceRows)
+        : buildDockSourceRowsForMasterRefresh(socRawSourceRows,socInventory);
+    socInventory = hydrateDockSourceRows(source);
+}
+
 function publishLoadedDockInventory(res, hasMaster) {
+    const hasSoc=Object.hasOwn(res,'socData');
+    const key=(hasSoc || hasMaster) ? loadedSocHydrationKey(res) : '';
     if (Object.hasOwn(res,'socData') || (hasMaster && socRawSourceRowsReady)) {
-        if (Object.hasOwn(res,'socData')) {
-            socRawSourceRows = cloneDockSourceRows(res.socData || []);
-            socRawSourceRowsReady = true;
-            suspendSocDisplayIdentity = getSuspendSocDisplayIdentity();
-        }
-        const socSource = Object.hasOwn(res,'socData') ? cloneDockSourceRows(socRawSourceRows)
-            : buildDockSourceRowsForMasterRefresh(socRawSourceRows, socInventory);
-        socInventory = hydrateDockSourceRows(socSource);
+        publishLoadedSocRows(res,key);
     }
     if (Object.hasOwn(res,'suspendTagData') || (hasMaster && suspendTagRawSourceRowsReady && suspendTagInventoryScope === getSupabaseReadIdentityScope())) {
         if (Object.hasOwn(res,'suspendTagData')) {
@@ -90,6 +113,14 @@ function publishLoadedDockInventory(res, hasMaster) {
                 suspendTagInventory, isDockSuspendDcRequestSource);
         suspendTagInventory = uniquePhysicalSuspendTags(hydrateDockSourceRows(suspendTagSource).filter(isDockSuspendDcRequestSource));
         suspendTagInventoryScope = getSupabaseReadIdentityScope();
+    }
+    suspendTagRawSourceRows = filterBloomscapesSuspendSnapshot(suspendTagRawSourceRows || [],res);
+    suspendTagInventory = filterBloomscapesSuspendSnapshot(suspendTagInventory || [],res);
+    const unfilteredCount=socInventory.length;
+    socInventory = filterBloomscapesSuspendSnapshot(socInventory,res);
+    if (key && socRawSourceRowsReady && socInventory.length===unfilteredCount
+        && suspendSocDisplayIdentity===getSuspendSocDisplayIdentity()) {
+        loadedSocHydrationReceipts.set(socInventory,{key,raw:socRawSourceRows,count:unfilteredCount});
     }
 }
 
@@ -129,4 +160,53 @@ function publishLoadedCustomerInventory(res) {
     if (Object.hasOwn(res,'avHotPriceKeysData')) {
         normalizeAvHotPriceKeyRows(res.avHotPriceKeysData || []);
     }
+}
+
+function hydrateReserveInventoryRow(item, idx, resolveMaster = findLinkedMasterRow) {
+    const reserveFieldKeys = Object.keys(item || {}).filter((key) => String(key || '').trim() !== '');
+    item.DOM_ID='res_'+idx;
+    item.UNIQUE_ID=item.UNIQUE_ID||'res_uid_'+idx;
+    const masterItem=resolveMaster(item);
+    item.CUSTOMERNAME=item.CUSTOMERNAME||item.CUSTOMER||'Unknown Customer';
+    item.CONSIGNEENAME=item.CONSIGNEENAME||item.CONSIGNEE||'';
+    item.SALESREPNAME=item.SALESREPNAME||item.SALESREP||item['SALES_REP']||'Unknown Rep';
+    item.COMMONNAME=firstNonEmptyValue(item.COMMONNAME, item.DESCRIPTION, item.PLANT_NAME, item.ITEMCODE, 'Unknown');
+    item.CONTSIZE=firstNonEmptyValue(item.CONTSIZE, item.ITEMSPEC, item.contsize, '-');
+    item.LOCATIONCODE=firstNonEmptyValue(item.LOCATIONCODE, item.LOCATION, 'No Loc');
+    item.ITEMCODE=firstNonEmptyValue(item.ITEMCODE, item.itemcode, '-');
+    item.LOTCODE=firstNonEmptyValue(item.LOTCODE, item.lotcode, '-');
+    item.PTRAVAILABLE=firstNonEmptyValue(item.PTRAVAILABLE, item.ptravailable, 0);
+    item.SEASONSUPPLY=firstNonEmptyValue(item.SEASONSUPPLY, item.SEASON_SUPPLY, item.season_supply, 0);
+    item.PRIORITY=firstNonEmptyValue(item.PRIORITY, item.priority, '-');
+    if(masterItem){
+        syncMasterFieldsToRequestRow(masterItem, item);
+        item.APP_TAB_ASSIGNMENT = firstNonEmptyValue(item.APP_TAB_ASSIGNMENT, masterItem.APP_TAB_ASSIGNMENT);
+    }
+    repairDisplayFieldsOnRow(item);
+    normalizeRowPhotoFields(item);
+    item._reserveSourceFieldKeys = reserveFieldKeys;
+    item._search=`${item.COMMONNAME||''} ${item.CUSTOMERNAME||''} ${item.ITEMCODE||''}`.toLowerCase();
+    item._searchCandidates = null;
+    item._searchPrimaryStarts = null;
+    item._searchWordStarts = null;
+    item._searchProfileWordStarts = null;
+    return item;
+}
+
+
+function hydrateDockSourceRows(rows = [], resolveMaster = findLinkedMasterRow) {
+    return rows.map(item => {
+        normalizeSocDockRowAliases(item);
+        const sourceUid = normalizeDockIssueSourceUniqueId(firstNonEmptyValue(item && item.DOCK_ISSUE_SOURCE_UID, item && item.UNIQUE_ID, item && item.unique_id, ''));
+        const masterItem = resolveMaster(item);
+        if (masterItem) {
+            syncMasterFieldsToRequestRow(masterItem, item);
+            item.APP_TAB_ASSIGNMENT = firstNonEmptyValue(item.APP_TAB_ASSIGNMENT, masterItem.APP_TAB_ASSIGNMENT);
+            normalizeSocDockRowAliases(item);
+        }
+        stampDockIssueSourceIdentity(item, { sourceUid });
+        normalizeRowPhotoFields(item);
+        buildSearchIndex(item);
+        return item;
+    }).filter(item => isEvalScopedDataRowVisibleToCurrentUser(item));
 }

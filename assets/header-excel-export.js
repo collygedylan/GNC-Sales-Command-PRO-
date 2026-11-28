@@ -2,6 +2,10 @@ function inventoryExcelBarHtml(scope) {
     const state = getInventoryExcelState(scope);
     const fields = getVisibleInventoryExcelFields(scope);
     const headers = fields.map(([key, label]) => renderInventoryExcelHeader(scope, state, key, label));
+    if (['request','suspend','inventory'].includes(scope)) return headers.join('');
+    if (scope==='drive') return headers[0]
+        +'<details class="bloomscapes-extra-filters"><summary>More filters</summary><div class="inventory-excel-fields">'
+        +headers.slice(1).join('')+'</div><div data-excel-popover></div></details>';
     const chips = fields.filter(([key]) => state.filters[key]).map(([key, label]) =>
         '<button type="button" data-field="' + key + '" onclick="return clearInventoryExcelFilter(\'' + scope + '\',this.dataset.field)">'
         + escapeHtml(label) + ': ' + state.filters[key].size + ' ×</button>');
@@ -10,6 +14,8 @@ function inventoryExcelBarHtml(scope) {
 }
 
 function renderInventoryExcelHeader(scope, state, key, label) {
+    if (scope === 'docks' && ['commonname','contsize'].includes(key)) return renderBloomscapesCountedSelect(scope,state,key,label);
+    if (key==='username' || key==='view') return renderBloomscapesCountedSelect(scope,state,key,label);
     const summary = (state.filters[key] ? state.filters[key].size + ' selected' : 'All') + ' ▾';
     const title = escapeHtml(label);
     const trigger = '<button type="button" data-field="' + key + '" onclick="return openInventoryExcelFilter(\'' + scope + '\',this.dataset.field';
@@ -35,51 +41,72 @@ function getHeaderExcelExportCommand(view) {
     if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return exportManagerEvalReport2ToExcel;
     if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return exportManagerEvalReportToExcel;
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return exportManagerAssignedItemsToExcel;
-    if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) return exportSelectedManagerTable;
     if (isManagerApprovalTab(activeHomeTab)) return () => exportManagerReportSurface('approval',getManagerModuleMeta(activeHomeTab).label);
     return getManagerTableExcelCommand();
 }
 
-function exportSelectedManagerTable() {
-    return getManagerTableExcelCommand()?.() ?? false;
-}
-
 function syncHeaderExcelExport(view) {
     scheduleAssignedItemsPrewarm();
+    syncBloomscapesLegacySubview(view);
     const button = document.getElementById('global-excel-export');
     if (!button) return;
-    if (button.parentElement) button.parentElement.dataset.exportView = view || '';
-    button.hidden = !getHeaderExcelExportCommand(view);
+    if (button.dataset.exportView !== view) {
+        button.dataset.exportView = view || '';
+        setExcelExportFeedback('');
+    }
+    const command = getHeaderExcelExportCommand(view);
+    button.hidden = !command;
+    if (command?.source) command.source.dataset.bloomExportSource = '';
     if (view !== 'av') button.removeAttribute('title');
 }
 
 function exportActiveHeaderRows() {
-    const command = getHeaderExcelExportCommand(getCurrentVisibleViewId());
+    const view = getCurrentVisibleViewId();
+    const command = getHeaderExcelExportCommand(view);
     if (!command) {
         showToast('Export to Excel', 'Open a table or report to export.');
         return false;
     }
+    const owner = getSupabaseReadIdentityScope(), navigation = navTransitionSeq;
+    const current = () => getCurrentVisibleViewId() === view && getSupabaseReadIdentityScope() === owner
+        && navTransitionSeq === navigation;
     setExcelExportFeedback('Exporting…', true);
-    requestAnimationFrame(() => setTimeout(() => runActiveExcelExport(command), 0));
+    requestAnimationFrame(() => setTimeout(() => runActiveExcelExport(command, view, current), 0));
     return false;
 }
 
-async function runActiveExcelExport(command) {
+async function runActiveExcelExport(command, view, current) {
     try {
-        await command();
+        if (!current()) return;
+        if (view === 'drive' || view === 'av') {
+            if (!await prepareBloomInventoryExport(view, current)) return;
+        }
+        if (current()) await command();
     } catch (error) {
+        if (!current()) return;
         setExcelExportFeedback('Export failed — retry');
         showToast('Export Failed', String(error?.message || error), true);
     } finally {
         const button = document.getElementById('global-excel-export');
-        if (button) button.disabled = false;
+        if (button && current()) button.disabled = false;
     }
 }
 
-function rememberOperationalExport(view, rows) {
+async function prepareBloomInventoryExport(view, current) {
+    if (!isMasterFullProjectionReady()) await ensureMasterFullProjection('exporting ' + view + ' data');
+    if (!current()) return false;
+    if (hasCurrentInventoryExportReceipt(view)) return true;
+    await getProductionLiveSyncCoordinator()?.check('bloom-excel-export');
+    if (!current()) return false;
+    if (hasCurrentInventoryExportReceipt(view)) return true;
+    setExcelExportFeedback('Current data is still syncing. Try export again when it is ready.');
+    return false;
+}
+
+function rememberOperationalExport(view, rows, compare = null) {
     const root = document.getElementById('view-' + view);
     if (!root) return;
-    root.agdataExport = { owner:getSupabaseReadIdentityScope(), tab:view === 'request' ? activeReqTab : dockViewMode, rows };
+    root.agdataExport = { owner:getSupabaseReadIdentityScope(), tab:view === 'request' ? activeReqTab : dockViewMode, rows, compare };
 }
 
 function exportOperationalRows(view) {
@@ -99,7 +126,8 @@ function exportOperationalRows(view) {
         { label: 'Status', value: row => row.ORDER_STATUS || row.REQ_STATUS || row.status || '' }
     );
     if (view === 'request') columns.push(...buildQueueMetricExportColumns(activeReqTab === 'suspend-tag'));
-    downloadExcelWorkbook(columns, current.rows, view === 'docks' ? 'Docks' : 'Que', '', 'operational-' + view, null, { exactColumns: true });
+    const rows=current.compare ? current.rows.slice().sort(current.compare) : current.rows;
+    downloadExcelWorkbook(columns, rows, view === 'docks' ? 'Docks' : 'Que', '', 'operational-' + view, null, { exactColumns: true });
     return false;
 }
 
@@ -122,20 +150,22 @@ function buildQueueMetricExportColumns(suspend) {
 function mountGlobalHeaderChrome(chromeState, { searchRow, title, searchSlot, inlineTitle, homeIdentityOnly, keepSearchMounted }) {
     const headerUser = document.getElementById('header-user');
     const headerVersion = document.getElementById('header-version');
-    if (headerUser) headerUser.innerText = currentUserDisplay || currentUser || 'User';
-    if (headerVersion) headerVersion.innerText = `AgData v${APP_VERSION}`;
-    syncGoogleScriptButton();
-    if (title) title.innerText = chromeState.resolvedTitle;
+    const userLabel = currentUserDisplay || currentUser || 'User';
+    const versionLabel = `AgData v${APP_VERSION}`;
+    if (headerUser && headerUser.textContent !== userLabel) headerUser.textContent = userLabel;
+    if (headerVersion && headerVersion.textContent !== versionLabel) headerVersion.textContent = versionLabel;
+    if (chromeState.currentView === 'home') syncGoogleScriptButton();
+    if (title && title.textContent !== chromeState.resolvedTitle) title.textContent = chromeState.resolvedTitle;
     lastGlobalHeaderChromeSignature = chromeState.signature;
     if (!keepSearchMounted) {
         restoreGlobalHeaderSearchContainers();
-        if (searchSlot) clearNodeChildren(searchSlot);
+        if (searchSlot?.firstChild) searchSlot.replaceChildren();
     }
     if (homeIdentityOnly) {
         syncGlobalHeaderSearchOwnership(null);
         if (searchSlot) searchSlot.classList.add('hidden');
         if (inlineTitle) inlineTitle.classList.add('hidden');
-        if (searchRow) searchRow.classList.add('hidden');
+        if (searchRow) searchRow.classList.remove('hidden');
     } else if (searchSlot && chromeState.searchContainer && chromeState.searchVisible) {
         if (searchRow) searchRow.classList.remove('hidden');
         searchSlot.classList.remove('hidden');
@@ -166,13 +196,17 @@ function exportSmartMoveRows() {
 }
 
 function getAdditionalViewExportCommand(view) {
+    if (view === 'time-cards') return null;
     const scope = view === 'shear-list' ? 'shear' : '';
     if (scope) return () => exportInventoryExcelScope(scope, view);
     const root = document.getElementById('view-' + view);
     const control = Array.from(root?.querySelectorAll('button') || []).find(button =>
         button.id !== 'global-excel-export' && !button.closest('.hidden')
         && /export.*(?:excel|csv)|excel.*export/i.test(button.textContent));
-    return control ? () => control.click() : null;
+    if (!control || control.disabled) return null;
+    const command = () => control.click();
+    command.source = control;
+    return command;
 }
 
 async function exportManagerReportSurface(surface, title) {
@@ -186,7 +220,7 @@ async function exportManagerReportSurface(surface, title) {
 
 function exportHlCurrentRows() {
     if (!canUseHlOrder()) return false;
-    return exportObjectRows('HL Order ' + hlOrderTab, getHlExcelRows());
+    return exportObjectRows('PO Management ' + hlOrderTab, getHlExcelRows());
 }
 
 function exportInventoryExcelScope(scope, title) {

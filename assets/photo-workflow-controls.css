@@ -7,3 +7,119 @@ body:not([data-photo-mutation-source="drive"]):not([data-photo-mutation-source="
  label:has(input[type=file][accept*="image"]),input[type=file][accept*="image"],
  [onclick*="retryDrivePhotoAttachment"],[onclick*="promptPhotoDelete"]
 ) {display:none!important}
+
+html body.ops-precision-pilot #view-detail .av-note-dropdown-panel:not(.hidden) {
+  width: 100% !important;
+  min-width: 100% !important;
+  box-sizing: border-box;
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+}
+html body.ops-precision-pilot #view-detail .av-note-dropdown-option {
+  width: 100% !important;
+  min-width: 0;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+html body.ops-precision-pilot :is(#view-detail,#request-av-note-sheet) .av-note-saved-row {
+  display:flex!important;
+  align-items:stretch;
+  width:100%;
+  min-width:100%;
+  gap:6px;
+}
+html body.ops-precision-pilot :is(#view-detail,#request-av-note-sheet) .av-note-dropdown-panel .av-note-saved-row .av-note-dropdown-option {
+  flex:1 1 0;
+  width:auto!important;
+  min-width:0!important;
+}
+html body.ops-precision-pilot :is(#view-detail,#request-av-note-sheet) .av-note-remove {
+  flex:0 0 38px;
+  width:38px!important;
+  min-width:38px!important;
+  padding:10px 6px;
+}
+
+html body.ops-precision-pilot :is(#view-detail,#request-av-note-sheet) :is(#req-av-dropdown-list,[id$="av-dropdown-list"]).av-note-dropdown-panel:not(.hidden) {
+  display: flex !important;
+  grid-template-columns: none !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  box-sizing: border-box;
+  gap: 6px;
+}
+html body.ops-precision-pilot :is(#view-detail,#request-av-note-sheet) :is(#req-av-dropdown-list,[id$="av-dropdown-list"]).av-note-dropdown-panel .av-note-dropdown-option {
+  display: block !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+html body #view-detail input[type="file"] {
+  position:fixed!important; top:-9999px!important; left:-9999px!important;
+  width:0!important; height:0!important; min-width:0!important; min-height:0!important;
+  border:0!important; padding:0!important; margin:0!important; opacity:0!important; pointer-events:none!important;
+}
+
+#view-detail :is(button, input, select, textarea, label, a, [role="button"], [data-photo-slot]),
+#detail-measurement-keyboard button {
+  touch-action: manipulation;
+}
+
+html body #app-wrapper #view-detail [data-photo-slot] .photo-reorder-pair {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+html body #app-wrapper #main-scroll-area #view-detail .photo-reorder-pair > button {
+  min-width: 0 !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
+  flex: 1 1 0 !important;
+  height: 30px !important;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 0 !important;
+  font-size: 0;
+}
+
+body.detail-measurement-keyboard-open #view-detail.detail-request-mode
+  #det-request-content:not(.hidden) #req-save-action-wrap {
+  display: block !important;
+}
+
+#view-detail .photo-reorder-pair button::after {
+  font-size: 15px;
+  line-height: 1;
+}
+
+#view-detail .photo-reorder-pair button:first-child::after { content: "\2190" / ""; }
+#view-detail .photo-reorder-pair button:last-child::after { content: "\2192" / ""; }
+
+body.detail-measurement-keyboard-open #main-scroll-area #view-detail:not(.hidden)::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--detail-keyboard-height, 0px);
+  pointer-events: none;
+}

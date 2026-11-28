@@ -1,0 +1,366 @@
+/* Set the list track without touching the grid inside a card. */
+html body.agdata-pinned-results #app-wrapper :is(
+  #av-content, #drive-content, #request-content, #docks-content, #reports-content
+):has(> :is(.app-smart-card, .item-row)),
+html body.agdata-pinned-results #app-wrapper :is(
+  .av-cards-grid, .inventory-list, #av-list, #av-cards, #drive-list, #que-list,
+  #docks-list, #request-suspend-tag-card-list, .field-audit-plant-cards
+),
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #task-content,
+  #review-content, #po-management-content, #sales-office-content, #view-low-stock
+).ops-record-collection,
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #task-content,
+  #review-content, #po-management-content, #sales-office-content, #view-low-stock
+) .ops-record-collection,
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #task-content,
+  #review-content, #po-management-content, #sales-office-content,
+  #view-smart-moves, #view-tasks, #view-qc, #view-advertisement, #view-production,
+  #view-pull-tags, #view-mistake-fix, #view-traffic-office, #view-sales-inventory
+) :is(.grid, [data-card-window-total]):has(> :is(
+  .app-smart-card, .drive-card, .drill-item, .dock-dispatch-card,
+  [data-docks-dock-card], [data-docks-drop-card], [data-docks-stop-card]
+)),
+html body #app-wrapper :is(
+  #drive-content:has(> :is(.app-smart-card, .drive-card, .drill-item, [role="button"])),
+  #av-content:has(> :is(.app-smart-card, .app-av-catalog-card)),
+  #docks-content:has(> :is([data-docks-dock-card], [data-docks-drop-card], [data-docks-stop-card])),
+  #request-content .request-card-list,
+  .bloomscapes-work-cards, .bloomscapes-sales-card-list, .plant-health-card-list,
+  [data-studio-phase-cards]:not([hidden]), [data-transfer-cards], .report-card-list,
+  .historical-requests__groups, .historical-requests__request-list,
+  .sales-intelligence-cards, .sw-grid, .flyer-history-grid, .advertisement-folder-list,
+  .advertisement-flyer-rows, #bloom-picker-tray-list, .eval-work-card-list,
+  .eval-work-drill-grid, .eval-aggregate-grid, .field-audit-plant-cards,
+  #view-bunch-note :is(.bn-grid, .bn-drill-grid, .bn-wizard-card-list)
+),
+html body :is(#dock-mistake-av-options, #bloom-picker-list-container) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* Card windows also use this track for their spacer and band measurements. */
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #task-content,
+  #review-content, #po-management-content, #sales-office-content, #view-low-stock
+) [data-card-window-total],
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #task-content,
+  #review-content, #po-management-content
+)[data-card-window-total] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+html body #app-wrapper :is(
+  #drive-content > :is(.app-smart-card, .drive-card, .drill-item, [role="button"]),
+  #av-content > :is(.app-smart-card, .app-av-catalog-card),
+  #request-content .request-card-list > :is(.app-smart-card, .drill-item, .request-swipe-row),
+  #docks-content :is([data-docks-dock-card], [data-docks-drop-card], [data-docks-stop-card]),
+  .bloomscapes-work-cards > .bloomscapes-work-group,
+  .flyer-history-grid .flyer-history-card, .advertisement-folder-list .advertisement-folder-card
+) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+/* Weight the location tracks for the longer labels and keep every label on one line. */
+#view-av .app-av-catalog-card {
+  --operational-metric-tracks: minmax(0, 1.13fr) minmax(0, 1.27fr) minmax(0, 1.72fr)
+    minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1.51fr);
+}
+
+html body #app-wrapper :is(
+  .app-drive-card-quantity-band, .app-av-catalog-highlight, .app-bloom-card-metrics
+):has(.app-card-qty-row > [data-inventory-card-metric="loc-on-hand"]) {
+  container: operational-card-metrics / inline-size;
+  min-inline-size: 0;
+}
+
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+  #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+) .app-card-qty-row:has(> [data-inventory-card-metric="loc-on-hand"]) {
+  display: grid !important;
+  grid-template-columns: var(--operational-metric-tracks,
+    minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1.13fr)
+    minmax(0, 1.27fr) minmax(0, 1.72fr) minmax(0, 1.51fr)) !important;
+  gap: clamp(4px, .6vw, 8px) !important;
+  min-inline-size: 0;
+}
+
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+  #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+) .app-card-qty-row > [data-inventory-card-metric] {
+  min-inline-size: 0 !important;
+  padding-inline: 2px !important;
+}
+
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+  #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+) .app-card-qty-row > [data-inventory-card-metric] > :is(.app-card-qty-label, .app-card-qty-value) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  overflow-wrap: normal !important;
+  text-overflow: ellipsis;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+  #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+) .app-card-qty-row > [data-inventory-card-metric] > .app-card-qty-label {
+  font-size: var(--operational-metric-label-size, clamp(7px, 2.45cqi, 12px)) !important;
+}
+
+html body #app-wrapper :is(
+  #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+  #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+) .app-card-qty-row > [data-inventory-card-metric] > .app-card-qty-value {
+  font-size: var(--operational-metric-value-size, clamp(10px, 2.9cqi, 22px)) !important;
+}
+
+@container operational-card-metrics (width < 300px) {
+  html body #app-wrapper :is(
+    #drive-content, #av-content, #request-content, #docks-content, #bloom-picker-tray,
+    #view-tasks, #view-managers, #view-sales-inventory, #view-po-management, #view-advertisement
+  ) .app-card-qty-row:has(> [data-inventory-card-metric="loc-on-hand"]) {
+    --operational-metric-label-size: 11px;
+    --operational-metric-value-size: 14px;
+    grid-template-columns: repeat(6, minmax(max-content, 1fr)) !important;
+    max-inline-size: 100%;
+    overflow-x: auto !important;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* Blend native controls into the shell while keeping their keyboard and OS behavior. */
+:is(#app-wrapper :is(#view-wrapper, #global-action-bar), #bloom-picker-modal)
+  :is(button, [role="button"], .task-tab, .filter-pill, .app-request-card-meta-chip, h1, h2, h3):not(
+    :where(#view-home *, #view-table-management *, [data-bloomscapes-user-directory] *, table *)
+  ) {
+  word-break: normal !important;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+
+:is(#app-wrapper :is(#view-wrapper, #global-action-bar), #bloom-picker-modal)
+  :is(button, [role="button"], .task-tab, .filter-pill, h1, h2, h3) :is(.break-all, .break-words):not(
+    :where(#view-home *, #view-table-management *, [data-bloomscapes-user-directory] *, table *)
+  ) {
+  word-break: normal !important;
+  overflow-wrap: break-word;
+}
+
+:is(#app-wrapper, #bloom-picker-modal) :is(.workflow-control-rail, [data-main-browse-filters], [data-docks-primary-filters],
+  .app-card-bottom-rail, .sales-card-actions, .historical-requests__pager, [data-bloom-picker-tools])
+  :is(button, select):not(:where([aria-hidden="true"], table *, #view-home *, #view-table-management *)) {
+  min-block-size: 36px;
+}
+
+body[data-ops-theme="dark"]
+  :is(#app-wrapper :is(#view-wrapper, #global-action-bar, #global-header-search-row), #bloom-picker-modal)
+  :is(select, input[type="checkbox"]):not(
+    :where(#view-home *, #view-table-management *, [data-bloomscapes-user-directory] *, table *)
+  ) {
+  color-scheme: dark;
+  accent-color: #57d391;
+}
+
+body[data-ops-theme="dark"]
+  :is(#app-wrapper :is(#view-wrapper, #global-action-bar, #global-header-search-row), #bloom-picker-modal)
+  select:not(:where(#view-home *, #view-table-management *, [data-bloomscapes-user-directory] *, table *)) {
+  background-color: #103220;
+  border-color: #407b5c;
+  color: #ecfdf3;
+}
+button.card-eval-owner[data-owner-item] { pointer-events: auto; cursor: pointer; }
+
+.po-metrics [data-open-transfer-target]{width:100%;cursor:pointer;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;}
+.po-metrics [data-open-transfer-target]:focus-visible{outline:2px solid #94e9b7;outline-offset:1px;}
+.nursery-report-tabs,.nursery-report-blocks{display:flex;flex-wrap:wrap;gap:6px;padding-block:6px;}
+.inventory-reports .nursery-report-tabs button[aria-pressed=true]{background:#17452c;color:#e8fff0;border-color:#63df94;}
+.nursery-report-blocks button{border:1px solid var(--bloom-border);border-radius:10px;background:var(--bloom-pill);color:var(--bloom-ink);padding:8px 14px;}
+
+[data-module-subview-source], [data-bloom-export-source] {
+  display: none !important;
+}
+
+[data-module-subview] { min-width: 0; }
+[data-module-subview-trigger], [data-module-subview-list] > button {
+  box-sizing: border-box;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid #407b5c;
+  border-radius: 8px;
+  background: #103220;
+  color: #ecfdf3;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#app-wrapper [data-module-subview-options] {
+  position: fixed;
+  inset: auto;
+  z-index: 31;
+  max-height: min(50vh, 330px);
+  overflow: auto;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid #407b5c;
+  border-radius: 10px;
+  background: #0b2417 !important;
+  color: #ecfdf3;
+  box-shadow: 0 8px 24px #0007;
+}
+
+[data-module-subview-list] > button:not([hidden]) { display: block; width: 100%; margin-bottom: 3px; }
+[data-module-subview-list] > button:last-child { margin-bottom: 0; }
+[data-module-subview-list] > button[aria-current="true"] { background: #215738; }
+[data-module-subview] button:focus-visible { outline: 2px solid #93e9ba; outline-offset: -3px; }
+[data-module-subview-trigger]:disabled { cursor: default; opacity: .6; }
+
+#eval-reports-controls:not([hidden]) { position:sticky; top:0; z-index:30; background:#103220; color:#ecfdf5; padding:8px; }
+.report-drive-modes { display:flex; flex-wrap:wrap; gap:6px; }
+.report-drive-modes button { padding:6px 10px; border:1px solid #529370; border-radius:8px; background:#0b2417; text-transform:uppercase; }
+.report-drive-modes button[aria-pressed=true] { background:#215738; }
+.report-drive-level,.report-drive-count { font-weight:700; margin-block:8px; }
+.report-drive-group { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:44px; padding:8px 12px; }
+.report-hold-badge { display:inline-block; border-radius:8px; padding:4px 8px; background:#523711; color:#fff1cb; }
+
+
+.ps-page dialog {
+  width: min(calc(100vw - 24px), 720px);
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 12px;
+}
+
+.ps-page [data-schedule-detail] :is(dt, dd) { min-width: 0; overflow-wrap: anywhere; }
+
+#view-reports [data-report-back]:not([hidden]),
+.ps-page :is([data-schedule-back], [data-schedule-close]):not([hidden]) { display: inline-flex !important; }
+#view-drive [data-drive-saved-reports] { margin-block: 6px 2px; }
+#app-wrapper [data-drive-saved-reports] [data-module-subview-options] { z-index: 80; }
+[data-drive-saved-reports] :is(input,select) { width: 100%; min-width: 0; color: inherit; background: #103220; padding: 8px; }
+[data-drive-saved-reports] [data-module-subview-tools]:not([hidden]) { padding-block: 6px; }
+#view-drive :is(#drive-report-browse > select, [data-drive-custom-reports-v2-saved], .field-audit-switcher,
+  label:has([data-drive-audit-filter="preset"]), button[onclick*="setDriveHoldStopReport"]) { display: none !important; }
+#app-wrapper #view-production [data-module-subview-rail]:not([hidden]) { overflow: clip; }
+#app-wrapper #view-production [data-studio-excel] { top: 42px; overflow: clip; }
+html body #app-wrapper #view-production [data-studio-excel] .inventory-excel-fields {
+  display: grid !important; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)) !important;
+  gap: 8px !important; min-width: 0; overflow: visible;
+}
+#app-wrapper #view-production [data-studio-excel] .inventory-excel-field { min-width: 0; max-width: 100%; }
+#app-wrapper #view-production [data-studio-excel] .inventory-excel-field :is(select,button) {
+  box-sizing: border-box; min-width: 0; max-width: 100%; width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+
+#studio-production-schedule {
+  display: none !important;
+}
+
+body.current-view-production #view-wrapper:has(> #view-production > [data-department-workspace="bloomscapes-studio"])
+> #studio-production-schedule:not([hidden]) {
+  display: inline-flex !important;
+  margin-block-end: 8px;
+}
+
+
+#view-drive.drive-tour :is(#drive-report-filter,#drive-excel-holdstopcode-btn,#drive-advanced-filters,
+  #drive-drill-tabs,#drive-filters-btn,.bloomscapes-extra-filters,[data-drive-report2-picker]) {
+  display: none !important;
+}
+
+#app-wrapper .historical-archive {
+  width: 100%;
+  max-width: none;
+  padding-inline: .5rem;
+}
+
+#app-wrapper .historical-archive__search,
+#app-wrapper .historical-requests__header {
+  display: none;
+}
+
+#app-wrapper .historical-archive__tabs {
+  justify-content: flex-start;
+  margin: 0 0 .5rem;
+}
+
+#app-wrapper .completed-requests-browser h2 {
+  margin: 0 0 .375rem;
+  font-size: 1rem;
+}
+
+.completed-request-list {
+  display: grid;
+  gap: .5rem;
+}
+
+.completed-request-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  overflow: hidden;
+}
+
+.completed-request-photo {
+  align-self: stretch;
+  display: block;
+  min-height: 9rem;
+  padding: 0;
+  border: 0;
+  background: var(--bg-surface-muted, #123526);
+}
+
+.completed-request-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 20rem;
+  object-fit: cover;
+}
+
+.completed-request-body {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: .25rem;
+  padding: .5rem;
+  overflow-wrap: anywhere;
+  font-size: .8125rem;
+}
+
+.completed-request-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: .25rem;
+  margin: .25rem 0;
+  text-align: center;
+}
+
+.completed-request-metrics > div {
+  padding: .25rem .125rem;
+  border-radius: .375rem;
+  background: var(--bg-surface-muted, #123526);
+  font-size: .6875rem;
+}
+
+.completed-request-metrics dd {
+  margin: 0;
+  font-weight: 700;
+}

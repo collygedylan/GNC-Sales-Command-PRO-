@@ -11,6 +11,20 @@ function deduplicateSuspendTagPageRows(rows) {
   });
 }
 
+/** @param {string[]} updatedCodes @returns {void} */
+function refreshHydratedSuspendItemDetail(updatedCodes) {
+    const code=getRequestItemCodeOptionItemCode(activeItem);
+    if (!updatedCodes.includes(code)) return;
+    renderSavedPhotos();
+    renderRequestDetailInfo(activeItem,'request');
+    if (!document.activeElement?.closest('#view-detail input,#view-detail textarea')) populateDetailInputsForPrefix('req-',activeItem);
+    const state=ensureRequestItemCodeOptionState(activeItem);
+    state.rows=suspendTagItemHydration.get(code).rows;
+    state.rowsRevision++;
+    state.cachedSignature='';
+    renderRequestMatchingInventoryOptions(activeItem,'request',{skipLoad:true});
+}
+
 function prepareSuspendTagPageRows(plan, runtime) {
   const rows = plan.rows || [];
   runtime.rememberOperationalExport('request', plan.items || []);
@@ -50,9 +64,12 @@ function resolveSuspendTagPageRowRenderer(state, cardContainer, plan, runtime) {
 
 function createSuspendTagPageRowRenderer(cardContainer, plan, runtime) {
   const state = { render: null };
+  const water = typeof phSuspendWaterStatus === 'function' && phSuspendWaterStatus();
   return (item, index) => {
     runtime.getQueueCardInventoryState?.(item, 'request');
-    return resolveSuspendTagPageRowRenderer(state, cardContainer, plan, runtime)(item, index);
+    const markup = resolveSuspendTagPageRowRenderer(state, cardContainer, plan, runtime)(item, index);
+    return water && phWaterTagDisposition(item,water) === 'override' && typeof markup === 'string'
+      ? markup.replace('</article>',phWetTagBadgeHtml()+'</article>') : markup;
   };
 }
 
@@ -96,7 +113,7 @@ function buildSuspendTagPageOptions(context, runtime) {
     : (context.hasFilters ? 'No suspend tag rows match these filters.' : 'No suspend tag rows.');
   return runtime.getPendingRequestChunkRenderOptions({
     _backgroundStage: !!context.retainCards,
-    initialRows: Math.min(12, Math.max(1, context.plan.rows.length)),
+    initialRows: Math.min(60, Math.max(1, context.plan.rows.length)),
     renderSignature: context.renderSignature,
     emptyHtml: `<div class="p-8 text-center text-gray-400">${emptyMessage}</div>`,
     onComplete: () => completeSuspendTagPage(context, runtime),
@@ -107,6 +124,7 @@ function buildSuspendTagPageOptions(context, runtime) {
   });
 }
 
+/** @param {*} [input] @param {object} [runtime] @returns {*} */
 function renderSuspendTagPage(input = {}, runtime = {}) {
   if (!runtime.isCurrentNavigationTransition(input.navigationSeq, 'request')) {
     runtime.paintFooterRequestBadgeOnly();
@@ -131,4 +149,20 @@ function renderSuspendTagPage(input = {}, runtime = {}) {
   }
   runtime.syncRequestBrowseFooter(input.footerContainer, plan.footerMarkup);
   return didSchedule;
+}
+
+/** @param {object} row @param {string} draftKey @param {object} savedDraft @param {boolean} applied @returns {void} */
+function finishSavedSuspendDetailDraft(row, draftKey, savedDraft, applied) {
+    if (applied && suspendTagFormDrafts.has(draftKey)) {
+        const nextKey=getSuspendTagFormDraftKey();
+        if (nextKey!==draftKey) { suspendTagFormDrafts.set(nextKey,suspendTagFormDrafts.get(draftKey)); suspendTagFormDrafts.delete(draftKey); }
+    }
+    restoreSuspendTagFormDraft();
+    if (applied) {
+        clearSavedRowEvaluationDraft(row,'req-',savedDraft);
+        const key = getSuspendTagFormDraftKey(row);
+        const remaining = readRowEvaluationDraft(row,'req-');
+        if (Object.keys(remaining).length) suspendTagFormDrafts.set(key,remaining);
+        else suspendTagFormDrafts.delete(key);
+    }
 }

@@ -1,6 +1,6 @@
-
 let avValidPhotosOnly = false;
 
+/** @returns {boolean} Suppresses the default action after toggling current valid-photo membership. */
 function toggleAvValidPhotos() {
     avValidPhotosOnly = !avValidPhotosOnly;
     invalidateResolvedViewStateCaches();
@@ -9,6 +9,7 @@ function toggleAvValidPhotos() {
     return false;
 }
 
+/** @param {Element} container Mounted AV filter surface. @returns {void} Synchronizes the valid-photo control with the active filter. */
 function syncAvValidPhotosButton(container) {
     const button = container.querySelector('#av-valid-photos');
     if (!button) return;
@@ -36,7 +37,7 @@ function getAvDisplayLotGroupKey(row) {
     return getCanonicalAvLotKey(row) || (uid ? 'uid:' + uid : row);
 }
 
-function collapseCanonicalAvLotRows(rows, resolve = resolveCanonicalInventoryRow) {
+function indexCanonicalAvLotRows(rows) {
     const groups = new Map();
     for (const row of rows) {
         if (!row) continue;
@@ -45,13 +46,20 @@ function collapseCanonicalAvLotRows(rows, resolve = resolveCanonicalInventoryRow
         if (group) group.push(row);
         else groups.set(key, [row]);
     }
-    return [...groups.values()].map(group => groupAvLotCard(group, resolve));
+    return Array.from(groups.values());
+}
+
+/** @param {Array<object>} rows Authorized physical inventory rows. @param {Function} [resolve] Exact canonical row resolver. @returns {Array<object>} Display cards keyed by canonical physical lot. */
+function collapseCanonicalAvLotRows(rows, resolve = resolveCanonicalInventoryRow) {
+    const collapse=()=>indexCanonicalAvLotRows(rows).map(group=>groupAvLotCard(group,resolve));
+    const canonical=typeof resolveCanonicalInventoryRow==='function' && resolve===resolveCanonicalInventoryRow;
+    return canonical ? getCanonicalDriveProjection(rows,'av-physical-lots',collapse) : collapse();
 }
 
 
-function getAvResolvedCardCacheKey({term,safeTab,liveCatalogIncomplete,usePreparedSalesRows,preparedIdentity}) {
+function getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSalesRows,preparedIdentity}) {
     return [
-        resolvedViewStateEpoch,
+        resolvedViewStateEpoch, getCanonicalInventoryRevision(),
         usePreparedSalesRows ? 'prepared-sales-rows' : 'synchronous-sales-rows',
         liveCatalogIncomplete ? 'live-catalog-pending' : 'live-catalog-complete',
         preparedIdentity ? preparedIdentity.signature : '',
@@ -75,7 +83,6 @@ function getAvResolvedCardCacheKey({term,safeTab,liveCatalogIncomplete,usePrepar
         [...selectedAvContSizes].sort().join('|'),
         buildAvColumnFilterStateKey(),
         getRepU3VisibilityScopeKey(),
-        term,
         getDatasetLoadSignature('master'),
         getDatasetLoadSignature('avOpen'),
         getDatasetLoadSignature('reserves'),
@@ -83,44 +90,69 @@ function getAvResolvedCardCacheKey({term,safeTab,liveCatalogIncomplete,usePrepar
     ].join('::');
 }
 
+/** @param {object} [options] AV projection options including prepared sales rows. @returns {object} Current scoped AV rows, filter metadata and completeness. */
 function buildResolvedAVBaseState(options = {}) {
     const term = getAvSearchTerm();
     const safeTab = String(activeAVTab || 'open').trim();
+    const photoMode = getAvPhotoMode();
     const liveCatalogIncomplete = isAvLiveCatalogIncomplete();
     const exactSearchRows = safeTab === 'open' && liveCatalogIncomplete
         ? getCurrentExactAvSearchHydrationRows() : [];
-    const usePreparedSalesRows = !avValidPhotosOnly && getAvPhotoMode() !== 'valid_photos' && safeTab === 'open' && !exactSearchRows.length
+    const usePreparedSalesRows = !avValidPhotosOnly && photoMode !== 'valid_photos' && safeTab === 'open' && !exactSearchRows.length
         && !!(options && options.usePreparedSalesRows);
     const preparedIdentity = usePreparedSalesRows ? getAvSalesDerivationIdentity(activeAvSalesBucket) : null;
-    const cacheKey = getAvResolvedCardCacheKey({term,safeTab,liveCatalogIncomplete,usePreparedSalesRows,preparedIdentity});
+    const projectionKey = getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSalesRows,preparedIdentity});
+    const cacheKey = JSON.stringify([projectionKey,term]);
     if (avResolvedBaseStateKey === cacheKey && avResolvedBaseStateCache) {
         incrementInternalPerfCounter('viewStateCacheHits');
         return avResolvedBaseStateCache;
     }
-    const preparedSalesRows = usePreparedSalesRows ? getAvSalesRowsForRendering(activeAvSalesBucket, preparedIdentity) : null;
+    const reusable = avResolvedBaseStateKey && !liveCatalogIncomplete && !avValidPhotosOnly && photoMode==='all'
+        && avResolvedBaseStateCache?.projectionKey===projectionKey && !avResolvedBaseStateCache.isPartial;
+    const preparedSalesRows = !reusable && usePreparedSalesRows ? getAvSalesRowsForRendering(activeAvSalesBucket, preparedIdentity) : null;
     const exactSalesRows = exactSearchRows.length ? getAvSalesRowsForBucket(activeAvSalesBucket, exactSearchRows) : null;
-    const filterBaseItems = avValidPhotosOnly ? getAvSalesRowsForBucket(activeAvSalesBucket, getCanonicalValidPhotoRows()) : getAvRawTabItems(safeTab, preparedSalesRows
-        ? { salesRows: preparedSalesRows.rows }
-        : exactSalesRows ? { salesRows: exactSalesRows } : {});
-    const avFilterState = buildAvSharedFilterState(filterBaseItems);
+    const filterBaseItems = reusable ? avResolvedBaseStateCache.filterBaseItems
+        : buildAvRawFilterMembership(safeTab,preparedSalesRows || (exactSalesRows ? {rows:exactSalesRows} : null));
+    const avFilterState = reusable ? avResolvedBaseStateCache.avFilterState : buildAvSharedFilterState(filterBaseItems);
     let items = avValidPhotosOnly ? avFilterState.filteredItems.filter(hasValidRowPhoto) : avFilterState.filteredItems;
+    let needsLotCollapse = avValidPhotosOnly || photoMode === 'valid_photos';
     const searchProfile = isAvCustomerSalesBucket(activeAvSalesBucket) ? 'av_reserves' : 'av_open';
     if (term) items = filterBySearch(items, term, searchProfile);
     if (typeof applyInventoryExcelFilters === 'function') items = applyInventoryExcelFilters('av',items);
-    if (!avValidPhotosOnly && term && (!items.length || liveCatalogIncomplete) && safeTab === 'open' && getAvPhotoMode() === 'photos') {
-        const extra = getAvNamePhotoSearchRows(term);
-        if (extra.length) {
-            const eligible = getAvSalesRowsForBucket(activeAvSalesBucket,extra);
-            const photos = getAvRawTabItems('open',{salesRows:eligible});
-            const filtered = applyAvColumnFiltersToItems(photos).filter(createAvTopFilterPredicate());
-            const matching = filterBySearch(filtered,term,searchProfile);
+    if (!avValidPhotosOnly && term && (!items.length || liveCatalogIncomplete) && safeTab === 'open' && photoMode === 'photos') {
+        const matching = findAvPhotoSearchMatches(term, searchProfile);
+        if (matching.length) {
             items = items.concat(matching);
+            needsLotCollapse = true;
         }
     }
-    if (safeTab === 'open') items = collapseCanonicalAvLotRows(items);
+    // The ordinary raw open tab already resolves each lot before filtering.
+    if (safeTab === 'open' && needsLotCollapse) items = collapseCanonicalAvLotRows(items);
     avResolvedBaseStateKey = cacheKey;
-    avResolvedBaseStateCache = { items, term, filterBaseItems, avFilterState, isPartial: liveCatalogIncomplete || !!(preparedSalesRows && preparedSalesRows.partial) };
+    avResolvedBaseStateCache = { items, term, filterBaseItems, avFilterState, projectionKey,
+        isPartial: liveCatalogIncomplete || !!preparedSalesRows?.partial };
     return avResolvedBaseStateCache;
+}
+
+function buildAvRawFilterMembership(tab, prepared) {
+    if (avValidPhotosOnly) return getAvSalesRowsForBucket(activeAvSalesBucket,getCanonicalValidPhotoRows());
+    return getAvRawTabItems(tab,prepared ? {salesRows:prepared.rows} : {});
+}
+
+
+function findAvPhotoSearchMatches(term, searchProfile) {
+    const extra = getAvNamePhotoSearchRows(term);
+    if (!extra.length) return [];
+    const eligible = getAvSalesRowsForBucket(activeAvSalesBucket, extra);
+    const photos = getAvRawTabItems('open', {salesRows: eligible});
+    const filtered = applyAvColumnFiltersToItems(photos).filter(createAvTopFilterPredicate());
+    return filterBySearch(filtered, term, searchProfile);
+}
+
+function getAvDisplayExportContext(items,term) {
+    const projection=avResolvedBaseStateCache;
+    if (projection?.items!==items) return buildAVExportContext(items,term);
+    return projection.exportContext ||= buildAVExportContext(items,term);
 }
 
 function queueAvViewReads() {
@@ -161,7 +193,7 @@ function renderEmptyAvInventory(container, crumb, avState, warm) {
 
 function renderOpenAvInventory(container, crumb, items, term, avState) {
     const sourceView = getAvPhotoMode() === 'photos' ? 'av-photo' : 'av';
-    const openExportContext = buildAVExportContext(items, term);
+    const openExportContext = getAvDisplayExportContext(items,term);
     const openRows = openExportContext.rows;
     const bucketLabel = getAvSalesBucketLabel();
     const crumbText = formatAvReadySummary(bucketLabel, openRows.length);
@@ -183,7 +215,7 @@ function renderOpenAvInventory(container, crumb, items, term, avState) {
 }
 
 function renderReserveAvInventory(container, crumb, items, term) {
-    const reserveRows = buildAVExportContext(items, term).rows;
+    const reserveRows = getAvDisplayExportContext(items,term).rows;
     const crumbText = activeAvReserveMode === 'photos'
         ? (term.length > 0 ? `Search Results (${reserveRows.length})` : `Reserve Location Photos (${reserveRows.length} items)`)
         : (term.length > 0 ? `Search Results (${reserveRows.length})` : `All Reserve Locations (${reserveRows.length} items)`);
@@ -203,6 +235,27 @@ function renderReserveAvInventory(container, crumb, items, term) {
     return;
 }
 
+/** @param {string} farm Warm authorized farm code. @returns {void} Schedules the existing AV derivation for that farm. */
+function prepareBloomscapesFarmAvBrowse(farm) {
+    if (!window.AgMetricAvDerivedRows || !window.BloomscapesBatteryGovernor?.canPrewarm()) return;
+    const owner=getSupabaseReadIdentityScope();
+    const prepare=()=>{
+        if (document.hidden || getCurrentVisibleViewId()==='av' || farm!==getBloomscapesFarm()
+            || owner!==getSupabaseReadIdentityScope() || !canRenderWarmAvInventory()) return;
+        getAvSalesRowsForRendering(activeAvSalesBucket);
+    };
+    if (typeof requestIdleCallback==='function') requestIdleCallback(prepare,{timeout:3000});
+    else setTimeout(prepare,250);
+}
+
+function hasPreparedWarmAvRows() {
+    const service=window.AgMetricAvDerivedRows;
+    if (!service) return false;
+    const identity=getAvSalesDerivationIdentity(activeAvSalesBucket);
+    return service.peek(identity.key,identity.scope)?.sourceKey===identity.sourceKey;
+}
+
+/** @returns {void} Paints the currently authorized AV view and its active filters. */
 function renderAV() {
     syncAvKioskMode();
     const container = document.getElementById('av-content');
@@ -217,8 +270,8 @@ function renderAV() {
         syncAvSecondaryTabs();
         ensureAvDefaultSeasonSelection();
         queueAvViewReads();
-        const avState = getCurrentAVBaseItems({ usePreparedSalesRows: activeAVTab === 'open' && !warm });
-        renderAvTopControls(avState.filterBaseItems || []);
+        const avState = getCurrentAVBaseItems({ usePreparedSalesRows: activeAVTab === 'open' && (!warm || hasPreparedWarmAvRows()) });
+        renderAvTopControls(avState.filterBaseItems || [],avState.avFilterState);
         const { items, term } = avState;
         if (!items.length) return renderEmptyAvInventory(container, crumb, avState, warm);
         updateAVExportButton(avState.isPartial ? 0 : getAVVisibleExportCount(items));
@@ -230,4 +283,58 @@ function renderAV() {
             delete container.__avPendingChunk;
         }
     }
+}
+
+/** @param {object} context Authorized AV result window and continuation marker. @returns {IntersectionObserver} Observer owned by that window. */
+function mountAvScrollPage(context) {
+    const {container,marker}=context;
+    const edge=document.createElement('div');
+    edge.dataset.avPageEdge='';
+    edge.setAttribute('aria-hidden','true');
+    marker.replaceWith(edge);
+    return newAvScrollObserver(edge,{...context,container,edge});
+}
+
+function newAvScrollObserver(edge,context) {
+    const observer=new IntersectionObserver(entries=>{
+        if (entries.some(entry=>entry.isIntersecting)) queueAvScrollBatch(context);
+    },{root:getMainAreaScrollTarget(),rootMargin:'900px'});
+    observer.observe(edge);
+    return observer;
+}
+
+function queueAvScrollBatch(context) {
+    const {rows,state}=context;
+    if (state.loading || !isAvScrollBatchCurrent(context)) return;
+    state.loading=true;
+    const end=getAvCardWindowEnd(rows.length,state.index);
+    requestAnimationFrame(()=>paintAvScrollBatch(context,end,''));
+}
+
+function isAvScrollBatchCurrent({container,edge,state}) {
+    return container._avCardWindow===state && edge.isConnected && getCurrentVisibleViewId()==='av';
+}
+
+function paintAvScrollBatch(context,end,markup) {
+    const {container,edge,rows,sourceView,state}=context;
+    if (!isAvScrollBatchCurrent(context)) {
+        state.loading=false;
+        return;
+    }
+    const sliceEnd=Math.min(end,state.index+4);
+    for (;state.index<sliceEnd;state.index++) {
+        markup+=generateCard(rows[state.index],sourceView,'status-teal',{rowIndex:state.index});
+    }
+    if (state.index<end) {
+        requestAnimationFrame(()=>paintAvScrollBatch(context,end,markup));
+        return;
+    }
+    edge.insertAdjacentHTML('beforebegin',markup);
+    container.dataset.avWindowCount=String(state.index);
+    state.loading=false;
+    refreshCartButtons(rows.slice(0,state.index).map(row=>row.DOM_ID));
+    scheduleDeferredCardPhotoHydration(container);
+    state.observer.disconnect();
+    if (state.index>=rows.length) edge.remove();
+    else state.observer.observe(edge);
 }

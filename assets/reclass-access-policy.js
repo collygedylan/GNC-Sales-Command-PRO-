@@ -1,4 +1,4 @@
-function resolveReclassAdministrator(input = {}) {
+function resolveVerifiedReclassRole(input = {}) {
     const { identity, profile, matrix, currentActor, denied, now = Date.now() } = input;
     const actor = normalizeEvidenceActor(currentActor);
     if (!actor || !identity?.authenticated || identity.username !== actor || denied
@@ -9,20 +9,62 @@ function resolveReclassAdministrator(input = {}) {
         || matrix?.verified !== true || String(matrix.profile_id || '') !== String(profile.id)
         || normalizeEvidenceActor(matrix.username) !== actor) return null;
     const role = String(matrix.role || '').trim().toLowerCase();
-    return /^(admin|super[-_ ]?admin)$/.test(role) ? { actor, profileId: profile.id, matrix } : null;
+    return { actor, profileId: profile.id, matrix, role };
 }
 
-function getVerifiedReclassAdministrator(user = currentUser) {
+/** @param {*} [input] @returns {object} */
+function resolveReclassAdministrator(input = {}) {
+    const grant = resolveVerifiedReclassRole(input);
+    return grant && /^(admin|super[-_ ]?admin)$/.test(grant.role)
+        ? { actor: grant.actor, profileId: grant.profileId, matrix: grant.matrix } : null;
+}
+
+function getReclassAuthorityInput(user) {
     const identity = getCanonicalAccessSessionIdentity();
     const actor = normalizeEvidenceActor(user);
     const self = globalThis.GncUserAccessControl?.getSelfState?.();
     const profile = identity?.legacy
         ? self?.verified === true && self.status === 'ready' ? self.profile : null
         : typeof nativeAuthProfile === 'undefined' ? null : nativeAuthProfile;
-    return resolveReclassAdministrator({ identity, profile, currentActor: actor,
-        matrix: resolveUserAccessMatrix(actor), denied: self?.denied === true });
+    return { identity, profile, currentActor: actor,
+        matrix: resolveUserAccessMatrix(actor), denied: self?.denied === true };
 }
 
+function getVerifiedReclassAdministrator(user = currentUser) {
+    return resolveReclassAdministrator(getReclassAuthorityInput(user));
+}
+
+/** @param {*} [user] @returns {boolean} */
+function getVerifiedReclassExplanationExemption(user = currentUser) {
+    const grant = resolveVerifiedReclassRole(getReclassAuthorityInput(user));
+    return !!grant && /^(admin|super[-_ ]?admin|exec[-_ ]vp[-_ ]gm|executive|exec)$/.test(grant.role);
+}
+
+/** @param {HTMLInputElement} input @returns {boolean} */
+function updateReclassExplanation(input) {
+    const uid = input?.getAttribute('data-reclass-explanation-uid');
+    if (!uid) return false;
+    getArgosReclassRowProposalMap(uid, true).reclassExplanation = String(input.value || '');
+    argosInventoryTransactionState.reclassDraftsByRowUid = argosReclassMultiActionState.rowProposals;
+    input.removeAttribute('aria-invalid');
+    input.style.borderColor = '#34d399';
+    markArgosReclassProposalEdited(uid);
+    captureEvalWorkLocalDraftSoon(0);
+    return true;
+}
+
+/** @param {string} uid @returns {string} */
+function buildReclassExplanationField(uid) {
+    const exempt = isReclassExplanationExempt();
+    const label = exempt ? 'Reclass Explanation (Optional for Admin or Exec)' : 'Reclass Explanation * (Required)';
+    const style = 'display:block;width:100%;background:#052e24;color:#ecfdf5;border:1px solid #34d399;border-radius:10px;padding:12px';
+    return '<label class="argos-reclass-row-field argos-reclass-row-field--wide" style="display:block;margin:12px 0">'
+        + '<strong>' + label + '</strong><textarea class="reclass-explanation-input argos-reclass-row-input" data-reclass-explanation-uid="'
+        + escapeHtml(uid) + '" aria-label="Reclass Explanation" aria-required="' + !exempt + '" rows="3" maxlength="4000" style="'
+        + style + '" oninput="updateReclassExplanation(this)">' + escapeHtml(getReclassExplanation(uid)) + '</textarea></label>';
+}
+
+/** @param {object} row @returns {boolean} */
 function isSeasonYReclassSource(row) {
     const raw = row?.__reclassIdentityRaw || row;
     const season = String(raw?.SEASON ?? raw?.season ?? '').trim().toUpperCase();
@@ -39,18 +81,27 @@ function reclassSourceModuleAllowed(matrix, sourceView) {
     return !flags.some(flag => [matrix.view_permissions?.[flag], matrix[flag]].some(value => value === 'N' || value === false));
 }
 
+/** @param {object} row @param {string} sourceView @param {*} [user] @returns {boolean} */
 function getSeasonYReclassAdministratorAccess(row, sourceView, user = currentUser) {
     if (!isSeasonYReclassSource(row)) return null;
     const administrator = getVerifiedReclassAdministrator(user);
     return administrator ? reclassSourceModuleAllowed(administrator.matrix, sourceView) : null;
 }
 
+/** @param {object} entry @returns {boolean} */
 function isArgosReclassRepOperations(entry) {
     const access = getSeasonYReclassAdministratorAccess(entry?.sourceRow, argosInventoryTransactionState?.sourceView || '');
     return access === true ? false : canCurrentUserSubmitRepInventoryOperations();
 }
 
 function getArgosReclassRowAccessDenial(item, sourceView, mode) {
+    const access = getBloomscapesReclassAccess();
+    if (access) {
+        if (access.preview && mode !== 'open') return ['View Only', 'Exit View As to submit Reclass.'];
+        if (!canShowBloomscapesReclassRow(item,access)) return ['Unavailable', 'This inventory row is outside your Reclass access.'];
+        return sourceView === 'suspend-tag' && !canCurrentUserViewDockSuspendDcRequests(item)
+            ? ['Unavailable', 'Suspend Tag actions are not available for this account.'] : null;
+    }
     const adminAccess = getSeasonYReclassAdministratorAccess(item, sourceView);
     if (adminAccess === false) return ['View Only', 'Reclass is not available in this module for this account.'];
     if (adminAccess !== true && !isEvalReclassRowAssigned(currentUser || currentUserDisplay, item)) {
@@ -67,6 +118,7 @@ function getArgosReclassRowAccessDenial(item, sourceView, mode) {
     return null;
 }
 
+/** @param {object} item @param {string} [sourceView] @param {*} [mode] @returns {boolean} */
 function authorizeArgosReclassRow(item, sourceView = '', mode = 'submit') {
     const denial = getArgosReclassRowAccessDenial(item, sourceView, mode);
     if (!denial) return true;
@@ -74,6 +126,7 @@ function authorizeArgosReclassRow(item, sourceView = '', mode = 'submit') {
     return false;
 }
 
+/** @param {string} uid @returns {boolean} */
 function canStageArgosReclassRow(uid) {
     const entry = getArgosReclassRowEditorEntry(String(uid || ''));
     const row = entry?.sourceRow;
@@ -84,6 +137,7 @@ function canStageArgosReclassRow(uid) {
     return authorizeArgosReclassRow(row, argosInventoryTransactionState?.sourceView || '', 'submit');
 }
 
+/** @param {object} entry @param {*} action @returns {boolean} */
 function canStageArgosReclassAction(entry, action) {
     if (!['move_up', 'move_down'].includes(action)) return true;
     const row = entry?.sourceRow?.__reclassIdentityRaw || entry?.sourceRow;
@@ -109,6 +163,7 @@ function getTouchedReclassSourceUids(payload) {
     return uids;
 }
 
+/** @param {object} payload @param {object} state @returns {void} */
 function authorizeArgosReclassSubmissionRows(payload, state) {
     const entries = new Map((state.inquiryModel?.locationRows || []).map(entry => [String(entry.unique_id || ''), entry]));
     const uids = getTouchedReclassSourceUids(payload);
@@ -126,3 +181,25 @@ function authorizeArgosReclassSubmissionRows(payload, state) {
 }
 
 globalThis.getVerifiedReclassAdministrator = getVerifiedReclassAdministrator;
+
+/** @param {Array<object>} [records] @returns {Array<object>} */
+function getInventoryOfficeRecordsForActiveTab(records = getInventoryOfficeMoveRecords()) {
+    const active = normalizeInventoryOfficeApprovalType(activeInventoryOfficeApprovalType);
+    const candidates = active === 'inventory-edits' ? getInventoryEditMockOfficeRecords()
+        : (Array.isArray(records) ? records : []).filter(record => doesInventoryOfficeRecordMatchApprovalType(record,active));
+    const access = getBloomscapesReclassAccess();
+    if (!access || access.scope === 'all') return candidates;
+    if (access.scope !== 'assigned') return [];
+    return candidates.filter(record => record.source_unique_id
+        && canShowBloomscapesReclassRow(findItemByUniqueId(record.source_unique_id),access));
+}
+
+/** @param {object} item @param {string} sourceView @returns {boolean} */
+function canShowBloomscapesDetailItemInquiry(item,sourceView) {
+    if (sourceView === 'not-on-inventory' || !getItemInquiryItemCode(item)) return false;
+    if (!['drive','request'].includes(sourceView)) return true;
+    const access = getBloomscapesReclassAccess();
+    if (!access) return true;
+    const row = findLinkedMasterRow(item) || (isArgosInventoryTransactionEligible(item) ? item : getQueueCardInventoryRow(item,'request'));
+    return canShowBloomscapesReclassRow(row,access);
+}

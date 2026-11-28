@@ -8,14 +8,6 @@ function isOperationalTransientError(error) {
         || /lock timeout|lock_not_available|failed to fetch|network|timed out/i.test(message);
 }
 
-function operationalRpcIsReplaySafe(name, body = {}) {
-    if (/^(get_|read_|list_)/.test(name)) return true;
-    if (name === 'unlock_drive_evidence_v1') return !!body.p_master_uid;
-    if (name === 'save_drive_evidence_v3') return !!body.p_idempotency_key;
-    if (['create_request_batch','create_av_request_batch'].includes(name)) return !!body.client_batch_id;
-    return name === 'set_itemcode_default_owners_v1' && !!body.p_request_id;
-}
-
 async function waitForOperationalRetry(delay, signal) {
     if (signal?.aborted) throw Object.assign(new Error('RPC retry cancelled.'), {code:'REQUEST_ABORTED'});
     await new Promise((resolve, reject) => {
@@ -52,15 +44,21 @@ function isRecoverableRequestRead(url, options = {}) {
     try { return isRecoverableOperationalRead(JSON.parse(options.body)); } catch { return false; }
 }
 
+async function recoverMutationRpcHeaders(headerOptions,inScope) {
+    const initial = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null),headerOptions);
+    if (initial?.Authorization || !inScope()) return initial;
+    return waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(true).catch(() => null),headerOptions);
+}
+
 async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             const rpcScope = getSupabaseReadIdentityScope();
             const rpcEpoch = nativeAuthRecoveryEpoch;
             const inScope = () => rpcEpoch === nativeAuthRecoveryEpoch && rpcScope === getSupabaseReadIdentityScope() && !requestOptions.signal?.aborted;
             const headerOptions = {current:inScope, signal:requestOptions.signal,
                 timeoutMs:Math.max(15000, Number(requestOptions.timeoutMs) || SUPABASE_WRITE_TIMEOUT_MS)};
-            let nativeHeaders = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null), headerOptions);
-            if (!nativeHeaders?.Authorization && inScope() && nativeReadRequiresRls()) {
-                nativeHeaders = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(true).catch(() => null), headerOptions);
+            let nativeHeaders = getPassiveNativeAuthRequestHeaders();
+            if (!/^(get_|read_|list_)/.test(rpcName) && !nativeHeaders?.Authorization && inScope() && nativeReadRequiresRls()) {
+                nativeHeaders = await recoverMutationRpcHeaders(headerOptions,inScope);
             }
             if (!inScope()) throw staleSupabaseReadScopeError();
             if (requestOptions.requestSubmissionOwnerKey && (requestOptions.requestSubmissionOwnerKey !== getRequestSubmissionOwnerKey()
@@ -81,7 +79,9 @@ async function finishSupabaseRpc(response, rpcName, body, request, timeoutMs, in
             if (response.status === 401 && inScope()) {
                 const failure = await response.clone().json().catch(() => null);
                 if (['PGRST301','PGRST303','AUTH_REQUIRED'].includes(failure?.code)) {
-                    const fresh = await getNativeAuthRequestHeaders(true);
+                    const passive = getPassiveNativeAuthRequestHeaders();
+                    const fresh = passive?.Authorization && passive.Authorization !== request.headers.Authorization
+                        ? passive : await getNativeAuthRequestHeaders(true);
                     if (!inScope()) throw staleSupabaseReadScopeError();
                     if (fresh?.Authorization) response = await window.GncDatabase.fetchRpc(SUPABASE_URL, rpcName,
                         { ...request, headers:{ ...request.headers, ...fresh }, cache:'no-store', referrerPolicy:'no-referrer' }, timeoutMs, 'Authenticated RPC retry');
@@ -94,7 +94,7 @@ async function finishSupabaseRpc(response, rpcName, body, request, timeoutMs, in
                 const error = new Error(await getResponseError(response, `${rpcName} failed (${response.status})`));
                 error.status = response.status;
                 if (responseCode) error.code = responseCode;
-                if (!(response.status === 409 && /^save_request_work/.test(rpcName))) window.GncRuntimeWatchdog?.observeError?.(rpcName, responseCode + ' HTTP ' + response.status,false,'RPC_FAILURE',rpcName === 'save_drive_evidence_v3' ? body.p_idempotency_key : '');
+                if (!(response.status === 409 && /^save_request_work/.test(rpcName))) window.GncRuntimeWatchdog?.observeError?.({rpcName}, responseCode + ' HTTP ' + response.status,false,'RPC_FAILURE',rpcName === 'save_drive_evidence_v3' ? body.p_idempotency_key : '');
                 error.hlOrderCommandDispatch = 'response_received';
                 throw error;
             }
@@ -115,7 +115,7 @@ async function supabaseRpc(functionName, body = {}, requestOptions = {}) {
             if (!inScope()) throw staleSupabaseReadScopeError();
             const timeoutMs = Math.max(1000, Number(requestOptions.timeoutMs) || SUPABASE_WRITE_TIMEOUT_MS);
             if (rpcName === 'save_request_work') {
-                const patch = requestCompletionPhotoPatch(body);
+                const patch = nativeRequestEvaluationPatch(requestCompletionPhotoPatch(body));
                 const result = await postAppFunctionJson(APP_API_FUNCTION_URL, { action: 'request_work',
                     operation: rpcName === 'get_request_capabilities' ? 'capabilities' : 'save',
                     requestId: body.request_id, expectedVersion: body.expected_version, patch, complete: body.complete === true
@@ -302,7 +302,9 @@ async function dispatchRpcAttemptWithRecovery(options) {
     try {
         const init = {...request, cache:'no-store', referrerPolicy:'no-referrer'};
         const label = rpcName === 'save_drive_evidence_v3' ? 'Save row evidence' : 'RPC ' + rpcName;
-        const response = await bridge.fetchRpc(baseUrl, rpcName, init, timeoutMs, label);
+        const send = ()=>bridge.fetchRpc(baseUrl,rpcName,init,timeoutMs,label);
+        const photo = ['save_drive_evidence_v3','prepare_request_photo_upload_v3100','append_request_photo_intent_v3079'].includes(rpcName);
+        const response = photo ? await dispatchBloomscapesPhotoRpc(rpcName,body,send,requestOptions) : await send();
         if (replayable && [408, 429, 500, 502, 503, 504, 546].includes(response.status)) {
             throw Object.assign(new Error('Drive evidence transport unavailable.'), { status: response.status });
         }
@@ -324,7 +326,7 @@ async function dispatchRpcWithRecovery(options) {
         });
     } catch (error) {
         if (options.inScope() && !options.request.signal?.aborted) {
-            globalThis.window?.GncRuntimeWatchdog?.observeError?.(options.rpcName,error.code || 'TRANSPORT_FAILURE',false,'RPC_FAILURE');
+            globalThis.window?.GncRuntimeWatchdog?.observeError?.({rpcName:options.rpcName},error.code || 'TRANSPORT_FAILURE',false,'RPC_FAILURE');
         }
         throw error;
     }

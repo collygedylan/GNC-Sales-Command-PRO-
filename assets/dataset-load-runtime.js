@@ -7,29 +7,41 @@ async function ensureDatasetLoaded(key, mode = 'initial', options = {}) {
         if (coldLoad) return coldLoad;
         if (typeof canUseProductionLiveSync === 'function' && canUseProductionLiveSync()) return ensureCoordinatedDataset(key,mode,options);
     }
-    const wantsFull = mode === 'full';
+    const wantsFull = mode === 'full' || key === 'master' || key === 'avOpen';
     const state = getDatasetState(key);
     if (isDatasetFrozenDuringManualSync(key,mode)) return wantsFull ? !!state.fullLoaded : !!(state.initialLoaded || state.fullLoaded);
     if (options.force && !wantsFull && state.fullLoaded && !options.preserveRequestedMode) return ensureDatasetLoaded(key,'full',options);
     if (!options.force && datasetLoadAlreadyComplete(key,state,wantsFull)) return true;
-    const load = () => runDatasetLoadWithRetry(key,definition,state,wantsFull,options);
-    if (wantsFull) {
-        if (state.fullPromise) return state.fullPromise;
-        state.fullPromise = Promise.resolve(state.initialPromise).catch(() => false).then(load).finally(() => {
-            state.fullPromise = null;
+    return loadOwnedDataset(key, definition, state, wantsFull, options);
+}
+
+function loadOwnedDataset(key, definition, state, wantsFull, options) {
+    const owner = getSupabaseReadIdentityScope();
+    const slot = wantsFull ? 'fullPromise' : 'initialPromise';
+    const current = state[slot];
+    if (options.docksVisit?.aborted) return false;
+    const canJoin = candidate => candidate?.ownerIdentity === owner && (!candidate.docksVisit || candidate.docksVisit === options.docksVisit);
+    if (canJoin(current)) return current;
+    const initial = wantsFull && canJoin(state.initialPromise) ? state.initialPromise : null;
+    const isCurrent = () => !options.docksVisit?.aborted && state[slot] === task
+        && getDatasetState(key) === state && getSupabaseReadIdentityScope() === owner;
+    const task = Promise.resolve(initial).catch(() => false)
+        .then(() => runDatasetLoadWithRetry(key, definition, state, wantsFull, options, isCurrent))
+        .finally(() => {
+            if (state[slot] === task) state[slot] = null;
         });
-        return state.fullPromise;
-    }
-    if (state.initialPromise) return state.initialPromise;
-    state.initialPromise = load().finally(() => { state.initialPromise = null; });
-    return state.initialPromise;
+    Object.defineProperty(task, 'ownerIdentity', { value: owner });
+    Object.defineProperty(task, 'docksVisit', { value: options.docksVisit });
+    state[slot] = task;
+    return task;
 }
 
 function getOwnedColdDatasetLoad(key, mode) {
     if (mode !== 'full' || !coldSourceHydrations.has(key)) return null;
     const owner = getSupabaseReadIdentityScope();
     const state = getDatasetState(key);
-    if (coldSourceHydrations.get(key)?.ownerIdentity !== owner || !state.fullPromise) return null;
+    const cold = coldSourceHydrations.get(key);
+    if (cold?.ownerIdentity !== owner || cold.docksVisit || !state.fullPromise) return null;
     return state.fullPromise.then(loaded => owner === getSupabaseReadIdentityScope() ? loaded : false);
 }
 
@@ -49,10 +61,11 @@ function datasetLoadAlreadyComplete(key, state, wantsFull) {
     return (state.initialLoaded || state.fullLoaded) && !isMasterInitialLoadPartialForCurrentScope(state);
 }
 
-async function runDatasetLoadWithRetry(key, definition, state, wantsFull, options) {
+async function runDatasetLoadWithRetry(key, definition, state, wantsFull, options, isCurrent) {
     const maxRetries = options.retryOnCancellation === true ? 4 : 0;
     for (let attempt = 0; ; attempt += 1) {
-        try { return await runLegacyDatasetLoad(key,definition,state,wantsFull,options); }
+        if (!isCurrent()) return false;
+        try { return await runLegacyDatasetLoad(key,definition,state,wantsFull,options,isCurrent); }
         catch (error) {
             if (attempt >= maxRetries || getSupabaseReadErrorCode(error) !== 'REQUEST_ABORTED') throw error;
             await new Promise(resolve => setTimeout(resolve,600*(attempt+1)));
@@ -60,7 +73,7 @@ async function runDatasetLoadWithRetry(key, definition, state, wantsFull, option
     }
 }
 
-function createDatasetReadPlan(key, definition, wantsFull, options) {
+function createDatasetReadPlan(key, definition, wantsFull, options, isCurrent) {
     const modeLabel = wantsFull ? 'full' : 'initial';
     const querySource = wantsFull ? definition.fullQuery : definition.initialQuery;
     const query = typeof querySource === 'function' ? querySource(modeLabel,options) : querySource || 'select=*';
@@ -68,10 +81,8 @@ function createDatasetReadPlan(key, definition, wantsFull, options) {
     const limit = typeof initialLimitSource === 'function' ? initialLimitSource(modeLabel,options) : initialLimitSource || INITIAL_PAGE_LIMIT;
     const fetchAll = !wantsFull && definition.initialFetchAll === true && options.fastInitialPage !== true;
     const owner = getSupabaseReadIdentityScope();
-    const firstPage = shouldHydrateFirstPageForDatasetLoad(key,modeLabel)
-        ? {onFirstPage:(rows,meta) => owner === getSupabaseReadIdentityScope() ? hydrateFirstDatasetPageForRender(key,rows,meta) : false}
-        : {};
-    return {key,definition,wantsFull,options,modeLabel,query,limit,fetchAll,owner,firstPage};
+    const firstPage = options.docksVisit ? { docksVisit:options.docksVisit, signal:options.docksVisit } : {};
+    return {key,definition,wantsFull,options,modeLabel,query,limit,fetchAll,owner,firstPage,isCurrent};
 }
 
 async function fetchLegacyDatasetRows(plan) {
@@ -79,7 +90,7 @@ async function fetchLegacyDatasetRows(plan) {
     if (key === 'master' || key === 'avOpen') {
         const params = {dataset:key,projection:wantsFull ? 'full' : 'browse'};
         if (wantsFull || fetchAll) return fetchAllInventoryReadRows('master_page',params,{...firstPage,limit:5000,pageConcurrency:8,requireComplete:true});
-        const page = await fetchInventoryReadPage('master_page',params,Math.min(limit,500),0,{label:'Inventory rows'});
+        const page = await fetchInventoryReadPage('master_page',params,Math.min(limit,500),0,{...firstPage,label:'Inventory rows'});
         Object.defineProperty(page.rows,'readMeta',{value:{projection:page.projection,fieldCoverage:page.fieldCoverage,columns:page.columns},enumerable:false});
         return page.rows;
     }
@@ -87,7 +98,7 @@ async function fetchLegacyDatasetRows(plan) {
     if (wantsFull || fetchAll) return fetchAllSupabaseRows(definition.table,query,{
         ...firstPage,...(options.retainOnGenerationChange === true ? {retainOnGenerationChange:true} : {})
     });
-    return fetchSupabasePage(definition.table,query,limit,0);
+    return fetchSupabasePage(definition.table,query,limit,0,firstPage);
 }
 
 async function retryFullLegacyMasterRead(plan, error) {
@@ -95,8 +106,9 @@ async function retryFullLegacyMasterRead(plan, error) {
     try {
         return await fetchAllInventoryReadRows('master_page',{dataset:'master',projection:'full'},{...plan.firstPage,limit:500});
     } catch (fallbackError) {
+        if (!plan.isCurrent()) return null;
         console.warn('Full master retry failed; showing first master page while background sync retries.',fallbackError);
-        return (await fetchInventoryReadPage('master_page',{dataset:'master',projection:'full'},Math.min(plan.limit,500),0,{label:'Inventory rows'})).rows;
+        return (await fetchInventoryReadPage('master_page',{dataset:'master',projection:'full'},Math.min(plan.limit,500),0,{...plan.firstPage,label:'Inventory rows'})).rows;
     }
 }
 
@@ -104,7 +116,7 @@ function recoverLegacyDatasetRows(plan, error) {
     const {key,definition,wantsFull,modeLabel,fetchAll,firstPage} = plan;
     const failure = classifyDatasetLoadFailureCode(error);
     if (failure === null) {
-        if (error?.code === 'DATASET_READ_RETAINED' && !error.retryOnViewChange) queueDatasetLoad(key,modeLabel,3000);
+        if (!plan.options.docksVisit && error?.code === 'DATASET_READ_RETAINED' && !error.retryOnViewChange) queueDatasetLoad(key,modeLabel,3000);
         return null;
     }
     if (isInventorySourceReadinessError(error)) {
@@ -117,7 +129,7 @@ function recoverLegacyDatasetRows(plan, error) {
     }
     if (key === 'master' && fetchAll) return retryFullLegacyMasterRead(plan,error);
     if (key === 'requests' && isRequestQueueLiveRowsViewMissingError(error)) {
-        return fetchAllSupabaseRows(ACTIVE_REQUEST_TABLE,'select=*&date_completed=is.null&order=unique_id.desc');
+        return fetchAllSupabaseRows(ACTIVE_REQUEST_TABLE,'select=*&date_completed=is.null&order=unique_id.desc',firstPage);
     }
     if (key === 'flyerRows' && isOptionalFlyerRowsMissingError(error)) return handleMissingOptionalFlyerRowsTable(error);
     if (['requestHistory','flyerHistory'].includes(key) && isOptionalTableMissingError(error,definition.table)) return handleMissingOptionalHistoryTable(key,error);
@@ -152,7 +164,9 @@ function refreshRequestOptionsAfterDatasetLoad() {
 async function commitLegacyDatasetRows(plan, state, rows) {
     const {key,definition,wantsFull,owner} = plan;
     if (key === 'reserves' && wantsFull) {
-        reservesInventory = await buildReserveInventoryRowsAsync(formatFetchedRows(rows,definition.sourceTable));
+        const inventory = await buildReserveInventoryRowsAsync(formatFetchedRows(rows,definition.sourceTable));
+        if (!plan.isCurrent()) return;
+        reservesInventory = inventory;
         rebuildDetailLookupIndexes();
         invalidateResolvedViewStateCaches();
         refreshRequestOptionsAfterDatasetLoad();
@@ -192,63 +206,38 @@ function refreshViewsAfterLegacyDatasetLoad(key, wantsFull) {
     }
 }
 
-async function runLegacyDatasetLoad(key, definition, state, wantsFull, options) {
+async function runLegacyDatasetLoad(key, definition, state, wantsFull, options, isCurrent) {
     const startedAt = beginInternalPerfMeasure();
     if (shouldPauseInterruptibleRefresh(options)) {
         options.interruptedDuringLoad = true;
         return false;
     }
-    const plan = createDatasetReadPlan(key,definition,wantsFull,options);
+    const plan = createDatasetReadPlan(key,definition,wantsFull,options,isCurrent);
     let rows;
     try { rows = await fetchLegacyDatasetRows(plan); }
-    catch (error) { rows = await recoverLegacyDatasetRows(plan,error); }
-    if (!rows || plan.owner !== getSupabaseReadIdentityScope()) return false;
+    catch (error) {
+        if (!isCurrent()) return false;
+        rows = await recoverLegacyDatasetRows(plan,error);
+    }
+    if (!rows || !isCurrent()) return false;
     if (shouldPauseInterruptibleRefresh(options)) {
         options.interruptedDuringLoad = true;
         return false;
     }
     const partial = updateLegacyDatasetLoadState(plan,state,rows);
     await commitLegacyDatasetRows(plan,state,rows);
-    if (plan.owner !== getSupabaseReadIdentityScope()) return false;
+    if (!isCurrent()) return false;
     replayHydratedRowPatches();
     refreshViewsAfterLegacyDatasetLoad(key,wantsFull);
     if (key === 'master' && state.fullLoaded && (wantsFull || plan.fetchAll)) persistCurrentCache(true,'master-full');
     else persistCurrentCache();
     touchSyncTimestamp();
-    if (partial) {
-        state.lastLoadedAt = '';
+    if (partial) state.lastLoadedAt = '';
+    if (partial && !options.docksVisit) {
         setTimeout(() => queueDatasetLoad('master','full',isTouchConstrainedDevice() ? 2200 : 900),80);
     }
     reportPerformanceHealthEvent('dataset_load','data_sync',getAdaptivePerfElapsedMs(startedAt),{
         reason:`${key}:${plan.modeLabel}`,affected_count:Array.isArray(rows) ? rows.length : 0
     });
-    return true;
-}
-
-function shouldHydrateFirstPageForDatasetLoad(key = '', mode = 'initial') {
-    const safeKey = String(key || '').trim();
-    if (mode !== 'full' || safeKey !== 'master') return false;
-    if (getDatasetRenderRowCount(safeKey) > 0) return false;
-    const visibleView = getCurrentVisibleViewId();
-    return ['home', 'drive', 'av', 'docks', 'managers', 'request', 'detail'].includes(visibleView);
-}
-
-async function hydrateFirstDatasetPageForRender(key = '', rows = [], meta = {}) {
-    const safeKey = String(key || '').trim();
-    if (!safeKey || !Array.isArray(rows) || !rows.length) return false;
-    const state = getDatasetState(safeKey);
-    processAndLoadData(buildDatasetPayload(safeKey, rows));
-    state.firstPagePreviewLoaded = true;
-    state.rowCompleteness = 'partial';
-    state.expectedRowCount = meta.total;
-    state.lastLoadedAt = new Date().toISOString();
-    if (safeKey === 'master') {
-        rebuildMasterInventoryIndexes();
-        const view = getCurrentVisibleViewId();
-        TRACKED_VIEW_IDS.forEach(markViewDirty);
-        if (view !== 'home') queueInteractiveViewRender(view, false, true, 0, 140);
-        scheduleProductionLiveSyncRender(true, { cachedPreview: true });
-    }
-    await yieldToUiFrame();
     return true;
 }

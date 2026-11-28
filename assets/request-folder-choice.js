@@ -171,7 +171,7 @@ function buildRequestCreateEvidence(item, dataObj) {
     return {
         desired_spec: desiredSpec,
         desired_caliper: desiredCaliper,
-        est_ship: dataObj.estShip||'',
+        est_ship: String(dataObj.estShip ?? '').trim() || null,
         req_reserve: dataObj.reserve||'NO',
         req_match: requestMatch!==''?requestMatch:null,
         req_spec: requestSpec||null,
@@ -183,7 +183,7 @@ function buildRequestCreateEvidence(item, dataObj) {
         req_photo_name: requestPhotoName||'',
         photos: requestPhotoLink?requestPhotoLink.split(',').map((url)=>({url:String(url||'').trim()})).filter((entry)=>entry.url):[],
         photo_url: getPhotoUrlList(requestPhotoLink)[0] || null,
-        photo_date: firstNonEmptyValue(item.PHOTO_DATE,item.photo_date,item.DATE_COMPLETED,item.date_completed,null),
+        photo_date: String(firstNonEmptyValue(item.PHOTO_DATE,item.photo_date,item.DATE_COMPLETED,item.date_completed,null) ?? '').trim() || null,
         spec: requestSpec||null,
         caliper: requestCaliper||null,
         loc_match_pct: requestMatch!==''?parseAppNumber(requestMatch):null,
@@ -192,10 +192,10 @@ function buildRequestCreateEvidence(item, dataObj) {
         loc_photo_match: parseAppNumber(firstNonEmptyValue(item.LOC_PHOTO_MATCH,item.loc_photo_match,item.LOC_MATCH_QTY,item.loc_match_qty,'')),
         pick_note: requestPick||null,
         sales_note: firstNonEmptyValue(item.SALES_NOTE,item.sales_note,null),
-        photo_expires_at: firstNonEmptyValue(item.PHOTO_EXPIRES_AT,item.photo_expires_at,null),
+        photo_expires_at: String(firstNonEmptyValue(item.PHOTO_EXPIRES_AT,item.photo_expires_at,null) ?? '').trim() || null,
         request_spec: desiredSpec||null,
         request_caliper: desiredCaliper||null,
-        estimated_ship: dataObj.estShip||null,
+        estimated_ship: String(dataObj.estShip ?? '').trim() || null,
         reserve_flag: dataObj.reserve||'NO',
         request_notes: requestNote||null,
         ...(requestNote ? { request_note: requestNote } : {})
@@ -205,18 +205,20 @@ function buildRequestCreateEvidence(item, dataObj) {
 function buildRequestCreateMetrics(item, dataObj) {
     const requestRawQty = window.AgMetricRequestSubmission.normalizeOptionalQuantity(dataObj.qty);
     const requestQtyNumber = parseAppNumber(requestRawQty);
-    const requestEffectiveQty = requestQtyNumber!=null&&requestQtyNumber>0?requestQtyNumber:25;
+    const available = parseAppNumber(firstNonEmptyValue(item.PTRAVAILABLE,item.ptravailable,item.AVAILABLE_QTY,item.available_qty,''));
+    const onHand = parseAppNumber(firstNonEmptyValue(item.PTRONHAND,item.ptronhand,item.ON_HAND,item.on_hand,''));
+    const requestEffectiveQty = Math.max(1, (requestQtyNumber || (available ?? onHand)) ?? 1);
     const requestUnitListPrice = Math.max(0,parseAppNumber(firstNonEmptyValue(item.LISTPRICE,item.listprice,item.UNIT_LIST_PRICE,item.unit_list_price,0))||0);
     return {
-        req_qty: requestQtyNumber === 0 ? null : requestRawQty,
-        request_qty: requestQtyNumber!=null&&requestQtyNumber>0?requestQtyNumber:null,
+        req_qty: requestEffectiveQty,
+        request_qty: requestEffectiveQty,
         effective_qty: requestEffectiveQty,
         is_default_qty: requestQtyNumber==null||requestQtyNumber<=0,
         unit_list_price: requestUnitListPrice,
         line_dollar_value: Math.round(requestEffectiveQty*requestUnitListPrice*100)/100,
-        on_hand: parseAppNumber(firstNonEmptyValue(item.PTRONHAND,item.ptronhand,item.ON_HAND,item.on_hand,'')),
+        on_hand: onHand,
         review_qty: parseAppNumber(firstNonEmptyValue(item.PTRREVIEWED,item.ptrreviewed,item.REVIEW_QTY,item.review_qty,'')),
-        available_qty: parseAppNumber(firstNonEmptyValue(item.PTRAVAILABLE,item.ptravailable,item.AVAILABLE_QTY,item.available_qty,'')),
+        available_qty: available,
         open_stock: parseAppNumber(firstNonEmptyValue(item.S_LTS,item.s_lts,item.OPEN_STOCK,item.open_stock,'')),
         loc_on_hand: parseAppNumber(firstNonEmptyValue(item.LOC_ON_HAND,item.loc_on_hand,item.PTRONHAND,item.ptronhand,'')),
         pri: firstNonEmptyValue(item.PRIORITY,item.priority,null),
@@ -225,7 +227,7 @@ function buildRequestCreateMetrics(item, dataObj) {
         ld_flag: firstNonEmptyValue(item.LD_FLAG,item.ld_flag,item.LD,item.ld,null),
         hold_stop_code: firstNonEmptyValue(item.HOLDSTOPCODE,item.holdstopcode,null),
         hold_stop_reason: firstNonEmptyValue(item.HOLDSTOPREASON,item.holdstopreason,null),
-        hold_stop_since: firstNonEmptyValue(item.HOLDSTOPBEGINDATE,item.holdstopbegindate,item.HOLD_STOP_SINCE,item.hold_stop_since,null),
+        hold_stop_since: String(firstNonEmptyValue(item.HOLDSTOPBEGINDATE,item.holdstopbegindate,item.HOLD_STOP_SINCE,item.hold_stop_since,null) ?? '').trim() || null,
         source_snapshot: {unique_id:item.UNIQUE_ID,itemcode:item.ITEMCODE,locationcode:item.LOCATIONCODE,lotcode:item.LOTCODE,commonname:item.COMMONNAME,contsize:item.CONTSIZE}
     };
 }

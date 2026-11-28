@@ -1,10 +1,6 @@
 
 function syncInlineItemDetailShare(root) {
             if (!root) return;
-            if (isCompactQueueDetail(activeItem, activeDetailSourceView || lastView)) {
-                root.querySelector('[data-inline-detail-share]')?.remove();
-                return;
-            }
             if (root.querySelector('[data-inline-detail-share]')) return;
             const button = document.createElement('button');
             button.type = 'button'; button.dataset.inlineDetailShare = 'true';
@@ -16,7 +12,10 @@ function syncInlineItemDetailShare(root) {
                 await copyTextWithFallback(request ? formatRequestItemsText([activeItem]) : formatInventoryItemsText([activeItem]), request ? formatRequestItemsHtml([activeItem]) : formatInventoryItemsHtml([activeItem]));
                 showToast('Copied', 'Card and all photos copied.');
             };
-            root.prepend(button);
+            const row = document.createElement('div');
+            row.className = 'bloomscapes-detail-action-row';row.appendChild(button);root.prepend(row);
+            if (typeof mountDriveTreeGradingAction==='function') mountDriveTreeGradingAction(row,activeItem);
+            renderBloomscapesDetailDispatch(activeItem,activeDetailSourceView || lastView);
         }
 
 function collectStrictItemDetailPhotos(targetRow = null, prefix = '') {

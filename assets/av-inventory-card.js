@@ -1,3 +1,5 @@
+
+/** @param {object} context @returns {string} */
 function renderInventoryCardAvHero(context) {
     const { hasValidAvPhotos, validAvPhotoUrls, resolvedAvPhotoLink, item, photoCaption } = context;
     if (!hasValidAvPhotos) {
@@ -10,14 +12,16 @@ function renderInventoryCardAvHero(context) {
     const fallback = normalizeStoragePublicUrl(validAvPhotoUrls[0]);
     const fallbackAttr = fallback && fallback !== src ? ` data-av-photo-fallback="${escapeHtml(fallback)}"` : '';
     const label = escapeHtml(`View ${photoCount} photo${photoCount === 1 ? '' : 's'} of ${name}`);
-    const previewHtml = `<button type="button" class="app-av-photo-slide" data-fast-press-ignore data-av-photo-index="0" aria-label="${label}" onclick="event.stopPropagation(); openPhotoModal('${safePhotoCsv}', '${photoCaption}', 0); return false;">
+    const previewHtml = `<button type="button" class="app-av-photo-slide" data-fast-press-ignore data-av-photo-index="0" data-av-photo-open aria-label="${label}" onclick="event.stopPropagation(); return openAvPhotoViewer('${safePhotoCsv}', '${photoCaption}', 0, this)">
         <img src="${escapeHtml(src)}"${fallbackAttr} loading="lazy" decoding="async" alt="${escapeHtml(`${name} photo 1 of ${photoCount}`)}" onerror="handleAvCardPhotoError(this)">
         <span class="app-av-catalog-photo-status" hidden>Photo unavailable</span>
     </button>`;
     return `<div class="app-av-hero"><div class="app-av-photo-carousel" data-fast-press-ignore><div class="app-av-photo-track">${previewHtml}</div><span class="app-av-photo-count" aria-hidden="true">1/${photoCount}</span></div></div>`;
 }
 
+/** @param {HTMLImageElement} image @returns {void} */
 function handleAvCardPhotoError(image) {
+    if(image.dataset.photoCancelled==='1')return;
     const fallback = image.dataset.avPhotoFallback;
     if (fallback) {
         delete image.dataset.avPhotoFallback;
@@ -35,7 +39,7 @@ function createAvInventoryCardModel(context) {
     const listPriceText = listPriceNumber === null ? formatCardPriceValue(firstNonEmptyValue(item.LISTPRICE, item.LISTPRI, '')) : `$${listPriceNumber.toFixed(2)}`;
     const liveEvidenceRow = getLiveDriveNoteRow(item) || item;
     const avNoteText = String(firstNonEmptyValue(liveEvidenceRow.AV_NOTE, liveEvidenceRow.av_note, item.AV_NOTE, item.av_note, '') || '').trim();
-    const validAvPhotoUrls = canonicalCardPhotoUrls.length ? canonicalCardPhotoUrls : resolveCanonicalPhotoUrls(item, 'drive');
+    const validAvPhotoUrls = canonicalCardPhotoUrls;
     const resolvedAvPhotoLink = validAvPhotoUrls.join(',');
     const hasValidAvPhotos = validAvPhotoUrls.length > 0;
     const pickNoteText = hasValidAvPhotos ? getCorrectedPickNoteValue(item, firstNonEmptyValue(getItemDisplayValue(item, 'PICK', sourceView), item.PIC_NOTE, item.PICK, item.PICKNOTE, item.REQ_PICK, item.REQ_PIC_NOTE, item.FLYER_PICK, ''), { includeStandard: true }) : '';
@@ -101,13 +105,14 @@ function renderAvCardHold(context) {
         : '';
 }
 
+/** @param {object} context @returns {string} */
 function renderAvInventoryCardMarkup(context) {
     const { item, kiosk, sourceView, liveEvidenceRow, avNoteText, pickNoteText, hasValidAvPhotos, holdBorderClass, heroHtml, photoDateHtml } = context;
     const commonNameText = String(firstNonEmptyValue(item.COMMONNAME, 'Unknown') || 'Unknown').trim() || 'Unknown';
     const cardActivationAttrs = kiosk ? buildAvCardPhotoActivationAttrs(hasValidAvPhotos)
         : buildAuthorizedAvCardActivationAttrs(item, sourceView, hasValidAvPhotos);
     const contextMenu = kiosk ? '' : `oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"`;
-    const specText = String(firstNonEmptyValue(liveEvidenceRow.SPEC, liveEvidenceRow.spec, item.SPEC, item.spec, item.SPECIFICATION, item.AV_SPEC, item.SPECS, '') || '').trim();
+    const specText = getMeasuredSpecInputValue(liveEvidenceRow) || getMeasuredSpecInputValue(item);
     const caliperText = String(firstNonEmptyValue(item.CALIPER, item.caliper, item.AV_CALIPER, '') || '').trim();
     const avNoteDisplay = avNoteText || String(firstNonEmptyValue(item.AVNOTE, item.AV_NOTES, '') || '').trim();
     return `<div class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-smart-card--av app-av-catalog-card app-inventory-card-overhaul ${hasValidAvPhotos ? '' : 'app-av-catalog-card--no-photo'} relative rounded-xl border shadow-sm ${cardActivationAttrs ? 'cursor-pointer' : ''} overflow-hidden ${kiosk ? '' : holdBorderClass}" data-dom-id="${escapeHtml(item.DOM_ID)}" ${contextMenu} ${cardActivationAttrs}>
@@ -115,11 +120,32 @@ function renderAvInventoryCardMarkup(context) {
         <div class="app-av-catalog-frame">
             ${renderAvCardHeading(context, commonNameText)}
             <div class="app-av-catalog-media app-inline-thumb-column"><div class="app-av-catalog-photo-wrap">${heroHtml}</div>${photoDateHtml}</div>
-            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote('Spec', specText)}${renderAvCardNote('Caliper', caliperText)}${renderAvCardNote('AV Note', avNoteDisplay)}${kiosk ? '' : renderAvCardNote('Pick note', pickNoteText)}${buildAvCardActions(context)}${renderAvCardHold(context)}</div>
+            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote('Spec', specText)}${renderAvCardNote('Caliper', caliperText)}${renderAvCardNote('AV Note', avNoteDisplay)}${kiosk ? '' : renderAvCardNote('Pick note', pickNoteText)}${buildAvCardActions(context)}${kiosk ? '' : buildArgosInventoryTransactionRailHtml(item,'av')}${renderAvCardHold(context)}</div>
         </div>
     </div>`;
 }
 
+/** @param {object} context @returns {string} */
 function renderAvInventoryCard(context) {
     return renderAvInventoryCardMarkup({ ...context, ...createAvInventoryCardModel(context) });
+}
+
+/** @param {string} [tab] @param {object} [options] @returns {Array<object>} */
+function getAvRawTabItems(tab = activeAVTab, options = {}) {
+    const mode = options?.ignoreSecondaryTab ? 'all' : getAvPhotoMode();
+    if (mode === 'valid_photos') return filterBloomscapesPreviewInventoryRows(getCanonicalValidPhotoRows());
+    let items = Array.isArray(options?.salesRows) ? options.salesRows : getAvSalesRowsForBucket(activeAvSalesBucket);
+    const prepared = avPreparedRawTabRows.get(items);
+    if (prepared?.epoch === avDerivationMutationEpoch && prepared.all) items = prepared.all.rows;
+    else if (!['valid_photos','photos'].includes(getAvPhotoMode())) items=projectAvUnshiftedRows(items);
+    items = filterBloomscapesPreviewInventoryRows(items);
+    if (tab === 'open') items = globalThis.collapseCanonicalAvLotRows(items);
+    if (mode === 'photos') return items.filter(avItemHasPhotos);
+    if (mode === 'valid_photos') return items.filter(hasValidRowPhoto);
+    if (mode === 'no_photos') return items.filter(item => !hasValidRowPhoto(item));
+    return items;
+}
+
+function projectAvUnshiftedRows(source) {
+    return getCanonicalDriveProjection(source,'av-unshifted-membership',()=>source.filter(item=>!isShiftDesigItemRow(item)));
 }

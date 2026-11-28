@@ -18,7 +18,7 @@ function clearLogoutUpdateLocks() {
     }
     rowSaveCoordinatorState.clear();
 }
-
+/** Sign out and release the account's mounted views and cached authentication state. @returns {Promise<void>} */
 async function performLogout() {
     setExplicitLogoutMarker();
     clearLogoutUpdateLocks();
@@ -31,6 +31,7 @@ async function performLogout() {
     if (typeof resetProductionLiveSync === 'function') resetProductionLiveSync();
     if (typeof resetPoManagementInventoryState === 'function') resetPoManagementInventoryState();
     closeBloomscapesPendingOrders();
+    globalThis.closeAvPhotoViewer?.({ restoreFocus: false });
     window.GncPhotoHistory?.clear();
     cancelAllDriveEvidenceSaves('logout');
     cleanupRealtime();

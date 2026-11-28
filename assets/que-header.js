@@ -1,3 +1,28 @@
+function renderPendingSuspendPullAllocations() {
+    const host = document.querySelector('[data-suspend-pull-preview]');
+    if (!host) return;
+    const rows = getCurrentVisibleViewId() === 'shipping' && currentPhShippingState()?.manager
+        ? projectPendingDockFulfillments([],getSupabaseReadIdentityScope()) : [];
+    host.replaceChildren(...rows.map(row=>{
+        const line = document.createElement('p');
+        line.textContent = 'Pending pull · '+row.ITEMCODE+' · '+row.LOCATIONCODE+' · Lot '+row.LOTCODE
+            +' · Qty '+row.ORDER_QTY+' · Dock '+(row.DOCK_NUM || row.DOCK)+' · Stop '+row.STOPNUMBER;
+        return line;
+    }));
+    host.hidden = !rows.length;
+}
+
+function refreshMountedSuspendPullQueue(owner) {
+    const state = currentPhShippingState();
+    if (!state || !phShippingIsCurrent(state)) return;
+    const refresh = ()=>{
+        if (owner===getSupabaseReadIdentityScope() && phShippingIsCurrent(state)) void runPhShippingCommand(state,'list');
+    };
+    if (state.pending) void state.pending.then(refresh,refresh);
+    else refresh();
+}
+
+/** @returns {string} Active category or drill level used by the search control. */
 function getRequestHeaderSearchMode() {
     if (activeReqTab === 'suspend-tag') return 'suspend-tag';
     if (activeReqTab !== 'reps') return 'queue';
@@ -21,7 +46,9 @@ function getRequestHeaderSearchValue(mode) {
     }
 }
 
+/** @param {object} [options] Header refresh options. @returns {void} */
 function syncRequestHeaderSearchChrome(options = {}) {
+    if (typeof syncPhWaterRefresh === 'function') syncPhWaterRefresh();
     syncQueHeaderLayout();
     const mode = getRequestHeaderSearchMode();
     const previousMode = lastRequestHeaderSearchMode;
@@ -53,6 +80,7 @@ function setRequestLegacySearchValue(mode, value) {
     return true;
 }
 
+/** @returns {*} Result from the active search owner. */
 function handleRequestHeaderSearch() {
     const mode = getRequestHeaderSearchMode();
     const value = document.getElementById('request-search')?.value || '';
@@ -69,6 +97,7 @@ function handleRequestHeaderSearch() {
     return scheduleTrackedSearchViewRender('request', 'request-header-search:'+mode, value, { force:true, debounceDelay:1, typingDelay:18 });
 }
 
+/** @returns {*} Result from clearing the current queue search. */
 function clearRequestHeaderSearch() {
     const input = document.getElementById('request-search');
     if (input) input.value = '';
@@ -77,9 +106,23 @@ function clearRequestHeaderSearch() {
     return handleRequestHeaderSearch();
 }
 
+/** @param {string} mode @param {string} crumbText @param {object[]} items @returns {object} Render plan for these rows. */
+function buildRequestPagedRenderPlan(mode, crumbText, items) {
+    if (typeof rememberOperationalExport === 'function') rememberOperationalExport('request',items);
+    const membershipKey = buildRequestBrowseMembershipKey(mode, items);
+    const renderKey = buildRequestChunkRenderKey(mode, crumbText, items);
+    return {
+        empty: !items.length, crumbText, items, rows: items,
+        pageIndex: 0, renderKey, renderSignature: renderKey + ':source:' + membershipKey, footerMarkup: ''
+    };
+}
+
+/** @param {object[]} items @returns {object} Filtered pending-request render plan. */
 function buildPendingRequestRenderPlan(items) {
     const crumbText = 'All Request Que';
-    const candidates = items.filter(matchesQueHeaderSearch).filter(isRequestPendingVisible).filter(isRegularRequestQueueItem);
+    const eligible = items.filter(isRequestPendingVisible).filter(isRegularRequestQueueItem);
+    prepareBloomscapesJobFacets(eligible);
+    const candidates = eligible.filter(matchesQueHeaderSearch).filter(matchesBloomscapesJobBoardFilters);
     const pendingItems = typeof applyInventoryExcelFilters === 'function' ? applyInventoryExcelFilters('request',candidates) : candidates;
     if (typeof rememberOperationalExport === 'function') rememberOperationalExport('request',pendingItems);
     if (!pendingItems.length) return { empty: true, crumbText, items: [], rows: [], pageIndex: 0, renderKey: '', renderSignature: '', footerMarkup: '' };
@@ -121,30 +164,51 @@ return false;
     return scheduleTrackedSearchViewRender('request', 'queue-header-search', value, { force: true, debounceDelay: 1, typingDelay: 18 });
 }
 
+/** @returns {void} Mounts the permitted controls on the visible queue. */
 function syncQueHeaderLayout() {
-    const row = document.getElementById('global-header-search-row');
+    const row = document.querySelector('#view-request > .freeze-panel');
     const toolbar = document.getElementById('request-filter-toolbar');
     if (getCurrentVisibleViewId() !== 'request' || !row || !toolbar) return;
-    if (toolbar.parentElement !== row) row.appendChild(toolbar);
+    if (toolbar.parentElement !== row) row.prepend(toolbar);
+    row.dataset.jobBoardHeader = 'true';
+    if (!bloomscapesJobBoardCategories().length && typeof showLoanOnlyQueControl === 'function') showLoanOnlyQueControl(toolbar);
+    if (typeof mountBorrowedHelpQueue === 'function') mountBorrowedHelpQueue();
 }
 
+function syncQueCategoryControl(toolbar, counts) {
+    const permitted = bloomscapesJobBoardCategories().filter(([tab]) => ['pending','suspend-tag','eval-work'].includes(tab));
+    if (!permitted.length && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) return;
+    const categories = permitted.filter(([category]) =>
+        typeof allowsBloomscapesAreaSubview !== 'function' || allowsBloomscapesAreaSubview(
+            category === 'suspend-tag' ? 'suspend' : category === 'pending' ? 'requests' : 'studio')).map(([category,label]) => ({
+        key: category,
+        label,
+        count: bloomscapesWorkKind(category) ? bloomscapesWorkQueueCount(category) : Math.max(0, Number(counts[category]) || 0)
+    }));
+    syncQueCategoryButtons(toolbar.querySelector('.request-category-options'), categories);
+}
+
+/** @returns {void} Mounts the category dropdown when needed. */
+function mountQueCategoryControl() {
+    const toolbar = document.getElementById('request-filter-toolbar');
+    if (!toolbar || toolbar.querySelector('[data-module-subview-trigger]')) return;
+    syncQueCategoryControl(toolbar, getRequestTabQueueCounts());
+}
+
+/** @param {object|null} [counts] @returns {boolean} Whether the toolbar was mounted. */
 function renderRequestCategoryToolbar(counts = null) {
     const toolbar = document.getElementById('request-filter-toolbar');
     if (!toolbar) return false;
-    counts = counts || getRequestTabQueueCounts();
-    const categories = getAuthorizedRequestCategories().map(category => ({
-        key: category,
-        label: REQUEST_TAB_LABELS[category],
-        count: Math.max(0, Number(counts[category]) || 0)
-    }));
-    syncQueCategoryButtons(toolbar.querySelector('.request-category-options'), categories);
-    syncQueCategorySelect(toolbar, categories);
-    syncQueOwnerFallback(toolbar);
+    syncQueCategoryControl(toolbar, counts || getRequestTabQueueCounts());
+    syncBloomscapesJobBoardToolbar(toolbar);
     toolbar.dataset.toolbarSingleRow = 'true';
     syncQueHeaderLayout();
+    if (nativeAuthSessionActive && bloomscapesJobBoardCategories().length) void ensureBloomscapesFieldQueue().catch(error=>
+        globalThis.reportHandledRuntimeIssue?.('field_work_queue',error.code || 'FIELD_WORK_READ_FAILED'));
     return true;
 }
 
+/** @param {object} counts @param {object} allCounts @returns {void} */
 function syncQueCategoryCounts(counts, allCounts) {
     const scope = getSupabaseReadIdentityScope();
     const snapshot = requestTabQueueCountsSnapshotScope === scope ? requestTabQueueCountsSnapshot : null;
@@ -153,57 +217,13 @@ function syncQueCategoryCounts(counts, allCounts) {
 
 function syncQueCategoryButtons(group, categories) {
     if (!group) return;
-    const primary = categories.filter(({ key }) => key === 'pending' || key === 'suspend-tag');
-    const buttons = primary.map(({ key, label, count }) => {
-        const active = activeReqTab === key;
-        return `<button type="button" id="tab-req-${escapeHtml(key)}" class="request-category-chip${active ? ' is-active' : ''}" data-request-category="${escapeHtml(key)}" aria-pressed="${active}" onclick="return setReqTab(this.dataset.requestCategory)"><span>${escapeHtml(label)}</span><span class="request-category-chip__count${count > 0 ? ' has-count' : ''}">(${escapeHtml(formatRequestTabCount(count))})</span></button>`;
-    }).join('');
-    const focused = group.contains(document.activeElement) ? document.activeElement.id : '';
-    if (syncRequestChromeMarkup(group, buttons, requestCategoryToolbarMarkupByNode) && focused) {
-        document.getElementById(focused)?.focus({ preventScroll: true });
-    }
-    group.hidden = primary.length === 0;
+    const choices = categories.map(({key,label,count}) => [key, label + ' (' + formatRequestTabCount(count) + ')']);
+    const trigger = mountModuleSubviewDropdown(group, { choices, value:activeReqTab, select:setReqTab });
+    trigger.classList.add('request-category-chip');
+    group.hidden = choices.length === 0;
 }
 
-function syncQueCategorySelect(toolbar, categories) {
-    let control = toolbar.querySelector('.que-view-control');
-    if (!control) {
-        control = document.createElement('label');
-        control.className = 'que-view-control';
-        control.innerHTML = '<span class="sr-only">Que View</span><select id="que-view-select" aria-label="Que View" onchange="return setReqTab(this.value)"></select>';
-        toolbar.prepend(control);
-    }
-    const select = control.querySelector('select');
-    const secondary = categories.filter(({ key }) => key !== 'pending' && key !== 'suspend-tag');
-    control.hidden = secondary.length === 0;
-    const markup = '<option value="" disabled>Other views</option>' + secondary.map(({ key, label, count }) =>
-        `<option value="${escapeHtml(key)}">${escapeHtml(label)} (${escapeHtml(formatRequestTabCount(count))})</option>`).join('');
-    if (select.innerHTML !== markup) select.innerHTML = markup;
-    select.value = secondary.some(({ key }) => key === activeReqTab) ? activeReqTab : '';
-}
-
+/** @param {HTMLElement} [toolbar] @returns {void} */
 function syncQueActiveCategory(toolbar = document.getElementById('request-filter-toolbar')) {
-    if (!toolbar) return;
-    for (const button of toolbar.querySelectorAll('.request-category-chip')) {
-        const active = button.dataset.requestCategory === activeReqTab;
-        button.classList.toggle('is-active', active);
-        button.setAttribute('aria-pressed', String(active));
-    }
-    const select = toolbar.querySelector('#que-view-select');
-    if (select) select.value = ['pending', 'suspend-tag'].includes(activeReqTab) ? '' : activeReqTab;
-}
-
-function syncQueOwnerFallback(toolbar) {
-    let fallback = toolbar.querySelector('#que-other-owner');
-    if (!fallback) {
-        fallback = document.createElement('select');
-        fallback.id = 'que-other-owner';
-        fallback.setAttribute('aria-label', 'Assigned / Eval User');
-        fallback.disabled = true;
-        toolbar.appendChild(fallback);
-    }
-    const { all } = queueAccessScope(activeReqTab);
-    fallback.hidden = ['pending', 'suspend-tag'].includes(activeReqTab) && all;
-    const label = all ? 'All Users' : String(currentUser || 'Assigned User');
-    if (fallback.options[0]?.text !== label) fallback.innerHTML = `<option>${escapeHtml(label)}</option>`;
+    if (toolbar) syncQueCategoryControl(toolbar, getRequestTabQueueCounts());
 }

@@ -1,3 +1,9 @@
+/** Apply a measurement-key press to the selected text and compute the new cursor.
+ * @param {string} type
+ * @param {object} selection
+ * @param {string} key
+ * @returns {object}
+ */
 function resolveDetailKeypadInsertion(type, { value, start, end }, key) {
     let inserted = String(key || '');
     const emptyMeasurement = ['', 'N/A', '-'].includes(value.trim().toUpperCase());
@@ -16,51 +22,69 @@ function resolveDetailKeypadInsertion(type, { value, start, end }, key) {
     }
     return { nextValue: value.slice(0, start) + inserted + value.slice(end), nextCursor: start + inserted.length };
 }
-
-let pinnedDetailField = null;
-
-function releasePinnedDetailField() {
-    if (!pinnedDetailField) return;
-    const { input, style, placeholder } = pinnedDetailField;
-    if (style === null) input.removeAttribute('style');
-    else input.setAttribute('style', style);
-    placeholder.remove();
-    pinnedDetailField = null;
+/** Set the measurement input value and restore the requested cursor position.
+ * @param {string} nextValue
+ * @param {number|null} nextCursor
+ * @returns {boolean}
+ */
+function updateDetailMeasurementKeyboardTargetValue(nextValue = '', nextCursor = null) {
+    const input = detailMeasurementKeyboardTarget;
+    if (!input) return false;
+    const rawValue = String(nextValue || '');
+    input.value = normalizeDetailMeasurementKeyboardValueForInput(input,rawValue);
+    const cursor = Math.min(input.value.length,Math.max(0,getNormalizedDetailMeasurementCursor(input,rawValue,nextCursor)));
+    if (input.dataset) {
+        input.dataset.detailKeypadCursorStart = String(cursor);
+        input.dataset.detailKeypadCursorEnd = String(cursor);
+    }
+    const preview = document.getElementById('detail-measurement-keyboard-value-preview');
+    if (preview) preview.textContent = input.value || 'Type value...';
+    const prefix = extractDetailPrefixFromInputId(input.id);
+    if (input.id === prefix + 'match' && prefix !== 'dock-') calculateMatchQty(prefix);
+    clearTimeout(input.__measurementDispatchTimer);
+    const owner = getSupabaseReadIdentityScope(), rowKey = getDetailEvaluationDraftIdentity(activeItem);
+    input.__measurementDispatchTimer = setTimeout(() => {
+        if (!input.isConnected || owner !== getSupabaseReadIdentityScope() || rowKey !== getDetailEvaluationDraftIdentity(activeItem)) return;
+        if (document.activeElement === input && detailMeasurementKeyboardTarget === input) {
+            input.setSelectionRange?.(cursor,cursor);
+        }
+        if (shouldUseDebouncedDetailInputSave(input.id)) queueLagSensitiveInputSave(prefix,input.id);
+        else dispatchDetailMeasurementKeyboardInput(input);
+    },300);
+    return false;
+}
+/** Vibrate briefly for a detail keyboard press when supported. @param {number} duration @returns {void} */
+function triggerDetailKeyboardHaptic(duration = 8) {
+    const now = Date.now();
+    if (now - detailMeasurementKeyboardLastHapticAt < 14 || typeof navigator.vibrate !== 'function') return;
+    detailMeasurementKeyboardLastHapticAt = now;
+    requestAnimationFrame(() => {
+        if (!document.hidden) triggerHaptic(duration >= 15 ? 'medium' : 'light');
+    });
 }
 
 function pinActiveDetailField(input) {
     if (!input?.closest('#view-detail') || !input.isConnected) return;
-    if (pinnedDetailField?.input !== input) {
-        releasePinnedDetailField();
-        const rect = input.getBoundingClientRect();
-        const placeholder = document.createElement('span');
-        placeholder.style.cssText = `display:block;width:${rect.width}px;height:${rect.height}px`;
-        input.before(placeholder);
-        pinnedDetailField = { input, placeholder, style:input.getAttribute('style') };
-    }
     const viewport = window.visualViewport;
-    const rect = pinnedDetailField.placeholder.getBoundingClientRect();
-    const summary = document.querySelector('#request-detail-info .request-reference-bar');
-    const summaryBottom = summary?.getBoundingClientRect().bottom || 0;
-    const visualTop = viewport?.offsetTop || 0;
-    const bottom = visualTop + (viewport?.height || window.innerHeight) - getDetailMeasurementKeyboardVisibleHeight();
-    const top = Math.min(Math.max(visualTop + 64, summaryBottom + 6), bottom - Math.min(rect.height, 96) - 8);
-    const width = Math.min(rect.width, (viewport?.width || window.innerWidth) - 16);
-    const left = Math.max(8, Math.min(rect.left, (viewport?.width || window.innerWidth) - width - 8));
-    input.style.cssText = `position:fixed!important;top:${Math.max(visualTop,top)}px!important;left:${left}px!important;width:${width}px!important;height:${Math.min(rect.height,96)}px!important;z-index:81!important;margin:0!important;color:#FACC15!important;-webkit-text-fill-color:#FACC15!important;font-weight:800!important;background:#064e3b!important`;
+    const top = Math.max(viewport?.offsetTop || 0,
+        document.querySelector('#app-top-chrome')?.getBoundingClientRect().bottom || 0) + 8;
+    const bottom = (viewport?.offsetTop || 0) + (viewport?.height || window.innerHeight)
+        - getDetailMeasurementKeyboardVisibleHeight() - 8;
+    scrollDetailFieldWithinMainArea(input, top, bottom);
 }
-
+/** Register the focus and interaction handlers for pinned detail inputs. @returns {void} */
 function initializePinnedDetailFields() {
-    document.addEventListener('focusout', event => {
-        if (event.target === pinnedDetailField?.input) releasePinnedDetailField();
-    });
     document.addEventListener('beforeinput', event => {
         const input = event.target;
         if (!input?.closest?.('#view-detail') || !event.inputType?.startsWith('insert')) return;
         if (String(input.value).trim().toUpperCase() === 'N/A') input.value = '';
     });
 }
-
+/** Scroll a focused field into view using its active detail panel.
+ * @param {unknown} target
+ * @param {object} options
+ * @returns {void}
+ */
 function bringFocusedDetailFieldIntoView(target, options = {}) {
     if (!isDetailEditableField(target)) return;
     if (shouldSkipDetailFieldAutoScroll(target, options) && document.activeElement !== target) return;

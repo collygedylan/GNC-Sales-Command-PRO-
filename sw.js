@@ -1,22 +1,18 @@
-/* AG DATA SOLUTIONS PROFESSIONAL SERVICE WORKER
-   Optimized for: Instant Load, Offline Stability, Push Notifications, and staged shell updates.
-*/
-// AgData source commit: d07d489fa417a161fa3769d6d56d3d8bc94347c3
-const APP_SHELL_BUILD = 'AgData v3.0.88';
+// AgData source commit: ca8e666eb4f97cd45e98efc1976bccbebbf2fcdd
+const APP_SHELL_BUILD = 'AgData v3.1.85';
 const APP_SHELL_RUNTIME_REVISION = 'cloud-relay-cache-r2';
-const APP_ASSET_VERSION = '3.0.88';
+const APP_ASSET_VERSION = '3.1.85';
 importScripts('./assets/storage-request-guard.js?v=' + APP_ASSET_VERSION);
 importScripts('./assets/service-worker-url.js?v=' + APP_ASSET_VERSION);
+importScripts('./assets/bloomscapes-radio-worker.js?v=' + APP_ASSET_VERSION);
 importScripts('./src/core/live-shell-worker.js?v=' + APP_ASSET_VERSION);
 const { installCurrentShell, fetchWithTimeout, handleShellResourceRequest, releaseDescriptorUrl,
   broadcastShellVersion, retireUnusedShellGenerations, activateBannerCheckpoint, prepareCurrentShellActivation } = self.GncLiveShellWorker;
 const APP_SHELL_QUERY_PARAM = 'shellv';
 const APP_SHELL_URL = './index.html?shellv=' + encodeURIComponent(APP_SHELL_BUILD);
 const INSTALL_ASSET_TIMEOUT_MS = 8500;
-const INSTALL_REMOTE_ASSET_TIMEOUT_MS = 4500;
-// A fresh root cache cannot inherit a /v2 response cached by the older broad worker.
-const CACHE_VERSION = 'agdata-v3.0.88';
-const CACHE_RUNTIME_REVISION = 'network-first-r1';
+const CACHE_VERSION = 'agdata-v3.1.85';
+const CACHE_RUNTIME_REVISION = 'ca8e666eb4f97cd45e98efc1976bccbebbf2fcdd';
 const CACHE_NAME = CACHE_VERSION + '-' + CACHE_RUNTIME_REVISION;
 const SHELL_FETCH_TIMEOUT_MS = 1200;
 const IMAGE_CACHE_NAME = 'agdata-photo-cache-v1';
@@ -75,29 +71,32 @@ const BRANDING_CANONICAL_ASSETS = Object.freeze([
 // END GENERATED BRANDING ASSETS
 const DEFERRED_VIEW_ASSETS = /* release-generated */ [
   "./assets/bunch-note-cards.css",
-  "./assets/bunch-note-chunks/CardBoard-P3OULQNR.js",
-  "./assets/bunch-note-chunks/StructuredBunchNote-XDG7VGHK.js",
-  "./assets/bunch-note-chunks/chunk-5ZDRBDCG.js",
+  "./assets/bunch-note-chunks/CardBoard-YFEHSIHX.js",
+  "./assets/bunch-note-chunks/StructuredBunchNote-CWKBSZD5.js",
+  "./assets/bunch-note-chunks/chunk-JQXRNT4Y.js",
   "./assets/bunch-note-structured.js",
   "./assets/bunch-note.css",
   "./assets/bunch-queue-shell.js",
   "./assets/bunch-queue.css",
   "./assets/bunch-queue.js",
-  "./assets/field-counting-chunks/FieldCountingView-SAWUREZ4.js",
+  "./assets/field-counting-chunks/FieldCountingView-WQKVCJUQ.js",
   "./assets/field-counting-chunks/chunk-4U4VUOO3.js",
   "./assets/field-counting.css",
   "./assets/field-counting.js",
-  "./assets/historical-requests-chunks/HistoricalRequestsView-YNNATYMU.js",
-  "./assets/historical-requests-chunks/chunk-5NIXS3YO.js",
+  "./assets/historical-requests-chunks/HistoricalRequestsView-ODPJMAM7.js",
+  "./assets/historical-requests-chunks/chunk-DQROBOEJ.js",
   "./assets/historical-requests.css",
   "./assets/historical-requests.js",
   "./assets/report-pages-live.js",
   "./assets/report-pages.js"
 ];
 const STATIC_ASSETS = [
+  "./assets/bloomscapes-radio-worker.js",
   "./",
   "./index.html",
   "./assets/app-shell-prepaint.css",
+  "./assets/ph-qr-workflow.min.js", "./assets/ph-water-visibility.js",
+  "./assets/ph-block-water.js", "./assets/ph-production-water.js", "./assets/ph-shipping-view.js",
   "./assets/location-code.js",
   "./assets/bunch-note.js",
   "./assets/bunch-queue-shell.js",
@@ -152,7 +151,7 @@ const STATIC_ASSETS = [
   "./assets/login-network-trace.js",
   "./assets/agdata-kernel.js",
   "./assets/storage-request-guard.js",
-  "./assets/runtime-watchdog.js",
+  "./assets/watchdog-surface-observer.js", "./assets/watchdog-local-diagnostics.js", "./assets/runtime-watchdog.js",
   "./assets/live-sync-registry.js",
   "./assets/manager-source-live-events.js",
   "./assets/customer-mapping-live-events.js",
@@ -174,7 +173,7 @@ const STATIC_ASSETS = [
   "./assets/bloom-runtime-functions.js",
     "./assets/row-workflow-functions.js",
     "./assets/suspend-exact-owner.js",
-    "./assets/manager-table-workspace.js", "./assets/manager-tab-routing.js", "./assets/manager-module-render.js", "./assets/app-filter-capture.js", "./assets/app-filter-restore.js",
+    "./assets/manager-table-workspace.js", "./assets/manager-tab-routing.js", "./assets/bloomscapes-workflows.js", "./assets/bloomscapes-operations.js", "./assets/bloomscapes-photo-evidence.js", "./assets/bloomscapes-architecture.js", "./assets/manager-module-render.js", "./assets/app-filter-capture.js", "./assets/app-filter-restore.js",
     "./assets/manager-table-layout.js",
     "./assets/login-continuity.js", "./assets/request-folder-choice.js", "./assets/inventory-share-text.js", "./assets/header-excel-export.js",
     "./assets/av-filter-rail.js",
@@ -183,26 +182,27 @@ const STATIC_ASSETS = [
     "./assets/manager-workspace.css",
     "./assets/public-photo-share.js", "./assets/access-display-cache.js", "./assets/navigation-visibility.js", "./assets/navigation-routing.js",
     "./assets/operational-rpc-retry.js", "./assets/rpc-recovery-domain.js", "./assets/canonical-row-unlock.js",
-    "./assets/app-api-transport.js", "./assets/detail-photo-attachments.js",
+    "./assets/app-api-transport.js", "./assets/bloomscapes-user-access-transport.js", "./assets/detail-photo-attachments.js",
     "./assets/reclass-move-outbox.js",
     "./assets/reclass-move-worksheet.js", "./assets/reclass-move-command.js",
     "./assets/reclass-access-policy.js", "./assets/reclass-modal-open.js", "./assets/reclass-submission.js",
-    "./assets/erp-manual-continuation.js", "./assets/erp-foreground-recovery.js",
+    "./assets/erp-manual-continuation.js", "./assets/erp-foreground-wakelock.js", "./assets/erp-foreground-recovery.js",
     "./assets/request-live-rows.js",
+    "./assets/request-photo-gallery-read.js", "./assets/request-photo-gallery-modal.js", "./assets/request-photo-gallery-deep-link.js",
     "./assets/suspend-planstart-domain.js",
     "./assets/suspend-receipt-domain.js",
     "./assets/suspend-detail-save-domain.js",
     "./assets/body-prepaint-theme.js",
-    "./assets/preboot-recovery.js",
+    "./src/core/env-config.js", "./src/ui/av-photo-viewer.css", "./src/ui/bloomscapes-admin-directory.css", "./assets/preboot-recovery.js",
     "./assets/service-worker-url.js",
   "./assets/app-runtime.js"
 ];
 const SHELL_INSTALL_RECEIPT = './__agdata_shell_install_complete__';
 const ASSETS_TO_CACHE = [
+  './assets/prod-shadow-transport.js',
   './services/bunch-note-pdf.mjs',
   ...STATIC_ASSETS,
-  ...["./assets/preboot-recovery.js?v=3.0.88","./assets/photo-workflow-controls.css?v=3.0.88","./assets/location-code.js?v=3.0.88","./assets/bunch-note.js?v=3.0.88","./assets/bunch-queue-shell.js?v=3.0.88","./assets/sales-workspace.js?v=3.0.88","./assets/mobile-workspace.js?v=3.0.88","./assets/quota-poll-loop.js?v=3.0.88","./assets/navigation-preferences.js?v=3.0.88","./assets/access-matrix-policy.js?v=3.0.88","./assets/user-access-control.js?v=3.0.88","./assets/bunch-note.css?v=3.0.88","./assets/bunch-queue.css?v=3.0.88","./assets/bunch-note-cards.css?v=3.0.88","./assets/sales-workspace.css?v=3.0.88","./assets/mobile-workspace.css?v=3.0.88","./assets/navigation-preferences.css?v=3.0.88","./assets/user-access-control.css?v=3.0.88","./assets/theme-tokens.css?v=3.0.88","./assets/live-tailwind-v2026082010.min.css?v=3.0.88","./assets/vendor/phosphor/regular/style.css?v=3.0.88","./assets/vendor/phosphor/bold/style.css?v=3.0.88","./assets/vendor/phosphor/duotone/style.css?v=3.0.88","./assets/vendor/phosphor/fill/style.css?v=3.0.88","./assets/vendor/phosphor/light/style.css?v=3.0.88","./assets/live-app-update.js?v=3.0.88","./assets/live-app-styles-base-v2026090503.css?v=3.0.88","./assets/ops-precision-pilot.css?v=3.0.88","./assets/production-schedule.css?v=3.0.88","./assets/live-app-styles-authority-v2026090503.css?v=3.0.88","./assets/app-styles.css?v=3.0.88","./assets/av-mobile-toolbar.css?v=3.0.88","./assets/manager-workspace.css?v=3.0.88","./assets/assigned-items.css?v=3.0.88","./assets/erp-sync-progress.css?v=3.0.88","./assets/editable-input-contrast.css?v=3.0.88","./assets/request-detail-reference.css?v=3.0.88","./assets/body-prepaint-theme.js?v=3.0.88","./assets/vendor/supabase-browser-2.112.3.min.js?v=3.0.88","./assets/drive-demand-detail.js?v=3.0.88","./assets/inventory-list-contract.js?v=3.0.88","./assets/inventory-card-window.js?v=3.0.88","./assets/chunk-render-pacing.js?v=3.0.88","./assets/suspend-tag-page.js?v=3.0.88","./assets/drive-common-name-preparation.js?v=3.0.88","./assets/queue-inventory-hydration.js?v=3.0.88","./assets/login-network-trace.js?v=3.0.88","./assets/smart-hold-intelligence.js?v=3.0.88","./assets/agdata-kernel.js?v=3.0.88","./assets/storage-request-guard.js?v=3.0.88","./assets/watchdog-queue-controls.js?v=3.0.88","./assets/runtime-watchdog.js?v=3.0.88","./assets/live-sync-registry.js?v=3.0.88","./assets/manager-source-live-events.js?v=3.0.88","./assets/customer-mapping-live-events.js?v=3.0.88","./assets/live-sync-adapters.js?v=3.0.88","./assets/live-sync-coordinator.js?v=3.0.88","./assets/inventory-hydration-recovery.js?v=3.0.88","./assets/av-derived-rows.js?v=3.0.88","./assets/bounded-snapshot-cache.js?v=3.0.88","./assets/stable-view-dom.js?v=3.0.88","./assets/company-directory-cache.js?v=3.0.88","./assets/nursery-command-tables.css?v=3.0.88","./assets/nursery-command-model.js?v=3.0.88","./assets/nursery-command-tables.js?v=3.0.88","./assets/manager-table-management.js?v=3.0.88","./assets/queue-completion-state.js?v=3.0.88","./assets/request-submission.js?v=3.0.88","./assets/ops-precision-pilot.js?v=3.0.88","./assets/production-schedule.js?v=3.0.88","./assets/eval-reports-engine.js?v=3.0.88","./assets/report-pages-live.js?v=3.0.88","./assets/photo-history-v2026090401.js?v=3.0.88","./assets/runtime-watchdog-panel.js?v=3.0.88"],
-  './assets/app-styles.css',
+  ...["./assets/photo-workflow-controls.css?v=3.1.85","./assets/bloomscapes-workflows.css?v=3.1.85","./assets/bloomscapes-cards.css?v=3.1.85","./assets/drive-reports-v2.css?v=3.1.85","./assets/bloomscapes-handheld.css?v=3.1.85","./assets/bloomscapes-timecards.css?v=3.1.85","./assets/bloomscapes-work-studio.css?v=3.1.85","./assets/field-work-consolidation.css?v=3.1.85","./assets/bloomscapes-load-maximizer.css?v=3.1.85","./assets/bloomscapes-flyer-designer.css?v=3.1.85","./assets/bloomscapes-flyer-history.css?v=3.1.85","./assets/battery-mobile.css?v=3.1.85","./assets/preboot-recovery.js?v=3.1.85","./assets/location-code.js?v=3.1.85","./assets/bunch-note.js?v=3.1.85","./assets/bunch-queue-shell.js?v=3.1.85","./assets/sales-workspace.js?v=3.1.85","./assets/mobile-workspace.js?v=3.1.85","./assets/navigation-preferences.js?v=3.1.85","./assets/access-matrix-policy.js?v=3.1.85","./assets/consolidation-cpb-access.js?v=3.1.85","./assets/bloomscapes-consolidation-lookups.js?v=3.1.85","./assets/bloomscapes-cpb-grid.js?v=3.1.85","./assets/bloomscapes-table-management-consolidation.js?v=3.1.85","./assets/user-access-control.js?v=3.1.85","./assets/bunch-note.css?v=3.1.85","./assets/bunch-queue.css?v=3.1.85","./assets/bunch-note-cards.css?v=3.1.85","./assets/sales-workspace.css?v=3.1.85","./assets/mobile-workspace.css?v=3.1.85","./assets/navigation-preferences.css?v=3.1.85","./assets/user-access-control.css?v=3.1.85","./assets/theme-tokens.css?v=3.1.85","./assets/live-tailwind-v2026082010.min.css?v=3.1.85","./assets/vendor/phosphor/regular/style.css?v=3.1.85","./assets/vendor/phosphor/bold/style.css?v=3.1.85","./assets/vendor/phosphor/duotone/style.css?v=3.1.85","./assets/vendor/phosphor/fill/style.css?v=3.1.85","./assets/vendor/phosphor/light/style.css?v=3.1.85","./assets/battery-live-sync-governor.js?v=3.1.85","./assets/live-app-update.js?v=3.1.85","./assets/live-app-styles-base-v2026090503.css?v=3.1.85","./assets/ops-precision-pilot.css?v=3.1.85","./assets/production-schedule.css?v=3.1.85","./assets/live-app-styles-authority-v2026090503.css?v=3.1.85","./assets/app-styles.css?v=3.1.85","./assets/av-mobile-toolbar.css?v=3.1.85","./assets/manager-workspace.css?v=3.1.85","./assets/assigned-items.css?v=3.1.85","./assets/app-shell-style-16.css?v=3.1.85","./assets/erp-sync-progress.css?v=3.1.85","./assets/editable-input-contrast.css?v=3.1.85","./assets/request-detail-reference.css?v=3.1.85","./assets/bloomscapes-home-tiles.css?v=3.1.85","./assets/bloom-picker-actions.css?v=3.1.85","./assets/bloomscapes-business-areas.css?v=3.1.85","./assets/drive-native-report-layout.css?v=3.1.85","./assets/body-prepaint-theme.js?v=3.1.85","./assets/vendor/supabase-browser-2.112.3.min.js?v=3.1.85","./assets/drive-demand-detail.js?v=3.1.85","./assets/inventory-list-contract.js?v=3.1.85","./assets/inventory-card-window.js?v=3.1.85","./assets/chunk-render-pacing.js?v=3.1.85","./assets/suspend-tag-page.js?v=3.1.85","./assets/suspend-fulfillment-model.js?v=3.1.85","./assets/suspend-fulfillment-command.js?v=3.1.85","./assets/suspend-fulfillment-dialog.js?v=3.1.85","./assets/queue-inventory-hydration.js?v=3.1.85","./assets/login-network-trace.js?v=3.1.85","./assets/smart-hold-intelligence.js?v=3.1.85","./assets/agdata-kernel.js?v=3.1.85","./assets/storage-request-guard.js?v=3.1.85","./assets/watchdog-surface-observer.js?v=3.1.85","./assets/watchdog-queue-controls.js?v=3.1.85","./assets/preboot-health.js?v=3.1.85","./assets/watchdog-local-diagnostics.js?v=3.1.85","./assets/runtime-watchdog.js?v=3.1.85","./assets/live-sync-registry.js?v=3.1.85","./assets/manager-source-live-events.js?v=3.1.85","./assets/customer-mapping-live-events.js?v=3.1.85","./assets/live-sync-adapters.js?v=3.1.85","./assets/live-sync-coordinator.js?v=3.1.85","./assets/inventory-hydration-recovery.js?v=3.1.85","./assets/av-derived-rows.js?v=3.1.85","./assets/bounded-snapshot-cache.js?v=3.1.85","./assets/stable-view-dom.js?v=3.1.85","./assets/company-directory-cache.js?v=3.1.85","./assets/nursery-command-tables.css?v=3.1.85","./assets/nursery-command-model.js?v=3.1.85","./assets/nursery-command-tables.js?v=3.1.85","./assets/manager-table-management.js?v=3.1.85","./assets/queue-completion-state.js?v=3.1.85","./assets/request-submission.js?v=3.1.85","./assets/ops-precision-pilot.js?v=3.1.85","./assets/production-schedule.js?v=3.1.85","./assets/eval-reports-engine.js?v=3.1.85","./assets/report-pages-live.js?v=3.1.85","./assets/photo-history-v2026090401.js?v=3.1.85","./assets/runtime-watchdog-panel.js?v=3.1.85","./assets/erp-foreground-wakelock.js?v=3.1.85","./assets/ph-qr-workflow.min.js?v=3.1.85","./assets/ph-water-visibility.js?v=3.1.85","./assets/ph-block-water.js?v=3.1.85","./assets/ph-production-water.js?v=3.1.85","./assets/bloomscapes-notification-links.js?v=3.1.85"],
   ...DEFERRED_VIEW_ASSETS,
   './assets/bunch-queue-shell.js?v=' + encodeURIComponent(APP_SHELL_BUILD),
   './assets/bunch-queue.js?v=' + encodeURIComponent(APP_SHELL_BUILD),
@@ -210,7 +210,6 @@ const ASSETS_TO_CACHE = [
   APP_SHELL_URL,
   './manifest.json',
   './assets/theme-tokens.css?v=' + encodeURIComponent(APP_SHELL_BUILD),
-  './assets/ops-precision-pilot.css',
   './assets/ops-precision-pilot.js',
   './assets/production-schedule.css?v=' + encodeURIComponent(APP_SHELL_BUILD),
   './assets/production-schedule.js?v=' + encodeURIComponent(APP_SHELL_BUILD),
@@ -234,6 +233,7 @@ const ASSETS_TO_CACHE = [
   './assets/queue-inventory-hydration.js',
   './assets/av-derived-rows.js',
   './assets/bounded-snapshot-cache.js',
+  './assets/snapshot-cache-worker.js',
   './assets/live-tailwind-v2026082010.min.css',
   './assets/live-app-runtime-v2026082010.min.js?v=' + encodeURIComponent(APP_SHELL_BUILD),
   './assets/runtime-watchdog-panel.js',
@@ -257,7 +257,7 @@ const ASSETS_TO_CACHE = [
   if (!/\.(?:css|js|mjs)(?:\?|$)/i.test(asset)) return asset;
   const revision = new URL(asset, 'https://cache.invalid/').searchParams.get('v') || '';
   const version = revision.startsWith(APP_ASSET_VERSION + '.') ? revision : APP_ASSET_VERSION;
-  return asset.split('?')[0] + '?v=' + version;
+  return asset.split('?')[0] + '?v=' + version + '&rev=ca8e666eb4f97cd45e98efc1976bccbebbf2fcdd';
 });
 const RUNTIME_CACHE_EXTENSION_REGEX = /\.(?:css|js|mjs|json|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
 const CONTENT_VERSION_REGEX = /(?:[._-](?:v?20\d{6,}|[a-f0-9]{8,})[._-]|\/assets\/vendor\/)/i;
@@ -375,7 +375,7 @@ function shouldBypassServiceWorkerCache(request) {
   if (isIndependentAppRequest(request)) return true;
   // AURA is loaded only after a verified authorized session. Never persist its modules
   // in the shared origin's service-worker cache on devices with multiple users.
-  if (/\/(?:services\/(?:auraVoiceService|auraConversation)|utils\/(?:auraIntentParser|auraLingo)|components\/common\/(?:auraVoiceWidget|auraQueryPanel))\.js$/i.test(requestUrl.pathname)) return true;
+  if (/\/(?:services\/(?:auraVoiceService|auraConversation|auraGeminiSpeech)|utils\/(?:auraIntentParser|auraLingo)|components\/common\/(?:auraVoiceWidget|auraQueryPanel)|src\/ui\/aura-widget\/[a-z-]+)\.js$/i.test(requestUrl.pathname)) return true;
   if (/\/assets\/aura-voice\.js$/i.test(requestUrl.pathname)) return true;
   if (/\/assets\/alpha-command-center\.(?:js|css)$/i.test(requestUrl.pathname)) return true;
   if (requestUrl.origin !== self.location.origin && PRIVATE_NETWORK_PATH_REGEX.test(requestUrl.pathname)) return true;
@@ -515,9 +515,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(prepareCurrentShellActivation().then(complete => {
     if (!complete) return false;
-    return Promise.resolve()
-      .then(() => self.clients.claim())
-      .then(() => broadcastShellVersion('GNC_SHELL_ACTIVATED'));
+    return self.clients.claim()
+      .then(() => broadcastShellVersion('GNC_SHELL_ACTIVATED'))
+      .then(() => retireUnusedShellGenerations());
   }));
 });
 self.addEventListener('message', (event) => {
@@ -572,40 +572,11 @@ function handleProductionFetch(event) {
     event.respondWith(handleRuntimeImageRequest(event));
     return;
   }
-  const requestUrl = getRequestUrl(event.request);
-  const versionedAsset = requestUrl && requestUrl.origin === self.location.origin
-    && requestUrl.pathname.startsWith(new URL('./assets/', self.registration.scope).pathname)
-    && /\.(?:css|js|mjs)$/i.test(requestUrl.pathname) && !!requestUrl.searchParams.get('v');
-  if (versionedAsset || isPrecachedRuntimeAssetUrl(requestUrl) || (requestUrl && requestUrl.origin === self.location.origin && CONTENT_VERSION_REGEX.test(requestUrl.pathname))) {
-    event.respondWith(
-      matchRootCache(event.request).then((cached) => {
-        if (cached?.status === 200 && event.request.cache !== 'reload') return cached;
-        // Do not cache later-release bytes fetched under an old asset query.
-        const network = fetchWithTimeout(event.request,{},SHELL_FETCH_TIMEOUT_MS).then(response => {
-          if (!response.ok) throw new Error('ASSET_NETWORK_UNAVAILABLE');
-          return response;
-        });
-        return network.catch(() => cached?.status === 200 ? cached : Response.error());
-      })
-    );
+  if (self.GncLiveShellWorker.isImmutableAssetRequest(event.request)) {
+    event.respondWith(self.GncLiveShellWorker.fetchImmutableAsset(event.request));
     return;
   }
-  event.respondWith(
-    matchRootCache(event.request).then((cachedResponse) => {
-      const networkRequest = fetch(event.request).then((networkResponse) => {
-      if (shouldRuntimeCacheRequest(event.request, networkResponse)) {
-        const responseClone = networkResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone)).catch(() => {});
-      }
-      return networkResponse;
-      });
-      if (cachedResponse) {
-        event.waitUntil(networkRequest.catch(() => null));
-        return cachedResponse;
-      }
-      return networkRequest.catch(() => matchRootCache(event.request));
-    })
-  );
+  event.respondWith(self.GncLiveShellWorker.fetchRuntimeResource(event));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -637,69 +608,6 @@ self.addEventListener('fetch', (event) => {
     return response || fetch(event.request);
   })());
 });
-
-self.addEventListener('push', (event) => {
-  let data = {};
-  if (event.data) {
-    try { data = event.data.json(); } catch (error) { data = { title: 'Ag Data Message', body: event.data.text() }; }
-  }
-  const assignedItemsNotice = data.homeTab === 'assigned-items-export';
-  const title = assignedItemsNotice ? 'New Unassigned Item Code(s)' : data.title || 'Ag Data Message';
-  const requestedIcon = data.icon ? new URL(data.icon, self.registration.scope) : null;
-  const iconUrl = (requestedIcon
-    ? (getBrandingCanonicalUrl(requestedIcon) || requestedIcon)
-    : new URL('./assets/branding/ag-data-solutions-icon-v2026080925-192.png', self.registration.scope)).href;
-  const requestedTarget = getRequestUrl(data.url || APP_SHELL_URL);
-  if (assignedItemsNotice && requestedTarget) requestedTarget.searchParams.set('assignedItems', 'unassigned');
-  const targetUrl = isProductionShellUrl(requestedTarget) ? requestedTarget.href : getAbsoluteAssetUrl(APP_SHELL_URL);
-  const options = {
-    body: assignedItemsNotice ? `${data.body || 'Unassigned item codes need review.'}${String(data.body || '').includes('Review Managers') ? '' : ' Review Managers → Assigned Items.'}` : data.body || 'You have a new message.',
-    icon: iconUrl,
-    badge: iconUrl,
-    data: { url: targetUrl, viewId: assignedItemsNotice ? 'managers' : data.viewId || 'request', homeTab: assignedItemsNotice ? 'assigned-items-export' : data.homeTab || '', approvalId: data.approvalId || '', taskView: data.taskView || '', folderName: data.folderName || '', conversationId: data.conversationId || '', messageId: data.messageId || '', channelId: data.channelId || '', callId: data.callId || '', calendarEventId: data.calendarEventId || '' },
-    actions: data.viewId === 'suspend-tag-approval' && /^[0-9a-f-]{36}$/i.test(data.approvalId || '')
-      ? [{ action: 'approve', title: 'Approve' }, { action: 'deny', title: 'Deny' }] : [],
-    vibrate: [200, 100, 200],
-    silent: false,
-    requireInteraction: true,
-    timestamp: Date.now(),
-    tag: assignedItemsNotice ? 'gnc-unassigned-itemcodes-summary' : data.tag || 'ag-data-alert',
-    renotify: !assignedItemsNotice
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const payload = event.notification && event.notification.data ? event.notification.data : {};
-  const requestedTarget = getRequestUrl(payload.url || APP_SHELL_URL);
-  const targetUrl = isProductionShellUrl(requestedTarget) ? requestedTarget.href : getAbsoluteAssetUrl(APP_SHELL_URL);
-  const targetView = payload.viewId || 'request';
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
-      if (targetView === 'suspend-tag-approval' && /^[0-9a-f-]{36}$/i.test(payload.approvalId || '') && ['approve','deny'].includes(event.action)) {
-        const cache = await caches.open('gnc-suspend-notification-actions');
-        await cache.put(new URL('./__suspend_action/' + payload.approvalId, self.registration.scope).href,
-          new Response(JSON.stringify({ decision: event.action, expiresAt: Date.now() + 10 * 60 * 1000 })));
-      }
-      for (const client of clientList) {
-        if (isProductionShellUrl(client.url) && 'focus' in client) {
-          await client.focus();
-          try { client.postMessage({ type: 'GNC_OPEN_VIEW', viewId: targetView, homeTab: payload.homeTab || '', approvalId: payload.approvalId || '', taskView: payload.taskView || '', folderName: payload.folderName || '', conversationId: payload.conversationId || '', messageId: payload.messageId || '', channelId: payload.channelId || '', callId: payload.callId || '', calendarEventId: payload.calendarEventId || '' }); } catch (error) {}
-          return client;
-        }
-      }
-      if (clients.openWindow) {
-        const opened = await clients.openWindow(targetUrl);
-        if (opened) {
-          try { opened.postMessage({ type: 'GNC_OPEN_VIEW', viewId: targetView, homeTab: payload.homeTab || '', approvalId: payload.approvalId || '', taskView: payload.taskView || '', folderName: payload.folderName || '', conversationId: payload.conversationId || '', messageId: payload.messageId || '', channelId: payload.channelId || '', callId: payload.callId || '', calendarEventId: payload.calendarEventId || '' }); } catch (error) {}
-        }
-        return opened;
-      }
-      return null;
-    })
-  );
-});
 // Only a real notificationclick creates an action; consume once through a same-origin client without storing credentials.
 function consumeSuspendNotificationAction(event) {
   if (event.data?.type !== 'GNC_TAKE_SUSPEND_ACTION' || !event.ports?.[0]) return;
@@ -720,7 +628,6 @@ function consumeSuspendNotificationAction(event) {
     event.ports[0].postMessage({ decision });
   })());
 }
-
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => Promise.all(clientList.map((client) => {
