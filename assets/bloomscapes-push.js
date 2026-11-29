@@ -1,23 +1,36 @@
+function radioEnrollmentInactive(signal) {
+    return signal?.aborted || document.visibilityState === 'hidden';
+}
+
+/** @param {object} options Gesture and cancellation options. @returns {Promise<boolean>} Confirmed registration. */
 async function registerCurrentBloomscapesRadioDevice(options={}) {
-    if (bloomscapesCommAccess('walkie')!==true) return false;
+    const {signal}=options;
+    if (radioEnrollmentInactive(signal) || bloomscapesCommAccess('walkie')!==true) return false;
     const farm=getBloomscapesFarm();
     let permission=Notification.permission;
     if(permission==='default' && options.prompt)permission=await Notification.requestPermission();
     if(permission!=='granted')return false;
     const {client,owner}=await requireBloomscapesSession();
-    const config=bloomscapesData(await client.functions.invoke('bloomscapes-communications',{body:{operation:'configuration'}}));
-    if (!config.configured || !config.publicKey) throw Error('Radio push is not configured.');
+    if (radioEnrollmentInactive(signal)) return false;
+    const config=bloomscapesData(await client.functions.invoke('bloomscapes-communications',{
+        body:{operation:'configuration'},signal,timeout:5000
+    }));
+    if (config?.configured===false || radioEnrollmentInactive(signal)) return false;
+    if (config?.configured!==true || !config.publicKey) throw Error('Invalid radio push configuration.');
     const registration=await window.withBootDeadline(navigator.serviceWorker.ready);
-    if(!registration?.pushManager)return false;
+    if(!registration?.pushManager || radioEnrollmentInactive(signal))return false;
     const bytes=Uint8Array.from(atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
     let subscription=await registration.pushManager.getSubscription();
+    if (radioEnrollmentInactive(signal)) return false;
     if (subscription && String(new Uint8Array(subscription.options.applicationServerKey))!==String(bytes)) {
         await subscription.unsubscribe();
         subscription=null;
     }
+    if (radioEnrollmentInactive(signal)) return false;
     subscription ||= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+    if (!subscription || radioEnrollmentInactive(signal)) return false;
     await requireBloomscapesOwner(owner);
-    if (farm!==getBloomscapesFarm() || bloomscapesCommAccess('walkie')!==true) return false;
+    if (radioEnrollmentInactive(signal) || farm!==getBloomscapesFarm() || bloomscapesCommAccess('walkie')!==true) return false;
     const data=subscription.toJSON();
     const saved=await bloomscapesRadioRpc(client,'gnc_register_walkie_push',{
         p_endpoint:data.endpoint,p_p256dh:data.keys.p256dh,p_auth:data.keys.auth,
@@ -26,6 +39,7 @@ async function registerCurrentBloomscapesRadioDevice(options={}) {
     return true;
 }
 
+/** @param {object} options Device subscription options. @returns {Promise<boolean>} Whether enrollment was saved. */
 async function subscribeCurrentDeviceForPush(options = {}) {
     const opts = options && typeof options === 'object' ? options : {};
     if (!isPushSupported() || !currentUser || !getPushPromptUserScope()) return false;
@@ -58,6 +72,7 @@ async function subscribeCurrentDeviceForPush(options = {}) {
     return persisted;
 }
 
+/** @param {object} options Login gesture options. @returns {Promise<boolean>} Whether the user granted permission. */
 function primePushPermissionFromLoginGesture(options = {}) {
     const opts = options && typeof options === 'object' ? options : {};
     if (!isPushSupported()) return Promise.resolve(false);
