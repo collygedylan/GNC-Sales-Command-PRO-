@@ -30,7 +30,7 @@ function getCanonicalEvidenceGroupRows(target, rows, includes = () => true) {
 function canonicalEvidenceGroupMatches(row, target, rows = fullInventory, hasExactLot) {
     if (!canonicalInventorySameLocation(row,target)) return false;
     const lot = canonicalInventoryLot(target), candidate = canonicalInventoryLot(row);
-    if (!lot || !candidate || candidate === lot) return true;
+    if (!lot || candidate === lot) return true;
     return !(hasExactLot ?? rows.some(source => canonicalInventorySameLot(source,target)));
 }
 
