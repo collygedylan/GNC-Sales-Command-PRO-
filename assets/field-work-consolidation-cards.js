@@ -5,6 +5,7 @@ function formatConsolidationBeds(value) {
     return value == null ? 'Unknown' : consolidationBeds.format(value);
 }
 
+/** @param {object} group @param {object} cpb @returns {string} Physical lot cards with capacity estimates. */
 function renderFieldWorkConsolidationLots(group,cpb) {
     return '<div class="consolidation-stock">'+group.lots.toSorted((a,b)=>LocationCode.compare(a.location,b.location))
         .map(lot=>renderFieldWorkConsolidationLot(lot,cpb)).join('')+'</div>';
@@ -21,6 +22,7 @@ function renderFieldWorkConsolidationLot(lot,cpb) {
         +'<span>'+formatConsolidationBeds(beds)+' beds occupied</span></article>';
 }
 
+/** @param {object} group @param {object} data @param {boolean} showAll @returns {string} Ranked destination cards. */
 function renderFieldWorkConsolidationAdvice(group,data,showAll) {
     const {existing,fallback,winner} = rankFieldWorkConsolidation(group,data.suggestions,data.locations);
     const featured = showAll ? fallback : [...new Set([...fallback.slice(0,6),...fallback.filter(option=>Number(option.beds.total_beds)===0)])];
@@ -61,4 +63,28 @@ function renderConsolidationSafeguards({row,beds,fits}) {
         ? '<p class="consolidation-mixed"><strong>'+esc(sources.join(' + '))+'</strong> · Merges sources on one physical location while preserving separate LOTCODEs</p>' : '';
     return '<p class="'+(fits ? 'consolidation-fits' : 'consolidation-warning')+'">'+capacity+'</p>'
         +'<p><small>'+compatible+'</small></p>'+mix;
+}
+
+/** @param {string|object} entry @param {number} index @param {Map} groups @param {object} state @returns {string} Browse choice markup. */
+function renderFieldWorkConsolidationChoice(entry,index,groups,state) {
+    const group = groups?.get(entry);
+    const title = group ? entry : entry.name;
+    const unit = state.mode === 'common' ? ' Sizes' : ' Block Numbers';
+    const detail = group ? group.rowCount+' Rows'+(group.children.size ? ' · '+group.children.size+unit : '')
+        : [entry.code,entry.size,...[...entry.years.keys()].sort()].filter(Boolean).join(' · ');
+    return '<button type="button" class="drive-card w-full text-left" data-consolidation-action="pick" data-pick="'+index+'">'
+        +'<span class="text-lg font-black text-[#007a4d]">'+esc(title)+'</span><small>'+esc(detail)+'</small>'
+        +'<i aria-hidden="true" class="ph-bold ph-caret-right text-emerald-500"></i></button>';
+}
+
+/** @param {object} state @returns {void} Renders capacity and move advice for the selected sale year. */
+function paintFieldWorkConsolidationYear(state) {
+    const {group,data,error} = state;
+    const status = group.excluded ? '<p class="consolidation-info">Excluded '+consolidationCans.format(group.excluded)+' .Y shift cans staged for upcoming planting</p>' : '';
+    const single = group.blocks.size===1 ? [...group.blocks][0] : '';
+    const banner = single ? '<p class="consolidation-fits">✓ ALREADY CONSOLIDATED ON '+esc(single)+' — 0 MOVES NEEDED</p>' : '';
+    const lots = renderFieldWorkConsolidationLots(group,data?.cpb || getCachedFieldWorkCapacity(state.item)?.cpb);
+    const progress = error ? '<p role="alert">'+esc(error)+'</p>' : '<p>Checking live bed capacity…</p>';
+    const advice = data ? (single || group.blocks.size===0 ? '' : renderFieldWorkConsolidationAdvice(group,data,state.showAll)) : progress;
+    state.host.querySelector('[data-consolidation-result]').innerHTML = banner+status+lots+advice;
 }

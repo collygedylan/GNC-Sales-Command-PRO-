@@ -1,17 +1,20 @@
 const consolidationWorkspaces = new WeakMap();
 let consolidationOpenedFromStudio = false;
 
+/** @param {string} view @param {string} phase @returns {boolean} Whether the requested route was denied. */
 function denyFieldWorkConsolidationRoute(view,phase) {
     if (!isFieldWorkConsolidationRoute(view,phase) || canViewFieldWorkConsolidation()) return false;
     syncFieldWorkConsolidationVisibility();
     return true;
 }
 
+/** @param {string} view @param {string} phase @returns {boolean} Whether navigation targets the advisor. */
 function isFieldWorkConsolidationRoute(view, phase) {
     return view === 'field-work-consolidation' || phase === 'consolidation' || phase === 'consolidate'
         || bloomscapesStudioRoute(view) === 'consolidate';
 }
 
+/** @returns {boolean} Whether the authorized production tab was selected. */
 function prepareFieldWorkConsolidationNavigation() {
     if (!canViewFieldWorkConsolidation()) return false;
     consolidationOpenedFromStudio = getCurrentVisibleViewId() === 'production';
@@ -20,15 +23,18 @@ function prepareFieldWorkConsolidationNavigation() {
     return true;
 }
 
+/** @returns {boolean} Whether Studio opened this advisor. */
 function canReturnToFieldWorkStudio() {
     return consolidationOpenedFromStudio;
 }
 
+/** @param {HTMLElement} frame @returns {boolean} Whether the mounted advisor belongs to the active subject. */
 function isCurrentFieldWorkConsolidationFrame(frame) {
     const state = consolidationWorkspaces.get(frame);
     return !!state && state.owner === getSupabaseReadIdentityScope() && fieldWorkConsolidationSubjectMatches(state);
 }
 
+/** @returns {void} Reconciles the mounted advisor with the current access grant. */
 function syncFieldWorkConsolidationVisibility() {
     if (typeof canViewFieldWorkConsolidation!=='function') return;
     const allowed = canViewFieldWorkConsolidation();
@@ -43,6 +49,7 @@ function syncFieldWorkConsolidationVisibility() {
     if (getCurrentVisibleViewId()==='production') renderBloomscapesDepartmentWorkspace('production');
 }
 
+/** @param {HTMLElement} frame @returns {void} Binds the authorized Studio entry. */
 function renderFieldWorkConsolidationEntry(frame) {
     const button = frame.querySelector('[data-studio-modules] [data-open-module="consolidate"]');
     if (!button) return;
@@ -54,6 +61,7 @@ function renderFieldWorkConsolidationEntry(frame) {
     };
 }
 
+/** @returns {string} The advisor workspace markup. */
 function renderFieldWorkConsolidationPanel() {
     return '<div data-module-subview-rail data-consolidation-subview></div><section data-field-work-consolidation><h3>Sales-Year Consolidation / Bed Space Advisor</h3>'
         +'<div data-consolidation-picker><div class="sticky-search"><input type="search" aria-label="Search inventory" data-consolidation-search placeholder="Search item code or common name"></div>'
@@ -65,6 +73,7 @@ function renderFieldWorkConsolidationPanel() {
         +'<div data-consolidation-item hidden></div><div data-consolidation-result aria-live="polite"></div></section>';
 }
 
+/** @param {HTMLElement} frame @returns {void} Initializes the advisor for the active subject. */
 function mountFieldWorkConsolidation(frame) {
     if (!canViewFieldWorkConsolidation()) return;
     const host = frame.querySelector('[data-field-work-consolidation]');
@@ -130,7 +139,7 @@ function paintFieldWorkConsolidationOptions(state) {
     state.choices = options;
     const list = host.querySelector('[data-consolidation-options]');
     if (options.length) return paintConsolidationBrowseWindow(list,state,options,groups,key);
-    list.__gncCardWindow?.dispose();
+    window.GncCardWindow?.destroy(list);
     list.innerHTML = state.inventoryError
         ? '<p role="status">Inventory is temporarily unavailable.</p><button type="button" data-consolidation-action="retry">Retry inventory</button>'
         : state.items.length ? '<p>No matching inventory.</p>' : '';
@@ -143,17 +152,6 @@ function paintConsolidationBrowseWindow(list,state,options,groups,key) {
         signature:getDriveListSignature(options,'consolidation',key),estimatedHeight:80,progressive:true})) {
         list.innerHTML = options.slice(0,50).map(render).join('');
     }
-}
-
-function renderFieldWorkConsolidationChoice(entry,index,groups,state) {
-    const group = groups?.get(entry);
-    const title = group ? entry : entry.name;
-    const unit = state.mode === 'common' ? ' Sizes' : ' Block Numbers';
-    const detail = group ? group.rowCount+' Rows'+(group.children.size ? ' · '+group.children.size+unit : '')
-        : [entry.code,entry.size,...[...entry.years.keys()].sort()].filter(Boolean).join(' · ');
-    return '<button type="button" class="drive-card w-full text-left" data-consolidation-action="pick" data-pick="'+index+'">'
-        +'<span class="text-lg font-black text-[#007a4d]">'+esc(title)+'</span><small>'+esc(detail)+'</small>'
-        +'<i aria-hidden="true" class="ph-bold ph-caret-right text-emerald-500"></i></button>';
 }
 
 function dispatchFieldWorkConsolidation(state,event) {
@@ -216,17 +214,7 @@ async function selectFieldWorkConsolidationYear(state,year) {
     paintFieldWorkConsolidationYear(state);
 }
 
-function paintFieldWorkConsolidationYear(state) {
-    const {group,data,error} = state;
-    const status = group.excluded ? '<p class="consolidation-info">Excluded '+consolidationCans.format(group.excluded)+' .Y shift cans staged for upcoming planting</p>' : '';
-    const single = group.blocks.size===1 ? [...group.blocks][0] : '';
-    const banner = single ? '<p class="consolidation-fits">✓ ALREADY CONSOLIDATED ON '+esc(single)+' — 0 MOVES NEEDED</p>' : '';
-    const lots = renderFieldWorkConsolidationLots(group,data?.cpb || getCachedFieldWorkCapacity(state.item)?.cpb);
-    const progress = error ? '<p role="alert">'+esc(error)+'</p>' : '<p>Checking live bed capacity…</p>';
-    const advice = data ? (single || group.blocks.size===0 ? '' : renderFieldWorkConsolidationAdvice(group,data,state.showAll)) : progress;
-    state.host.querySelector('[data-consolidation-result]').innerHTML = banner+status+lots+advice;
-}
-
+/** @param {HTMLElement} frame @returns {boolean} Whether the advisor handled Back. */
 function backFieldWorkConsolidation(frame) {
     const state = consolidationWorkspaces.get(frame);
     if (!state || !fieldWorkConsolidationActive(state)) return false;
@@ -249,8 +237,9 @@ function backFieldWorkConsolidation(frame) {
     return true;
 }
 
+/** @param {HTMLElement} frame @returns {void} Releases the pending read and the owned card window. */
 function unmountFieldWorkConsolidation(frame) {
     const state = consolidationWorkspaces.get(frame);
     state?.request?.abort();
-    state?.host.querySelector('[data-consolidation-options]').__gncCardWindow?.dispose();
+    window.GncCardWindow?.destroy(state?.host.querySelector('[data-consolidation-options]'));
 }
