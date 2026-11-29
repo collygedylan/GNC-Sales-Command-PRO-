@@ -64,6 +64,9 @@ function driveManualErpSyncFromStatus(status = {}) {
     return true;
 }
 
+/**
+ * @returns {void} Refresh the open modal for its current owner.
+ */
 function renderErpSyncProgressModal() {
     const modal = document.getElementById('erp-sync-progress-modal');
     if (!modal || modal.classList.contains('hidden')) return;
@@ -71,7 +74,7 @@ function renderErpSyncProgressModal() {
         closeErpSyncProgressModal();
         return;
     }
-    if (nativeAuthSessionActive) return renderSelectedErpSyncModal(modal);
+    if (nativeAuthSessionActive || usesProductionDropScan()) return renderSelectedErpSyncModal(modal);
     const state = completeOperationalErpSyncStatus(manualSyncStatusState || {});
     const cards = erpSyncProgressCards(state, dashboardSyncMetadataSummaries || []);
     const overall = Math.floor(cards.reduce((sum, card) => sum + card.percent, 0) / (cards.length || 5));
@@ -153,13 +156,22 @@ function erpHomeRunScriptLabel(manualSyncActive, progress) {
     return 'Manual Sync Override';
 }
 
+function startDrawerDropScan() {
+    Promise.resolve().then(runProductionDropScan).catch(error=>showToast('ERP sync',error.message,true));
+    return false;
+}
+
+/**
+ * @returns {void} Apply the current permission, command and progress state to the Menu button.
+ */
 function syncGoogleScriptButton() {
     const button = document.getElementById('run-google-script-btn');
     if (!button) return;
     const isVisible = canRunManualInventoryImport();
     const group = button.closest('#drawer-manual-sync');
     if (group) group.hidden = !isVisible;
-    if (isVisible || group?.querySelector('#erp-sync-target-multiselect')) mountHomeSyncMultiselect(button,isVisible);
+    if (usesProductionDropScan()) button.onclick = startDrawerDropScan;
+    else if (isVisible || group?.querySelector('#erp-sync-target-multiselect')) mountHomeSyncMultiselect(button,isVisible);
     const label = button.querySelector('[data-run-script-label]');
     const panel = document.getElementById('dashboard-sync-accordion');
     if (panel) bindErpHomeStatusPanel(panel);

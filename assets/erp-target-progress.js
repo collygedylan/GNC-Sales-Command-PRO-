@@ -1,5 +1,20 @@
+
+function renderProductionDropProgress(modal,state) {
+    modal.querySelector('[data-sync-overall]').value=state?.percent || 0;
+    modal.querySelector('[data-sync-elapsed]').textContent=state?.scan ? state.scan.published+' files published' : '';
+    modal.querySelector('[data-sync-badge]').textContent=state?.error ||
+        (state?.scan ? '25 Pending folders checked' : state?.active ? 'Checking 25 Pending folders' : 'Ready');
+    modal.querySelector('[data-sync-run]').disabled=state?.active===true;
+    modal.querySelector('[data-sync-cards]').replaceChildren();
+}
+
+/**
+ * @param {HTMLElement} modal Current account's progress panel.
+ * @returns {void} Render its authorized sync progress.
+ */
 function renderSelectedErpSyncModal(modal) {
     const state = getSelectedErpSyncState();
+    if (usesProductionDropScan()) return renderProductionDropProgress(modal,state);
     const selected = getSelectedErpSyncKeys();
     mountErpTargetSelection(modal,selected,state?.active===true);
     modal.querySelector('[data-sync-overall]').value=state?.percent || 0;

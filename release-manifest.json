@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "1f41c0a3d90ad160628ecd9f7a6e2ee17ead0564",
+  "commit": "9a7f90def2a4d2d214255c5f319d7ddcb8c776f4",
   "release": "AgData v3.1.85",
   "files": [
     {
@@ -1640,8 +1640,8 @@
     },
     {
       "path": "assets/erp-selected-sync.js",
-      "bytes": 2051,
-      "sha256": "17f36b0556958be40c87d5a4a56e7052b543a39d61a2cb74e90aa658d6b553c5"
+      "bytes": 5279,
+      "sha256": "6f40066d064f4948edaf671b232e64f39d373e861ef80a919a0002470e6472e6"
     },
     {
       "path": "assets/erp-sync-progress.css",
@@ -1655,13 +1655,13 @@
     },
     {
       "path": "assets/erp-sync-ui-functions.js",
-      "bytes": 14205,
-      "sha256": "3d0e15be5e36b756faae7d46a0d5473fef4ec2214eed1d12caae7598196c92b6"
+      "bytes": 14647,
+      "sha256": "f6c9fb99225f25108bc9b143ae3d77154c2ecdf081e06dadb14d70c1c3b578aa"
     },
     {
       "path": "assets/erp-target-progress.js",
-      "bytes": 3231,
-      "sha256": "31bc0b4944815e78d814515a90c4b42db037c916d1774a10144acd70ed165aef"
+      "bytes": 4016,
+      "sha256": "8f07e8e3950b821ee060b735d542d60fac38882d672525a90156a5a748f3b6bf"
     },
     {
       "path": "assets/erp-target-runner.js",
@@ -2035,8 +2035,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9383735,
-      "sha256": "b76ea003416e6703cf23db408d70deb6e2ad31643d079cd50c56ef138c71df12"
+      "bytes": 9386874,
+      "sha256": "d376a621f8e61c81cbbf8eccbd50824d92596b5b95aa73f2dffa047b27cb80bc"
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
@@ -3121,12 +3121,12 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 187,
-      "sha256": "1adedfac3dac5c6061cd42425337e456bea3a89dd898dc9804d1e57535378f63"
+      "sha256": "76d03df0759b56845c4006b844af8d66e826c98295b4354cbc55d78861ace2d7"
     },
     {
       "path": "deployment.json",
       "bytes": 187,
-      "sha256": "1adedfac3dac5c6061cd42425337e456bea3a89dd898dc9804d1e57535378f63"
+      "sha256": "76d03df0759b56845c4006b844af8d66e826c98295b4354cbc55d78861ace2d7"
     },
     {
       "path": "deployments/1535a57a1b93d94233889de51294f41bcb3b4858.json",
@@ -3135,8 +3135,18 @@
     },
     {
       "path": "deployments/1f41c0a3d90ad160628ecd9f7a6e2ee17ead0564.json",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "deployments/30bb6a19bfa68e4f6b485084fc5d0b6de5b1df08.json",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "deployments/9a7f90def2a4d2d214255c5f319d7ddcb8c776f4.json",
       "bytes": 187,
-      "sha256": "1adedfac3dac5c6061cd42425337e456bea3a89dd898dc9804d1e57535378f63"
+      "sha256": "76d03df0759b56845c4006b844af8d66e826c98295b4354cbc55d78861ace2d7"
     },
     {
       "path": "deployments/ba3078fcdd576bd10ef2192b52890de699b09123.json",
@@ -3161,7 +3171,7 @@
     {
       "path": "index.html",
       "bytes": 342131,
-      "sha256": "db05f340c119137fe92aed92226bc65280e867b0a120e45c1fea470f595f1a40"
+      "sha256": "1d136653b720f7078613d7039066532f77105c84b66dadb76e5a1d1ac065dbb1"
     },
     {
       "path": "manifest.json",
@@ -3316,7 +3326,7 @@
     {
       "path": "sw.js",
       "bytes": 38003,
-      "sha256": "08e630d1a02e89ab1a4ba7a0a289ad2c035e4f03c2760c39e835d814bc792c69"
+      "sha256": "e6875452cb5dd85db6b64286a0139ad8f761557059a88db2643c63b5bbf05508"
     },
     {
       "path": "utils/auraIntentParser.js",
@@ -3376,12 +3386,12 @@
     {
       "path": "version-parity.json",
       "bytes": 132,
-      "sha256": "dc1fbf63af28e946263975fb2a94a3f820cacb23aebbbc8dbb5ffe18463ab578"
+      "sha256": "4a3ad74603920bb8fb28d9f55e64bf6b020cc07f11e2156897b8951dc7d891e8"
     },
     {
       "path": "version.json",
       "bytes": 134,
-      "sha256": "2cc81ac5f854c8fdc6796f687abcfa56dfcd9fc4a30db7bb4f141ad14b72a3aa"
+      "sha256": "3adb59466d128cf98023740c6b05bfda8d98370e9e3caa5a3f406581104e3d2a"
     }
   ],
   "sourceInputs": {
@@ -3391,6 +3401,6 @@
       "v2": 84,
       "assets": 723
     },
-    "sha256": "14466fd21c073ae4810ce58e88daf63e3b1dc55155a1a83075b52b2d2412240e"
+    "sha256": "0d9df674182dafcad7a7d66463280fadb5075a2cf708a12cde947dd5e9c72027"
   }
 }
