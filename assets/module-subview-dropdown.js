@@ -1,4 +1,6 @@
 const moduleSubviewPickers = new WeakMap();
+/** @param {Element} host Menu container. @param {object} options Choices and selection handler.
+ * @returns {HTMLButtonElement} Active menu trigger. */
 function mountModuleSubviewDropdown(host, { label = 'View', choices, value, select, search = '', onOpen, tools = '' }) {
     let picker = moduleSubviewPickers.get(host);
     if (!picker) {
@@ -21,7 +23,7 @@ function mountModuleSubviewDropdown(host, { label = 'View', choices, value, sele
 }
 function updateModuleSubviewTrigger(picker, value) {
     const selected = picker.choices.find(([key]) => key === value);
-    const text = picker.search ? picker.label + ' ▾' : picker.label + ': ' + (selected?.[1] || 'Choose') + ' ▾';
+    const text = picker.search ? picker.label + ' â–¾' : picker.label + ': ' + (selected?.[1] || 'Choose') + ' â–¾';
     if (picker.trigger.textContent !== text) picker.trigger.textContent = text;
 }
 function createModuleSubviewDropdown(host) {
@@ -170,7 +172,11 @@ function mountModuleSubviewSelect(host,settings) {
     select.onchange = () => settings.select(select.value);
 }
 
-function mountModuleButtonSubview(source, selector, keyFor, valueFor, { phase, available = () => true, permitted = () => true } = {}) {
+/** @param {Element} source Existing controls. @param {string} selector Eligible buttons.
+ * @param {Function} keyFor Button key resolver. @param {Function} valueFor Selection resolver.
+ * @param {object} options Visibility and permissions.
+ * @returns {void} Presents the controls in a menu. */
+function mountModuleButtonSubview(source, selector, keyFor, valueFor, { available = () => true, permitted = () => true } = {}) {
     if (!source || source.hasAttribute('data-module-subview-source')) return;
     const host = document.createElement('div');
     host.dataset.moduleSubviewRail = '';
@@ -180,16 +186,16 @@ function mountModuleButtonSubview(source, selector, keyFor, valueFor, { phase, a
         host.hidden = !available();
         const buttons = [...source.querySelectorAll(selector)].filter(button => !button.disabled && !button.hidden);
         const entries = new Map(buttons.map(button => [keyFor(button), button]).filter(([key]) => permitted(key)));
-        const choices = [...entries].map(([key, button]) => [key, [...button.childNodes].map(node => node.textContent.trim()).filter(Boolean).join(' · ').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')]);
+        const choices = [...entries].map(([key, button]) => [key, [...button.childNodes].map(node => node.textContent.trim()).filter(Boolean).join(' Â· ').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')]);
         mountModuleSubviewDropdown(host, { choices, value: valueFor(buttons), select: key => { entries.get(key)?.click(); refresh(); } });
     };
     refresh();
     const observer = new MutationObserver(refresh);
     observer.observe(source, { subtree:true, childList:true, attributes:true,
         attributeFilter:['aria-pressed', 'class', 'disabled', 'hidden'] });
-    if (phase) observer.observe(phase, { attributes:true, attributeFilter:['data-studio-phase'] });
 }
 
+/** @returns {boolean} Whether an open menu was closed. */
 function closeActiveModuleSubview() {
     const selector = '[data-module-subview-options]';
     const options = document.querySelector(selector + ':not([popover]):not([hidden])')
@@ -200,6 +206,8 @@ function closeActiveModuleSubview() {
     return true;
 }
 
+/** @param {string} view Current workspace.
+ * @returns {void} Synchronizes its subview menu. */
 function syncBloomscapesLegacySubview(view) {
     const root = document.getElementById('view-' + view);
     if (view === 'sales' || view === 'sales-office') {
@@ -217,29 +225,10 @@ function syncBloomscapesLegacySubview(view) {
             button => button.id.slice('moves-office-tab-'.length), () => activeInventoryOfficeApprovalType,
             { available: () => activeMovesTab === 'office' });
     }
-    if (view === 'production') {
-        const studio = root?.querySelector('[data-bloomscapes-studio]');
-        const phase = studio?.querySelector('[data-studio-module]');
-        mountModuleButtonSubview(studio?.querySelector('[data-studio-modules]'), '[data-open-module]',
-            button => button.dataset.openModule, () => phase?.dataset.studioPhase,
-            {phase,permitted:canDisplayFieldWorkSubview});
-    }
 }
 
-function canDisplayFieldWorkSubview(key) {
-    if (key === 'water') return typeof phWaterMayOpen === 'function' && phWaterMayOpen();
-    return key === 'consolidate' ? canViewFieldWorkConsolidation()
-        : allowsBloomscapesAreaSubview(bloomscapesStudioPermission(key));
-}
-
-function mountFieldWorkConsolidationSubview(frame) {
-    const rail = frame.querySelector('[data-consolidation-subview]');
-    const choices = BLOOMSCAPES_STUDIO_PHASES.filter(([key])=>canDisplayFieldWorkSubview(key));
-    mountModuleSubviewDropdown(rail,{choices,value:'consolidate',select:key=>{
-        if (key !== 'consolidate') openBloomscapesFieldWorkStudio(key);
-    }});
-}
-
+/** @param {Element} container Manager workspace. @param {object} options Manager access and tab definitions.
+ * @returns {void} Binds the manager menu. */
 function syncManagerModuleSubview(container, {access, managerApprovalTabs, managerToolTabs}) {
     const host = document.getElementById('manager-subview-rail');
     if (!host || !container.parentElement.contains(host)) return;

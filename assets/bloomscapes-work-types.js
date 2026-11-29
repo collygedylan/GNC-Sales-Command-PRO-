@@ -176,3 +176,48 @@ async function hydrateBloomscapesConsolidationSpace(root,form,choices,source) {
         }
     }
 }
+
+function canDisplayFieldWorkSubview(key) {
+    if (key === 'tree-grading' && !canCreateBloomscapesTreeGrading()) return false;
+    if (key === 'water') return typeof phWaterMayOpen === 'function' && phWaterMayOpen();
+    return key === 'consolidate' ? canViewFieldWorkConsolidation()
+        : allowsBloomscapesAreaSubview(bloomscapesStudioPermission(key));
+}
+
+/** @param {Element} frame Mounted advisor workspace.
+ * @returns {void} Binds the work type controls. */
+function mountFieldWorkConsolidationSubview(frame) {
+    const rail = frame.querySelector('[data-consolidation-subview]');
+    if (canReturnToFieldWorkStudio()) {
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.dataset.studioReturn = '';
+        back.textContent = '← Work Types';
+        back.onclick = () => openBloomscapesFieldWorkStudio();
+        rail.before(back);
+    }
+    const choices = BLOOMSCAPES_STUDIO_PHASES.filter(([key])=>canDisplayFieldWorkSubview(key));
+    mountModuleSubviewDropdown(rail,{choices,value:'consolidate',select:key=>{
+        if (key !== 'consolidate') openBloomscapesFieldWorkStudio(key);
+    }});
+}
+
+const studioTilePaths = {
+    cans: 'M5 9h14l-2 12H7L5 9Zm3 0V7a4 4 0 0 1 8 0v2',
+    bunch: 'M12 21V10m0 5C6 15 4 10 4 5c5 0 8 4 8 10Zm0-4c0-5 3-8 8-9 0 6-3 9-8 9Z',
+    consolidate: 'm2 7 5-3 5 3-5 3-5-3Zm0 0v6l5 3 5-3V7m0 7 5-3 5 3-5 3-5-3Zm0 0v5l5 3 5-3v-5',
+    shear: 'M10 15 21 3M9 8l11 11M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm0 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+    grading: 'M4 5h15M4 11h10M4 17h5m7-1 2 2 4-5',
+    hauling: 'M2 5h12v12H2V5Zm12 5h4l4 4v3h-8M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+    counts: 'M3 3h18v18H3zM9 3v18m6-18v18M3 9h18M3 15h18',
+    'tree-grading': 'm12 2-6 8h3l-5 7h7v5h2v-5h7l-5-7h3l-6-8Z',
+    water: 'M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13Zm-3 14a3 3 0 0 0 3 3'
+};
+
+function renderStudioTile(key, label, kind, description) {
+    const type = kind ? ' data-work-type="'+(kind==='HAULING'?'CONSOLIDATE_INVENTORY':kind)+'"' : '';
+    return '<button type="button" hidden class="home-module-tile" data-open-module="'+key+'"'+type+'>'
+        +'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"'
+        +' stroke-linecap="round" stroke-linejoin="round"><path d="'+studioTilePaths[key]+'"/></svg>'
+        +'<strong>'+esc(label)+'</strong>'+(description?' <span>'+esc(description)+'</span>':'')+'</button>';
+}

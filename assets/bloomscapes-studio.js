@@ -189,12 +189,16 @@ function paintPhWorkState(state, rows) {
 
 let bloomscapesStudioEntry = '';
 
+/** @param {string} phase Optional work type.
+ * @returns {unknown} Studio navigation result. */
 function openBloomscapesFieldWorkStudio(phase='') {
     const parkHillStudio=typeof canBuildPhOrderPullWork==='function' && canBuildPhOrderPullWork()
         && canUseBloomscapesWorkStudio();
     return switchView('field-work-studio',{studioPhase:phase,parkHillStudio});
 }
 
+/** @param {string} requested Requested route. @param {object} options Navigation context.
+ * @returns {void} Selects the requested workspace. */
 function prepareBloomscapesStudioNavigation(requested,options) {
     const route=requested==='production-workflow' ? productionWorkflowActive : requested;
     const phase=route==='field-work-studio' ? options?.studioPhase || '' : bloomscapesStudioRoute(route);
@@ -209,25 +213,40 @@ function selectBloomscapesStudioEntry(key,phase) {
     const frame=bloomscapesDepartmentFrames.get(key+':bloomscapes-studio');
     const panel=frame?.querySelector('[data-studio-module]');
     if (!frame) bloomscapesStudioEntry=phase;
+    else if (!phase) panel?.querySelector('[data-module-back]')?.click();
     else if (phase && phase!==panel?.dataset.studioPhase) {
         frame.querySelector('[data-open-module="'+phase+'"]')?.click();
     }
     markViewDirty('production');
 }
 
+function syncStudioTileFilter(menu) {
+    const query = menu.querySelector('[data-studio-menu-search]').value;
+    let count = 0;
+    for (const control of menu.querySelectorAll('[data-open-module]')) {
+        control.hidden = !canDisplayFieldWorkSubview(control.dataset.openModule);
+        const matches = matchesBloomscapesModuleSearch(query,[control.textContent]);
+        control.classList.toggle('studio-filtered-out', !matches);
+        if (!control.hidden && matches) count++;
+    }
+    menu.querySelector('[data-studio-empty]').hidden = count > 0;
+}
+
+/** @returns {string} Studio landing markup. */
 function renderBloomscapesWorkStudio() {
     if (!canUseBloomscapesWorkStudio()) return '';
     return '<section data-bloomscapes-studio><nav data-studio-modules aria-label="Work types">'
         +'<input type="search" data-studio-menu-search placeholder="Search work types…" aria-label="Search work types">'
-        +BLOOMSCAPES_STUDIO_PHASES.map(([key,label,kind,,description])=>'<button type="button" data-open-module="'+key+'" data-work-type="'+(kind==='HAULING'?'CONSOLIDATE_INVENTORY':kind)+'"><strong>'+esc(label)+'</strong>'
-            +(description ? '<span>'+esc(description)+'</span>' : '')+'</button>').join('')
+        +BLOOMSCAPES_STUDIO_PHASES.map(([key,label,kind,,description])=>renderStudioTile(key,label,kind,description)).join('')
         +(typeof canCreateBloomscapesTreeGrading==='function' && canCreateBloomscapesTreeGrading()
-            ? '<button type="button" data-open-module="tree-grading"><strong>Tree Grading</strong></button>' : '')
-        +(typeof phWaterMayOpen==='function' && phWaterMayOpen()
-            ? '<button type="button" data-open-module="water"><strong>💧 Water</strong></button>' : '')
+            ? renderStudioTile('tree-grading','Tree Grading') : '')
+        +(typeof phWaterMayOpen==='function' && phWaterMayOpen() ? renderStudioTile('water','Water') : '')
+        +'<p role="status" data-studio-empty hidden>No matching work types.</p>'
         +'</nav><div data-studio-module></div></section>';
 }
 
+/** @param {Element} host Mounted Studio frame.
+ * @returns {void} Binds work type selection. */
 function mountBloomscapesWorkStudio(host) {
     const menu=host.querySelector('[data-studio-modules]');
     const panel=host.querySelector('[data-studio-module]');
@@ -237,20 +256,25 @@ function mountBloomscapesWorkStudio(host) {
         if (key) void openBloomscapesStudioModule(menu,panel,key).catch(error=>studioFailure(panel,error));
     });
     const search = menu.querySelector('[data-studio-menu-search]');
-    search.oninput = () => {
-        for (const control of menu.querySelectorAll('[data-open-module]')) {
-            control.hidden = !matchesBloomscapesModuleSearch(search.value,[control.textContent]);
-        }
-    };
+    search.oninput = () => syncStudioTileFilter(menu);
+    syncStudioTileFilter(menu);
     syncGlobalHeaderChrome({reason:'studio-module-search',force:true});
     const entry=bloomscapesStudioEntry;
     bloomscapesStudioEntry='';
     if (entry) menu.querySelector('[data-open-module="'+entry+'"]')?.click();
 }
 
+function backStudioTileWorkspace() {
+    const frame = document.querySelector('#view-production > [data-department-workspace]');
+    const back = frame?.querySelector('[data-module-back], [data-studio-return]:not([hidden])');
+    if (!back) return false;
+    back.click();
+    return true;
+}
+
 async function openBloomscapesStudioModule(menu,panel,key) {
     if (!canUseBloomscapesWorkStudio()) return;
-    if (key==='water' && !phWaterMayOpen()) return;
+    if (!canDisplayFieldWorkSubview(key)) return;
     panel.dataset.studioPhase=key;
     menu.hidden=true;
     const titles = {'tree-grading':'Tree Grading',water:'Water'};
@@ -258,6 +282,7 @@ async function openBloomscapesStudioModule(menu,panel,key) {
     panel.innerHTML='<header class="studio-breadcrumb"><button type="button" data-module-back>← Work Types</button><h3>'+title+'</h3><span data-module-summary></span></header><div data-module-body></div>';
     const body=panel.querySelector('[data-module-body]');
     panel.querySelector('[data-module-back]').addEventListener('click',()=>{panel.replaceChildren();delete panel.dataset.studioPhase;menu.hidden=false;syncGlobalHeaderChrome({reason:'studio-modules',force:true});});
+    syncGlobalHeaderChrome({reason:'studio-module-open',force:true});
     if (key==='tree-grading') return mountBloomscapesTreeGrading(body);
     if (key==='water') return mountPhProductionWater(body);
     body.appendChild(document.createElement('div')).dataset.studioExcel='true';
