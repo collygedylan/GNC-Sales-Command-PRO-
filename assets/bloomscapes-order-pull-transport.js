@@ -63,7 +63,8 @@ async function requestPhPullWork(rpc, input = {}) {
         }
     } else if (rpc === 'gnc_ph_pull_control_v1') {
         if (!matchesPhPullControlReceipt(receipt,input)) throw new Error('The load control receipt did not match this request.');
-    } else if (!matchesPhPullTeamReceipt(receipt.team,input)) {
+    } else if (!matchesPhPullTeamReceipt(receipt.team,input)
+        || receipt.assigned_loads !== undefined && !hasPhPullWorkSnapshot(receipt)) {
         throw new Error('The receipt did not match this buggy team.');
     }
     return receipt;
@@ -176,11 +177,18 @@ async function dispatchPhReadyTeams(plans, isCurrent, acceptSnapshot, dockRevisi
         if (!isCurrent()) break;
         try {
             requirePlannedPriority();
-            const current = team.team_id ? team : (await requestPhPullWork('assign_ph_puller_buggy_team_v1',{
+            const created = team.team_id ? null : await requestPhPullWork('assign_ph_puller_buggy_team_v1',{
                 p_unit:team.unit_number,p_primary:team.puller_primary,p_helper:team.puller_helper || null
-            })).team;
+            });
+            const current = created?.team || team;
             if (!isCurrent()) break;
             requirePlannedPriority();
+            const assigned = created?.assigned_loads?.find(row => row.team_id === current.team_id);
+            if (assigned) {
+                acceptSnapshot(created);
+                dispatched++;
+                continue;
+            }
             const receipt = await requestPhPullWork('gnc_ph_pull_work_v1',{
                 p_team:current.team_id,p_expected:current.updated_at,p_tags:load.rows.map(row => row.pull_tag_id)
             });

@@ -4,15 +4,11 @@ const PH_WORK_DOCK_OPTIONS = [
     ['','All'],['Live Driver','🚨 URGENT · LIVE DRIVER'],['Drop Trailer','Drop Trailer'],['Hold Trailer','Hold Trailer']
 ];
 
+/** @returns {boolean} Whether the current account may manage Park Hill teams. */
 function canBuildPhOrderPullWork() {
     return nativeAuthSessionActive && nativeAuthProfile?.username === currentUser
         && phPullSupervisorAllowed(nativeAuthProfile,getBloomscapesFarm(),borrowedHelpPreview())
         && (typeof phShippingGrant !== 'function' || !['HIDDEN','VIEW_ONLY'].includes(phShippingGrant()?.view_shipping));
-}
-
-function phWorkDraft(team) {
-    return {id:team?.team_id || '',unit:team?.unit_number || '',
-        primary:team?.puller_primary || '',helper:team?.puller_helper || ''};
 }
 
 function phWorkVisibleRows(state) {
@@ -51,16 +47,6 @@ function changePhWorkInput(state,control) {
     paintPhWorkSelection(state);
 }
 
-function phWorkTeamCommand(state,action,target) {
-    const id = action === 'release' ? target.dataset.teamId : state.draft.id;
-    const existing = state.snapshot.teams.find(team => team.team_id === id);
-    const base = existing ? {p_team:id,p_expected:existing.updated_at} : {};
-    if (action === 'release') return ['release_ph_puller_buggy_team_v1',base];
-    if (!state.draft.unit || !state.draft.primary) throw new Error('Select a unit and primary puller.');
-    const rpc = existing ? 'update_or_swap_ph_puller_buggy_team_v1' : 'assign_ph_puller_buggy_team_v1';
-    return [rpc,{...base,p_unit:state.draft.unit,p_primary:state.draft.primary,p_helper:state.draft.helper || null}];
-}
-
 function phWorkDispatchCommand(state) {
     const id = state.root.querySelector('[data-ph-dispatch-team]').value;
     const team = state.snapshot.teams.find(row => row.team_id === id);
@@ -71,6 +57,7 @@ function phWorkDispatchCommand(state) {
 function planPhWorkCommand(state,action,target) {
     if (action === 'refresh') return [PH_WORK_RPC];
     if (action === 'dispatch') return phWorkDispatchCommand(state);
+    if (action === 'dispatch-queue') return [PH_WORK_RPC,phQueuedDispatchInput(state.snapshot,target)];
     if (action === 'save' || action === 'release') return phWorkTeamCommand(state,action,target);
     const control = planPhWorkLoadControl(state.snapshot,action,target);
     return control && [PH_WORK_CONTROL_RPC,control];
@@ -116,13 +103,13 @@ async function applyPhWorkCommand(state,action,rpc,input) {
     try {
         state.pending = requestPhPullWork(rpc,input);
         state.status.textContent = 'Updating Park Hill work…';
-        paintPhWorkState(state,phWorkVisibleRows(state));
+        for (const button of state.root.querySelectorAll('[data-ph-action]')) button.disabled = true;
         const receipt = await state.pending;
         if (!phWorkScopeIsCurrent(state)) return;
         if (rpc === PH_WORK_RPC || rpc === PH_WORK_CONTROL_RPC) {
             phAcceptWorkSnapshot(state,receipt);
         }
-        else await applyPhWorkTeamChange(state,receipt.team);
+        else await applyPhWorkTeamChange(state,receipt);
         state.selected = new Set(state.snapshot.rows.map(row => row.pull_tag_id).filter(id => state.selected.has(id)));
         if (action === 'dispatch') state.selected.clear();
         state.status.textContent = action === 'dispatch' ? 'Batch assigned.' : '';
@@ -141,6 +128,7 @@ async function applyPhWorkCommand(state,action,rpc,input) {
     }
 }
 
+/** @param {object} snapshot Current board. @param {object} team Confirmed team. @returns {object|undefined} Previous team state. */
 function phApplySavedWorkTeam(snapshot,team) {
     const others = snapshot.teams.filter(row => row.team_id !== team.team_id);
     const prior = snapshot.teams.find(row => row.team_id === team.team_id);
@@ -148,12 +136,17 @@ function phApplySavedWorkTeam(snapshot,team) {
     return prior;
 }
 
-async function applyPhWorkTeamChange(state,team) {
-    const prior = phApplySavedWorkTeam(state.snapshot,team);
+async function applyPhWorkTeamChange(state,receipt) {
+    const team = receipt.team;
     state.draft = phWorkDraft();
+    if (Array.isArray(receipt.assigned_loads)) {
+        phAcceptWorkSnapshot(state,receipt);
+        return;
+    }
+    const prior = phApplySavedWorkTeam(state.snapshot,team);
     paintPhWorkState(state,phWorkVisibleRows(state));
     if (team.active && !prior?.batch_open) state.root.querySelector('[data-ph-dispatch-team]').value = team.team_id;
-    if (!team.active || prior?.batch_open && Array.isArray(state.snapshot.assigned_loads)) {
+    if (!team.active || state.snapshot.auto_assign || prior?.batch_open && Array.isArray(state.snapshot.assigned_loads)) {
         const receipt = await requestPhPullWork(PH_WORK_RPC);
         if (phWorkScopeIsCurrent(state)) phAcceptWorkSnapshot(state,receipt);
     }
@@ -222,6 +215,7 @@ async function autoDispatchPhWork(state) {
     }
 }
 
+/** @param {HTMLElement} host Shipping panel. @returns {void} Mounts the signed-in work queue. */
 function mountPhBuildWorkOrderPulling(host) {
     if (!canBuildPhOrderPullWork()) return;
     host.innerHTML = phWorkMarkup();

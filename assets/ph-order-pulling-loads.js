@@ -1,3 +1,20 @@
+/** @param {object} state Dispatch form. @param {string} action Requested edit. @param {HTMLElement} target Command control. @returns {Array} RPC and parameters. */
+function phWorkTeamCommand(state,action,target) {
+    const id = action === 'release' ? target.dataset.teamId : state.draft.id;
+    const existing = state.snapshot.teams.find(team => team.team_id === id);
+    const base = existing ? {p_team:id,p_expected:existing.updated_at} : {};
+    if (action === 'release') return ['release_ph_puller_buggy_team_v1',base];
+    if (!state.draft.unit || !state.draft.primary) throw new Error('Select a unit and primary puller.');
+    const rpc = existing ? 'update_or_swap_ph_puller_buggy_team_v1' : 'assign_ph_puller_buggy_team_v1';
+    return [rpc,{...base,p_unit:state.draft.unit,p_primary:state.draft.primary,p_helper:state.draft.helper || null}];
+}
+
+/** @param {object|null} team Selected team. @returns {object} Editable assignment fields. */
+function phWorkDraft(team) {
+    return {id:team?.team_id || '',unit:team?.unit_number || '',
+        primary:team?.puller_primary || '',helper:team?.puller_helper || ''};
+}
+
 function phSelectNativeSlot(state,visible) {
     const chosen = state.root.querySelector('[data-ph-dispatch-team]').value;
     const [plan] = phScheduledDispatchPlans(state.snapshot,visible,chosen || null,true);

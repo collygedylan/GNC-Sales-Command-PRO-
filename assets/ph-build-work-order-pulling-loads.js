@@ -104,9 +104,29 @@ function phWorkLoadStops(rows) {
     return rows.map((row,index) => 'STOP '+(index+1)+' · '+esc(phQrPullLocation(row))).join(' → ');
 }
 
-function phWorkLoadCard(load) {
+function phQueuedAssignment(load,teams) {
+    if (load.team_id) return '';
+    const ready = teams.filter(team => team.active && !team.batch_open);
+    if (!ready.length) return '';
+    const options = ready.map(team => '<option value="'+esc(team.team_id)+'">Unit '+esc(team.unit_number)
+        +' · '+esc(team.puller_primary)+'</option>');
+    return '<label>Assign to team <select data-ph-queue-team><option value="">Select a team</option>'
+        +options.join('')+'</select></label>'+phWorkLoadButton('dispatch-queue','Assign Load');
+}
+
+/** @param {object} snapshot Current dispatch receipt. @param {HTMLElement} control Queued card button. @returns {object} Exact team and tag identities. */
+function phQueuedDispatchInput(snapshot,control) {
+    const card = control.closest('[data-ph-queued-load]');
+    const slot = snapshot.queued_loads.find(load => String(load.queue_position) === card?.dataset.phQueuedLoad);
+    const chosen = card?.querySelector('[data-ph-queue-team]')?.value;
+    const team = snapshot.teams.find(entry => entry.team_id === chosen && entry.active && !entry.batch_open);
+    if (!team || !slot?.load_manifest.length) throw Error('Choose an available team for this queued load.');
+    return {p_team:team.team_id,p_expected:team.updated_at,p_tags:slot.load_manifest.map(row => row.pull_tag_id)};
+}
+
+function phWorkLoadCard(load,teams) {
     const manifest = load.load_manifest;
-    const estimate = phEstimateBuggyLoad(manifest,{origin:load.load_origin,hasPartner:load.has_partner ?? true});
+    const estimate = phEstimateShippingTrips(manifest,{origin:load.load_origin,hasPartner:load.has_partner ?? true});
     const wdu = manifest.reduce((sum,row) => sum+phPullTagWdu(row),0)/1e12;
     const identity = load.team_id
         ? 'data-ph-assigned-load="'+esc(load.buggy_id)+'"'
@@ -119,15 +139,15 @@ function phWorkLoadCard(load) {
         +'<strong>'+phWorkLoadTitle(load)+'</strong>'
         +(urgent ? '<div><b class="ph-live-driver">🚨 URGENT · LIVE DRIVER</b></div>' : '')
         +'<p>'+manifest.length+' Tags · '+esc(String(wdu))+' / '+PH_PULL_CAP+' WDU</p>'
-        +(phBuggyMetricPills(estimate,2) || '<p>Estimate unavailable for this route.</p>')
+        +(phSignedInTripTelemetry() ? phBuggyMetricPills(estimate,2) || '<p>Estimate unavailable for this route.</p>' : '')
         +'<p class="break-words">Stops: '+phWorkLoadStops(estimate?.rows ?? phSortPullStops(manifest))+'</p>'
-        +controls+'</article>';
+        +controls+phQueuedAssignment(load,teams)+'</article>';
 }
 
-function phWorkLoadSection(title,id,loads,emptyText) {
+function phWorkLoadSection(title,id,loads,emptyText,teams) {
     return '<h3 id="'+id+'" class="font-semibold mb-2">'+title+'</h3>'
         +(loads.length ? '<div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">'
-            +loads.map(phWorkLoadCard).join('')+'</div>' : '<p>'+emptyText+'</p>');
+            +loads.map(load => phWorkLoadCard(load,teams)).join('')+'</div>' : '<p>'+emptyText+'</p>');
 }
 
 /**
@@ -146,10 +166,11 @@ function paintPhWorkLoadPanel(state) {
     toggle.setAttribute('aria-pressed',String(enabled));
     toggle.textContent = 'Auto-Assign: '+(enabled ? 'ON' : 'OFF');
     panel.hidden = root.querySelector('[data-ph-view]').value === 'teams';
+    if (panel.hidden) return;
     panel.querySelector('[data-ph-assigned-loads]').innerHTML = phWorkLoadSection(
         'Assigned Buggy Loads ('+assigned.length+' Active)','ph-assigned-loads-title',assigned,'No active buggy loads.');
     panel.querySelector('[data-ph-queued-loads]').innerHTML = phWorkLoadSection(
-        'Queued / Unassigned ('+snapshot.rows.length+' Tags)','ph-queued-loads-title',queued,'No queued next loads.');
+        'Queued / Unassigned ('+snapshot.rows.length+' Tags)','ph-queued-loads-title',queued,'No queued next loads.',snapshot.teams);
 }
 
 function phAssignedLoadFromControl(snapshot,control) {
@@ -162,8 +183,8 @@ function phAvailableSwapTargets(snapshot,load) {
     const assigned = new Map(snapshot.assigned_loads.map(row => [row.team_id,row]));
     const eligible = new Set(snapshot.pullers);
     return snapshot.teams.filter(team => team.active !== false && team.team_id !== load.team_id
-        && Number(team.unit_number) >= 205 && Number(team.unit_number) <= 234
-        && eligible.has(team.puller_primary) && eligible.has(team.puller_helper)
+        && snapshot.units.includes(team.unit_number) && eligible.has(team.puller_primary)
+        && (!team.puller_helper || eligible.has(team.puller_helper))
         && (!team.batch_open || assigned.get(team.team_id)?.can_move));
 }
 

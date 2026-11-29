@@ -10,6 +10,21 @@ function renderCompactToolbarButton(attribute,action,label,pressed) {
     return '<button type="button" '+attribute+'="'+esc(String(action))+'"'+active+'>'+esc(String(label))+'</button>';
 }
 
+/** @param {string|object|null} userOrState Signed-in username or profile. @returns {boolean} */
+function canViewShippingTripTelemetry(userOrState) {
+    const username = typeof userOrState === 'string' ? userOrState : userOrState?.username;
+    if (typeof username !== 'string') return false;
+    const name = username.trim().toLowerCase();
+    return name === 'dylan_collyge' || name === 'jd_jones';
+}
+
+/** @returns {boolean} Whether the active authenticated account can see trip estimates. */
+function phSignedInTripTelemetry() {
+    return typeof nativeAuthSessionActive !== 'undefined' && nativeAuthSessionActive
+        && typeof nativeAuthProfile !== 'undefined' && typeof currentUser !== 'undefined'
+        && nativeAuthProfile?.username === currentUser && canViewShippingTripTelemetry(nativeAuthProfile);
+}
+
 /**
  * @param {object} state Current dispatch form.
  * @returns {object} Crew size and route origin.
@@ -26,7 +41,7 @@ function phWorkChosenCrew(state) {
  * @returns {string} Accessible metric pills, or empty markup without a load.
  */
 function phBuggyMetricPills(load,fuelDigits = 3) {
-    if (!load) return '';
+    if (!load || !phSignedInTripTelemetry()) return '';
     const values = [
         ['Fuel','⛽ '+load.fuelGal.toFixed(fuelDigits)+' gal'],
         ['Get Load','⏱️ Get Load: '+load.getLoadMin+'m'],
@@ -43,10 +58,14 @@ function phBuggyMetricPills(load,fuelDigits = 3) {
  * @returns {void}
  */
 function paintPhSelectedMetrics(state) {
+    const output = state.root.querySelector('[data-ph-selected-metrics]');
+    if (!phSignedInTripTelemetry()) {
+        output.replaceChildren();
+        return;
+    }
     const rows = state.snapshot.rows.filter(row => state.selected.has(row.pull_tag_id));
     const load = rows.length && phEstimateBuggyLoad(rows,phWorkChosenCrew(state));
-    const output = state.root.querySelector('[data-ph-selected-metrics]');
-    output.innerHTML = phBuggyMetricPills(load);
+    output.innerHTML = phBuggyMetricPills(load,2);
     if (rows.length && !load) output.textContent = 'Estimate unavailable for this route.';
 }
 
