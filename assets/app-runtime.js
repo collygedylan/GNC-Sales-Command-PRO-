@@ -18692,22 +18692,6 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             return { rows: data.rows, total: data.total, authSource: 'app-api' };
         }
         /* @runtime-fragment assets/bloomscapes-inventory-read.js */
-        function validateInventoryReadProjection(result = {}, params = {}) {
-            const requested = String(params?.projection || '').trim().toLowerCase();
-            if (!['browse', 'full'].includes(requested)) return true;
-            const contract = window.AgMetricInventoryList;
-            const expectedColumns = requested === 'full' ? (contract?.readColumns || contract?.physicalColumns) : contract?.columns;
-            const actual = Array.isArray(result?.columns) ? result.columns.map((column) => String(column || '').trim().toLowerCase()).sort() : [];
-            const expected = Array.isArray(expectedColumns) ? expectedColumns.map((column) => String(column || '').trim().toLowerCase()).sort() : [];
-            if (String(result?.projection || '').trim().toLowerCase() !== requested
-                || String(result?.fieldCoverage || '').trim().toLowerCase() !== requested
-                || !expected.length || actual.length !== expected.length
-                || actual.some((column, index) => !column || column !== expected[index])) {
-                throw new Error(`${requested === 'full' ? 'Full' : 'Browse'} inventory field coverage was missing or invalid; the partial snapshot was discarded.`);
-            }
-            return true;
-        }
-
         /* @runtime-fragment assets/bloomscapes-farm-read.js */
 
         async function fetchAllInventoryReadRows(operation, params = {}, options = {}) {
@@ -109819,11 +109803,6 @@ ${folderNote ? `Folder Note: ${folderNote}
         }
 
         /* @runtime-fragment assets/detail-item-share.js */
-
-        function isPublicPhotoShareRoute() {
-            const params = new URLSearchParams(window.location.search);
-            return params.has('photo') || params.has('request_id') || params.get('gallery') === '1';
-        }
 
         /* @runtime-fragment assets/public-photo-share.js */
 

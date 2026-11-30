@@ -179,6 +179,7 @@ function openAppShellAfterLogin() {
     window.__agdataSessionBoundary = false;
     document.documentElement.classList.remove('agdata-retained-prepaint','agdata-authenticated-boot');
     clearLoginStartupWatchdog();
+    if (typeof resumeProductionRequestPhotoShare === 'function') queueMicrotask(() => { void resumeProductionRequestPhotoShare(); });
     const loginView=document.getElementById('view-login');
     const puller = typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller() && canOpenPhShipping();
     const view = getCurrentVisibleViewId();

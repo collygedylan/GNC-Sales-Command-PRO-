@@ -51,6 +51,7 @@ async function publishBloomscapesTreeStagePdf(job) {
     return receipt;
 }
 
+/** @param {boolean} viewAll Request the broader queue scope. @returns {Promise<object>} Authorized farm and work rows. */
 async function readBloomscapesFieldWork(viewAll=false) {
     const {client,owner} = await requireBloomscapesSession();
     const farm = getBloomscapesFarm();
@@ -63,6 +64,7 @@ async function readBloomscapesFieldWork(viewAll=false) {
     return {...data,ownerScope};
 }
 
+/** @param {object} input Selected work source and scope. @returns {Promise<object>} Verified work simulation. */
 async function previewBloomscapesFieldWork(input) {
     const {client,owner} = await requireBloomscapesSession();
     const farm = getBloomscapesFarm();
@@ -77,6 +79,7 @@ async function previewBloomscapesFieldWork(input) {
     return receipt;
 }
 
+/** @returns {Promise<object[]>} Eligible field crew for the active farm. */
 async function readBloomscapesFieldRoster() {
     const {client,owner} = await requireBloomscapesSession();
     const farm=getBloomscapesFarm();
@@ -85,8 +88,11 @@ async function readBloomscapesFieldRoster() {
     return eligiblePickerRows(bloomscapesData(result),'queue');
 }
 
+/** @param {object} command Account-scoped field work command. @returns {Promise<object>} Confirmed physical work receipt. */
 async function createBloomscapesFieldWork(command) {
+    assertBloomscapesFieldWorkWritable(command.input.studioModule);
     const {client,owner} = await requireBloomscapesSession();
+    assertBloomscapesFieldWorkWritable(command.input.studioModule);
     const result = await client.rpc('gnc_create_field_work',{
         p_request_id:command.id,p_farm:command.farm,p_input:command.input
     });
@@ -104,6 +110,12 @@ async function createBloomscapesFieldWork(command) {
     return receipt;
 }
 
+function assertBloomscapesFieldWorkWritable(phase) {
+    if (typeof borrowedHelpPreview === 'function' && borrowedHelpPreview()) throw new Error('View As is read-only.');
+    if (phase && !canEditBloomscapesStudioWork(phase)) throw new Error('Studio work creation requires editing access.');
+}
+
+/** @param {object} job Exact farm and field work row. @returns {Promise<object>} Verified crew pickup receipt. */
 async function pickupBloomscapesFieldWork(job) {
     const {client,owner}=await requireBloomscapesSession();
     const actor=String(currentUser);
@@ -118,6 +130,7 @@ async function pickupBloomscapesFieldWork(job) {
     return receipt;
 }
 
+/** @param {object} job Exact work row. @param {object} answers Saved completion inputs. @returns {Promise<object>} Completion and PDF archive receipt. */
 async function completeBloomscapesFieldWork(job,answers) {
     const {client,owner} = await requireBloomscapesSession();
     const result = await client.rpc('gnc_complete_field_work',{p_job_id:job.id,p_answers:answers});
@@ -136,6 +149,7 @@ async function completeBloomscapesFieldWork(job,answers) {
     return {...receipt,pdf:archive};
 }
 
+/** @param {AbortSignal} signal Active view lifecycle. @returns {Promise<object>} Scoped job counts and revision. */
 async function readBloomscapesJobBoardRevision(signal = window.BloomscapesBatteryGovernor.viewSignal()) {
     const {client,owner} = await requireBloomscapesSession();
     const farm = getBloomscapesFarm(),ownerScope = getSupabaseReadIdentityScope();
@@ -146,6 +160,7 @@ async function readBloomscapesJobBoardRevision(signal = window.BloomscapesBatter
     return {...data,ownerScope};
 }
 
+/** @param {object} command Farm, source and order identity. @returns {Promise<object>} Verified Suspend work receipt. */
 async function createBloomscapesSuspendWork(command) {
     const {client,owner} = await requireBloomscapesSession();
     const result = await client.rpc('gnc_create_suspend_work',{p_request_id:command.id,p_farm:command.farm,
@@ -159,6 +174,7 @@ async function createBloomscapesSuspendWork(command) {
     return receipt;
 }
 
+/** @param {string} sourceId Physical inventory source. @returns {Promise<object[]>} Eligible same-farm destinations. */
 async function readBloomscapesConsolidationDestinations(sourceId) {
     const {client,owner}=await requireBloomscapesSession();
     const farm=getBloomscapesFarm();
@@ -171,6 +187,7 @@ async function readBloomscapesConsolidationDestinations(sourceId) {
     return data.rows;
 }
 
+/** @param {string} farm Active work farm. @returns {Promise<object[]>} Farm job codes. */
 async function readBloomscapesWorkJobCodes(farm) {
     if (!['10-PH','60-HL','20-TX'].includes(farm)) return [];
     const {client,owner}=await requireBloomscapesSession();

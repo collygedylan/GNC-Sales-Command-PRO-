@@ -225,6 +225,14 @@ function bloomscapesAreaGrant(level) {
     return level === 'FULL_EDIT' || level === 'VIEW_ONLY';
 }
 
+/** @param {string} phase Studio work phase. @returns {boolean} Whether the active account can write from Studio. */
+function canEditBloomscapesStudioWork(phase) {
+    const personal = typeof bloomscapesPersonalScope === 'function' && bloomscapesPersonalScope();
+    return (!personal || personal.module_access?.studio === 'FULL_EDIT')
+        && allowsBloomscapesAreaSubview('studio','FULL_EDIT')
+        && allowsBloomscapesAreaSubview(bloomscapesStudioPermission(phase),'FULL_EDIT');
+}
+
 /** @param {object|null} preview Effective access lens. @returns {object|null} The restricted profile. */
 function bloomscapesRestrictedNavigationProfile(preview = borrowedHelpPreview()) {
     if (!nativeAuthSessionActive) return null;

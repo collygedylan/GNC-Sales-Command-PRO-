@@ -173,15 +173,6 @@ async function decodeAppFunctionResponse(response, signal) {
     if (payload?.force_reload && payload.latest_version) void window.forceAgDataVersionUpgrade?.(payload.latest_version, APP_SHELL_VERSION, {reason:'app-api-cutover'});
     return payload;
 }
-function fetchPublicRequestPhotoShare(requestId) {
-    const request = {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', apikey: SUPABASE_KEY},
-        body: JSON.stringify({action: 'public_request_photos', request_id: requestId})
-    };
-    return fetchWithTimeout(APP_API_FUNCTION_URL, request, 8000, 'Public request share',
-        async response => ({response, result: await response.json()}));
-}
 function reportAppFunctionFailure(action, body, response, responseCode) {
     if (body.mode==='create' && response.status===409 && responseCode==='AURA_LOCAL_CONVERSATION_ONLY') return;
     const preLogin = response.status === 401 && (isLoginScreenVisible() || !getCurrentAppSessionToken());

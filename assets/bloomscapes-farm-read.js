@@ -64,13 +64,61 @@ async function readSuspendItemBatch(codes,farm) {
     return {rows,evidence,hasLocalMaster};
 }
 
+/** @returns {boolean} Whether the effective production account requires the Sales Rep inventory projection. */
+function useProductionSalesRepInventoryFields() {
+    if (typeof window === 'undefined' || !window.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return false;
+    const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
+    const profileRole = typeof nativeAuthProfile !== 'undefined' ? nativeAuthProfile?.role : '';
+    const role = String(preview?.role || profileRole || '').toLowerCase().replace(/[^a-z]/g, '');
+    return role === 'rep' || role === 'salesrep';
+}
+
+function scopedMasterInventoryColumns(columns, restricted = useProductionSalesRepInventoryFields()) {
+    if (!restricted || !Array.isArray(columns)) return columns;
+    const partyFields = new Set([
+        'salesrepid', 'salesrepname', 'customeridentityid', 'customername',
+        'consigneeidentityid', 'consigneename', 'consigneecity', 'consigneestate', 'consigneezip',
+        'customersku', 'consigneeaddress_1', 'consigneeaddress_2',
+        'ncr_requested_by_username', 'ncr_requested_by_display', 'ncr_requested_by_email',
+    ]);
+    return columns.filter(column => !partyFields.has(column.toLowerCase()));
+}
+
+function scopeMasterInventorySelect(queryString) {
+    const query = new URLSearchParams(String(queryString || '').replace(/^\?/, ''));
+    const requested = (query.get('select') || '*').split(',').map(field => field.trim());
+    const contract = window.AgMetricInventoryList;
+    const fields = requested.includes('*') ? (contract?.readColumns || contract?.physicalColumns) : requested;
+    if (!fields?.length || fields.some(field => !/^[a-z_][a-z0-9_]*$/i.test(field))) {
+        throw new Error('Inventory read requires an explicit column projection.');
+    }
+    const columns = scopedMasterInventoryColumns(fields, true);
+    if (!columns.length) throw new Error('Inventory read requires an authorized column.');
+    query.set('select', columns.join(','));
+    return query.toString();
+}
+
+async function readFarmPostgrestPage(table, query, options, fallback) {
+    const master = ['ph_master_inventory', 'gnc_all_master_inventory'].includes(table);
+    const restricted = master && useProductionSalesRepInventoryFields();
+    const page = await fetchDirectPostgrestReadPage(table, restricted ? scopeMasterInventorySelect(query) : query, options, fallback);
+    if (master && restricted !== useProductionSalesRepInventoryFields()) throw staleSupabaseReadScopeError();
+    return page;
+}
+
+/**
+ * @param {string} table Canonical relation.
+ * @param {string} queryString PostgREST selection and filters.
+ * @param {object} options Read transport options.
+ * @returns {Promise<object>} The authorized relation page.
+ */
 async function fetchAuthenticatedSupabaseReadPage(table, queryString = '', options = {}) {
     const safeTable = normalizeAppTableName(table);
     const farmRead=bloomscapesFarmReadContract(safeTable,getBloomscapesFarm());
     if (farmRead) {
         const query=new URLSearchParams(String(queryString || '').replace(/^\?/,''));
         if (farmRead.code) query.set(farmRead.column,'eq.'+farmRead.code);
-        return fetchDirectPostgrestReadPage(farmRead.table,query.toString(),options,false);
+        return readFarmPostgrestPage(farmRead.table,query.toString(),options,false);
     }
     if (safeTable === 'ph_customer_consignee_sales_reps' && !hasAuthenticatedOperationalReadIdentity()) {
         throw Object.assign(new Error('Customer mappings load after an authenticated session is ready.'), { code: 'DATASET_AUTH_REQUIRED' });
@@ -82,7 +130,7 @@ async function fetchAuthenticatedSupabaseReadPage(table, queryString = '', optio
         return { rows: row ? [row] : [], total: row ? 1 : 0, authSource: 'app-api' };
     }
     if (isDirectPostgrestReadTable(safeTable)) {
-        return await fetchDirectPostgrestReadPage(safeTable, queryString, options, true);
+        return await readFarmPostgrestPage(safeTable, queryString, options, true);
     }
     if (getAuthorizedDatasetRead(safeTable)) {
         const params = new URLSearchParams(String(queryString || '').replace(/^\?/, ''));
@@ -95,7 +143,7 @@ async function fetchAuthenticatedSupabaseReadPage(table, queryString = '', optio
     const opts = options && typeof options === 'object' ? options : {};
     const timeoutMs = Math.max(1000, Number(opts.timeoutMs) || SUPABASE_READ_TIMEOUT_MS);
     if (opts.signal?.aborted) throw Object.assign(new Error(`${safeTable} read cancelled.`), { code: 'REQUEST_ABORTED' });
-    const direct = await fetchDirectPostgrestReadPage(safeTable, queryString, opts, false);
+    const direct = await readFarmPostgrestPage(safeTable, queryString, opts, false);
     if (direct) return direct;
     if (nativeReadRequiresRls()) throw nativeSessionRecoveryError();
 
@@ -126,10 +174,19 @@ function bloomscapesFarmReadContract(table,farm) {
     return {table:contract[0],column:contract[1],code:farm.slice(0,2)};
 }
 
+/**
+ * @param {object} params Inventory projection and exact filters.
+ * @param {number} limit Maximum rows in this page.
+ * @param {number} offset Starting offset.
+ * @param {object} options Source and cancellation constraints.
+ * @returns {Promise<object>} The native inventory page and its actual field coverage.
+ */
 async function fetchDirectMasterInventoryPage(params = {}, limit = INITIAL_PAGE_LIMIT, offset = 0, options = {}) {
     const projection = String(params.projection || '').trim().toLowerCase();
     const contract = window.AgMetricInventoryList;
-    const columns = projection === 'full' ? (contract?.readColumns || contract?.physicalColumns) : contract?.columns;
+    const restricted = useProductionSalesRepInventoryFields();
+    const columns = scopedMasterInventoryColumns(projection === 'full'
+        ? (contract?.readColumns || contract?.physicalColumns) : contract?.columns, restricted);
     if (!['browse', 'full'].includes(projection) || !Array.isArray(columns) || !columns.length) {
         throw new Error('Direct inventory projection is unavailable.');
     }
@@ -152,6 +209,7 @@ async function fetchDirectMasterInventoryPage(params = {}, limit = INITIAL_PAGE_
         inventoryCsvColumns: columns,
         signal: options.signal
     });
+    if (restricted !== useProductionSalesRepInventoryFields()) throw staleSupabaseReadScopeError();
     const total = exactUid && !safeOffset ? page.rows.length : page.total == null ? null : Number(page.total);
     return {
         rows: page.rows,
@@ -165,6 +223,14 @@ async function fetchDirectMasterInventoryPage(params = {}, limit = INITIAL_PAGE_
     };
 }
 
+/**
+ * @param {string} operation Canonical inventory read operation.
+ * @param {object} params Read criteria.
+ * @param {number} limit Maximum rows in this page.
+ * @param {number} offset Starting offset.
+ * @param {object} options Source and cancellation constraints.
+ * @returns {Promise<object>} The authorized inventory page and coverage receipt.
+ */
 async function fetchInventoryReadPage(operation, params = {}, limit = INITIAL_PAGE_LIMIT, offset = 0, options = {}) {
     const safeLimit = Math.max(1, Math.min(1000, Math.floor(Number(limit) || INITIAL_PAGE_LIMIT)));
     const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
@@ -189,4 +255,21 @@ function bloomscapesInventoryReadParameters(params) {
     const columns = params.projection==='full' ? contract?.readColumns || contract?.physicalColumns
         : params.projection==='browse' ? contract?.columns : null;
     return {...params,farm_code:getBloomscapesFarm(),...(columns ? {columns} : {})};
+}
+
+function validateInventoryReadProjection(result = {}, params = {}) {
+    const requested = String(params?.projection || '').trim().toLowerCase();
+    if (!['browse', 'full'].includes(requested)) return true;
+    const contract = window.AgMetricInventoryList;
+    const expectedColumns = scopedMasterInventoryColumns(requested === 'full'
+        ? (contract?.readColumns || contract?.physicalColumns) : contract?.columns);
+    const actual = Array.isArray(result?.columns) ? result.columns.map((column) => String(column || '').trim().toLowerCase()).sort() : [];
+    const expected = Array.isArray(expectedColumns) ? expectedColumns.map((column) => String(column || '').trim().toLowerCase()).sort() : [];
+    if (String(result?.projection || '').trim().toLowerCase() !== requested
+        || String(result?.fieldCoverage || '').trim().toLowerCase() !== requested
+        || !expected.length || actual.length !== expected.length
+        || actual.some((column, index) => !column || column !== expected[index])) {
+        throw new Error(`${requested === 'full' ? 'Full' : 'Browse'} inventory field coverage was missing or invalid; the partial snapshot was discarded.`);
+    }
+    return true;
 }

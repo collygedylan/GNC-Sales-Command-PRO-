@@ -78,7 +78,8 @@ function bloomscapesStudioPermission(key) {
  * @returns {boolean} Whether the current user may create the selected work.
  */
 function bloomscapesCanChooseWork(kind, action) {
-    return allowsBloomscapesMovementAction(action)
+    return !(typeof borrowedHelpPreview === 'function' && borrowedHelpPreview())
+        && allowsBloomscapesMovementAction(action)
         && (isFullAppAdministrator() || bloomscapesFieldQueueState.canCreate?.[kind]===true);
 }
 

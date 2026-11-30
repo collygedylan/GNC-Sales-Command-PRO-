@@ -18,11 +18,16 @@ function canViewShippingTripTelemetry(userOrState) {
     return name === 'dylan_collyge' || name === 'jd_jones';
 }
 
-/** @returns {boolean} Whether the active authenticated account can see trip estimates. */
+/** @returns {boolean} Whether the authenticated account and its effective identity can see trip telemetry. */
 function phSignedInTripTelemetry() {
-    return typeof nativeAuthSessionActive !== 'undefined' && nativeAuthSessionActive
-        && typeof nativeAuthProfile !== 'undefined' && typeof currentUser !== 'undefined'
-        && nativeAuthProfile?.username === currentUser && canViewShippingTripTelemetry(nativeAuthProfile);
+    if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive
+        || typeof nativeAuthProfile === 'undefined' || typeof nativeAuthSessionUserId === 'undefined'
+        || !nativeAuthProfile?.id || nativeAuthProfile.id !== nativeAuthSessionUserId
+        || typeof currentUser === 'undefined' || currentUser !== nativeAuthProfile.username
+        || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at || nativeAuthProfile.must_change_password
+        || !canViewShippingTripTelemetry(nativeAuthProfile)) return false;
+    const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();
+    return !preview || nativeAuthProfile.username === 'dylan_collyge' && canViewShippingTripTelemetry(preview);
 }
 
 /**
@@ -311,12 +316,9 @@ async function openBloomscapesScopedWork(body,panel,key,source,selection) {
         await ensureBloomscapesFieldQueue();
         if (!body.isConnected || owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) return;
         const phase=BLOOMSCAPES_STUDIO_PHASES.find(([id])=>id===key);
-        if (!bloomscapesCanChooseWork(phase[2])) {
-            body.textContent='You do not have permission to create this work.';
-            return;
-        }
         const work=bloomscapesFieldQueueState.rows.filter(row=>row.work_view===phase[2] && row.farm_code===farm);
         panel.querySelector('[data-module-summary]').textContent=work.length+' Lines · '+work.reduce((sum,row)=>sum+Number(row.quantity || 0),0).toLocaleString()+' Cans';
+        if (!canEditBloomscapesStudioWork(key) || !bloomscapesCanChooseWork(phase[2])) return;
         body.innerHTML=renderBloomscapesWorkCreator('bloomscapes-field-jobs');
         await mountBloomscapesWorkCreator(body,{phase:key,quick:true,source,selection});
     } catch (error) { if (body.isConnected) body.textContent=error.message; }

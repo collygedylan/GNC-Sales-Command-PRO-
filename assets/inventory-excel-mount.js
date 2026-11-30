@@ -1,3 +1,4 @@
+/** @param {string} scope View whose filters are mounted. @returns {Element|null} Visible filter host. */
 function getInventoryExcelHost(scope) {
     if (scope==='reclass') return null;
     const browse=getBloomscapesBrowseFilterHost(scope);
@@ -39,6 +40,7 @@ function getBloomscapesDocksFilterHost(root) {
     return host;
 }
 
+/** @param {string} scope Active inventory view. @returns {Array} Filter field and label pairs visible in this view. */
 function getVisibleInventoryExcelFields(scope) {
     return getInventoryExcelFields(scope).filter(([field]) => {
         if (scope === 'drive' && isBloomscapesDriveTour()) return field === 'contsize';
@@ -46,6 +48,7 @@ function getVisibleInventoryExcelFields(scope) {
     });
 }
 
+/** @param {string} scope Active inventory view. @returns {boolean} Whether the Request toolbar was mounted immediately. */
 function commitActiveRequestExcelFilters(scope) {
     if (getCurrentVisibleViewId() !== 'request') return false;
     const host=getInventoryExcelHost(scope);
@@ -54,6 +57,7 @@ function commitActiveRequestExcelFilters(scope) {
     return true;
 }
 
+/** @param {string} scope The active view. @returns {void} Renders its authorized filter controls. */
 function mountInventoryExcelFilters(scope) {
     if (scope === 'drive') mountDriveExcelHeaderFilters();
     if (scope === 'drive') document.querySelectorAll('[data-inventory-excel-scope="'+scope+'"]').forEach(bar=>{if(!bar.closest('#view-drive'))bar.remove();});
@@ -61,13 +65,16 @@ function mountInventoryExcelFilters(scope) {
     let bar=host.querySelector('[data-inventory-excel-scope]');
     if(bar && bar.dataset.inventoryExcelScope!==scope) {bar.remove();bar=null;}
     if(!bar) {bar=document.createElement('section');bar.className='inventory-excel-bar';bar.dataset.inventoryExcelScope=scope;host.appendChild(bar);}
-    if(bar.contains(document.activeElement) && bar.querySelector('[data-excel-search]')) return;
-    const state=getInventoryExcelState(scope), signature=JSON.stringify([state.revision,state.rows.length,scope === 'av' && getAvPhotoMode(),getVisibleInventoryExcelFields(scope).map(([k])=>[k,state.filters[k]?[...state.filters[k]]:null])]);
+    const fields = getVisibleInventoryExcelFields(scope);
+    const fieldKey = JSON.stringify(fields.map(([key])=>key));
+    if (bar.dataset.fieldKey === fieldKey && bar.contains(document.activeElement) && bar.querySelector('[data-excel-search]')) return;
+    const state=getInventoryExcelState(scope), signature=JSON.stringify([state.revision,state.rows.length,scope === 'av' && getAvPhotoMode(),fields.map(([k])=>[k,state.filters[k]?[...state.filters[k]]:null])]);
     bar.hidden=false;
     if(bar.dataset.signature===signature) {
         if (scope === 'docks') mountDocksPrimaryFilters(host.closest('#view-docks'),bar);
         return;
     }
+    bar.dataset.fieldKey = fieldKey;
     bar.dataset.signature=signature;
     bar.innerHTML=inventoryExcelBarHtml(scope);
     if (scope==='studio') bindStudioAssignedFilter(bar,state);
@@ -91,6 +98,37 @@ function restoreDriveAdvancedToolbar(rail) {
     rail.querySelectorAll(':scope > .mobile-browse-filters,#drive-excel-header-filters').forEach(node => node.remove());
 }
 
+function mountDriveToolbarFilter(rail,key,label,selected,next) {
+    let button = document.getElementById('drive-excel-' + key + '-btn')
+        || rail.querySelector('[data-drive-excel-field="' + key + '"]');
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+    }
+    button.id = 'drive-excel-' + key + '-btn';
+    button.classList.add('drive-excel-filter-pill');
+    button.classList.remove('hidden');
+    button.hidden = false;
+    button.dataset.excelField = key;
+    button.dataset.driveExcelField = key;
+    button.setAttribute('aria-haspopup', 'dialog');
+    const action = "return openInventoryExcelFilter('drive',this.dataset.excelField,this)";
+    if (button.getAttribute('onclick') !== action) button.setAttribute('onclick', action);
+    const text = (key === 'contsize' ? 'Size' : 'Hold') + ' ▾';
+    if (selected) button.dataset.filterCount = String(selected.size);
+    else delete button.dataset.filterCount;
+    button.setAttribute('aria-label',label + (selected ? ' (' + selected.size + ' selected)' : ''));
+    if (button.textContent !== text) button.textContent = text;
+    for (const [property,value] of [['display','inline-flex'],['visibility','visible'],['opacity','1']]) {
+        if (button.style.getPropertyValue(property) !== value || button.style.getPropertyPriority(property) !== 'important') {
+            button.style.setProperty(property,value,'important');
+        }
+    }
+    if (button.parentElement !== rail || button.nextElementSibling !== next) rail.insertBefore(button,next);
+    return button;
+}
+
+/** @returns {boolean} Whether the Drive toolbar was available and its controls were mounted. */
 function ensureDriveToolbarControls() {
     const rail = document.getElementById('drive-toolbar-rail');
     if (!rail) return false;
@@ -106,31 +144,7 @@ function ensureDriveToolbarControls() {
     let next = rail.querySelector('[data-inventory-excel-scope="drive"]');
     if (next) next.hidden = false;
     for (const [key, label] of getDriveExcelHeaderFields().filter(([key])=>key==='contsize' || key==='holdstopcode' && !isBloomscapesDriveTour()).reverse()) {
-        let button = document.getElementById('drive-excel-' + key + '-btn')
-            || rail.querySelector('[data-drive-excel-field="' + key + '"]');
-        if (!button) {
-            button = document.createElement('button');
-            button.type = 'button';
-        }
-        button.id = 'drive-excel-' + key + '-btn';
-        button.classList.add('drive-excel-filter-pill');
-        button.classList.remove('hidden');
-        button.hidden = false;
-        button.dataset.excelField = key;
-        button.dataset.driveExcelField = key;
-        button.setAttribute('aria-haspopup', 'dialog');
-        const action = "return openInventoryExcelFilter('drive',this.dataset.excelField,this)";
-        if (button.getAttribute('onclick') !== action) button.setAttribute('onclick', action);
-        const text = (key === 'contsize' ? 'Size' : 'Hold') + ' ▾';
-        if (state.filters[key]) button.dataset.filterCount = String(state.filters[key].size); else delete button.dataset.filterCount;
-        button.setAttribute('aria-label',label + (state.filters[key] ? ' (' + state.filters[key].size + ' selected)' : ''));
-        if (button.textContent !== text) button.textContent = text;
-        for (const [property, value] of [['display', 'inline-flex'], ['visibility', 'visible'], ['opacity', '1']]) {
-            if (button.style.getPropertyValue(property) !== value || button.style.getPropertyPriority(property) !== 'important')
-                button.style.setProperty(property, value, 'important');
-        }
-        if (button.parentElement !== rail || button.nextElementSibling !== next) rail.insertBefore(button, next);
-        next = button;
+        next = mountDriveToolbarFilter(rail,key,label,state.filters[key],next);
     }
     if (mode && mode.nextElementSibling !== next) rail.insertBefore(mode, next);
 
@@ -139,6 +153,7 @@ function ensureDriveToolbarControls() {
     return true;
 }
 
+/** @returns {{missing:boolean,scope?:string}} Whether a mounted view lacks authorized filter controls. */
 function getInventoryExcelParityAudit() {
     for (const [scope,state] of getInventoryExcelState.cache?.scopes || []) {
         const host = getInventoryExcelHost(scope);

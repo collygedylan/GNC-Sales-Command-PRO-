@@ -1,4 +1,4 @@
-// AgData source commit: 20458732d74c7db49ea405b7015bd1bb4576ffbc
+// AgData source commit: 7a1dd26412abae5868aa9020154c43db3b1a80d6
 const APP_SHELL_BUILD = 'AgData v3.1.85';
 const APP_SHELL_RUNTIME_REVISION = 'cloud-relay-cache-r2';
 const APP_ASSET_VERSION = '3.1.85';
@@ -12,7 +12,7 @@ const APP_SHELL_QUERY_PARAM = 'shellv';
 const APP_SHELL_URL = './index.html?shellv=' + encodeURIComponent(APP_SHELL_BUILD);
 const INSTALL_ASSET_TIMEOUT_MS = 8500;
 const CACHE_VERSION = 'agdata-v3.1.85';
-const CACHE_RUNTIME_REVISION = '20458732d74c7db49ea405b7015bd1bb4576ffbc';
+const CACHE_RUNTIME_REVISION = '7a1dd26412abae5868aa9020154c43db3b1a80d6';
 const CACHE_NAME = CACHE_VERSION + '-' + CACHE_RUNTIME_REVISION;
 const SHELL_FETCH_TIMEOUT_MS = 1200;
 const IMAGE_CACHE_NAME = 'agdata-photo-cache-v1';
@@ -257,7 +257,7 @@ const ASSETS_TO_CACHE = [
   if (!/\.(?:css|js|mjs)(?:\?|$)/i.test(asset)) return asset;
   const revision = new URL(asset, 'https://cache.invalid/').searchParams.get('v') || '';
   const version = revision.startsWith(APP_ASSET_VERSION + '.') ? revision : APP_ASSET_VERSION;
-  return asset.split('?')[0] + '?v=' + version + '&rev=20458732d74c7db49ea405b7015bd1bb4576ffbc';
+  return asset.split('?')[0] + '?v=' + version + '&rev=7a1dd26412abae5868aa9020154c43db3b1a80d6';
 });
 const RUNTIME_CACHE_EXTENSION_REGEX = /\.(?:css|js|mjs|json|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
 const CONTENT_VERSION_REGEX = /(?:[._-](?:v?20\d{6,}|[a-f0-9]{8,})[._-]|\/assets\/vendor\/)/i;

@@ -1,3 +1,48 @@
+/** @returns {boolean} Whether the current shell is the sealed production app. */
+function isProductionRequestPhotoShareApp() {
+    return document.documentElement.hasAttribute('data-agmetric-shadow');
+}
+
+/** @returns {string} The verified account and scope for a production Request-photo read. */
+function productionRequestPhotoShareOwner() {
+    const profile = nativeAuthProfile;
+    if (!nativeAuthSessionActive || !profile?.id || profile.id !== nativeAuthSessionUserId
+        || profile.username !== currentUser || profile.disabled_at || profile.active === false
+        || profile.must_change_password || window.__agdataSessionBoundary
+        || window.GncUserAccessControl?.getSelfState?.().denied === true
+        || (typeof borrowedHelpPreview === 'function' && borrowedHelpPreview())) return '';
+    return JSON.stringify([getSupabaseReadIdentityScope(), profile.id, nativeAuthRecoveryEpoch]);
+}
+
+/** Fetch metadata for an exact Request photo link.
+ * @param {string} requestId Shared Request identity.
+ * @param {AbortSignal} [signal] Optional cancellation on close or account change.
+ * @returns {Promise<object>} Response and parsed payload.
+ */
+async function fetchPublicRequestPhotoShare(requestId, signal) {
+    const production = isProductionRequestPhotoShareApp();
+    const owner = production ? productionRequestPhotoShareOwner() : '';
+    const headers = {'Content-Type': 'application/json', apikey: SUPABASE_KEY};
+    if (production) {
+        if (!owner) throw nativeSessionRecoveryError();
+        const native = await getNativeAuthRequestHeaders();
+        if (!native?.Authorization || owner !== productionRequestPhotoShareOwner() || signal?.aborted) {
+            throw nativeSessionRecoveryError();
+        }
+        headers.Authorization = native.Authorization;
+    }
+    const request = {
+        method: 'POST', headers, signal, cache: 'no-store',
+        body: JSON.stringify({action: 'public_request_photos', request_id: requestId})
+    };
+    const response = await fetchWithTimeout(APP_API_FUNCTION_URL, request, 8000, 'Request photo share',
+        async response => ({response, result: await response.json()}));
+    if (production && (owner !== productionRequestPhotoShareOwner() || signal?.aborted)) {
+        throw nativeSessionRecoveryError();
+    }
+    return response;
+}
+
 function requestGalleryReadOwner() {
     return JSON.stringify([getSupabaseReadIdentityScope(), nativeAuthProfile?.id, getBloomscapesFarm()]);
 }
@@ -42,6 +87,12 @@ function normalizeRequestGalleryRow(row) {
     };
 }
 
+/**
+ * @param {string} folderId Completed Request folder.
+ * @param {string} rowId Exact completed Request row.
+ * @param {{signal?: AbortSignal, legacy?: boolean}} [options] Caller cancellation and archived-link compatibility.
+ * @returns {Promise<object>} The authorized Request gallery with its exact account and farm scope.
+ */
 async function readRequestPhotoGallery(folderId, rowId = '', options = {}) {
     if (!folderId || !rowId) throw new Error('Request gallery requires an exact completed row.');
     const owner = requireRequestGalleryAccount();
