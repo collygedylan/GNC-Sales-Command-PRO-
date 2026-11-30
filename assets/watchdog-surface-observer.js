@@ -108,3 +108,36 @@ function inspectWatchdogMutation(entry,selector,inspect) {
         if (node.nodeType===1 && node.matches?.(selector)) inspect(node);
     }
 }
+
+/** Build a bounded diagnostic from first-party script positions and known banner language.
+ * @param {string} text Visible banner text.
+ * @param {string} code Watchdog reason code.
+ * @param {string} route Current application view.
+ * @param {string} origin Page origin used to validate stack frames.
+ * @param {string} stack Stack at the point the banner was reported.
+ * @returns {string} Privacy-safe details for the persisted incident.
+ */
+function watchdogBannerEvidence(text,code,route,origin,stack) {
+    if (!origin) return '';
+    const frames=[];
+    const observerFrames=[];
+    for (const line of String(stack).split('\n').slice(1,20)) {
+        const match=line.match(/(https?:\/\/[^\s)]+):(\d+):(\d+)\)?$/);
+        if (!match || !match[1].startsWith(origin+'/')) continue;
+        const file=match[1].slice(origin.length+1).split(/[?#]/)[0];
+        if (!/^(?:assets\/[\w.-]+\.js|index\.html)$/.test(file)) continue;
+        const name=line.match(/^\s*at (?:async )?(?:Object\.)?([\w$]+)\s+\(/)?.[1] || '';
+        const frame={name,at:file+':'+match[2]+':'+match[3]};
+        if (/watchdog|showToast/i.test(name) || file.includes('watchdog')) observerFrames.push(frame);
+        else frames.push(frame);
+        if (frames.length===4) break;
+    }
+    const reasons=[[/refresh token|session expired|sign in again/i,'session expired'],
+        [/offline|network|failed to fetch/i,'network unavailable'],[/stale|outdated|saved data/i,'cached data'],
+        [/not authorized|access denied|permission/i,'access denied'],[/could not load|unavailable/i,'service unavailable']];
+    const reason=reasons.find(([pattern])=>pattern.test(text))?.[1] || code.toLowerCase().replaceAll('_',' ');
+    const trace=frames.length ? frames : observerFrames.slice(0,4);
+    const action=frames.find(frame=>frame.name)?.name || (observerFrames.length ? 'banner-observer' : 'unknown');
+    return ' reason='+reason+' route='+route.replace(/[^a-z0-9-]/g,'').slice(0,60)+' action='+action+
+        ' stack='+ (trace.map(frame=>frame.at).join(' <- ') || 'unavailable');
+}

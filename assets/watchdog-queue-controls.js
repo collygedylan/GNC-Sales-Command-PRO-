@@ -67,13 +67,14 @@ function reportWatchdogField(deps, type, scope, code, driveCommand, operation) {
     const identifiers = [context.rpcName, context.tableName, context.action].filter(Boolean);
     const endpoint = identifiers.length ? ' rpcName=' + context.rpcName + ' tableName=' + context.tableName
         + ' action=' + context.action + ' HTTP=' + context.httpStatus : '';
+    const banner = type === 'UI_ERROR_BANNER_SHOWN' ? operation?.bannerEvidence || '' : '';
     const diagnostic = context.errorCode ? ' errorCode=' + context.errorCode : '';
     const key = [state.username, current, scope, type, code, command, endpoint, diagnostic].join('|'), now = Date.now();
     if (fieldSeen.has(key) && now - fieldSeen.get(key) < 60000) return false;
     fieldSeen.delete(key);
     fieldSeen.set(key, now);
     if (fieldSeen.size > MAX_QUEUED_REPORTS) fieldSeen.delete(fieldSeen.keys().next().value);
-    record(type, { view_id: current, sub_module: scope, error_message: [type, scope, code].join(':') + endpoint + diagnostic,
+    record(type, { view_id: current, sub_module: scope, error_message: [type, scope, code].join(':') + endpoint + diagnostic + banner,
         driveCommand: command, suspected_functions: identifiers.length ? identifiers : [scope] });
     return true;
 }
@@ -169,6 +170,9 @@ function observeWatchdogError(deps, title, message, shown, kind, driveCommand) {
     if (kind === 'UI_ERROR_BANNER_SHOWN' && view() === 'docks' && ['OPERATION_FAILED','SAVE_FAILED','LOAD_FAILED'].includes(code)
         && !/could not|cannot|unable|fail|\berror\b|not (?:saved|confirmed|available)/i.test(value)) return false;
     const scope = watchdogFailureScope(value, kind, view, FIELD_SCOPES);
+    if (kind === 'UI_ERROR_BANNER_SHOWN') {
+        metadata.bannerEvidence=watchdogBannerEvidence(value,code,view(),document.location?.origin,new Error().stack);
+    }
     return reportField(kind, scope, code, driveCommand, metadata);
 }
 

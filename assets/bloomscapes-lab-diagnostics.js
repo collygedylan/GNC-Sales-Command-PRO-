@@ -10,11 +10,17 @@ function plantHealthPublishedUrls(patch, baseline = {}) {
 }
 
 function plantHealthScopeMatches(job) {
-    return nativeAuthSessionActive && job.scope === getSupabaseReadIdentityScope() && job.farm === getBloomscapesFarm();
+    return (nativeAuthSessionActive || getCurrentAppSessionToken()) && job.scope === getSupabaseReadIdentityScope() && job.farm === getBloomscapesFarm();
 }
 
+/** Schedule optional diagnostics after publication.
+ * @param {object} row Published inventory row.
+ * @param {object} patch Confirmed photo fields.
+ * @param {object} baseline Previous photo fields.
+ * @param {string} scope Account that completed publication.
+ * @returns {void} */
 function schedulePublishedPlantHealthPhoto(row, patch, baseline, scope) {
-    if (!nativeAuthSessionActive || !row || !scope || scope !== getSupabaseReadIdentityScope()) return;
+    if (!(nativeAuthSessionActive || getCurrentAppSessionToken()) || !row || !scope || scope !== getSupabaseReadIdentityScope()) return;
     const uid = String(row.unique_id || row.UNIQUE_ID || '').trim();
     const farm = bloomscapesRowFarm(row);
     if (!uid || farm !== getBloomscapesFarm()) return;
@@ -24,19 +30,31 @@ function schedulePublishedPlantHealthPhoto(row, patch, baseline, scope) {
         if (plantHealthFlights.has(key)) continue;
         plantHealthFlights.set(key,job);
         plantHealthTail = plantHealthTail.then(() => runPlantHealthPhotoJob(job))
-            .catch(error => reportHandledRuntimeIssue('plantHealthPhotoAnalysis', error?.message || 'Photo analysis failed'))
+            .catch(() => {
+                if (plantHealthScopeMatches(job)) showToast('Photo saved', 'Automated analysis is unavailable. Your saved photo is available in Item Detail.');
+            })
             .finally(() => plantHealthFlights.delete(key));
     }
 }
 
 async function runPlantHealthPhotoJob(job) {
     if (!plantHealthScopeMatches(job)) return;
+    if (!nativeAuthSessionActive) {
+        await postAppFunctionJson(APP_API_FUNCTION_URL,{action:'queue_analysis_photo',farm:job.farm,uid:job.uid,url:job.url},
+            {timeoutMs:10000,label:'Queue published photo analysis'});
+        return;
+    }
     const {client,owner} = await requireBloomscapesSession();
     await requireBloomscapesOwner(owner);
     if (!plantHealthScopeMatches(job)) return;
     bloomscapesData(await client.rpc('queue_plant_health_photo_v2',{p_farm:job.farm,p_uid:job.uid,p_url:job.url}));
 }
 
+/** Read a page of flagged diagnostics.
+ * @param {string} farm Active warehouse.
+ * @param {number} offset Page offset.
+ * @param {string[]} selection Optional row selection.
+ * @returns {Promise<object[]>} Scoped queue rows. */
 async function readPlantHealthQueue(farm,offset,selection) {
     const {client,owner} = await requireBloomscapesSession();
     let query = client.from('plant_health_diagnostics_queue')
@@ -62,6 +80,11 @@ async function readPlantHealthQueue(farm,offset,selection) {
     return data.map(entry => ({...entry,inventory:known.get(entry.row_uid) || fresh.get(entry.row_uid)}));
 }
 
+/** Record a diagnostic review.
+ * @param {object} entry Selected queue entry.
+ * @param {string} verdict Review outcome.
+ * @param {string} corrected Corrected diagnosis.
+ * @returns {Promise<object>} Confirmed review. */
 async function submitPlantHealthReview(entry,verdict,corrected) {
     const {client,owner} = await requireBloomscapesSession();
     if (entry.warehouse_id !== getBloomscapesFarm()) throw new Error('The selected farm changed.');

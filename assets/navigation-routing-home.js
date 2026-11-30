@@ -34,9 +34,9 @@ function openBloomscapesHomeReports() {
 function mountBloomscapesFarmSelector() {
     void ensureBloomscapesFarmAccess().then(() => {
         syncBloomscapesFarmSelector();
-        void resumeRequestPhotoGalleryDeepLink();
+        return resumeRequestPhotoGalleryDeepLink();
     }).catch(error=>
-        globalThis.reportHandledRuntimeIssue?.('farm_access',error.code || 'FARM_ACCESS_UNAVAILABLE'));
+        globalThis.reportHandledRuntimeIssue?.('farm_access',error?.code || 'FARM_ACCESS_UNAVAILABLE'));
     const mounted = document.getElementById('bloomscapes-farm-selector');
     if (mounted) { mounted.value = getBloomscapesFarm(); return; }
     const header = document.getElementById('global-header-search-row');
