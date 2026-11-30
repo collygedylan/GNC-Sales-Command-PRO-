@@ -36,14 +36,125 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     restoreBloomscapesDockDrafts(container);
 }
 
+let salesRepDockBrowse;
+
+function salesRepDockBrowseScope() {
+    return {identity:getSupabaseReadIdentityScope(),farm:getBloomscapesFarm(),username:effectiveSalesRepUsername(),
+        preview:Boolean(borrowedHelpPreview()),dock:dockViewLevel > 0 ? String(selectedDockNum || '') : '',
+        drop:dockViewLevel > 1 ? String(selectedDockStop || '') : ''};
+}
+
+/** @param {HTMLElement} container Docks body. @param {HTMLElement} crumb Docks heading. @returns {void} Renders the read-only order drill. */
+function renderSalesRepDockBrowse(container,crumb) {
+    const scope = salesRepDockBrowseScope();
+    const key = JSON.stringify(scope);
+    if (salesRepDockBrowse?.key !== key) {
+        cancelChunkRenderWorkForView('docks');
+        salesRepDockBrowse = {key,scope,rows:[],offset:0,hasMore:true,pending:false,error:''};
+    }
+    const state = salesRepDockBrowse;
+    setSalesRepDockControls(crumb,true);
+    paintSalesRepDockBrowse(container,crumb,state);
+    if (scope.username && state.hasMore && !state.offset && !state.error) void loadSalesRepDockBrowse(container,crumb,state);
+}
+
+/** @param {HTMLElement} container Docks body. @param {HTMLElement} crumb Docks heading. @returns {void} Restores staff chrome after a lens transition. */
+function clearSalesRepDockBrowse(container,crumb) {
+    if (!salesRepDockBrowse) return;
+    salesRepDockBrowse = null;
+    setSalesRepDockControls(crumb,false);
+    container.replaceChildren();
+}
+
+function setSalesRepDockControls(crumb, enabled) {
+    const panel = crumb.parentElement;
+    for (const node of panel.children) {
+        if (node === crumb) continue;
+        node.inert = enabled;
+        node.style.display = enabled ? 'none' : '';
+    }
+}
+
+function salesRepDockBrowseIsCurrent(state, container) {
+    return salesRepDockBrowse === state && container.isConnected && getCurrentVisibleViewId() === 'docks'
+        && isBloomscapesDriveTour() && JSON.stringify(salesRepDockBrowseScope()) === state.key;
+}
+
+async function loadSalesRepDockBrowse(container,crumb,state) {
+    if (state.pending || !state.hasMore || !salesRepDockBrowseIsCurrent(state,container)) return;
+    state.pending = true;
+    state.error = '';
+    paintSalesRepDockBrowse(container,crumb,state);
+    try {
+        const receipt = await readSalesRepDockOrders(state.scope,state.offset);
+        if (!salesRepDockBrowseIsCurrent(state,container)) return;
+        state.rows.push(...receipt.rows);
+        state.offset += receipt.rows.length;
+        state.hasMore = receipt.hasMore;
+    } catch (error) {
+        if (salesRepDockBrowseIsCurrent(state,container)) state.error = error.message || 'Order rows could not load.';
+    } finally {
+        state.pending = false;
+        if (salesRepDockBrowseIsCurrent(state,container)) paintSalesRepDockBrowse(container,crumb,state);
+    }
+}
+
+function paintSalesRepDockBrowse(container,crumb,state) {
+    const {scope,rows,pending,error,hasMore} = state;
+    crumb.textContent = [scope.dock ? 'Dock '+scope.dock : 'Select a Dock',
+        scope.drop ? 'Drop '+scope.drop : scope.dock && 'Select a Drop',scope.drop && 'Order Rows'].filter(Boolean).join(' › ');
+    const cards = rows.map(row=>scope.drop ? makeSalesRepOrderCard(row) : makeSalesRepDockGroup(row,scope));
+    if (!scope.username || pending || error || !rows.length) cards.push(salesRepDockStatus(state));
+    if (scope.username && !pending && hasMore && (rows.length || error)) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.textContent = error ? 'Retry' : 'Load more';
+        action.onclick = () => void loadSalesRepDockBrowse(container,crumb,state);
+        cards.push(action);
+    }
+    container.replaceChildren(...cards);
+}
+
+function salesRepDockStatus(state) {
+    const status = document.createElement('p');
+    status.setAttribute('role','status');
+    status.textContent = !state.scope.username ? 'Select a sales rep to view orders.'
+        : state.error || (state.pending || state.hasMore ? 'Loading order rows…' : 'No orders in this selection.');
+    return status;
+}
+
+function makeSalesRepDockGroup(row,scope) {
+    const button = document.createElement('button');
+    const isDrop = Boolean(scope.dock);
+    const group = String(isDrop ? row.drop : row.dock);
+    button.type = 'button';
+    button.className = 'bloomscapes-dock-card mb-2 block w-full p-3 text-left';
+    button.dataset[isDrop ? 'docksDropCard' : 'docksDockCard'] = group;
+    button.textContent = (isDrop ? 'Drop ' : 'Dock ')+group+' · '+row.line_count+' Order Rows';
+    button.onclick = () => isDrop ? selectDockStop(group) : selectDock(group);
+    return button;
+}
+
+function makeSalesRepOrderCard(row) {
+    const card = document.createElement('article');
+    card.className = 'bloomscapes-dock-card mb-2 p-3';
+    card.dataset.docksStopCard = row.unique_id;
+    card.appendChild(document.createElement('h3')).textContent = [row.commonname,row.contsize].filter(Boolean).join(' · ');
+    card.appendChild(document.createElement('p')).textContent = [row.itemcode,row.locationcode,row.lotcode,'Qty '+row.quantityordered].filter(Boolean).join(' · ');
+    card.appendChild(document.createElement('p')).textContent = [...new Set([row.customername,row.consigneename].filter(Boolean))].join(' · ');
+    return card;
+}
+
 const bloomscapesDockLabelCollator=new Intl.Collator(undefined,{numeric:true});
 const bloomscapesDockNameCollator=new Intl.Collator(undefined,{sensitivity:'base'});
 
 /** @returns {void} Renders the authorized Docks browse level from the current workspace state. */
 function renderBloomscapesDocksBrowse() {
-    if (ensureViewDataForRender('docks')) return;
     const container = document.getElementById('docks-content');
     const crumb = document.getElementById('docks-crumb');
+    if (isBloomscapesDriveTour()) return renderSalesRepDockBrowse(container,crumb);
+    clearSalesRepDockBrowse(container,crumb);
+    if (ensureViewDataForRender('docks')) return;
     rememberOperationalExport('docks',[]);
     updateDockModeToggleUi();
     mountBloomscapesDockDropEvents();
@@ -236,4 +347,14 @@ function renderBloomscapesDockPage(key,container,crumb,rows,label,render,options
             if (pager) container.insertAdjacentHTML('beforeend',pager);
         }
     });
+}
+
+/** @param {string} viewId Active workspace route. @returns {void} Starts the authorized staff Dock refresh. */
+function activateBloomscapesDocksWorkspace(viewId) {
+    if (!nativeAuthSessionActive || isBloomscapesDriveTour()) return;
+    const supportView = ['docks','sales-office','bloomscapes-sales-vault'].includes(viewId)
+        || (viewId === 'request' && activeReqTab === 'suspend-tag');
+    if ((Object.hasOwn(bloomscapesDockWorkspaceTitles,viewId) && canOpenBloomscapesDocksWorkspace(viewId)) || supportView) {
+        void refreshBloomscapesDockBoard();
+    }
 }

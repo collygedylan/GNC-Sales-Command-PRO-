@@ -16,6 +16,8 @@ function bloomscapesPersonalScope() {
 
 /** @param {string} view @param {object|null} scope @returns {boolean|null} The personal route grant, or null for the general policy. */
 function bloomscapesPersonalRoute(view,scope=bloomscapesPersonalScope()) {
+    if (salesRepOperationalRouteDenied(view)) return false;
+    if (view === 'docks' && isBloomscapesDriveTour()) return true;
     if (view === 'shipping') return typeof canOpenPhShipping === 'function' && canOpenPhShipping();
     if (typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return view === 'home';
     if (!scope) return null;
@@ -155,17 +157,38 @@ const BLOOMSCAPES_BUSINESS_AREAS = Object.freeze([
     ]}
 ]);
 
+let historicalArchiveLensKey = '';
+
+function previewArchiveLensKey() {
+    return typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview()?.id || '' : '';
+}
+
+/** @returns {void} Reloads the archive after the effective profile changes. */
+function synchronizeHistoricalArchiveLens() {
+    const key = previewArchiveLensKey();
+    if (historicalArchiveLensKey === key) return;
+    historicalArchiveLensKey = key;
+    syncRequestSalesImpactEntrypoints();
+    syncRequestTabButtons();
+    if (!['historical-requests','request-history'].includes(getCurrentVisibleViewId())) return;
+    destroyHistoricalRequestsIsland();
+    void ensureHistoricalRequestsIsland();
+}
+
+/** @returns {object|null} Profile bound to the current signed-in account. */
 function bloomscapesAreaProfile() {
     if (!nativeAuthSessionActive || !nativeAuthProfile?.id) return null;
     const profile = window.GncUserAccessControl?.getSelfState()?.profile;
     return profile?.id === nativeAuthProfile.id && profile.username === currentUser ? profile : null;
 }
 
+/** @param {object|null} profile Signed-in profile. @returns {boolean} Whether area scope applies. */
 function isBloomscapesAreaScoped(profile = bloomscapesAreaProfile()) {
     if (!['manager','supervisor','foreman'].includes(String(profile?.role || nativeAuthProfile?.role).toLowerCase())) return false;
     return !profile || Array.isArray(profile.area_scopes);
 }
 
+/** @param {object} area Business area. @param {object} profile Effective profile. @param {boolean} scoped Whether to apply area scope. @param {function} baseline Default view grant. @returns {object[]} Visible area views. */
 function filterBloomscapesAreaViews(area, profile, scoped, baseline) {
     if (scoped && !profile?.area_scopes?.includes(area.id)) return [];
     return area.views.filter(([key,,view]) => scoped
@@ -182,6 +205,7 @@ function allowedScopedAreaChoice(profile,key) {
     return level === 'VIEW_ONLY' || level === 'FULL_EDIT';
 }
 
+/** @param {object} area Business area. @returns {object[]} Visible choices for the effective profile. */
 function bloomscapesAreaChoices(area) {
     const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();
     const verified = bloomscapesAreaProfile();
@@ -190,7 +214,7 @@ function bloomscapesAreaChoices(area) {
     const profile = preview || verified || nativeAuthProfile;
     const views = area.views.filter(([key,,view]) => {
         if (key === 'inventory-office' && access && !hasBloomscapesReclassScope(access)) return false;
-        if (['rep','sales_rep'].includes(profile?.role) && view === 'docks' && key !== 'dock-credit-vault') return false;
+        if (['rep','sales_rep'].includes(profile?.role) && view === 'docks') return key === 'docks';
         return bloomscapesStrictRoleRoute(key === 'eval2' ? 'reports' : view,profile,preview) !== false;
     });
     const restricted = bloomscapesRestrictedNavigationProfile(preview);
@@ -207,12 +231,13 @@ function bloomscapesAreaChoices(area) {
         return views.filter(entry => entry[0] === 'inventory-office' || permitted.includes(entry));
     }
     if (['rep','sales_rep'].includes(restricted?.role)) {
-        return views.filter(([key,,view]) => key === 'dock-credit-vault' || canAccessView(view));
+        return views.filter(([, , view]) => canAccessView(view));
     }
     return filterBloomscapesAreaViews({...area,views}, profile, isBloomscapesAreaScoped(profile), canUseBloomscapesAreaView);
 }
 
 function canPreviewBloomscapesAreaChoice(preview, key) {
+    if (key === 'docks' && isBloomscapesDriveTour()) return true;
     if (key === 'inventory-office') return true;
     if (key === 'reports') return previewShowsAreaView(preview,'reports') || previewShowsAreaView(preview,'eval2');
     if (key === 'sales-av') return bloomscapesAreaGrant(preview.area_access?.av);
@@ -249,6 +274,7 @@ function canUseBloomscapesAreaView(key, view) {
     return canAccessView(view);
 }
 
+/** @param {string} view Requested route. @returns {boolean|null} Explicit area route decision or default. */
 function resolveBloomscapesAreaNavigation(view) {
     const personal = typeof bloomscapesPersonalRoute === 'function' ? bloomscapesPersonalRoute(view) : null;
     if (personal !== null && view !== 'detail') return personal;
@@ -286,12 +312,14 @@ function bloomscapesAreaPrimaryRoute(view) {
     return aliases[view] || view;
 }
 
+/** @param {string} view Shortcut route. @returns {boolean} Whether the shortcut is visible. */
 function canDisplayQuickAccessView(view = '') {
     const route = String(view || '').trim();
     if (route.startsWith('production:')) return canDisplayNavigationView('production-workflow');
     return canDisplayNavigationView(route);
 }
 
+/** @param {string} view Shortcut route. @returns {unknown} Navigation result. */
 function navigateDisplayedQuickAccessView(view = '') {
     const route = String(view || '').trim();
     if (!canDisplayQuickAccessView(route)) return false;
@@ -300,6 +328,7 @@ function navigateDisplayedQuickAccessView(view = '') {
     return switchView(target);
 }
 
+/** @param {string} key Area subview. @param {string} required Required access level. @returns {boolean} Whether the effective profile has the grant. */
 function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
     const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();
     if (preview) {
@@ -314,6 +343,7 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
     return level === 'FULL_EDIT' || required === 'VIEW_ONLY' && level === 'VIEW_ONLY';
 }
 
+/** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
     const personal = typeof bloomscapesPersonalRoute === 'function' ? bloomscapesPersonalRoute(view) : null;
     if (personal !== null) return personal;
@@ -329,6 +359,7 @@ function canShowBloomscapesHomeTile(view) {
     return canDisplayNavigationView(route) && (preview || canAccessView(route));
 }
 
+/** @param {HTMLElement} grid Home module grid. @returns {void} Applies effective tile visibility. */
 function syncBloomscapesHomeTileVisibility(grid) {
     if (typeof syncFieldWorkConsolidationVisibility==='function') syncFieldWorkConsolidationVisibility();
     if (!nativeAuthSessionActive || !grid) return;
@@ -344,34 +375,20 @@ function syncBloomscapesHomeTileVisibility(grid) {
         tile.setAttribute('aria-hidden', String(!visible));
         if (visible) visibleCount += 1;
     }
-    synchronizeHistoricalArchiveLens(previewArchiveLensKey());
+    synchronizeHistoricalArchiveLens();
     grid.dataset.authorizedModuleCount = String(visibleCount);
     grid.dataset.renderedModuleCount = String(visibleCount);
     const drawerStudio = queryBloomscapesStaticBody('side-drawer','#drawer-field-work-studio-btn');
     if (drawerStudio) drawerStudio.hidden = !canShowBloomscapesHomeTile('studio');
 }
 
-let historicalArchiveLensKey = '';
-
-function previewArchiveLensKey() {
-    return typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview()?.id || '' : '';
-}
-
-function synchronizeHistoricalArchiveLens(key) {
-    if (historicalArchiveLensKey === key) return;
-    historicalArchiveLensKey = key;
-    syncRequestSalesImpactEntrypoints();
-    syncRequestTabButtons();
-    if (!['historical-requests','request-history'].includes(getCurrentVisibleViewId())) return;
-    destroyHistoricalRequestsIsland();
-    void ensureHistoricalRequestsIsland();
-}
-
+/** @returns {boolean} Whether Suspend approval reads are permitted. */
 function canReadBloomscapesSuspendApprovals() {
-    if (isBloomscapesAreaScoped() || typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return false;
+    if (isBloomscapesDriveTour() || isBloomscapesAreaScoped() || typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return false;
     return canonicalFeaturePermission('can_access_que') !== false;
 }
 
+/** @param {string} tab Manager subview. @returns {string} Area permission key. */
 function bloomscapesAreaManagerKey(tab) {
     const keys = {
         'eval-reports-2':'eval2', 'production-schedule':'production-schedule',

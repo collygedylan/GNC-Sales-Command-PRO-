@@ -48,7 +48,7 @@ function mountPrimaryNavigation(context) {
         }
         if (nextViewId === 'drive') mountInventoryExcelFilters('drive');
         updateFooterNavState(nextViewId);
-        if (nextViewId === 'docks') mountDocksFilterDisclosure(targetView);
+        if (nextViewId === 'docks' && !isBloomscapesDriveTour()) mountDocksFilterDisclosure(targetView);
     }
     if (window.__gncOpsPilot && typeof window.__gncOpsPilot.setActiveView === 'function') {
         window.__gncOpsPilot.setActiveView(nextViewId);

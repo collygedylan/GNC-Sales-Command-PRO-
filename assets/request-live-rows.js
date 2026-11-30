@@ -8,7 +8,9 @@ function refreshOptionalRequestQueueData(reason, options) {
 
 let pendingRequestDeliveryRead = null;
 
+/** @param {object[]} pendingRows Rows currently rendered in Que. @returns {void} Refreshes exact visible delivery status. */
 function refreshVisiblePendingRequestDelivery(pendingRows) {
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return;
     if (activeReqTab !== 'pending' || !isViewVisible('request') || navigator.onLine === false) return;
     const owner = getSupabaseReadIdentityScope();
     if (pendingRequestDeliveryRead?.owner === owner && (pendingRequestDeliveryRead.inFlight
@@ -46,6 +48,7 @@ function applyPendingRequestDeliveryRows(ids, statuses) {
     }
 }
 
+/** @param {object} row Pending request row. @returns {object} Row with canonical matching evidence. */
 function mergeRequestLiveCanonicalEvidence(row) {
     if (!row || row.REQUEST_HISTORY || hasConfirmedRequestCompletion(row)) return row;
     const canonical = resolveCanonicalInventoryRow(row);
@@ -62,12 +65,19 @@ function mergeRequestLiveCanonicalEvidence(row) {
     return applyActiveDetailEvaluationDraft(merged,row);
 }
 
+/** @param {string} selectFields Requested projection. @param {object} options Read and navigation options. @returns {Promise<object[]>} Authorized rows and read metadata. */
 async function fetchActiveRequestLiveRows(selectFields = '*', options = {}) {
+            const salesRep = () => typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour();
+            if (salesRep()) {
+                const rows = [];
+                Object.defineProperty(rows,'requestReadMeta',{value:{authoritative:false,retained:true}});
+                return rows;
+            }
             // Legacy request/footer reads share the same document lifetime as
             // verified reads. Reload cancellation is not a missing-view error.
             const signal = options.signal || productionLiveSyncNavigation.signal;
             const requireActiveDocument = () => {
-                if (signal.aborted) throw Object.assign(new Error('Request queue read cancelled.'), { code: 'REQUEST_ABORTED' });
+                if (signal.aborted || salesRep()) throw Object.assign(new Error('Request queue read cancelled.'), { code: 'REQUEST_ABORTED' });
             };
             requireActiveDocument();
             const query = buildActiveRequestLiveRowsQuery(selectFields);
@@ -94,12 +104,15 @@ async function fetchActiveRequestLiveRows(selectFields = '*', options = {}) {
             }
         }
 
+/** @param {string} folder Completed Request folder. @returns {object} Deferred delivery state owned by the server. */
 function deferRequestFolderCompletionDelivery(folder) {
     return {sent:false,skipped:true,reason:String(folder || '').trim() ? 'server_folder_completion_owner' : 'missing_folder'};
 }
 
 
+/** @param {string} reason Refresh origin. @param {object} options Lifecycle and retry options. @returns {Promise<boolean>} Whether the refresh was applied. */
 async function forceRefreshRequestsForView(reason = 'request-view', options = {}) {
+            if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
             const navigationSeq = navTransitionSeq;
             const safeOptions = options && typeof options === 'object' ? options : {};
             if (isRequestViewReadTerminalForCurrentIdentity() && safeOptions.manualRetry !== true) return false;

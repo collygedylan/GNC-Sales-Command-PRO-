@@ -15,8 +15,10 @@ function inventoryExcelDemandIndex(state) {
         if (nativeAuthSessionActive && !bloomscapesFarmRowIsVisible(row)) continue;
         const code=inventoryFacetValue(row,'itemcode','item_code','item').toUpperCase();
         if (!code) continue;
+        const rep = inventoryFacetValue(row,'salesrepname','salesrep','sales_rep','salesrepid');
+        if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour() && !effectiveSalesRepMatches(rep)) continue;
         if (!index.has(code)) index.set(code,[]);
-        index.get(code).push({salesrep:inventoryFacetValue(row,'salesrepname','salesrep','sales_rep','salesrepid'),
+        index.get(code).push({salesrep:rep,
             customer:[inventoryFacetValue(row,'customername','customer'),inventoryFacetValue(row,'consigneename','consignee')].filter(Boolean)});
     }
     state.demand={soc,reserves,index};
@@ -48,10 +50,12 @@ function inventoryFacetOwners(item,ownerIndex) {
     return resolveSuspendOwner(item);
 }
 
+/** @param {object} item Inventory row. @param {Map} ownerIndex Index of row assignments. @returns {Array} Owner facet values. */
 function getInventoryExcelFacetOwners(item,ownerIndex) {
     return normalizeInventoryExcelValues('username',inventoryFacetOwners(item,ownerIndex));
 }
 
+/** @param {object} row Source row. @param {object} state Filter state. @param {string} [projection] Requested facets. @param {Function} [getOwners] Assignment resolver. @returns {Array} Facts for the row. */
 function buildInventoryExcelFacts(row,state,projection='demand',getOwners) {
     const input=row.sourceRow?{...row.values,...row.sourceRow}:row.row?{...row,...row.row}:row;
     const parts=Array.isArray(input.lines)&&input.lines.length?input.lines:[input];
@@ -68,6 +72,7 @@ function buildInventoryExcelFacts(row,state,projection='demand',getOwners) {
     });
 }
 
+/** @param {Array|null} [rows] Report cohort. @returns {Array} Eligible user filters. */
 function getManagerEvalReport2UserFilterOptions(rows = null) {
     if (!nativeAuthSessionActive && !Array.isArray(rows) && useManagerReportPages('eval2')) {
         const metadata = getManagerReportPageController().state('eval2').metadata;

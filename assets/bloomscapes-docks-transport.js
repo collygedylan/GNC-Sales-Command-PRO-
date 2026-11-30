@@ -74,6 +74,7 @@ function retireSupersededRead(key,previous,identity) {
 
 const bloomscapesDockBoardLists = ['tags','drops','trips','suspend','people','borrows','traffic'];
 
+/** @param {string} farm Active farm. @param {string} identity Account and farm fence. @returns {Promise<object>} Authorized staff board. */
 async function readBloomscapesDockBoard(farm, identity) {
     const {owner} = await requireBloomscapesSession();
     assertBloomscapesDockScope(farm, identity);
@@ -86,9 +87,12 @@ async function readBloomscapesDockBoard(farm, identity) {
     return board;
 }
 
+/** @param {string} farm Active farm. @param {string} identity Account fence. @param {string} action Dock command. @param {object} input Command arguments. @returns {Promise<object>} Matching Dock receipt. */
 async function sendBloomscapesDockCommand(farm, identity, action, input) {
+    if (isBloomscapesDriveTour()) throw new Error('Docks is read-only for sales reps.');
     const {client, owner} = await requireBloomscapesSession();
     assertBloomscapesDockScope(farm, identity);
+    if (isBloomscapesDriveTour()) throw new Error('Docks is read-only for sales reps.');
     const result = await client.rpc('gnc_pull_command', {p_farm:farm,p_action:action,p_input:input});
     await requireBloomscapesOwner(owner);
     assertBloomscapesDockScope(farm, identity);
@@ -115,6 +119,41 @@ function assertBloomscapesDockScope(farm, identity) {
     }
 }
 
+/** @param {object} scope Effective Sales Rep and dock drill. @param {number} offset Page offset. @returns {Promise<object>} Exact authorized dock receipt. */
+async function readSalesRepDockOrders(scope, offset) {
+    assertSalesRepDockScope(scope);
+    const {client, owner} = await requireBloomscapesSession();
+    assertSalesRepDockScope(scope);
+    const result = await client.rpc('prod_sales_rep_dock_orders', {
+        p_farm:scope.farm, p_preview_username:scope.preview ? scope.username : null,
+        p_dock:scope.dock || null, p_drop:scope.drop || null, p_offset:offset
+    });
+    await requireBloomscapesOwner(owner);
+    assertSalesRepDockScope(scope);
+    const receipt = bloomscapesData(result);
+    if (receipt?.farm_code !== scope.farm || receipt.username !== scope.username || typeof receipt.hasMore !== 'boolean'
+        || !Array.isArray(receipt.rows) || receipt.rows.length > 200 || receipt.hasMore && receipt.rows.length !== 200
+        || receipt.rows.some(row=>!matchesSalesRepDockRow(row,scope))) {
+        throw new Error('The Docks response did not match this sales rep and selection.');
+    }
+    return receipt;
+}
+
+function assertSalesRepDockScope(scope) {
+    if (!scope.username || effectiveSalesRepUsername() !== scope.username || scope.preview !== Boolean(borrowedHelpPreview())) {
+        throw new Error('The Docks sales rep changed.');
+    }
+    assertBloomscapesDockScope(scope.farm,scope.identity);
+}
+
+function matchesSalesRepDockRow(row, scope) {
+    if (!row?.dock || scope.dock && String(row.dock) !== scope.dock) return false;
+    if (!scope.dock) return Number(row.line_count) > 0;
+    if (!row.drop || scope.drop && String(row.drop) !== scope.drop) return false;
+    return scope.drop ? Boolean(row.unique_id) : Number(row.line_count) > 0;
+}
+
+/** @param {object} board Staff board receipt. @returns {object[]} Normalized browse rows. */
 function dockBrowseRowsFromBoard(board) {
     return (board?.tags || []).map(tag=>normalizeSocDockRowAliases({
         UNIQUE_ID:tag.id, FARM_CODE:board.farm_code, farm_code:board.farm_code,

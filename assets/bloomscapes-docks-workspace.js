@@ -1,3 +1,42 @@
+/** @param {HTMLFormElement} form Dock command form. @returns {string} Durable draft key. */
+function bloomscapesDockDraftKey(form) {
+    return JSON.stringify([form.dataset.pullCommand,...Array.from(form.elements)
+        .filter(control => control.name && control.type === 'hidden').map(control => [control.name,control.value])]);
+}
+
+/** @param {object} state Dock workspace. @param {HTMLFormElement} form Dock command form. @param {string} key Draft key. @returns {object} Saved controls and request identity. */
+function storeBloomscapesDockDraft(state, form, key) {
+    const fields = Array.from(form.elements).filter(control => control.name && control.type !== 'hidden');
+    const values = Object.fromEntries(fields.map(control => [control.name,control.value]));
+    const previous = state.drafts.get(key);
+    const requestId = JSON.stringify(previous?.values) === JSON.stringify(values) ? previous.requestId : '';
+    const draft = {values,requestId};
+    state.drafts.set(key,draft);
+    return draft;
+}
+
+/** @param {Event} event Form input event. @returns {void} Saves the edited draft. */
+function saveBloomscapesDockDraft(event) {
+    const form = event.target.closest('form[data-pull-command]');
+    if (form) storeBloomscapesDockDraft(getBloomscapesDockBoardState(),form,bloomscapesDockDraftKey(form));
+}
+
+/** @param {HTMLElement} host Dock workspace. @returns {void} Restores retained draft inputs. */
+function restoreBloomscapesDockDrafts(host) {
+    const drafts = getBloomscapesDockBoardState().drafts;
+    for (const form of host.querySelectorAll('form[data-pull-command]')) {
+        const draft = drafts.get(bloomscapesDockDraftKey(form));
+        if (!draft) continue;
+        const details = form.closest('details');
+        if (details) details.open = true;
+        for (const [name,value] of Object.entries(draft.values)) {
+            const control = form.elements.namedItem(name);
+            if (!control) continue;
+            if (control.matches('[data-bloom-choice-value]')) setBloomscapesChoiceFieldValue(control,value);
+            else control.value = value;
+        }
+    }
+}
 
 let bloomscapesDockBoardState = null;
 
@@ -7,6 +46,7 @@ const bloomscapesDockWorkspaceTitles = {
     'traffic-office':'Traffic Office'
 };
 
+/** @returns {object} Current account and farm workspace state. */
 function getBloomscapesDockBoardState() {
     const identity = getSupabaseReadIdentityScope();
     const farm = getBloomscapesFarm();
@@ -18,10 +58,12 @@ function getBloomscapesDockBoardState() {
     return bloomscapesDockBoardState;
 }
 
+/** @param {object} state Dock workspace. @returns {boolean} Whether the state still belongs to the active account. */
 function isBloomscapesDockStateCurrent(state) {
     return getBloomscapesDockBoardState() === state && nativeAuthSessionActive;
 }
 
+/** @param {boolean} force Whether to bypass a fresh cached board. @returns {Promise<object|undefined>} Current board refresh. */
 function refreshBloomscapesDockBoard(force=false) {
     const state = getBloomscapesDockBoardState();
     if (!isBloomscapesDockStateCurrent(state)) return Promise.resolve();
@@ -65,6 +107,7 @@ async function loadBloomscapesDockBoard(state) {
     }
 }
 
+/** @param {object} row Physical row. @returns {object|null} Matching urgent tag. */
 function getBloomscapesUrgentSuspendTag(row) {
     const state = getBloomscapesDockBoardState();
     if (!isBloomscapesDockStateCurrent(state)) return null;
@@ -72,6 +115,7 @@ function getBloomscapesUrgentSuspendTag(row) {
         || state.urgent.get(String(getDockSuspendDcRequestSourceUid(row) || ''));
 }
 
+/** @param {string} viewId Staff Dock route. @returns {boolean} Whether the workspace rendered. */
 function renderBloomscapesDocksWorkspace(viewId) {
     if (!Object.hasOwn(bloomscapesDockWorkspaceTitles,viewId)) return false;
     const host = document.getElementById('view-'+viewId);
@@ -83,15 +127,7 @@ function renderBloomscapesDocksWorkspace(viewId) {
     return true;
 }
 
-function activateBloomscapesDocksWorkspace(viewId) {
-    if (!nativeAuthSessionActive) return;
-    const supportView = ['docks','sales-office','bloomscapes-sales-vault'].includes(viewId)
-        || (viewId === 'request' && activeReqTab === 'suspend-tag');
-    if ((Object.hasOwn(bloomscapesDockWorkspaceTitles,viewId) && canOpenBloomscapesDocksWorkspace(viewId)) || supportView) {
-        void refreshBloomscapesDockBoard();
-    }
-}
-
+/** @param {string} dock Dock number. @param {string} trip Trip number. @param {string} edit Requested command. @returns {false} Cancels the originating event after routing. */
 function openBloomscapesDockTrip(dock,trip,edit = '') {
     const state = getBloomscapesDockBoardState();
     state.filters = {dock, trip};
@@ -122,6 +158,7 @@ function handleBloomscapesDockDisclosure(event) {
     paintBloomscapesDockDisclosure(details,state);
 }
 
+/** @returns {void} Mounts the existing drop command handler once. */
 function mountBloomscapesDockDropEvents() {
     const host = document.getElementById('docks-content');
     if (!host) return;
@@ -186,42 +223,6 @@ function handleBloomscapesDockSubmit(event) {
         input.request_id = draft.requestId;
     }
     void applyBloomscapesDockCommand({state,form,input,action,key,host:event.currentTarget});
-}
-
-function bloomscapesDockDraftKey(form) {
-    return JSON.stringify([form.dataset.pullCommand,...Array.from(form.elements)
-        .filter(control => control.name && control.type === 'hidden').map(control => [control.name,control.value])]);
-}
-
-function storeBloomscapesDockDraft(state, form, key) {
-    const fields = Array.from(form.elements).filter(control => control.name && control.type !== 'hidden');
-    const values = Object.fromEntries(fields.map(control => [control.name,control.value]));
-    const previous = state.drafts.get(key);
-    const requestId = JSON.stringify(previous?.values) === JSON.stringify(values) ? previous.requestId : '';
-    const draft = {values,requestId};
-    state.drafts.set(key,draft);
-    return draft;
-}
-
-function saveBloomscapesDockDraft(event) {
-    const form = event.target.closest('form[data-pull-command]');
-    if (form) storeBloomscapesDockDraft(getBloomscapesDockBoardState(),form,bloomscapesDockDraftKey(form));
-}
-
-function restoreBloomscapesDockDrafts(host) {
-    const drafts = getBloomscapesDockBoardState().drafts;
-    for (const form of host.querySelectorAll('form[data-pull-command]')) {
-        const draft = drafts.get(bloomscapesDockDraftKey(form));
-        if (!draft) continue;
-        const details = form.closest('details');
-        if (details) details.open = true;
-        for (const [name,value] of Object.entries(draft.values)) {
-            const control = form.elements.namedItem(name);
-            if (!control) continue;
-            if (control.matches('[data-bloom-choice-value]')) setBloomscapesChoiceFieldValue(control,value);
-            else control.value = value;
-        }
-    }
 }
 
 async function applyBloomscapesDockCommand({state,form,input,action,key,host}) {

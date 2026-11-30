@@ -1,6 +1,57 @@
+const salesRepHiddenRoutes = new Set([
+    'task','tasks','my-tasks','av-blanks','que','queue','request','requests','queue-pending','queue-suspend',
+    'suspend','suspend-tag','docks-issues','pull-tags','mistake-fix','traffic-office','shipping','dock-credit-vault','load-maximizer'
+]);
+
+/** @param {string} view Requested route. @returns {boolean} Whether an operational route is hidden for Sales Reps. */
+function salesRepOperationalRouteDenied(view) {
+    const route = String(view || '').trim().toLowerCase();
+    return isBloomscapesDriveTour() && (salesRepHiddenRoutes.has(route) || /^(?:tasks?|que|queue|request):/.test(route));
+}
+
+/** @returns {string} Username of the effective sales rep, including a named preview. */
+function effectiveSalesRepUsername() {
+    if (!isBloomscapesDriveTour()) return '';
+    const preview = borrowedHelpPreview();
+    if (preview) return String(preview.username || '').trim().toLowerCase();
+    const username = String(nativeAuthProfile?.username || '').trim().toLowerCase();
+    return nativeAuthProfile?.id && nativeAuthProfile.id === nativeAuthSessionUserId && username === currentUser ? username : '';
+}
+
+/** @param {string} identity Stored rep username or display name. @returns {boolean} Whether it belongs to the sales rep. */
+function effectiveSalesRepMatches(identity) {
+    const username = effectiveSalesRepUsername();
+    return Boolean(username && identity && matchSalesRepIdentity(username, identity));
+}
+
+/** @param {object} row Physical Request row. @returns {boolean} Whether the effective rep owns it. */
+function effectiveSalesRepOwnsRequest(row) {
+    const username = effectiveSalesRepUsername();
+    if (!username) return false;
+    const selected = inventoryFacetValue(row,'request_selected_rep_username');
+    if (selected) return selected.toLowerCase() === username;
+    const salesrepId = inventoryFacetValue(row,'request_selected_salesrep_id');
+    if (salesrepId) {
+        const matches = getRequestMappedRepDirectory().rowsBySalesrepId.get(salesrepId) || [];
+        const owners = new Set(matches.map(mapping=>inventoryFacetValue(mapping,'rep_username').toLowerCase()).filter(Boolean));
+        return owners.size === 1 && owners.has(username);
+    }
+    return effectiveSalesRepMatches(inventoryFacetValue(row,'request_selected_rep_display','requested_by'));
+}
+
+/** @returns {boolean} Whether Bloom must bind its requester to the active sales rep. */
+function isRequestRepPickerLockedForCurrentUser() {
+    return isBloomscapesDriveTour();
+}
+
+/** @returns {string} Canonical requester label for the active sales rep. */
+function getLockedRequestRepNameForCurrentUser() {
+    const username = effectiveSalesRepUsername();
+    return username ? resolveCanonicalRequestRepName(username.replace(/_/g,' ')) : '';
+}
+
 const driveTourModes = new Map([['name', 'Common Name'], ['loc', 'Block / Location']]);
 const driveTourOptions = new WeakMap();
-
 /** @returns {boolean} Whether the signed-in user has the sales tour. */
 function isBloomscapesDriveTour() {
     if (!nativeAuthSessionActive) return false;
@@ -192,8 +243,8 @@ globalThis.GncHistoricalArchiveSubview = mountHistoricalArchiveSubview;
  * @returns {boolean} Whether the sales profile may open this route.
  */
 function bloomscapesSalesRepRoute(view, profile, preview) {
-    if (view === 'docks') return ['FULL_EDIT','VIEW_ONLY'].includes(profile.area_access?.['dock-credit-vault']);
-    if (!['drive','tasks','flyer'].includes(view)) return false;
+    if (view === 'docks') return true;
+    if (!['drive','flyer'].includes(view)) return false;
     const area = view === 'drive' ? 'drive' : 'sales-flyer';
     const flag = view === 'drive' ? 'view_drive_mode' : 'view_flyers';
     if (preview) return profile.area_access?.[area] === 'VIEW_ONLY';

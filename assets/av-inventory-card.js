@@ -133,7 +133,10 @@ function renderAvInventoryCard(context) {
 /** @param {string} [tab] @param {object} [options] @returns {Array<object>} */
 function getAvRawTabItems(tab = activeAVTab, options = {}) {
     const mode = options?.ignoreSecondaryTab ? 'all' : getAvPhotoMode();
-    if (mode === 'valid_photos') return filterBloomscapesPreviewInventoryRows(getCanonicalValidPhotoRows());
+    if (mode === 'valid_photos') {
+        const rows = getCanonicalValidPhotoRows();
+        return isBloomscapesDriveTour() ? scopeSalesRepValidPhotos(rows) : filterBloomscapesPreviewInventoryRows(rows);
+    }
     let items = Array.isArray(options?.salesRows) ? options.salesRows : getAvSalesRowsForBucket(activeAvSalesBucket);
     const prepared = avPreparedRawTabRows.get(items);
     if (prepared?.epoch === avDerivationMutationEpoch && prepared.all) items = prepared.all.rows;
@@ -141,9 +144,13 @@ function getAvRawTabItems(tab = activeAVTab, options = {}) {
     items = filterBloomscapesPreviewInventoryRows(items);
     if (tab === 'open') items = globalThis.collapseCanonicalAvLotRows(items);
     if (mode === 'photos') return items.filter(avItemHasPhotos);
-    if (mode === 'valid_photos') return items.filter(hasValidRowPhoto);
     if (mode === 'no_photos') return items.filter(item => !hasValidRowPhoto(item));
     return items;
+}
+
+/** @param {object[]} rows Canonical photo rows. @returns {object[]} Eligible photos within the effective inventory scope. */
+function scopeSalesRepValidPhotos(rows) {
+    return rowsInBloomscapesPersonalScope(rows.filter(bloomscapesFarmRowIsVisible));
 }
 
 function projectAvUnshiftedRows(source) {

@@ -1,3 +1,57 @@
+function reclassAccessKey(value) {
+    return String(value || '').trim().toLowerCase();
+}
+
+/** @returns {object|null} Verified effective Reclass scope. */
+function getBloomscapesReclassAccess() {
+    if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive) return null;
+    const identity = getCanonicalAccessSessionIdentity();
+    const user = reclassAccessKey(currentUser);
+    const farm = getBloomscapesFarm();
+    const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
+    const denied = {scope:'hidden',username:'',farm,preview:Boolean(preview)};
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return denied;
+    if (!identity?.authenticated || identity.legacy || identity.username !== user
+        || identity.id !== nativeAuthProfile?.id || !getBloomscapesAllowedFarms().includes(farm)) return denied;
+    if (preview) {
+        if (!preview.username || !preview.farm_scopes?.includes(farm)) return denied;
+        return {...denied,scope:preview.reclass_scope,username:reclassAccessKey(preview.username)};
+    }
+    const matrix = resolveUserAccessMatrix(user);
+    if (!matrix?.verified || matrix.profile_id !== identity.id) return denied;
+    return {...denied,scope:matrix.view_permissions?.reclass_scope,username:user};
+}
+
+/** @param {object|null} access Effective scope. @returns {boolean} Whether the scope contains rows. */
+function hasBloomscapesReclassScope(access = getBloomscapesReclassAccess()) {
+    return access?.scope === 'all' || access?.scope === 'assigned';
+}
+
+function exactBloomscapesReclassOwner(row,farm) {
+    const raw = row?.__reclassIdentityRaw || row;
+    if (!raw || (raw.farm_code || raw.FARM_CODE || bloomscapesRowFarm(raw)) !== farm) return '';
+    return reclassAccessKey(resolveBloomscapesAssignedOwner(raw,getBloomscapesAssignmentIndex()));
+}
+
+/** @param {object} row Exact inventory row. @param {object|null} access Effective scope. @returns {boolean} Whether the row is visible. */
+function canShowBloomscapesReclassRow(row, access = getBloomscapesReclassAccess()) {
+    if (!hasBloomscapesReclassScope(access) || !isArgosInventoryTransactionEligible(row)) return false;
+    const raw = row.__reclassIdentityRaw || row;
+    if ((raw.farm_code || raw.FARM_CODE || bloomscapesRowFarm(raw)) !== access.farm) return false;
+    return access.scope === 'all' || Boolean(access.username) && exactBloomscapesReclassOwner(raw,access.farm) === access.username;
+}
+
+/** @param {object[]} rows Inventory cohort. @returns {object[]} Rows owned by the effective preview profile. */
+function filterBloomscapesPreviewInventoryRows(rows) {
+    const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
+    if (!preview?.username || preview.reclass_scope !== 'assigned') return rows;
+    const username = reclassAccessKey(preview.username);
+    const farm = getBloomscapesFarm();
+    if (!preview.farm_scopes?.includes(farm)) return [];
+    return rows.filter(row => exactBloomscapesReclassOwner(row,farm) === username);
+}
+
+/** @param {object} input Verified profile and permission sources. @returns {object} Resolved matrix. */
 function resolveTableDrivenAccessMatrix(input) {
     const {name,saved,display,roleValue,aliasPairs,yn,isSuperAdminRole,canonicalSalesRepAccess} = input;
     const sourceRole = saved?.role || roleValue || '';
@@ -42,6 +96,7 @@ function resolveMatrixAliasFlag(saved, primary, alias, fallback, yn) {
     return values.some(value => yn(value) === 'N') ? 'N' : 'Y';
 }
 
+/** @param {object} value Profile source. @param {object} normalizers Identity normalizers. @returns {object} Normalized access profile. */
 function normalizeAccessProfile(value, {key,text,normalizeRole}) {
     const source = value && typeof value === 'object' ? value : {};
     const username = key(source.username);
@@ -67,6 +122,7 @@ function normalizeAccessProfile(value, {key,text,normalizeRole}) {
 
 Object.assign(globalThis,{resolveTableDrivenAccessMatrix,normalizeAccessProfile});
 
+/** @param {string} action Requested Studio action. @returns {string[]} Required subview grants. */
 function getBloomscapesWorkActionPermission(action) {
     if (['Consolidate','Consolidate Inventory','Whole-group Consolidation'].includes(action)) return ['consolidate-inventory'];
     if (action === 'Haul / Consolidate') return ['field-work-hauling','consolidate-inventory'];
@@ -74,16 +130,19 @@ function getBloomscapesWorkActionPermission(action) {
     return [];
 }
 
+/** @param {object} left First session. @param {object} right Second session. @returns {boolean} Whether identities match. */
 function sameAccessSession(left, right) {
     return !!(left && right && left.id === right.id && left.username === right.username && left.sessionKey === right.sessionKey);
 }
 
+/** @param {object} record Access receipt. @param {object} identity Active account. @returns {object|null} Matching receipt. */
 function resolveVerifiedAccessSelf(record, identity) {
     if (!record?.verified || !identity || record.profile.username !== identity.username
         || record.sessionKey !== identity.sessionKey || !identity.legacy && record.profile.id !== identity.id) return null;
     return record;
 }
 
+/** @param {object} input Current receipt and load state. @returns {object} Verified self-access snapshot. */
 function resolveAccessSelfState(input) {
     const {status,denied,error,identity} = input;
     const record = resolveVerifiedAccessSelf(input.record,identity);
@@ -96,54 +155,7 @@ function resolveAccessSelfState(input) {
 
 Object.assign(globalThis,{sameAccessSession,resolveVerifiedAccessSelf,resolveAccessSelfState});
 
-function reclassAccessKey(value) {
-    return String(value || '').trim().toLowerCase();
-}
-
-function getBloomscapesReclassAccess() {
-    if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive) return null;
-    const identity = getCanonicalAccessSessionIdentity();
-    const user = reclassAccessKey(currentUser);
-    const farm = getBloomscapesFarm();
-    const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
-    const denied = {scope:'hidden',username:'',farm,preview:Boolean(preview)};
-    if (!identity?.authenticated || identity.legacy || identity.username !== user
-        || identity.id !== nativeAuthProfile?.id || !getBloomscapesAllowedFarms().includes(farm)) return denied;
-    if (preview) {
-        if (!preview.username || !preview.farm_scopes?.includes(farm)) return denied;
-        return {...denied,scope:preview.reclass_scope,username:reclassAccessKey(preview.username)};
-    }
-    const matrix = resolveUserAccessMatrix(user);
-    if (!matrix?.verified || matrix.profile_id !== identity.id) return denied;
-    return {...denied,scope:matrix.view_permissions?.reclass_scope,username:user};
-}
-
-function hasBloomscapesReclassScope(access = getBloomscapesReclassAccess()) {
-    return access?.scope === 'all' || access?.scope === 'assigned';
-}
-
-function exactBloomscapesReclassOwner(row,farm) {
-    const raw = row?.__reclassIdentityRaw || row;
-    if (!raw || (raw.farm_code || raw.FARM_CODE || bloomscapesRowFarm(raw)) !== farm) return '';
-    return reclassAccessKey(resolveBloomscapesAssignedOwner(raw,getBloomscapesAssignmentIndex()));
-}
-
-function canShowBloomscapesReclassRow(row, access = getBloomscapesReclassAccess()) {
-    if (!hasBloomscapesReclassScope(access) || !isArgosInventoryTransactionEligible(row)) return false;
-    const raw = row.__reclassIdentityRaw || row;
-    if ((raw.farm_code || raw.FARM_CODE || bloomscapesRowFarm(raw)) !== access.farm) return false;
-    return access.scope === 'all' || Boolean(access.username) && exactBloomscapesReclassOwner(raw,access.farm) === access.username;
-}
-
-function filterBloomscapesPreviewInventoryRows(rows) {
-    const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
-    if (!preview?.username || preview.reclass_scope !== 'assigned') return rows;
-    const username = reclassAccessKey(preview.username);
-    const farm = getBloomscapesFarm();
-    if (!preview.farm_scopes?.includes(farm)) return [];
-    return rows.filter(row => exactBloomscapesReclassOwner(row,farm) === username);
-}
-
+/** @param {string} targetView Requested route. @param {string} userOverride Requested actor. @returns {boolean} Operational route grant. */
 function canAccessOperationalView(targetView, userOverride) {
     if (targetView === 'historical-requests') return (!userOverride || userOverride === currentUser) && canUseHistoricalRequests() && navigationPreferencesAllowed(targetView, true);
     if (window.SalesWorkspace?.isView(targetView)) {
@@ -187,10 +199,12 @@ const bloomscapesCrewRoutes = Object.freeze({
     production:['studio','view_production'], 'field-work-studio':['studio','view_production']
 });
 
+/** @param {string} role Effective role. @returns {boolean} Whether the role leads an operational team. */
 function isBloomscapesLeadershipRole(role) {
     return bloomscapesLeadershipRoles.has(role);
 }
 
+/** @param {string} view Requested route. @param {object|null} preview Effective access lens. @returns {boolean} Whether leadership access applies. */
 function canOpenBloomscapesHomeLeadership(view, preview = borrowedHelpPreview()) {
     const role = preview?.role ?? nativeAuthProfile?.role;
     if (!nativeAuthSessionActive || !nativeAuthProfile?.id || !isBloomscapesLeadershipRole(role)) return false;
@@ -206,16 +220,19 @@ function restrictedBloomscapesRouteLevel(profile,route,preview) {
     return matrix?.verified === true && matrix.view_permissions?.[flag] === 'Y';
 }
 
+/** @param {string} level Installed area access. @returns {boolean} Whether the area may be read. */
 function bloomscapesAreaGrant(level) {
     return level === 'FULL_EDIT' || level === 'VIEW_ONLY';
 }
 
+/** @param {object|null} preview Effective access lens. @returns {object|null} The restricted profile. */
 function bloomscapesRestrictedNavigationProfile(preview = borrowedHelpPreview()) {
     if (!nativeAuthSessionActive) return null;
     const profile = preview || bloomscapesAreaProfile() || nativeAuthProfile;
     return bloomscapesRestrictedRoles.has(profile?.role) ? profile : null;
 }
 
+/** @param {string} view Requested route. @param {object|null} preview Effective access lens. @returns {boolean|null} Explicit route grant or no role-specific rule. */
 function bloomscapesRestrictedViewGrant(view, preview = borrowedHelpPreview()) {
     if (!nativeAuthSessionActive) return null;
     const profile = bloomscapesRestrictedNavigationProfile(preview);
@@ -231,6 +248,7 @@ function bloomscapesRestrictedViewGrant(view, preview = borrowedHelpPreview()) {
     return restrictedBloomscapesRouteLevel(profile,routes[view],preview);
 }
 
+/** @returns {object} Effective evaluation reports scope. */
 function getActiveEvalReportsAccess() {
     if (!nativeAuthSessionActive) return {scope:'legacy'};
     const preview = borrowedHelpPreview();
@@ -247,6 +265,7 @@ function getActiveEvalReportsAccess() {
     return {scope:verified && views?.eval_reports_scope === expected ? expected : 'hidden'};
 }
 
+/** @param {string} farm Active farm. @param {string|null} preview Named evaluator lens. @returns {Promise<object>} Report scope receipt. */
 async function readEvalReportsScope(farm, preview = null) {
     const {client,owner} = await requireBloomscapesSession();
     const receipt = bloomscapesData(await client.rpc('gnc_eval_reports_scope', {p_farm:farm,p_preview:preview}));

@@ -209,6 +209,7 @@ function paintSuperAdminLens(host,state) {
     menu.hidden = !state.open;
     trigger.setAttribute('aria-expanded',String(Boolean(state.open)));
     if (state.open) paintSuperAdminChoices(host,state);
+    else host.querySelector('[data-lens-choices]').replaceChildren();
 }
 
 function initializeSuperAdminPicker(host) {
@@ -258,7 +259,7 @@ function paintSuperAdminChoices(host,state) {
     const users = [...(state.roster?.users || [])].sort((left,right)=>left.label.localeCompare(right.label));
     const self = {id:'self',label:'Myself — dylan_collyge (Super-Admin)'};
     host.querySelector('[data-lens-self]').replaceChildren(superAdminChoiceButton(host,state,self));
-    const profiles = [...superAdminPreviewRoles(state.roster),...users];
+    const profiles = isBloomscapesDriveTour() ? [] : [...superAdminPreviewRoles(state.roster),...users];
     const list = host.querySelector('[data-lens-choices]');
     const choices = profiles.filter(profile => matchesSuperAdminPreview(profile,query));
     const status = host.querySelector('[data-lens-status]');
@@ -324,6 +325,7 @@ function applySuperAdminLens(state,profile) {
     if (trigger) trigger.textContent = '👁️ View As: '+(profile?.label || 'Myself (Super-Admin)')+' ▾';
     paintSuperAdminBanner(state.selected);
     const view = getCurrentVisibleViewId();
+    if (salesRepOperationalRouteDenied(view) || view === 'detail' && isBloomscapesDriveTour()) switchView('home');
     const shippingTransition = routeSuperAdminShippingLens(state,previous,view);
     const grid = document.getElementById('home-dashboard-grid');
     if (!shippingTransition) {
@@ -347,6 +349,8 @@ function finishSuperAdminLens(state,profile,grid) {
     if (view === 'request') renderRequest();
     if (view === 'drive') renderDrive();
     if (view === 'av') renderAV();
+    if (view === 'docks') renderDocks();
+    if (['historical-requests','request-history'].includes(view)) void ensureHistoricalRequestsIsland();
     if (view === 'borrowed-work') renderBloomscapesBorrowedField(view);
 }
 

@@ -1,4 +1,9 @@
+/** @param {string} viewId Active shell route. @returns {object|null} Approved dataset loading configuration. */
 function getViewLoadingConfig(viewId) {
+    if (typeof salesRepOperationalRouteDenied === 'function' && salesRepOperationalRouteDenied(viewId)) return null;
+    if (viewId === 'docks' && typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) {
+        return {required:[],background:[],label:'Loading order rows…'};
+    }
     const nativeKeys=getBloomscapesNativeBrowseKeys(viewId);
     if (nativeKeys) return {required:nativeKeys.map(key=>({key,mode:'full'})),background:[],label:'Loading inventory cards…'};
     const pagedSurface = getActiveManagerReportPageSurface(viewId);
@@ -45,31 +50,7 @@ function getLegacyInventoryViewLoading(viewId) {
 }
 
 function getLegacyManagerViewLoading(viewId) {
-    if (viewId === 'managers') {
-        if (isTaskDiagnosticsView(activeHomeTab)) {
-            return { required: [], background: [], label: 'Loading manager tools...' };
-        }
-        if (isInventoryChecksApprovalTaskView(activeHomeTab)) {
-            return { required: [{ key: 'master', mode: 'full' }, { key: 'inventoryEditRequests', mode: 'full' }], background: [], label: 'Loading inventory check approvals...' };
-        }
-        if (isManagerApprovalTab(activeHomeTab)) {
-            return { required: [{ key: 'master', mode: 'full' }], background: [], label: 'Loading manager approval rows...' };
-        }
-        if (activeHomeTab === 'moves') {
-            if (activeMovesTab === 'office') {
-                return {
-                    required: [{ key: 'salesOffice', mode: 'full' }, { key: 'inventoryEditRequests', mode: 'full' }],
-                    background: [{ key: 'master', mode: 'full' }],
-                    label: 'Loading inventory office move rows...'
-                };
-            }
-            return { required: [{ key: 'master', mode: 'full' }, { key: 'salesOffice', mode: 'full' }, { key: 'requests', mode: 'full' }], background: [], label: 'Loading move approvals and evaluation rows...' };
-        }
-        if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) {
-            return { required: [], background: [], label: 'Loading historical report tools...' };
-        }
-        return { required: [], background: [{ key: 'master', mode: 'initial' }], label: 'Loading manager tools...' };
-    }
+    if (viewId === 'managers') return getLegacyManagerTabLoading();
     if (viewId === 'sales') return { required: [], background: [], label: 'Loading sales...' };
     if (viewId === 'qc') return { required: [], background: [], label: 'Loading QC...' };
     if (viewId === 'communication') return { required: [], background: [], label: 'Loading communication...' };
@@ -90,6 +71,32 @@ function getLegacyManagerViewLoading(viewId) {
     if (viewId === 'office') return { required: [], background: [], label: 'Loading office...' };
     if (viewId === 'po-management') return { required: [], background: [], label: 'Loading PO Managment...' };
     if (viewId === 'sales-office') return withEvalInventoryEditRequestsForRowView({ required: [{ key: 'salesOffice', mode: 'full' }], background: [{ key: 'master', mode: 'full' }], label: 'Loading verified sales office rows...' });
+}
+
+function getLegacyManagerTabLoading() {
+    if (isTaskDiagnosticsView(activeHomeTab)) {
+        return { required: [], background: [], label: 'Loading manager tools...' };
+    }
+    if (isInventoryChecksApprovalTaskView(activeHomeTab)) {
+        return { required: [{ key: 'master', mode: 'full' }, { key: 'inventoryEditRequests', mode: 'full' }], background: [], label: 'Loading inventory check approvals...' };
+    }
+    if (isManagerApprovalTab(activeHomeTab)) {
+        return { required: [{ key: 'master', mode: 'full' }], background: [], label: 'Loading manager approval rows...' };
+    }
+    if (activeHomeTab === 'moves') {
+        if (activeMovesTab === 'office') {
+            return {
+                required: [{ key: 'salesOffice', mode: 'full' }, { key: 'inventoryEditRequests', mode: 'full' }],
+                background: [{ key: 'master', mode: 'full' }],
+                label: 'Loading inventory office move rows...'
+            };
+        }
+        return { required: [{ key: 'master', mode: 'full' }, { key: 'salesOffice', mode: 'full' }, { key: 'requests', mode: 'full' }], background: [], label: 'Loading move approvals and evaluation rows...' };
+    }
+    if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) {
+        return { required: [], background: [], label: 'Loading historical report tools...' };
+    }
+    return { required: [], background: [{ key: 'master', mode: 'initial' }], label: 'Loading manager tools...' };
 }
 
 function getLegacyWorkflowViewLoading(viewId) {

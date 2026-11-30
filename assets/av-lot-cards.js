@@ -135,7 +135,10 @@ function buildResolvedAVBaseState(options = {}) {
 }
 
 function buildAvRawFilterMembership(tab, prepared) {
-    if (avValidPhotosOnly) return getAvSalesRowsForBucket(activeAvSalesBucket,getCanonicalValidPhotoRows());
+    if (avValidPhotosOnly) {
+        const rows = getCanonicalValidPhotoRows();
+        return isBloomscapesDriveTour() ? scopeSalesRepValidPhotos(rows) : getAvSalesRowsForBucket(activeAvSalesBucket,rows);
+    }
     return getAvRawTabItems(tab,prepared ? {salesRows:prepared.rows} : {});
 }
 

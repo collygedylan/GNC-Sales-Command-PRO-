@@ -2,23 +2,58 @@
 function ensureAvTopControlsShell(container) {
     if (!container) return false;
     ensureAvControlsVisible(container);
-    const shellSignature = 'av-top-controls-shell:v20';
+    const restricted = isBloomscapesDriveTour();
+    const shellSignature = 'av-top-controls-shell:v21:' + restricted;
     if (container.dataset.avTopControlsShell === shellSignature) {
         ensureAvControlsVisible(container);
         return false;
     }
     container.dataset.avTopControlsShell = shellSignature;
-    setContainerHtml(container, buildAvRailMarkup());
+    setContainerHtml(container, buildAvRailMarkup(restricted));
     ensureAvControlsVisible(container);
     return true;
 }
 
-function buildAvRailMarkup() {
+/** @param {boolean} [manualValue] Requested manual mode. @returns {boolean} Effective kiosk state. */
+function syncAvKioskMode(manualValue) {
+    let state = window.__agdataAvKioskState;
+    if (!state) {
+        const queries = typeof window.matchMedia === 'function'
+            ? ['(display-mode: standalone)','(display-mode: fullscreen)'].map(query => window.matchMedia(query)) : [];
+        state = window.__agdataAvKioskState = { queries, manual: null };
+        const onDisplayModeChange = () => { state.manual = null; syncAvKioskMode(); if (getCurrentVisibleViewId() === 'av') renderAV(); };
+        queries.forEach(query => {
+            if (query.addEventListener) query.addEventListener('change', onDisplayModeChange);
+            else query.addListener?.(onDisplayModeChange);
+        });
+    }
+    const restricted = isBloomscapesDriveTour();
+    if (restricted) state.manual = null;
+    else if (typeof manualValue === 'boolean') state.manual = manualValue;
+    const detected = state.queries.some(query => query.matches) || window.navigator?.standalone === true;
+    const active = !restricted && (state.manual === null ? detected : state.manual);
+    state.active = active;
+    const view = document.getElementById('view-av');
+    if (view) {
+        const changed = view.classList.contains('kiosk-mode-active') !== active;
+        view.classList.toggle('kiosk-mode-active', active);
+        view.classList.toggle('av-kiosk-mode', active);
+        if (changed) {
+            const cards = document.getElementById('av-content');
+            if (cards?.__gncCardWindow) cards.__gncCardWindow.signature = '';
+            if (cards) { delete cards.__avPendingChunk; clearContainerRenderSignature(cards); }
+            window.GncCardWindow?.refreshAll();
+        }
+    }
+    return active;
+}
+
+function buildAvRailMarkup(restricted) {
     return `<div id="av-filter-options" class="av-top-controls-row">${buildAvRailStockField()}${buildAvRailViewFields()}
         <section class="inventory-excel-bar" data-inventory-excel-scope="av"></section></div>
         <details data-av-more><summary>More</summary><div id="av-toolbar-primary">
             <button type="button" id="av-valid-photos" aria-pressed="false" onclick="return toggleAvValidPhotos()">📸 Valid Photos</button>
-            <button type="button" id="av-kiosk-toggle" class="ui-action" aria-pressed="false" onclick="return toggleAvToolbarKioskMode(this)">Kiosk Mode</button>
+            ${restricted ? '' : '<button type="button" id="av-kiosk-toggle" class="ui-action" aria-pressed="false" onclick="return toggleAvToolbarKioskMode(this)">Kiosk Mode</button>'}
         </div></details>`;
 }
 

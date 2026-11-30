@@ -225,6 +225,7 @@ function mergeActiveItemDetailPhotoFields(row, prefix = '') {
             });
             const options=Array.from(optionsByIdentity.values()).sort((a, b) => a.label.localeCompare(b.label));
             const eligible=eligibleRequestRepOptions(mergeRequestModalRepOptions(options));
+            if (isBloomscapesDriveTour()) return eligible.filter(option=>effectiveSalesRepMatches(option.username || option.label));
             return matrixAccess ? eligible.filter(option=>matrixAccess.canRequestSalesRep(resolveUserAccessMatrix(),option.username||option.label)) : eligible;
         }
 
@@ -516,37 +517,6 @@ function syncManagerTableManagementViewport() {
 
 function formatAvReadySummary(bucket, count) {
     return String(bucket).toUpperCase() + ' · ' + count.toLocaleString('en-US') + (count === 1 ? ' ITEM READY' : ' ITEMS READY');
-}
-
-function syncAvKioskMode(manualValue) {
-    let state = window.__agdataAvKioskState;
-    if (!state) {
-        const queries = typeof window.matchMedia === 'function'
-            ? ['(display-mode: standalone)','(display-mode: fullscreen)'].map(query => window.matchMedia(query)) : [];
-        state = window.__agdataAvKioskState = { queries, manual: null };
-        const onDisplayModeChange = () => { state.manual = null; syncAvKioskMode(); if (getCurrentVisibleViewId() === 'av') renderAV(); };
-        queries.forEach(query => {
-            if (query.addEventListener) query.addEventListener('change', onDisplayModeChange);
-            else query.addListener?.(onDisplayModeChange);
-        });
-    }
-    if (typeof manualValue === 'boolean') state.manual = manualValue;
-    const detected = state.queries.some(query => query.matches) || window.navigator?.standalone === true;
-    const active = state.manual === null ? detected : state.manual;
-    state.active = active;
-    const view = document.getElementById('view-av');
-    if (view) {
-        const changed = view.classList.contains('kiosk-mode-active') !== active;
-        view.classList.toggle('kiosk-mode-active', active);
-        view.classList.toggle('av-kiosk-mode', active);
-        if (changed) {
-            const cards = document.getElementById('av-content');
-            if (cards?.__gncCardWindow) cards.__gncCardWindow.signature = '';
-            if (cards) { delete cards.__avPendingChunk; clearContainerRenderSignature(cards); }
-            window.GncCardWindow?.refreshAll();
-        }
-    }
-    return active;
 }
 
 function rowEvaluationDraftKey(row, prefix) {
@@ -1426,16 +1396,6 @@ function normalizeQueueNoteText(value) {
 
 function escapeQueueNoteText(value) {
     return escapeHtml(normalizeQueueNoteText(value));
-}
-
-function renderQueueOwnerFilterPanel(tab, items) {
-    const panel = document.getElementById('request-pending-owner-filter');
-    if (!panel) return;
-    panel.hidden = !['pending', 'suspend-tag'].includes(tab) || !queueAccessScope(tab).all;
-    if (!panel.hidden) {
-        const id = tab === 'pending' ? 'request-eval-user-filter' : 'request-suspend-tag-assigned-filter';
-        syncRequestChromeMarkup(panel, buildSuspendEvalUserFilter(items, id), requestCategoryToolbarMarkupByNode);
-    }
 }
 
 async function saveSecureDriveEvidence(item = null, prefix = '', payload = {}, isComplete = false, baselineInput = null, serialized = false) {

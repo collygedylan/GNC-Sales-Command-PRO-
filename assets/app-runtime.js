@@ -3833,20 +3833,6 @@ const FORCE_VISIBLE_VIEW_REFRESH_IDS = new Set(['drive', 'av', 'reserves', 'task
             return !!QUOTA_SAFE_REALTIME_MODE;
         }
 
-        function shouldUseDirectTableRealtimeForView(viewId = '') {
-            const safeViewId = resolveRealtimeContextViewId(viewId || activeRealtimeContextViewId || activeRealtimeViewId || 'home');
-            if (!APP_LIVE_EVENTS_ENABLED) return true;
-            if (!isQuotaSafeRealtimeMode()) return true;
-            return QUOTA_SAFE_DIRECT_REALTIME_VIEW_IDS.has(safeViewId);
-        }
-
-        function shouldUseAppLiveEventsRealtime(viewId = '') {
-            if (!APP_LIVE_EVENTS_ENABLED) return false;
-            if (!isQuotaSafeRealtimeMode()) return false;
-            const safeViewId = resolveRealtimeContextViewId(viewId || activeRealtimeContextViewId || activeRealtimeViewId || 'home');
-            return !['chat', 'communication', 'department-calendar'].includes(safeViewId);
-        }
-
         function shouldWriteAppLiveEvents() {
             return APP_LIVE_EVENTS_ENABLED && isQuotaSafeRealtimeMode();
         }
@@ -41322,9 +41308,9 @@ function syncDriveReturnedSelectionToolbar() {
 
         function getRequestModalLookupOwnerSignature() {
             let identity = '';
-            try { identity = typeof getSupabaseReadIdentityScope === 'function' ? String(getSupabaseReadIdentityScope() || '') : ''; } catch (_) { globalThis.reportHandledRuntimeIssue?.("getRequestModalLookupOwnerSignature", 'READ_FAILED'); }
+            try { identity = typeof getSupabaseReadIdentityScope === 'function' ? String(getSupabaseReadIdentityScope() || '') : ''; } catch { globalThis.reportHandledRuntimeIssue?.("getRequestModalLookupOwnerSignature", 'READ_FAILED'); }
             const permissionVersion = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
-            return JSON.stringify([identity, permissionVersion]);
+            return JSON.stringify([identity, permissionVersion, effectiveSalesRepUsername()]);
         }
 
         function clearRequestModalCustomerMappingOwnerState() {
@@ -48483,11 +48469,6 @@ function syncDriveReturnedSelectionToolbar() {
         }
 
 
-        function canEditDockWorkflow() {
-            const access = getRoleAccessState();
-            return !!(access.isAdmin || access.isQcSupervisor);
-        }
-
         function getDockRowQueueStage(item = null) {
             const progress = getDockItemProgress(item && item.UNIQUE_ID);
             if (progress.checker && progress.inspector) return 'complete';
@@ -48511,22 +48492,6 @@ function syncDriveReturnedSelectionToolbar() {
             return isAssignedToCurrentUser(getDockRowQueueOwner(item));
         }
 
-        function canCurrentUserMarkDockStage(item = null, stage = '') {
-            if (!item) return false;
-            const normalizedStage = stage === 'inspector' ? 'inspector' : 'checker';
-            const access = getRoleAccessState();
-            if (access.isRepLike) return false;
-            const progress = getDockItemProgress(item.UNIQUE_ID);
-            const queueStage = getDockRowQueueStage(item);
-            if (normalizedStage === 'checker') {
-                if (progress.checker) return false;
-                if (access.isAdmin || access.isQcSupervisor) return true;
-                return queueStage === 'checker' && isDockRowQueuedForCurrentUser(item);
-            }
-            if (progress.inspector || !progress.checker) return false;
-            if (access.isAdmin || access.isQcSupervisor) return true;
-            return queueStage === 'inspector' && isDockRowQueuedForCurrentUser(item);
-        }
         function updateDockAssignableTeamOptions(preservedValues = null) {
             if (preservedValues) mountDockStatusChoices(document.getElementById('dock-status'));
             const selectIds = ['dock-checker', 'dock-inspector', 'dock-mistake'];
@@ -66778,22 +66743,8 @@ function syncDriveReturnedSelectionToolbar() {
             return resolveCanonicalRequestRepName(parts.map(formatPart).filter(Boolean).join(' ').trim());
         }
 
-        function isRequestRepPickerLockedForCurrentUser() {
-            return false;
-        }
-
-        function getLockedRequestRepNameForCurrentUser() {
-            if (!isRequestRepPickerLockedForCurrentUser()) return '';
-            const defaultRepName = getDefaultRequestRepName();
-            if (defaultRepName) return defaultRepName;
-            const rawUser = String(currentUser || currentUserDisplay || '').trim();
-            if (!rawUser) return '';
-            return resolveCanonicalRequestRepName(rawUser.replace(/_/g, ' '));
-        }
-
-
         function resolveRequestRepSelectionForCurrentUser(repName = '', options = {}) {
-            const requestedRepName = resolveCanonicalRequestRepName(repName);
+            const requestedRepName = isRequestRepPickerLockedForCurrentUser() ? getLockedRequestRepNameForCurrentUser() : resolveCanonicalRequestRepName(repName);
             const matrix = typeof resolveUserAccessMatrix === 'function' ? resolveUserAccessMatrix() : null;
             const allowed = !matrix || window.GncUserAccessControl.canRequestSalesRep(matrix, requestedRepName);
             if (requestedRepName && allowed && eligibleRequestRepOptions([{label:requestedRepName}]).length) return requestedRepName;
@@ -68130,7 +68081,7 @@ function syncDriveReturnedSelectionToolbar() {
         }
 
         function canUseAvSalesRepFilter(userOverride = '') {
-            return isFullAppAdministrator(userOverride);
+            return !isBloomscapesDriveTour() && isFullAppAdministrator(userOverride);
         }
 
         function getAvSalesRepOptionKey(repName = '') {
@@ -68195,8 +68146,8 @@ function syncDriveReturnedSelectionToolbar() {
         function getAvRepCustomerOptions() {
             if (!shouldShowRepAvCustomerFilter()) return [];
             const access = getRoleAccessState();
-            const isRepScoped = !!(access && access.isRepLike && !access.isAdmin);
-            const repName = getCurrentAvRepName();
+            const isRepScoped = isBloomscapesDriveTour() || !!(access && access.isRepLike && !access.isAdmin);
+            const repName = isBloomscapesDriveTour() ? getLockedRequestRepNameForCurrentUser() : getCurrentAvRepName();
             if (isRepScoped && !repName) return [];
             const optionMap = new Map();
             const appendOption = (option = null) => {
@@ -81104,126 +81055,6 @@ function syncDriveReturnedSelectionToolbar() {
             panel.classList.remove('hidden');
         }
 
-        function renderRequestDesiredPanel(item = activeItem, detailSourceView = '') {
-            const panel = document.getElementById('det-request-desired-panel');
-            if (!panel) return;
-            const safeDetailSourceView = String(detailSourceView || activeDetailSourceView || lastView || '').trim().toLowerCase();
-            const isManagerApprovalDetail = isManagerApprovalDetailContext(safeDetailSourceView, activeTaskTab);
-            const isEvalTaskDetail = safeDetailSourceView === 'tasks' && isEvalTaskItem(item) && !isManagerApprovalDetail;
-            if (isEvalTaskDetail) {
-                const taskType = normalizeEvalTaskType(firstNonEmptyValue(item && item.EVAL_TASK_TYPE, item && item.eval_task_type, ''));
-                const typeLabel = getEvalTaskTypeLabel(taskType);
-                const typeIcon = getEvalTaskTypeIcon(taskType);
-                const instructions = getEvalTaskInstructions(item) || getEvalTaskDefaultInstructions(taskType);
-                const assignedTo = String(firstNonEmptyValue(item && item.ASSIGNEDTO, item && item.assignedto, '') || '').trim();
-                const priorityValue = String(firstNonEmptyValue(item && item.PRIORITY, item && item.priority, '--') || '--').trim();
-                const ptrValue = getCardPtrOnHandValue(item);
-                const ptrReviewedValue = getCardPtrReviewedValue(item);
-                const ptrAvailableValue = getCardPtrAvailableValue(item);
-                const sLtsValue = getCardOpenStockValue(item);
-                const linkedMasterRow = typeof findLinkedMasterRow === 'function' ? findLinkedMasterRow(item) : null;
-                const sourceCandidate = (value) => {
-                    const text = String(value || '').trim();
-                    const lower = text.toLowerCase();
-                    return text && lower !== EVAL_TASK_ASSIGNMENT && lower !== ACTIVE_REQUEST_TABLE ? text : '';
-                };
-                const sourceValue = String(firstNonEmptyValue(
-                    sourceCandidate(item && item.SOURCE),
-                    sourceCandidate(item && item.source),
-                    sourceCandidate(item && item.MASTER_SOURCE),
-                    sourceCandidate(item && item.master_source),
-                    sourceCandidate(item && item.SOURCECODE),
-                    sourceCandidate(item && item.sourcecode),
-                    sourceCandidate(linkedMasterRow && linkedMasterRow.SOURCE),
-                    sourceCandidate(linkedMasterRow && linkedMasterRow.source),
-                    sourceCandidate(linkedMasterRow && linkedMasterRow.SOURCECODE),
-                    sourceCandidate(linkedMasterRow && linkedMasterRow.sourcecode),
-                    '--'
-                ) || '--').trim();
-                const stat = (label, value) => `<div class="min-w-0 rounded-lg border border-black bg-white px-2 py-1.5 shadow-sm sm:rounded-xl sm:px-3 sm:py-2"><div class="truncate text-[8px] font-black uppercase tracking-[0.12em] text-[#007a4d] sm:text-[9px] sm:tracking-[0.14em]">${escapeShareHtml(label)}</div><div class="mt-0.5 truncate text-[12px] font-black text-slate-900 sm:mt-1 sm:text-sm">${escapeShareHtml(value)}</div></div>`;
-                panel.innerHTML = `<div class="rounded-xl border-2 border-black bg-emerald-50/80 p-2 shadow-sm sm:rounded-2xl sm:p-3">
-                    <div class="mb-2 grid grid-cols-2 gap-1.5 sm:mb-3 sm:grid-cols-6 sm:gap-2">${stat('Priority', priorityValue)}${stat('On hand', ptrValue)}${stat('Review', ptrReviewedValue)}${stat('Available', ptrAvailableValue)}${stat('Open Stock', sLtsValue)}${stat('Source', sourceValue)}</div>
-                    <div class="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-black bg-white px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-[#007a4d] sm:mb-2 sm:gap-2 sm:px-3 sm:text-[10px] sm:tracking-[0.14em]"><i class="ph-bold ${typeIcon} text-xs sm:text-sm"></i><span>${escapeShareHtml(typeLabel)} Eval Task</span></div>
-                    ${assignedTo ? `<div class="mb-1.5 rounded-lg border border-black bg-white px-2 py-1.5 shadow-sm sm:mb-2 sm:rounded-xl sm:px-3 sm:py-2"><div class="text-[8px] font-black uppercase tracking-[0.12em] text-[#007a4d] sm:text-[9px] sm:tracking-[0.14em]">Assigned To</div><div class="mt-0.5 text-[12px] font-black text-slate-900 sm:mt-1 sm:text-sm">${escapeShareHtml(assignedTo)}</div></div>` : ''}
-                    <div class="rounded-lg border border-black bg-white px-2 py-2 text-[13px] font-black leading-4 text-slate-900 sm:rounded-xl sm:px-3 sm:py-3 sm:text-sm sm:leading-5">${escapeShareHtml(instructions)}</div>
-                </div>`;
-                panel.classList.remove('hidden');
-                return;
-            }
-            const managerSubmittedSpec = String(firstNonEmptyValue(item && item.SPEC, item && item.spec, item && item.REQ_SPEC, item && item.req_spec, '') || '').trim();
-            const managerSubmittedCaliper = String(firstNonEmptyValue(item && item.CALIPER, item && item.caliper, item && item.REQ_CALIPER, item && item.req_caliper, '') || '').trim();
-            const managerLocMatchPercent = String(firstNonEmptyValue(item && item.LOC_MATCH_PERCENT, item && item.loc_match_percent, item && item.LOC_MATCH_PCT, item && item.loc_match_pct, item && item.LOC_MATCH, item && item.loc_match, '') || '').trim();
-            const managerLocMatchQty = getManagerLocPhotoMatchQtyValue(item, detailSourceView);
-            const managerAvNote = String(firstNonEmptyValue(
-                item ? getItemDisplayValue(item, 'AV_NOTE', '') : '',
-                item && item.AV_NOTE,
-                item && item.av_note,
-                ''
-            ) || '').trim();
-            const managerPickNote = String(firstNonEmptyValue(item && item.PICK_NOTE, item && item.pick_note, item && item.PICKNOTE, item && item.picknote, '') || '').trim();
-            const managerComments = String(firstNonEmptyValue(item && item.COMMENTS, item && item.comments, item && item.NOTES, item && item.notes, '') || '').trim();
-            const desiredSpec = isManagerApprovalDetail ? (managerSubmittedSpec || getRequestDesiredSpecValue(item)) : getRequestDesiredSpecValue(item);
-            const desiredCaliper = isManagerApprovalDetail ? (managerSubmittedCaliper || getRequestDesiredCaliperValue(item)) : getRequestDesiredCaliperValue(item);
-            const requestNote = isManagerApprovalDetail
-                ? String(firstNonEmptyValue(
-                    typeof getNcrApprovalMessageFromItem === 'function' ? getNcrApprovalMessageFromItem(item) : '',
-                    getRequestRowNoteValue(item),
-                    item && item.SALES_NOTE,
-                    item && item.sales_note,
-                    item && item.LOCATIONNOTE,
-                    item && item.locationnote,
-                    ''
-                ) || '').trim()
-                : getRequestRowNoteValue(item);
-            const requestQty = String(resolveRequestCardQuantity(item) ?? '').trim();
-            const salesRepName = String(firstNonEmptyValue(item && item.REQUESTED_BY, item && item.requested_by, item && item.UPDATED_BY, item && item.updated_by, item && item.SALESREPNAME, item && item.SALESREP, item && item.SALESREPID, '') || '').trim();
-            const customerConsignee = typeof getRequestCustomerConsigneeLabelForItem === 'function'
-                ? getRequestCustomerConsigneeLabelForItem(item)
-                : String(firstNonEmptyValue(item && item.REQ_CUSTOMER, item && item.req_customer, item && item.CUSTOMERNAME, item && item.CONSIGNEENAME, '') || '').trim();
-            const priorityValue = String(firstNonEmptyValue(item && item.PRIORITY, item && item.priority, '--') || '--').trim();
-            const ptrValue = getCardPtrOnHandValue(item);
-            const ptrReviewedValue = getCardPtrReviewedValue(item);
-            const ptrAvailableValue = getCardPtrAvailableValue(item);
-            const sLtsValue = getCardOpenStockValue(item);
-            const reserveValue = normalizeRequestReserveValue(firstNonEmptyValue(item && item.REQ_RESERVE, item && item.req_reserve, 'NO'));
-            if (!item || (!isRequestDetailItem(item, detailSourceView) && !isManagerApprovalDetail)) {
-                panel.classList.add('hidden');
-                panel.innerHTML = '';
-                return;
-            }
-            const displayValue = (value, fallback = 'N/A') => {
-                const text = String(value || '').trim();
-                return text || fallback;
-            };
-            const chip = (label, value) => `<div class="request-desired-chip"><span class="request-desired-label">${escapeShareHtml(label)}</span><span class="request-desired-value">${escapeShareHtml(displayValue(value, '--'))}</span></div>`;
-            const reserveChip = isManagerApprovalDetail
-                ? chip('Reserve', reserveValue)
-                : `<label class="request-desired-chip" for="req-reserve-summary"><span class="request-desired-label">Reserve</span><select id="req-reserve-summary" class="request-desired-reserve-select" onchange="return syncRequestSummaryReserve(this.value)"><option value="NO"${reserveValue === 'NO' ? ' selected' : ''}>NO</option><option value="YES"${reserveValue === 'YES' ? ' selected' : ''}>YES</option></select></label>`;
-            const cell = (label, value, extraClass = '') => `<div class="request-desired-cell ${escapeShareHtml(extraClass)}"><span class="request-desired-label">${escapeShareHtml(label)}</span><span class="request-desired-value"${label === 'Loc Photo Match' ? ' data-manager-loc-photo-match-value' : ''}>${escapeShareHtml(displayValue(value))}</span></div>`;
-            const rowNoteClass = requestNote ? 'request-desired-cell--wide request-desired-cell--row-note-data' : 'request-desired-cell--wide';
-            const managerSubmittedInfoHtml = isManagerApprovalDetail ? `<div class="request-desired-grid mt-2">
-                ${cell('Submitted Spec', managerSubmittedSpec || desiredSpec)}
-                ${cell('Submitted Caliper', managerSubmittedCaliper || desiredCaliper)}
-                ${cell('Loc Match %', managerLocMatchPercent || 'N/A')}
-                ${cell('Loc Photo Match', managerLocMatchQty)}
-                ${cell('AV Note', managerAvNote || 'N/A', 'request-desired-cell--wide')}
-                ${cell('Pick Note', managerPickNote || 'N/A')}
-                ${cell('Comments', managerComments || 'N/A')}
-            </div>` : '';
-            panel.innerHTML = `<div class="request-desired-summary">
-                <div class="request-desired-chips">${chip('Pri', priorityValue)}${chip('On hand', ptrValue)}${chip('Review', ptrReviewedValue)}${chip('Available', ptrAvailableValue)}${chip('Open Stock', sLtsValue)}${chip('Qty', requestQty || '0')}${reserveChip}</div>
-                <div class="request-desired-grid">
-                    ${cell('Sales Rep', salesRepName || 'Unknown Rep')}
-                    ${cell('Customer / Consignee', customerConsignee || 'Unknown Customer')}
-                    ${cell('Row Note', requestNote || 'N/A', rowNoteClass)}
-                    ${cell('Required Spec', desiredSpec)}
-                    ${cell('Required Caliper', desiredCaliper)}
-                </div>
-                ${managerSubmittedInfoHtml}
-            </div>`;
-            panel.classList.remove('hidden');
-        }
-
         /* Request snapshot and header live in assets/request-detail-summary.js. */
 
         function buildRequestOpenInfoCardFromValues(config = {}) {
@@ -86058,6 +85889,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         }
 
         function canCurrentUserSeeRequestRepFolder(repName = '') {
+            if (isBloomscapesDriveTour()) return effectiveSalesRepMatches(repName);
             const roleAccess = getRoleAccessState();
             const hasGlobalRequestAccess = canUseGlobalRequestAccess();
             const isCsrScopedUser = !!(roleAccess.isSalesAssistant && !roleAccess.isAdmin && !hasGlobalRequestAccess);

@@ -137,10 +137,10 @@ function canDisplayNavigationView(viewId = '', userOverride = '') {
     if (window.__agdataSessionBoundary === true || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return false;
     const identity = getNavigationVisibilityIdentity(userOverride);
     if (!identity || !view || ['crop-roll', 'manager-crop-roll'].includes(view)) return false;
-    if (view === 'shipping') return (!userOverride || userOverride === currentUser) && canOpenPhShipping();
     const areaAllowed = typeof resolveBloomscapesAreaNavigation === 'function' && (!userOverride || userOverride === currentUser)
         ? resolveBloomscapesAreaNavigation(view) : null;
     if (areaAllowed !== null) return areaAllowed && navigationPreferencesAllowed(view, true);
+    if (view === 'shipping') return (!userOverride || userOverride === currentUser) && canOpenPhShipping();
     if (view === 'inventory-office') return canAccessView('moves', userOverride);
     if (['messages','push-to-talk'].includes(view)) return canOpenCommunicationView(view,userOverride);
     if (isBloomscapesDockRoute(view)) return canOpenBloomscapesDocksWorkspace(view,userOverride);

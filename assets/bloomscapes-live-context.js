@@ -91,26 +91,22 @@ function buildDockWorkflowSideBindings(api, array, read) {
     };
 }
 
+/** @returns {object} Current authorized live synchronization context. */
 function getProductionLiveSyncContext() {
     const accessReady = appAccessSnapshotState.status === 'ready' && !appAccessSnapshotState.stale
         && appAccessSnapshotState.username === getRequestCapabilityUsernameKey(currentUser);
     const visible = !document.hidden && !productionLiveSyncNavigation.signal.aborted
         && (accessReady || hasRetainedAuthenticatedAppAccess())
         && document.body.classList.contains('role-access-ready');
-    if (!canUseProductionLiveSync()) return observeHlOrderVerificationContext({ scope: '', visible, online: navigator.onLine !== false, adapters: [] });
+    if (!canUseProductionLiveSync()) return unconfiguredProductionLiveContext(visible);
     const context = getProductionLiveSyncSideContext();
+    if (isSalesRepStaffSyncExcluded(context.view)) return unconfiguredProductionLiveContext(visible);
     const pagedSurface = getActiveManagerReportPageSurface(context.view);
     if (pagedSurface && useManagerReportPages(pagedSurface)) context.pagedReportSurface = pagedSurface;
     if (context.view === 'sales-inventory') context.pagedReportSurface = 'inventory-hub';
     const registry = window.AgMetricLiveSyncRegistry;
     const view = registry.views[context.view] ? context.view : 'home';
-    context.scope = JSON.stringify([nativeAuthProfile.id, currentUser, currentRole, getCurrentLoginCacheScopeKey(),getBloomscapesFarm()]);
-    context.authenticated = nativeAuthSessionActive === true && nativeAuthSessionUserId === nativeAuthProfile.id;
-    context.accessDenied = hasConfirmedCurrentAccountRevocation();
-    context.accessDeniedConfirmed = context.accessDenied;
-    context.readIdentity = getSupabaseReadIdentityScope();
-    context.dataPermissionVersion = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
-    context.dataPermissionSnapshotFresh = accessReady;
+    attachProductionLiveIdentity(context,accessReady);
     if (!productionLiveSyncSideAdapters) productionLiveSyncSideAdapters = createProductionLiveSyncSideAdapters();
     if (view==='docks') context.docksVisit = currentDocksReadVisit();
     const foregroundContext = { ...context, surfaces: context.surfaces.filter(id => !id.startsWith('badge:')) };
@@ -140,6 +136,40 @@ function getProductionLiveSyncContext() {
     return observeHlOrderVerificationContext({ ...foregroundContext, progressive, previewAdapterIds, scope: context.scope, viewKey: JSON.stringify([view, foregroundContext.surfaces, productionLiveSyncNavigationGeneration, view === 'av' ? activeAVTab : null]), visible, online: navigator.onLine !== false,
         adapters:context.docksVisit ? bindDocksAdapterVisit(adapters,context.docksVisit) : adapters,
         backgroundAdapters:context.docksVisit ? bindDocksAdapterVisit(backgroundAdapters,context.docksVisit) : backgroundAdapters });
+}
+
+function unconfiguredProductionLiveContext(visible) {
+    return observeHlOrderVerificationContext({scope:'',visible,online:navigator.onLine !== false,adapters:[]});
+}
+
+function attachProductionLiveIdentity(context,accessReady) {
+    context.scope = JSON.stringify([nativeAuthProfile.id,currentUser,currentRole,getCurrentLoginCacheScopeKey(),getBloomscapesFarm()]);
+    context.authenticated = nativeAuthSessionActive === true && nativeAuthSessionUserId === nativeAuthProfile.id;
+    context.accessDenied = hasConfirmedCurrentAccountRevocation();
+    context.accessDeniedConfirmed = context.accessDenied;
+    context.readIdentity = getSupabaseReadIdentityScope();
+    context.dataPermissionVersion = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
+    context.dataPermissionSnapshotFresh = accessReady;
+}
+
+function isSalesRepStaffSyncExcluded(view) {
+    if (typeof salesRepOperationalRouteDenied === 'function' && salesRepOperationalRouteDenied(view)) return true;
+    return view === 'docks' && typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour();
+}
+
+/** @param {string} viewId Active realtime view. @returns {boolean} Whether direct table subscriptions are permitted. */
+function shouldUseDirectTableRealtimeForView(viewId = '') {
+    const view = resolveRealtimeContextViewId(viewId || activeRealtimeContextViewId || activeRealtimeViewId || 'home');
+    if (isSalesRepStaffSyncExcluded(view)) return false;
+    if (!APP_LIVE_EVENTS_ENABLED || !isQuotaSafeRealtimeMode()) return true;
+    return QUOTA_SAFE_DIRECT_REALTIME_VIEW_IDS.has(view);
+}
+
+/** @param {string} viewId Active realtime view. @returns {boolean} Whether app event subscriptions are permitted. */
+function shouldUseAppLiveEventsRealtime(viewId = '') {
+    if (!APP_LIVE_EVENTS_ENABLED || !isQuotaSafeRealtimeMode()) return false;
+    const view = resolveRealtimeContextViewId(viewId || activeRealtimeContextViewId || activeRealtimeViewId || 'home');
+    return !isSalesRepStaffSyncExcluded(view) && !['chat','communication','department-calendar'].includes(view);
 }
 
 
@@ -209,6 +239,7 @@ function missingBackgroundLiveAdapter(background,foregroundIds,id) {
     return !foregroundIds.has(id) && !background.some(adapter=>adapter.id===id);
 }
 
+/** @param {string} key Dataset key. @param {string} requestedMode Projection to read. @param {object} stageOptions Authorized loading options. @returns {object} Dataset adapter. */
 function createProductionCoreLiveAdapter(key, requestedMode = 'browse', stageOptions = {}) {
     // AV is a projection of the same all-season master already needed by
     // its joined views. Read it once, then derive AV in processAndLoadData.

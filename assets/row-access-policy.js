@@ -158,6 +158,7 @@ function ownsExactRequestWorkRow(identity, item) {
 
 /** @param {object|null} [item] Request or Suspend row. @param {string} [action] Requested evidence action. @returns {boolean} Whether the current account may perform it. */
 function canCurrentUserWorkRequestItem(item = null, action = 'edit') {
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
     const actionKey = String(action || 'edit').trim().toLowerCase();
     if (!item || (item.REQUEST_HISTORY && actionKey !== 'queued-photo')) return false;
     const capability = actionKey === 'queued-photo' ? 'photo' : actionKey;
@@ -175,6 +176,7 @@ function canCurrentUserWorkRequestItem(item = null, action = 'edit') {
 
 /** @param {string} prefix Detail field prefix. @param {object} item Exact evidence row. @param {string} [sourceView] Originating view. @returns {boolean} Whether the editor may modify this evidence. */
 function canEditEvidenceWorkflow(prefix, item, sourceView = '') {
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
     const source = String(sourceView || activeDetailSourceView || lastView || '').trim().toLowerCase();
     const av = ['av','av-photo'].includes(source);
     if (av && globalThis.__agdataAvKioskState?.active === true) return false;
@@ -185,7 +187,9 @@ function canEditEvidenceWorkflow(prefix, item, sourceView = '') {
 
 /** @param {object} item Exact evidence row. @param {object|null} options Publication context. @returns {boolean} Whether the command is authorized for publication. */
 function canPublishRowEvidenceCommand(item, options) {
-    if (options?.receipt || options?.seasonSalesOffice) return true;
+    if (options?.receipt) return true;
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
+    if (options?.seasonSalesOffice) return true;
     if (options?.requestWork) return canCurrentUserWorkRequestItem(item,requestEvidenceAction(options));
     if (!options || options.suspendCompletionScope) return canCurrentUserWorkRequestItem(item);
     if (['ssn-','lsn-','na-','global-','req-'].includes(options.prefix)) return canEditEvidenceWorkflow(options.prefix,item,options.sourceView);
@@ -200,6 +204,7 @@ function requestEvidenceAction(options) {
 
 /** @param {string} [prefix] Detail field prefix. @param {object|null} [itemOverride] Row to check instead of the active item. @returns {boolean} Whether the detail fields are editable. */
 function canEditRowDetails(prefix = '', itemOverride = null) {
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
     if (!itemOverride && globalThis.isAvDetailReadOnlyContext()) return false;
     const normalizedPrefix = String(prefix || '').trim();
     const item = getEditableDetailItemForPrefix(normalizedPrefix,itemOverride);

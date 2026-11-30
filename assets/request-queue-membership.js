@@ -50,6 +50,10 @@ function renderPendingRequestReceiptSnapshot(rows) {
 
 /** @param {string} [tab] @returns {object} */
 function queueAccessScope(tab = 'suspend-tag') {
+    if (tab === 'pending' && isBloomscapesDriveTour()) {
+        const user = effectiveSalesRepUsername();
+        return {user,all:false,initial:user};
+    }
     const user = normalizeEvalAssignableUser(currentUser).replace(/^nally_aguilar$/, 'nelly_aguilar');
     const access = globalThis.GncUserAccessControl;
     const resolved = access?.resolveUserAccessMatrix(user);
@@ -97,7 +101,21 @@ function getQueueScopeFilter(tab) {
 /** @param {object} row @param {string} [tab] @returns {boolean} */
 function isQueueOwnerVisible(row, tab = isDockSuspendDcRequestMirrorRow(row) ? 'suspend-tag' : 'pending') {
     if (!bloomscapesFarmRowIsVisible(row)) return false;
+    if (tab === 'pending' && isBloomscapesDriveTour()) return effectiveSalesRepOwnsRequest(row);
     return queueOwnerMatchesSelection(row,tab,getQueueScopeFilter(tab),queueAccessScope(tab).exact);
+}
+
+/** @param {string} tab Active queue tab. @param {object[]} items Candidate rows. @returns {void} */
+function renderQueueOwnerFilterPanel(tab, items) {
+    const panel = document.getElementById('request-pending-owner-filter');
+    if (!panel) return;
+    panel.hidden = !['pending', 'suspend-tag'].includes(tab) || !queueAccessScope(tab).all;
+    if (panel.hidden) {
+        panel.innerHTML = '';
+        return;
+    }
+    const id = tab === 'pending' ? 'request-eval-user-filter' : 'request-suspend-tag-assigned-filter';
+    syncRequestChromeMarkup(panel, buildSuspendEvalUserFilter(items, id), requestCategoryToolbarMarkupByNode);
 }
 
 function queueOwnerMatchesSelection(row,tab,selected,exact = false) {

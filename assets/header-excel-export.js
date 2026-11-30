@@ -1,3 +1,4 @@
+/** @param {string} scope Inventory view scope. @returns {string} Filter bar markup. */
 function inventoryExcelBarHtml(scope) {
     const state = getInventoryExcelState(scope);
     const fields = getVisibleInventoryExcelFields(scope);
@@ -25,7 +26,9 @@ function renderInventoryExcelHeader(scope, state, key, label) {
     return '<div class="inventory-excel-field"><span>' + title + '</span>' + trigger + ')">' + summary + '</button></div>';
 }
 
+/** @param {string} view Active route. @returns {function|null} Authorized export command. */
 function getHeaderExcelExportCommand(view) {
+    if (['docks','request'].includes(view) && typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return null;
     if (view === 'av') return exportCurrentAVToExcel;
     if (view === 'drive') return exportCurrentDriveModeToExcel;
     if (view === 'docks') return () => exportOperationalRows('docks');
@@ -45,6 +48,7 @@ function getHeaderExcelExportCommand(view) {
     return getManagerTableExcelCommand();
 }
 
+/** @param {string} view Active route. @returns {void} Synchronizes the shared export control. */
 function syncHeaderExcelExport(view) {
     scheduleAssignedItemsPrewarm();
     syncBloomscapesLegacySubview(view);
@@ -60,6 +64,7 @@ function syncHeaderExcelExport(view) {
     if (view !== 'av') button.removeAttribute('title');
 }
 
+/** @returns {unknown} Result of the active export command. */
 function exportActiveHeaderRows() {
     const view = getCurrentVisibleViewId();
     const command = getHeaderExcelExportCommand(view);
@@ -103,6 +108,7 @@ async function prepareBloomInventoryExport(view, current) {
     return false;
 }
 
+/** @param {string} view Source view. @param {object[]} rows Rendered rows. @param {function|null} compare Optional row order. @returns {void} Retains the scoped export rows. */
 function rememberOperationalExport(view, rows, compare = null) {
     const root = document.getElementById('view-' + view);
     if (!root) return;
@@ -110,6 +116,7 @@ function rememberOperationalExport(view, rows, compare = null) {
 }
 
 function exportOperationalRows(view) {
+    if (typeof isBloomscapesDriveTour === 'function' && isBloomscapesDriveTour()) return false;
     const taskScope = { 'eval-work':'evalwork','location-work':'locationwork',moves:'locationwork',recount:'recount','shear-list':'queueshear' }[activeReqTab];
     if (view === 'request' && taskScope) return exportInventoryExcelScope(taskScope,'Que ' + activeReqTab);
     const current = document.getElementById('view-' + view)?.agdataExport;
@@ -147,6 +154,7 @@ function buildQueueMetricExportColumns(suspend) {
     return labels.map((label, index) => ({ label, value: row => getMetrics(row)[index] || '' }));
 }
 
+/** @param {object} chromeState Active header state. @param {object} mounts Header elements and visibility options. @returns {void} Mounts shared header controls. */
 function mountGlobalHeaderChrome(chromeState, { searchRow, title, searchSlot, inlineTitle, homeIdentityOnly, keepSearchMounted }) {
     const headerUser = document.getElementById('header-user');
     const headerVersion = document.getElementById('header-version');
