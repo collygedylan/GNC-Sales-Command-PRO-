@@ -345,6 +345,7 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
 
 /** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
+    if (!allowsSalesRepHomeTile(view)) return false;
     const personal = typeof bloomscapesPersonalRoute === 'function' ? bloomscapesPersonalRoute(view) : null;
     if (personal !== null) return personal;
     const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();

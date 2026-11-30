@@ -207,7 +207,8 @@ function syncHomeModuleVisibility(access, userOverride, fullVisibility, grid) {
     getHomeModuleRegistry().forEach(module => {
         const tile = document.getElementById(`home-tile-${module.view}`);
         if (!tile) return;
-        const visible = canDisplayNavigationView(module.view, userOverride) && (fullVisibility || !isSalesShellAccess(access));
+        const visible = canDisplayNavigationView(module.view, userOverride) && allowsSalesRepHomeTile(module.view)
+            && (fullVisibility || !isSalesShellAccess(access));
         applyNavigationElementVisibility(tile, visible);
         tile.setAttribute('aria-hidden', String(!visible));
         if (visible) authorized += 1;
@@ -237,7 +238,6 @@ function syncHomeAccountNavigation(grid, authorized) {
     grid.dataset.authorizedModuleCount = '1';
     grid.dataset.renderedModuleCount = '1';
 }
-
 function syncNavigationDisplayStatus(host, message = '') {
     if (!host) return;
     let status = host.querySelector(':scope > [data-navigation-display-status]');
@@ -250,11 +250,9 @@ function syncNavigationDisplayStatus(host, message = '') {
     }
     status.textContent = message;
 }
-
 function syncInitialHomeNavigationVisibility(access, grid) {
     syncHomeModuleVisibility(access, '', hasFullNavigationVisibility(), grid);
 }
-
 function syncNavigationVisibilityUi(access, userOverride, grid) {
     const fullVisibility = hasFullNavigationVisibility(userOverride);
     syncRegisteredNavigationElements(access, userOverride, fullVisibility);
@@ -264,6 +262,23 @@ function syncNavigationVisibilityUi(access, userOverride, grid) {
     applyNavigationElementVisibility(document.getElementById('drawer-bloom-picker-btn'), canDisplayNavigationView('bloom', userOverride));
     if (typeof syncRequestSalesImpactOwnership === 'function') syncRequestSalesImpactOwnership();
     scheduleHomeDashboardFitSettle('role-access-ui');
+}
+function refreshCanonicalAccessNavigation(identity,detail) {
+    refreshNavigationDisplayCache();
+    const self = detail?.self;
+    if (self?.verified && self.profile?.username === identity.username && self.revision !== canonicalUserAccessRevision) {
+        canonicalUserAccessRevision = self.revision;
+        void initializeAppAccessSnapshot({ force: true, reason: 'canonical-access-change' }).catch(error => globalThis.GncRuntimeWatchdog?.capture?.(error, 'canonical-access-change'));
+    }
+    syncAuraAfterCanonicalAccess(detail);
+    if (document.getElementById('rep-list-container')) filterRepList('');
+    invalidateRequestViewResolvedCaches();
+    if (isViewVisible('request')) scheduleRequestRender(0, 0, true);
+    applyRolePermissions();
+    updateFooterNavState();
+    promoteNavigationDisplayAfterAccess();
+    if (shouldRedirectForConfirmedViewDenial(getCurrentVisibleViewId())) switchView('home');
+    if (detail?.self?.verified && isBloomscapesDriveTour()) updateGlobalActionBar();
 }
 
 const bloomscapesDormantBodies = new WeakMap();

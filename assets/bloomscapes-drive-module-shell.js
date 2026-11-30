@@ -1,4 +1,6 @@
+const salesRepHomeViews = new Set(['drive', 'av', 'docks', 'historical-requests']);
 const salesRepHiddenRoutes = new Set([
+    'sales', 'sales-office', 'sales-inventory', 'sales-studio', 'sales-marketing-studio',
     'task','tasks','my-tasks','av-blanks','que','queue','request','requests','queue-pending','queue-suspend',
     'suspend','suspend-tag','docks-issues','pull-tags','mistake-fix','traffic-office','shipping','dock-credit-vault','load-maximizer'
 ]);
@@ -6,7 +8,13 @@ const salesRepHiddenRoutes = new Set([
 /** @param {string} view Requested route. @returns {boolean} Whether an operational route is hidden for Sales Reps. */
 function salesRepOperationalRouteDenied(view) {
     const route = String(view || '').trim().toLowerCase();
-    return isBloomscapesDriveTour() && (salesRepHiddenRoutes.has(route) || /^(?:tasks?|que|queue|request):/.test(route));
+    const parent = route.split(/[:/]/, 1)[0];
+    return isBloomscapesDriveTour() && salesRepHiddenRoutes.has(parent);
+}
+
+/** @param {string} view Home tile route. @returns {boolean} Whether the role allows the tile. */
+function allowsSalesRepHomeTile(view) {
+    return !isBloomscapesDriveTour() || salesRepHomeViews.has(view);
 }
 
 /** @returns {string} Username of the effective sales rep, including a named preview. */
@@ -54,7 +62,7 @@ const driveTourModes = new Map([['name', 'Common Name'], ['loc', 'Block / Locati
 const driveTourOptions = new WeakMap();
 /** @returns {boolean} Whether the signed-in user has the sales tour. */
 function isBloomscapesDriveTour() {
-    if (!nativeAuthSessionActive) return false;
+    if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive) return false;
     const role = borrowedHelpPreview()?.role || nativeAuthProfile?.role;
     return ['rep', 'sales_rep'].includes(role);
 }

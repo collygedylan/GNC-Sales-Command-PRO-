@@ -64133,26 +64133,11 @@ function syncDriveReturnedSelectionToolbar() {
             canonicalUserAccessAccount = accountKey;
             access.configure({
                 getSessionIdentity: getCanonicalAccessSessionIdentity,
-                matrixLoader: identity.legacy ? null : () => supabaseClient.from('user_access').select('*').order('username').limit(1000).then(normalizeNavigationAccessRows),
+                matrixLoader: navigationAccessMatrixLoader(identity),
                 repRoster: () => getRequestMappedRepDirectory().options,
                 transport: sendBloomscapesUserAccess,
                 lifecycleTransport: sendBloomscapesUserLifecycle,
-                onChange: detail => {
-                    refreshNavigationDisplayCache();
-                    const self = detail?.self;
-                    if (self?.verified && self.profile?.username === identity.username && self.revision !== canonicalUserAccessRevision) {
-                        canonicalUserAccessRevision = self.revision;
-                        void initializeAppAccessSnapshot({ force: true, reason: 'canonical-access-change' }).catch(() => {});
-                    }
-                    syncAuraAfterCanonicalAccess(detail);
-                    if (document.getElementById('rep-list-container')) filterRepList('');
-                    invalidateRequestViewResolvedCaches();
-                    if (isViewVisible('request')) scheduleRequestRender(0, 0, true);
-                    applyRolePermissions();
-                    updateFooterNavState();
-                    promoteNavigationDisplayAfterAccess();
-                    if (shouldRedirectForConfirmedViewDenial(getCurrentVisibleViewId())) switchView('home');
-                }
+                onChange: detail => refreshCanonicalAccessNavigation(identity,detail)
             });
             if (!identity.legacy) void access.preloadAccessMatrix();
             return access.loadSelf({ force }).catch(() => null);

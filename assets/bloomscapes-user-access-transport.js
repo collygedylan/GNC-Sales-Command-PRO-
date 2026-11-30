@@ -17,6 +17,14 @@ function companyDirectoryRecordFilter(key,id) {
 
 let bloomscapesSelfAccessRequest;
 
+/** @param {object} identity Active account. @returns {Function|null} Staff directory loader. */
+function navigationAccessMatrixLoader(identity) {
+    if (identity.legacy || ['rep','sales_rep'].includes(nativeAuthProfile?.role)) return null;
+    return () => supabaseClient.from('user_access').select('*').order('username').limit(1000)
+        .then(normalizeNavigationAccessRows);
+}
+
+/** @param {object} envelope Access command. @returns {Promise<object>} Canonical access response. */
 function sendBloomscapesUserAccess(envelope) {
     const owner=getCanonicalAccessSessionIdentity();
     if (envelope.operation!=='resolve' || !owner || owner.legacy) {
@@ -38,7 +46,11 @@ function sendBloomscapesUserAccess(envelope) {
 
 async function readBloomscapesSelfAccess(current) {
     if (navigator.onLine===false) throw Object.assign(new Error('Access refresh is offline.'),{code:'USER_ACCESS_UNAVAILABLE'});
-    if (!readCachedNativeAuthSession()) throw nativeAuthReadRetryError();
+    if (!readCachedNativeAuthSession()) {
+        const session = await getNativeAuthSession();
+        if (!current()) throw staleSupabaseReadScopeError();
+        if (!session || !readCachedNativeAuthSession()) throw nativeAuthReadRetryError();
+    }
     const signal=AbortSignal.timeout(4500);
     const result=await getSupabaseBrowserClient().rpc('gnc_get_my_user_access_snapshot').abortSignal(signal);
     if (!current()) throw staleSupabaseReadScopeError();
@@ -55,6 +67,7 @@ async function readBloomscapesSelfAccess(current) {
     return result.data;
 }
 
+/** @param {object} envelope Lifecycle command. @returns {Promise<object>} Confirmed service response. */
 async function sendBloomscapesUserLifecycle(envelope) {
     if (!supabaseClient?.functions?.invoke) throw new Error('User lifecycle service is unavailable.');
     const result=await supabaseClient.functions.invoke('auth-admin',{body:envelope});
@@ -68,6 +81,7 @@ async function sendBloomscapesUserLifecycle(envelope) {
     return result.data;
 }
 
+/** @param {string} username Scope subject. @param {object|null} input Scope update. @returns {Promise<object>} Verified scope. */
 async function requestBloomscapesPersonalScope(username,input=null) {
     const {client,owner}=await requireBloomscapesSession();
     const response=await client.rpc('gnc_user_personal_scope',{p_subject:username,p_input:input});
