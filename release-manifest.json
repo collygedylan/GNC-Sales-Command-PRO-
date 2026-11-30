@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "3b57ac16996087d81604527f5a1386b79aa12a68",
+  "commit": "4312dbd99e0c962e9846b0d4fe6a12de2544d321",
   "release": "AgData v3.1.85",
   "files": [
     {
@@ -205,8 +205,8 @@
     },
     {
       "path": "assets/access-matrix-policy.js",
-      "bytes": 19266,
-      "sha256": "64a98fdd6bde1aacf8bb63f7e11ee7587ccd2dcd6812ce6c775e332dfa0b3b84"
+      "bytes": 19438,
+      "sha256": "46b172fe256f7df1ac58d5beac07a189c229fefe965c916da5532d85542747e6"
     },
     {
       "path": "assets/action-discrepancy-table.js",
@@ -1500,8 +1500,8 @@
     },
     {
       "path": "assets/direct-postgrest-read.js",
-      "bytes": 14285,
-      "sha256": "f01f1781915de472ded7c42997627e875299a1e2bee6acee8f68df150802e731"
+      "bytes": 15384,
+      "sha256": "c64325273ab071410f090904be916a62a6e7c0f8d74bb664448277fbb7ec66a5"
     },
     {
       "path": "assets/dock-dialog-lifecycle.js",
@@ -2035,8 +2035,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9411654,
-      "sha256": "749b849d3c678c7f76c6f782185d86e7e0d6775c81a3c11fd95cf0f0253b03d5"
+      "bytes": 9412215,
+      "sha256": "0755d3fbba6a6d77acb3afb9999e6a652bb868dc59f1101904221a09a04e93cc"
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
@@ -2405,8 +2405,8 @@
     },
     {
       "path": "assets/navigation-visibility.js",
-      "bytes": 24539,
-      "sha256": "04c42cd69b20c0a2bfc839f29b3450a6d47e0943c17c55de8b46edf6119f36db"
+      "bytes": 24944,
+      "sha256": "a0d43e354c1239f978f1afd477a0975fdd9f52ea495c8a2668cc10be36170148"
     },
     {
       "path": "assets/nursery-command-model.js",
@@ -3121,12 +3121,12 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 187,
-      "sha256": "cf7b4e1feea3b0e57e6eb8d467798d88dd53281c77b02e4324bdc2f39f68ca11"
+      "sha256": "0712976474fbd5b95f3a8c1f36bfe3ac3dfcbb1b4a5fa32756258856cdab88b0"
     },
     {
       "path": "deployment.json",
       "bytes": 187,
-      "sha256": "cf7b4e1feea3b0e57e6eb8d467798d88dd53281c77b02e4324bdc2f39f68ca11"
+      "sha256": "0712976474fbd5b95f3a8c1f36bfe3ac3dfcbb1b4a5fa32756258856cdab88b0"
     },
     {
       "path": "deployments/1535a57a1b93d94233889de51294f41bcb3b4858.json",
@@ -3157,6 +3157,11 @@
       "path": "deployments/41f247ec10ff16ef5fa965ac70ad4197cbcb0ff2.json",
       "bytes": 187,
       "sha256": "bbcc0f11a86c26e66b238c738a3acf22561da7db4f51fb08e14290c0cc931f0a"
+    },
+    {
+      "path": "deployments/4312dbd99e0c962e9846b0d4fe6a12de2544d321.json",
+      "bytes": 187,
+      "sha256": "0712976474fbd5b95f3a8c1f36bfe3ac3dfcbb1b4a5fa32756258856cdab88b0"
     },
     {
       "path": "deployments/7a1dd26412abae5868aa9020154c43db3b1a80d6.json",
@@ -3211,7 +3216,7 @@
     {
       "path": "index.html",
       "bytes": 342131,
-      "sha256": "67001684a6c0f3a4fe2f0e2933babc7f3526f78892a36b571a24c81c9d625230"
+      "sha256": "0dbbfb7fe7c82e287b6953703f07afc56fd579ca6946f7e51b93f10e535cedff"
     },
     {
       "path": "manifest.json",
@@ -3366,7 +3371,7 @@
     {
       "path": "sw.js",
       "bytes": 38003,
-      "sha256": "3ee22eddbd30a54472282324409d82932727236bd105d7443b874ad69f8bbf59"
+      "sha256": "d6313b9de8acc377add6a66e4aa249d0c0c1d59798d8fa1b25bbefa53fc9ca04"
     },
     {
       "path": "utils/auraIntentParser.js",
@@ -3426,12 +3431,12 @@
     {
       "path": "version-parity.json",
       "bytes": 132,
-      "sha256": "5cee62982d49b6f69efde5734c785a89aa7d32ea7710afc8747dfe63a70aabc0"
+      "sha256": "0dea751195786f5acecbd25bc573b5f03a8ab85dfea326d9fc0e28b6a1a0c4e0"
     },
     {
       "path": "version.json",
       "bytes": 134,
-      "sha256": "965ce38254997658f57c94bee04633164c99303c7ee15b3ddf1787f434934eb4"
+      "sha256": "478cb7a42e51323f43cc71b6a102a84e4b13eece43138ff5e608478e9ff9f8a0"
     }
   ],
   "sourceInputs": {
@@ -3441,6 +3446,6 @@
       "v2": 84,
       "assets": 723
     },
-    "sha256": "3c1499e33e6a058e819093e677030bdabfc295f77d7ab03dcb36831a84ec2079"
+    "sha256": "f21fee11ac11729ff3ace1fbf16be9cc900254055b507257b5063835d3fb6923"
   }
 }

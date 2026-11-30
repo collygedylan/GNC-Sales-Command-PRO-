@@ -207,7 +207,9 @@ function isBloomscapesLeadershipRole(role) {
 /** @param {string} view Requested route. @param {object|null} preview Effective access lens. @returns {boolean} Whether leadership access applies. */
 function canOpenBloomscapesHomeLeadership(view, preview = borrowedHelpPreview()) {
     const role = preview?.role ?? nativeAuthProfile?.role;
-    if (!nativeAuthSessionActive || !nativeAuthProfile?.id || !isBloomscapesLeadershipRole(role)) return false;
+    const office = globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow')
+        && ['data-entry','data-entry-supervisor'].includes(role);
+    if (!nativeAuthSessionActive || !nativeAuthProfile?.id || !(office || isBloomscapesLeadershipRole(role))) return false;
     if (!['borrowed-work','time-cards'].includes(view)) return false;
     return preview ? preview.borrowed === true : getBloomscapesAllowedFarms().includes(getBloomscapesFarm());
 }

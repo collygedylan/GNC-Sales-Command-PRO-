@@ -127,6 +127,12 @@ function verifyTableSnapshot(rows,total) {
     }
 }
 
+/**
+ * @param {Function} send Authorized HTTP request.
+ * @param {object} headers Current native authorization headers.
+ * @param {AbortSignal} signal Caller cancellation signal.
+ * @returns {Promise<Response>} Response for the same account and permission epoch.
+ */
 async function sendPassiveNativeRead(send, headers, signal) {
     const owner = getSupabaseReadIdentityScope();
     const epoch = nativeAuthRecoveryEpoch;
@@ -152,6 +158,21 @@ function getPassiveNativeReadPermissionVersion() {
     return typeof appAccessSnapshotState === 'undefined' ? '' : appAccessSnapshotState.snapshot?.dataPermissionVersion || '';
 }
 
+function decodeDirectReadBody(text, headers, columns) {
+    if (!text) return [];
+    if (!columns || !String(headers?.get?.('Content-Type') || '').toLowerCase().includes('text/csv')) return JSON.parse(text);
+    const range = headers.get('Content-Range');
+    if ((text === '\n' || text === '\r\n') && (range === '*/*' || range === '*/0')) return [];
+    return window.AgMetricInventoryList.decodeCsvRows(text, columns);
+}
+
+/**
+ * @param {string} table Operational relation.
+ * @param {string} queryString PostgREST projection and filters.
+ * @param {object} options Page count, format and cancellation options.
+ * @param {boolean} allowAnonFallback Whether this relation permits public reads.
+ * @returns {Promise<object|null>} Authorized rows, count and authentication source.
+ */
 async function fetchDirectPostgrestReadPage(table, queryString = '', options = {}, allowAnonFallback = false) {
     const safeTable = normalizeAppTableName(table);
     const authenticatedOnlyTable = ['ph_itemcode_default_owners', 'ph_requests_pending', 'ph_active_request', 'ph_active_suspend', 'ph_request_queue_live_rows', 'ph_active_request_live_rows'].includes(safeTable) || safeTable === 'ph_master_inventory'
@@ -185,16 +206,18 @@ async function fetchDirectPostgrestReadPage(table, queryString = '', options = {
     const response = nativeHeaders ? await sendPassiveNativeRead(send,nativeHeaders,opts.signal) : await send();
     if (!response.ok) throw Object.assign(await createSupabaseReadResponseError(response, 'Supabase direct read failed'),
         {tableName:safeTable,status:response.status});
-    let rows = response.__gncValidatedData;
-    if (!Array.isArray(rows)) {
-        const text = await response.text();
-        rows = text ? inventoryCsvColumns && String(response.headers?.get?.('Content-Type') || '').toLowerCase().includes('text/csv')
-            ? window.AgMetricInventoryList.decodeCsvRows(text, inventoryCsvColumns) : JSON.parse(text) : [];
-    }
+    const rows = Array.isArray(response.__gncValidatedData) ? response.__gncValidatedData
+        : decodeDirectReadBody(await response.text(), response.headers, inventoryCsvColumns);
     if (!Array.isArray(rows)) throw new Error(`${safeTable} returned an invalid row response; previous verified data was retained.`);
     return { rows, total: parseSupabaseContentRangeTotal(response), authSource: nativeHeaders ? 'native' : 'anon' };
 }
 
+/**
+ * @param {string} table Operational relation.
+ * @param {string} query PostgREST selection.
+ * @param {object} options Request deadline and cancellation options.
+ * @returns {Promise<Array>} Rows from the deduplicated read.
+ */
 async function readLegacySupabaseRows(table, query, options) {
     const readKey = `legacy:${table}:${String(query || '').trim()}`;
     try {
