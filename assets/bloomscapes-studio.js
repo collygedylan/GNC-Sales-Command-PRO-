@@ -197,8 +197,9 @@ let bloomscapesStudioEntry = '';
 /** @param {string} phase Optional work type.
  * @returns {unknown} Studio navigation result. */
 function openBloomscapesFieldWorkStudio(phase='') {
-    const parkHillStudio=typeof canBuildPhOrderPullWork==='function' && canBuildPhOrderPullWork()
-        && canUseBloomscapesWorkStudio();
+    const productionStudio=globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow') && getBloomscapesFarm()==='10-PH';
+    const parkHillStudio=canUseBloomscapesWorkStudio()
+        && (productionStudio || typeof canBuildPhOrderPullWork==='function' && canBuildPhOrderPullWork());
     return switchView('field-work-studio',{studioPhase:phase,parkHillStudio});
 }
 

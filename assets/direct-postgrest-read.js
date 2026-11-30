@@ -158,11 +158,15 @@ function getPassiveNativeReadPermissionVersion() {
     return typeof appAccessSnapshotState === 'undefined' ? '' : appAccessSnapshotState.snapshot?.dataPermissionVersion || '';
 }
 
+/** @param {string} text CSV response body. @param {string|null} range HTTP Content-Range. @returns {boolean} Whether PostgREST confirmed an empty CSV page. */
+function isEmptyInventoryCsvPage(text, range) {
+    return (text === '\n' || text === '\r\n') && (range === '*/*' || range === '*/0');
+}
+
 function decodeDirectReadBody(text, headers, columns) {
     if (!text) return [];
     if (!columns || !String(headers?.get?.('Content-Type') || '').toLowerCase().includes('text/csv')) return JSON.parse(text);
-    const range = headers.get('Content-Range');
-    if ((text === '\n' || text === '\r\n') && (range === '*/*' || range === '*/0')) return [];
+    if (isEmptyInventoryCsvPage(text, headers.get('Content-Range'))) return [];
     return window.AgMetricInventoryList.decodeCsvRows(text, columns);
 }
 
