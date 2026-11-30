@@ -157,7 +157,6 @@ function hydrateDeferredCardPhotoFallbackBatch(images, roots) {
     batch.forEach(img => hydrateDeferredCardPhoto(img));
     if (batch.some(img => img.dataset.photoHydrated === '1')) continuePendingDeferredCardPhotos(roots, delay);
 }
-
 function resolveDeferredPhotoSources(img) {
     const source = String(img.dataset.src || '').trim();
     if (!source) return {};
@@ -170,7 +169,8 @@ function resolveDeferredPhotoSources(img) {
         if (slot?.publicPreviewReady && slot.publicUrl) return {src:normalizeStoragePublicUrl(slot.publicUrl),fallbackSrc:local};
         return {src:local};
     }
-    return {src,fallbackSrc:getDeferredCardPhotoFallbackSrc(src)};
+    const fallbackSrc = img.dataset.photoUrl ? normalizeStoragePublicUrl(img.dataset.photoUrl) : getDeferredCardPhotoFallbackSrc(src);
+    return {src,fallbackSrc:fallbackSrc === src ? '' : fallbackSrc};
 }
 /** Resolve the AV content root to use for thumbnail hydration. @param {Element|Document} root @returns {Element|Document} */
 function getAvCardPhotoHydrationScope(root = document) {

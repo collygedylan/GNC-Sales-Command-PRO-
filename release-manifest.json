@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "f1afd964c784c3ad0b82fd865ae255c41ed5885c",
+  "commit": "55db64b3c9f11d71e957087cad38abf507c167f0",
   "release": "AgData v3.1.85",
   "files": [
     {
@@ -1450,8 +1450,8 @@
     },
     {
       "path": "assets/deferred-card-photo-queue.js",
-      "bytes": 12094,
-      "sha256": "b31a11821d4e9d1a54142b2d1815390b283ab48025d5dd1a3d6e77502fbc0238"
+      "bytes": 12230,
+      "sha256": "91b0a8a63eba31e1205d117f90fd1555d7c4876ddabc10c102246f59a822ff00"
     },
     {
       "path": "assets/detail-av-note-picker.js",
@@ -1990,8 +1990,8 @@
     },
     {
       "path": "assets/inventory-photo-domain.js",
-      "bytes": 20107,
-      "sha256": "21d5386bd34aaef49c701982a595222f7e69a209d535add484d5c8d09291ba74"
+      "bytes": 19982,
+      "sha256": "201c281185c09cab12b3c02a7a956c43c1efddf2486827e1acc8cae4c114a73b"
     },
     {
       "path": "assets/inventory-photo-modal.js",
@@ -2035,8 +2035,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9414607,
-      "sha256": "5b557622491f4fafc00034350699d359b6bf7b77878640e9752708e12f4bac88"
+      "bytes": 9414557,
+      "sha256": "9a1716319184a69a3212fb889baaa95520197be80c5feb5b5fe56e427cc24b78"
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
@@ -2050,8 +2050,8 @@
     },
     {
       "path": "assets/live-app-update.js",
-      "bytes": 25913,
-      "sha256": "3beffd5b82ae261c8e4290120be8f83793885df52242f2d1aa9ee0f77b8bdbd7"
+      "bytes": 25520,
+      "sha256": "4bb5eec759e22124b4cafdd3a0f31ca5f5b52dab81e665286c609cbee869c27b"
     },
     {
       "path": "assets/live-sync-adapters.js",
@@ -2575,8 +2575,8 @@
     },
     {
       "path": "assets/preboot-recovery.js",
-      "bytes": 6362,
-      "sha256": "0d9716b98615ce0136cd0cff59b1f9a2a0a68c00f45675df8151ff66da07a26e"
+      "bytes": 6241,
+      "sha256": "91de10dda16c4b79e1dab737a7f29a34dd5d73121a671a6ef983e041e65946a9"
     },
     {
       "path": "assets/prod-shadow-transport.js",
@@ -3121,12 +3121,12 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 187,
-      "sha256": "ac1f5a33695dede8ba4b74866bae5c18b1a571b147e61dc82f4e765692226d41"
+      "sha256": "960e54c75ad1a70141f0416dbc6ad1fff32db6f88231e14ce880f6bfbf8690a5"
     },
     {
       "path": "deployment.json",
       "bytes": 187,
-      "sha256": "ac1f5a33695dede8ba4b74866bae5c18b1a571b147e61dc82f4e765692226d41"
+      "sha256": "960e54c75ad1a70141f0416dbc6ad1fff32db6f88231e14ce880f6bfbf8690a5"
     },
     {
       "path": "deployments/1535a57a1b93d94233889de51294f41bcb3b4858.json",
@@ -3172,6 +3172,11 @@
       "path": "deployments/45e86d7ca142eabfe83ec4edc077f2c2a05f54b6.json",
       "bytes": 187,
       "sha256": "72a0b6f2d648195632d45e60b5461f6af48e0aa446626c295b239ca08bb3b742"
+    },
+    {
+      "path": "deployments/55db64b3c9f11d71e957087cad38abf507c167f0.json",
+      "bytes": 187,
+      "sha256": "960e54c75ad1a70141f0416dbc6ad1fff32db6f88231e14ce880f6bfbf8690a5"
     },
     {
       "path": "deployments/7a1dd26412abae5868aa9020154c43db3b1a80d6.json",
@@ -3256,7 +3261,7 @@
     {
       "path": "index.html",
       "bytes": 342148,
-      "sha256": "69d5a723d36f2fbd3d5de19bd552db7e239e7a75b4d962ed0f10817ae77b562a"
+      "sha256": "cc47183c119b181cb4a49df24944e22b781716381054532d6a3a0ce13ae750b5"
     },
     {
       "path": "manifest.json",
@@ -3411,7 +3416,7 @@
     {
       "path": "sw.js",
       "bytes": 37842,
-      "sha256": "2fb6b4804283e339cc7a12cb0df1a1c4b9cce5927e54f9e0fbde1001b761ffe5"
+      "sha256": "aee51b9b0c87eb9eafc3af1b8ad86d4abdba6d7123f06adbee8f0ad9ab1dd31e"
     },
     {
       "path": "utils/auraIntentParser.js",
@@ -3471,12 +3476,12 @@
     {
       "path": "version-parity.json",
       "bytes": 132,
-      "sha256": "87b28687466d60f8b84500036a626c940d6bd94fc922361a0615220a858c5669"
+      "sha256": "da86a87bfddb8b5631a7605f636d699be8772d71805aa150744737340018550b"
     },
     {
       "path": "version.json",
       "bytes": 134,
-      "sha256": "2e407c5f1182ccce00268af903b91f39cfdaf429fcff6e1f24b0bcafe190b291"
+      "sha256": "d95efcbb4952384ee5b38f59949c9ee15d32a686fcc236d9382782ff04cd9438"
     }
   ],
   "sourceInputs": {
@@ -3486,6 +3491,6 @@
       "v2": 84,
       "assets": 723
     },
-    "sha256": "ab3509bd7b5e4a4a7883a6e6782313495aa3445e743c7406f5f2344f7c05f03b"
+    "sha256": "f0f6e2ba0509fd7bc8109b89c2c36eda4d34c4a015d5c4e052bb03e5392fb5df"
   }
 }

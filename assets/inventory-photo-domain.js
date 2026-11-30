@@ -117,11 +117,8 @@ async function uploadRowPhotoAttachment(job) {
     });
     acceptQueuedRowPhotoUpload(job, uploaded);
     if (!uploaded.thumbnailUploads) return;
-    job.thumbnailSettlement = uploaded.thumbnailUploads.then(results => {
-        if (results.some(result => result.status === 'rejected')) {
-            globalThis.reportHandledRuntimeIssue?.('uploadRowPhotoAttachment','PHOTO_THUMBNAIL_UPLOAD_FAILED');
-        }
-    });
+    // Thumbnail failures can use the confirmed original without failing the publication.
+    job.thumbnailSettlement = uploaded.thumbnailUploads;
     registerPendingPhotoUpload(job.item,job.prefix,job.thumbnailSettlement,true);
     if (detailPhoto) globalThis.protectCameraPhotoUpload?.(job.thumbnailSettlement);
 }
