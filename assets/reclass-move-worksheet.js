@@ -67,6 +67,11 @@ function validateReclassMoveLineages(moves) {
     }
 }
 
+/**
+ * @param {object} payload Inquiry payload.
+ * @param {object|null} state Worksheet state.
+ * @returns {object|null} Source-bound stock command.
+ */
 function buildInventoryReclassMoveCommand(payload = {}, state = null) {
     const overlays = Array.isArray(payload.rowOverlays) ? payload.rowOverlays : [];
     const entries = Array.isArray(state && state.inquiryModel && state.inquiryModel.locationRows) ? state.inquiryModel.locationRows : [];
@@ -93,11 +98,20 @@ function buildInventoryReclassMoveCommand(payload = {}, state = null) {
     return { commandId, expectedRevision, moves, reclassExplanations: payload.reclassExplanations || {} };
 }
 
+/**
+ * @param {object} row Physical inventory row.
+ * @returns {string} Destination season key.
+ */
 function reclassStockSeason(row) {
     const lot = String(row && (row.LOTCODE ?? row.lotcode) || '').trim();
     return (lot.match(/\.([A-Z][0-9]?)$/i)?.[1] || String(row && (row.SEASON ?? row.season) || '')).trim().toUpperCase();
 }
 
+/**
+ * @param {object|null} state Worksheet state.
+ * @param {object|null} command Pending stock command.
+ * @returns {object|null} Projected worksheet and source IDs.
+ */
 function buildOptimisticInventoryReclassMoveModel(state = null, command = null) {
     const model = state && state.inquiryModel;
     if (!model || !Array.isArray(model.rows) || !command) return null;
@@ -161,13 +175,9 @@ function applyReclassWorksheetMove(context, move, moveIndex) {
 function applyReclassWorksheetTarget(context, source, moveIndex, line) {
     const { quantity, destinationSeason: season } = line;
     const location = line.destinationLocation || source.locationcode || source.LOCATIONCODE;
-    const { rows, command, stockDeltas, seasonOpenStocks, salesYear, currentYear, currentSeason, stockKey, currentTargetPools, physicalSeasonKeys, effective, lineageKey } = context;
+    const { rows, command, stockDeltas, seasonOpenStocks, salesYear, currentYear, currentSeason, stockKey, currentTargetPools, physicalSeasonKeys, effective } = context;
     const targetLot = reclassDestinationLot(source, season);
-    const targetKey = lineageKey({ ...source, locationcode: location }, targetLot);
-    const targetIndexes = [];
-    rows.forEach((row, index) => { if (lineageKey(row) === targetKey) targetIndexes.push(index); });
-    if (targetIndexes.length > 1) throw new Error('The destination inventory row is ambiguous. Refresh the worksheet before moving stock.');
-    const targetIndex = targetIndexes.length ? targetIndexes[0] : -1;
+    const targetIndex = findReclassWorksheetTarget(context, source, location, targetLot);
     const current = targetIndex >= 0 ? rows[targetIndex] : null;
     const targetOnHand = parseAppNumber(current && (current.PTRONHAND ?? current.ptronhand));
     const targetAvailable = parseAppNumber(current && (current.PTRAVAILABLE ?? current.ptravailable));
@@ -223,37 +233,25 @@ function refreshReclassWorksheetStock(context) {
     });
 }
 
-function refreshReclassWorksheetLocations(rows) {
-    const locationRows = new Map();
-    rows.forEach(row => {
-        const key = JSON.stringify([String(row.ITEMCODE ?? row.itemcode ?? '').trim().toUpperCase(),
-            String(row.LOCATIONCODE ?? row.locationcode ?? '').trim().toUpperCase()]);
-        if (!locationRows.has(key)) locationRows.set(key, []);
-        locationRows.get(key).push(row);
-    });
-    locationRows.forEach(group => {
-        const quantities = group.map(row => parseAppNumber(row.PTRONHAND ?? row.ptronhand));
-        if (quantities.some(value => value == null)) return;
-        const total = String(quantities.reduce((sum, value) => sum + value, 0));
-        group.forEach(row => { row.LOC_ON_HAND = row.loc_on_hand = total; });
-    });
-}
-
-function projectReclassRowOpenStock(row) {
-    if (!row.__optimisticReclassMove) return;
-    const onHand = parseAppNumber(row.PTRONHAND ?? row.ptronhand);
-    const review = parseAppNumber(row.PTRREVIEWED ?? row.ptrreviewed) ?? 0;
-    const reserves = parseAppNumber(row.RESERVED_QTY ?? row.reserved_qty) ?? 0;
-    if (onHand == null) return;
-    row.OPEN_STOCK = row.open_stock = String(Math.max(0, onHand - review - reserves));
-}
-
+/**
+ * @param {object} row Physical inventory row.
+ * @returns {boolean} Whether the move depleted stock.
+ */
 function isDepletedReclassRow(row) {
     return !!row && !!(row.__optimisticReclassMove || row.reclass_depleted === true || row.RECLASS_DEPLETED === true)
         && parseAppNumber(row.PTRONHAND ?? row.ptronhand) === 0
         && parseAppNumber(row.PTRAVAILABLE ?? row.ptravailable) === 0;
 }
 
+/**
+ * @param {object} rule Action label configuration.
+ * @param {string} normalized Action identifier.
+ * @param {object} proposal Editable action proposal.
+ * @param {string} uid Physical source identity.
+ * @param {object} entry Inquiry row.
+ * @param {object} values Current source values.
+ * @returns {string} Move field markup.
+ */
 function renderArgosReclassMoveProposal(rule, normalized, proposal, uid, entry, values) {
     const originalOh = Number(String(values.ptronhand == null ? '' : values.ptronhand).replace(/,/g, ''));
     const moveUpState = normalized === 'move_up' ? getArgosReclassMoveUpLotState(entry) : null;
@@ -272,4 +270,81 @@ function renderArgosReclassMoveProposal(rule, normalized, proposal, uid, entry, 
             ? '<p class="argos-reclass-action-scope-notice" role="alert">This saved move uses a retired Hold option. Remove and re-add the move, then select On Hold in the action grid.</p>'
             : '<p class="argos-reclass-action-scope-notice" role="note">Use On Hold or Off Hold in the action grid for hold changes.</p>';
     return `<fieldset class="argos-reclass-move-editor" data-reclass-move-action="${normalized}"><legend>${escapeHtml(rule.label)}</legend><div class="argos-reclass-move-heading"><p data-reclass-move-balance title="Open Stock (Max Move Up) is enforced separately from On Hand" data-over-limit="${getArgosReclassMoveBalance(entry).remaining < 0}" role="status">${escapeHtml(getArgosReclassMoveBalanceText(entry))}</p><button type="button" class="argos-reclass-action-btn" onclick="return changeArgosReclassMoveSplit(this,'${normalized}')" ${proposal.splits.length >= 100 ? 'disabled' : ''}>+ Add Split</button></div>${splitRows}${proposal.splits.length > 1 ? `<nav class="argos-reclass-split-pages" aria-label="Move split pages"><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor - 1})" ${splitCursor === 0 ? 'disabled' : ''}>◂ Previous</button><span>Split ${splitCursor + 1} of ${proposal.splits.length}</span><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor + 1})" ${splitCursor === proposal.splits.length - 1 ? 'disabled' : ''}>Next ▸</button></nav>` : ''}${proposal.applyHold ? holdHtml : ''}</fieldset>`;
+}
+
+function reclassPrimaryDestinationRank(row) {
+    const rawPriority = String(row.priority ?? row.PRIORITY ?? '').trim();
+    const priority = /^[0-9]+$/.test(rawPriority) ? BigInt(rawPriority) : 999999n;
+    const onHand = parseAppNumber(row.ptronhand ?? row.PTRONHAND) ?? 0;
+    const uid = String(row.unique_id ?? row.UNIQUE_ID ?? '');
+    return { priority, onHand, uid };
+}
+
+function compareReclassPrimaryDestinations(left, right) {
+    if (left.priority !== right.priority) return left.priority < right.priority ? -1 : 1;
+    if (left.onHand !== right.onHand) return right.onHand - left.onHand;
+    if (left.uid === right.uid) return 0;
+    return left.uid < right.uid ? -1 : 1;
+}
+
+function reclassDestinationWithinReceiptScope(row, source, location) {
+    const field = (value, name) => String(value[name] ?? value[name.toUpperCase()] ?? '');
+    const warehouse = value => field(value, 'warehouse_id') || field(value, 'warehouseid') || field(value, 'warehousei');
+    if (warehouse(row) !== warehouse(source) || field(row, 'contsize') !== field(source, 'contsize')) return false;
+    if (location !== field(source, 'locationcode')) return true;
+    return ['source', 'desigitem', 'desigcust', 'desigloc'].every(name => field(row, name) === field(source, name));
+}
+
+/**
+ * @param {object} context Worksheet rows and match key.
+ * @param {object} source Exact source row.
+ * @param {string} location Destination location.
+ * @param {string} targetLot Destination lot.
+ * @returns {number} Candidate row index, or -1 for a new row.
+ */
+function findReclassWorksheetTarget(context, source, location, targetLot) {
+    const { rows, lineageKey } = context;
+    const targetKey = lineageKey({ ...source, locationcode: location }, targetLot);
+    const indexes = rows.flatMap((row, index) => lineageKey(row) === targetKey ? [index] : []);
+    const isAgMetric = typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-agmetric-shadow');
+    if (!isAgMetric) {
+        if (indexes.length > 1) throw new Error('The destination inventory row is ambiguous. Refresh the worksheet before moving stock.');
+        return indexes[0] ?? -1;
+    }
+    const candidates = indexes.filter(index => reclassDestinationWithinReceiptScope(rows[index], source, location));
+    return candidates.map(index => ({ index, ...reclassPrimaryDestinationRank(rows[index]) }))
+        .sort(compareReclassPrimaryDestinations)[0]?.index ?? -1;
+}
+
+/**
+ * @param {object[]} rows Projected worksheet rows.
+ * @returns {void}
+ */
+function refreshReclassWorksheetLocations(rows) {
+    const locationRows = new Map();
+    rows.forEach(row => {
+        const key = JSON.stringify([String(row.ITEMCODE ?? row.itemcode ?? '').trim().toUpperCase(),
+            String(row.LOCATIONCODE ?? row.locationcode ?? '').trim().toUpperCase()]);
+        if (!locationRows.has(key)) locationRows.set(key, []);
+        locationRows.get(key).push(row);
+    });
+    locationRows.forEach(group => {
+        const quantities = group.map(row => parseAppNumber(row.PTRONHAND ?? row.ptronhand));
+        if (quantities.some(value => value == null)) return;
+        const total = String(quantities.reduce((sum, value) => sum + value, 0));
+        group.forEach(row => { row.LOC_ON_HAND = row.loc_on_hand = total; });
+    });
+}
+
+/**
+ * @param {object} row Projected worksheet row.
+ * @returns {void}
+ */
+function projectReclassRowOpenStock(row) {
+    if (!row.__optimisticReclassMove) return;
+    const onHand = parseAppNumber(row.PTRONHAND ?? row.ptronhand);
+    const review = parseAppNumber(row.PTRREVIEWED ?? row.ptrreviewed) ?? 0;
+    const reserves = parseAppNumber(row.RESERVED_QTY ?? row.reserved_qty) ?? 0;
+    if (onHand == null) return;
+    row.OPEN_STOCK = row.open_stock = String(Math.max(0, onHand - review - reserves));
 }
