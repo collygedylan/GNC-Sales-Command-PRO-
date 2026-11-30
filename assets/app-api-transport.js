@@ -1,12 +1,9 @@
 async function fetchDetachedReclassResponse(url, options, timeoutMs, label) {
     const { signal, ...request } = options;
     if (signal?.aborted) throw Object.assign(new Error(label + ' was not started.'), { code: 'REQUEST_ABORTED' });
-    // Fetch keepalive limits the aggregate outstanding request bodies to 64 KiB.
-    // A large worksheet still uses an independent request and durable replay.
-    const keepalive = new TextEncoder().encode(request.body || '').byteLength <= 60 * 1024;
     let timer;
     try {
-        const response = fetch(url, { ...request, keepalive, referrerPolicy: 'no-referrer' });
+        const response = fetch(url, { ...request, keepalive: false, referrerPolicy: 'no-referrer' });
         const deadline = new Promise((_, reject) => {
             timer = setTimeout(() => reject(Object.assign(new Error(label + ' confirmation timed out.'),
                 { code: 'TRANSPORT_TIMEOUT', outcomeUncertain: true })), timeoutMs);
@@ -57,10 +54,9 @@ async function fetchTimedTransport(url, options, timeoutMs, photoTimeout, consum
         if (!retainBodyDeadline) deadline.stop();
     }
 }
-
 async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TIMEOUT_MS, label = 'Request', consumeResponse) {
     options = options && typeof options === 'object' ? options : {};
-    options = {...options, method:options.method ?? url?.method, signal:options.signal ?? url?.signal};
+    options = {...options, keepalive:false, method:options.method ?? url?.method, signal:options.signal ?? url?.signal};
     if (isDirectOperationalTransport(url)) options = {...options, cache:'no-store', referrerPolicy:'no-referrer'};
     if (options.signal?.aborted) throw Object.assign(new Error(`${label} cancelled.`), { code: 'REQUEST_ABORTED' });
     const startedView = typeof document !== 'undefined' ? document.body?.dataset?.currentView : '';
@@ -98,7 +94,6 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TI
         throw error;
     }
 }
-
 function createSupabaseTransportClient(sdk, url, key, readAccessToken) {
     const client = sdk.createClient(url, key, {
         global:{fetch:fetchObservedSupabaseRequest},
@@ -146,7 +141,6 @@ async function fetchObservedSupabaseRequest(input, init) {
         throw error;
     }
 }
-
 async function postReclassRecoveryRpc(payload, options, scope, refresh = false) {
     if (scope !== getSupabaseReadIdentityScope() || options.signal?.aborted) throw staleSupabaseReadScopeError();
     const headers = await getNativeAuthRequestHeaders(refresh);

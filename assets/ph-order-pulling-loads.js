@@ -84,8 +84,10 @@ function phSocTripMarkup(stops) {
     const pending = stops.filter(stop=>!mapped.has(stop));
     const stopMarkup = stop=>'<li data-soc-stop data-corridor="'+esc(phRouteNode(stop.locationcode).mainRoad || '')+'">'
         +esc(stop.locationcode)+' · Stop '+esc(stop.stopnumber)+' · '+esc(stop.order_lines)+' lines</li>';
-    return '<details data-soc-trip="'+esc(first.tripnumber)+'"><summary>'+esc(first.tripnumber)+' · Dock '
-        +esc(first.dock)+' · '+stops.reduce((count,row)=>count+row.order_lines,0)+' order lines</summary><ol>'
+    const trip = String(first.tripnumber || '').trim();
+    const label = (trip ? esc(trip)+' · ' : '')+'Dock '+esc(first.dock);
+    const group = JSON.stringify([trip,first.dock]);
+    return '<details data-soc-trip="'+esc(group)+'"><summary>'+label+' · '+stops.reduce((count,row)=>count+row.order_lines,0)+' order lines</summary><ol>'
         +ordered.map(stopMarkup).join('')+'</ol>'+pending.map(stop=>'<p data-soc-location-pending>'+esc(stop.locationcode || 'Location missing')
         +' · Stop '+esc(stop.stopnumber)+' · '+esc(stop.order_lines)+' lines · Location needs confirmation</p>').join('')+'</details>';
 }

@@ -1,4 +1,4 @@
-// AgData source commit: dff7f4212e0dc4a311b351257128309822f497f9
+// AgData source commit: f1afd964c784c3ad0b82fd865ae255c41ed5885c
 const APP_SHELL_BUILD = 'AgData v3.1.85';
 const APP_SHELL_RUNTIME_REVISION = 'cloud-relay-cache-r2';
 const APP_ASSET_VERSION = '3.1.85';
@@ -12,7 +12,7 @@ const APP_SHELL_QUERY_PARAM = 'shellv';
 const APP_SHELL_URL = './index.html?shellv=' + encodeURIComponent(APP_SHELL_BUILD);
 const INSTALL_ASSET_TIMEOUT_MS = 8500;
 const CACHE_VERSION = 'agdata-v3.1.85';
-const CACHE_RUNTIME_REVISION = 'dff7f4212e0dc4a311b351257128309822f497f9';
+const CACHE_RUNTIME_REVISION = 'f1afd964c784c3ad0b82fd865ae255c41ed5885c';
 const CACHE_NAME = CACHE_VERSION + '-' + CACHE_RUNTIME_REVISION;
 const SHELL_FETCH_TIMEOUT_MS = 1200;
 const IMAGE_CACHE_NAME = 'agdata-photo-cache-v1';
@@ -257,7 +257,7 @@ const ASSETS_TO_CACHE = [
   if (!/\.(?:css|js|mjs)(?:\?|$)/i.test(asset)) return asset;
   const revision = new URL(asset, 'https://cache.invalid/').searchParams.get('v') || '';
   const version = revision.startsWith(APP_ASSET_VERSION + '.') ? revision : APP_ASSET_VERSION;
-  return asset.split('?')[0] + '?v=' + version + '&rev=dff7f4212e0dc4a311b351257128309822f497f9';
+  return asset.split('?')[0] + '?v=' + version + '&rev=f1afd964c784c3ad0b82fd865ae255c41ed5885c';
 });
 const RUNTIME_CACHE_EXTENSION_REGEX = /\.(?:css|js|mjs|json|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
 const CONTENT_VERSION_REGEX = /(?:[._-](?:v?20\d{6,}|[a-f0-9]{8,})[._-]|\/assets\/vendor\/)/i;
@@ -554,10 +554,7 @@ function handleProductionFetch(event) {
   // It must never answer another document navigation with the production shell.
   const descriptor = releaseDescriptorUrl(event.request);
   if (event.request.mode === 'navigate' && !descriptor && !isProductionShellUrl(event.request)) return;
-  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
-    if (event.clientId) event.waitUntil(navigateInactiveClientToCurrentShell(event.clientId, 'inactive-network-activity'));
-    return;
-  }
+  if (descriptor && event.clientId) event.waitUntil(navigateInactiveClientToCurrentShell(event.clientId, 'inactive-network-activity'));
   if (shouldBypassServiceWorkerCache(event.request)) return;
   if (isProductionShellUrl(event.request) || descriptor) {
     event.respondWith(handleShellResourceRequest(event, descriptor));
@@ -580,8 +577,9 @@ function handleProductionFetch(event) {
 }
 
 self.addEventListener('fetch', (event) => {
-  if (isIndependentAppRequest(event.request)) return;
-  if (event.request.mode === 'navigate' || event.request.method !== 'GET') {
+  if (event.request.method !== 'GET' || event.request.keepalive) return;
+  if (new URL(event.request.url).origin !== self.location.origin || isIndependentAppRequest(event.request)) return;
+  if (event.request.mode === 'navigate') {
     handleProductionFetch(event);
     return;
   }
@@ -589,14 +587,7 @@ self.addEventListener('fetch', (event) => {
   // Referrer policy can hide /v2 behind an origin-only referrer. Resolve the
   // actual client before starting any root cache reads/writes for its resources.
   event.respondWith((async () => {
-    if (event.clientId) {
-      try {
-        const client = await self.clients.get(event.clientId);
-        if (!client || !isProductionShellUrl(client.url)) return fetch(event.request);
-      } catch (error) {
-        return fetch(event.request);
-      }
-    }
+    if (!await belongsToProductionShell(event.clientId)) return fetch(event.request);
     let response;
     handleProductionFetch({
       request: event.request,
