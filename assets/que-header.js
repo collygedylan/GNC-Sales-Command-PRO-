@@ -155,6 +155,7 @@ function setQueHeaderSearch(value) {
     const input = document.getElementById('request-search');
     if (input) input.value = value;
     document.getElementById('request-search-clear')?.classList.toggle('hidden', !value);
+    if (activeReqTab === 'projects' && canOpenProjectQueue()) return renderCurrentInventoryProjectQueue();
     const native = document.querySelector('#request-content input[type="search"], #request-content input[placeholder*="Search" i]');
     if (activeReqTab !== 'pending' && native) {
 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(native, value);
@@ -171,13 +172,14 @@ function syncQueHeaderLayout() {
     if (getCurrentVisibleViewId() !== 'request' || !row || !toolbar) return;
     if (toolbar.parentElement !== row) row.prepend(toolbar);
     row.dataset.jobBoardHeader = 'true';
-    if (!bloomscapesJobBoardCategories().length && typeof showLoanOnlyQueControl === 'function') showLoanOnlyQueControl(toolbar);
+    if (!bloomscapesJobBoardCategories().length && !(typeof canOpenProjectQueue === 'function' && canOpenProjectQueue()) && typeof showLoanOnlyQueControl === 'function') showLoanOnlyQueControl(toolbar);
     if (typeof mountBorrowedHelpQueue === 'function') mountBorrowedHelpQueue();
 }
 
 function syncQueCategoryControl(toolbar, counts) {
     const permitted = bloomscapesJobBoardCategories().filter(([tab]) => ['pending','suspend-tag','eval-work'].includes(tab));
-    if (!permitted.length && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) return;
+    const projects = typeof canOpenProjectQueue === 'function' && canOpenProjectQueue();
+    if (!permitted.length && !projects && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) return;
     const categories = permitted.filter(([category]) =>
         typeof allowsBloomscapesAreaSubview !== 'function' || allowsBloomscapesAreaSubview(
             category === 'suspend-tag' ? 'suspend' : category === 'pending' ? 'requests' : 'studio')).map(([category,label]) => ({
@@ -185,6 +187,7 @@ function syncQueCategoryControl(toolbar, counts) {
         label,
         count: bloomscapesWorkKind(category) ? bloomscapesWorkQueueCount(category) : Math.max(0, Number(counts[category]) || 0)
     }));
+    if (projects) categories.push({ key:'projects', label:'PROJECTS', count:getQueueInventoryProjectActiveCount() });
     syncQueCategoryButtons(toolbar.querySelector('.request-category-options'), categories);
 }
 
@@ -203,6 +206,7 @@ function renderRequestCategoryToolbar(counts = null) {
     syncBloomscapesJobBoardToolbar(toolbar);
     toolbar.dataset.toolbarSingleRow = 'true';
     syncQueHeaderLayout();
+    if (typeof canOpenProjectQueue === 'function' && canOpenProjectQueue() && isViewVisible('request')) ensureQueueInventoryProjectsData();
     if (nativeAuthSessionActive && bloomscapesJobBoardCategories().length) void ensureBloomscapesFieldQueue().catch(error=>
         globalThis.reportHandledRuntimeIssue?.('field_work_queue',error.code || 'FIELD_WORK_READ_FAILED'));
     return true;

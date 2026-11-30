@@ -1,3 +1,153 @@
+let projectDispatchDirectory = { scope: '', roster: [], defaults: {}, admin: false };
+
+function isProductionProjectQueue() {
+    return document.documentElement.hasAttribute('data-agmetric-shadow');
+}
+
+/** @returns {boolean} Whether the visible account can enter the Projects queue. */
+function canOpenProjectQueue() {
+    return isProductionProjectQueue() && nativeAuthSessionActive && canAccessView('request') && getBloomscapesFarm() === '10-PH';
+}
+
+function getProjectDispatchDirectory() {
+    return projectDispatchDirectory.scope === getSupabaseReadIdentityScope()
+        ? projectDispatchDirectory : { roster: [], defaults: {}, admin: false };
+}
+
+function installProjectDispatchDirectory(data, scope) {
+    projectDispatchDirectory = {
+        scope, roster: data.dispatch_roster || [], defaults: data.defaults || {}, admin: data.admin === true
+    };
+}
+
+function getProjectDispatchUser() {
+    return String(currentUser || '').toLowerCase();
+}
+
+function projectQueueStatus(project, rows) {
+    if (['COMPLETED', 'completed'].includes(project.status) || (rows.length && rows.every(row => row.status === 'done'))) return 'completed';
+    if (project.status === 'ASSIGNED' || project.assigned_users?.length) return 'assigned';
+    return 'planned';
+}
+
+function projectDispatchIsLead(project) {
+    const { supervisor, foreman } = project.project_meta?.dispatch || {};
+    return getProjectDispatchDirectory().admin || [supervisor, foreman].includes(getProjectDispatchUser());
+}
+
+function projectQueueDefault(projects) {
+    if (!getProjectDispatchDirectory().admin && !projects.some(projectDispatchIsLead)) return 'mine';
+    const hasPlanned = projects.some(project => !isInventoryProjectCompleted(project) && !project.assigned_users.length);
+    return hasPlanned ? 'planned' : 'assigned';
+}
+
+function projectQueueMatches(query, project, rows) {
+    const search = [project.project_name, project.instructions, ...project.assigned_users,
+        ...rows.flatMap(row => [row.commonname, row.itemcode, row.locationcode, row.lotcode])].join(' ').toLowerCase();
+    return query.trim().toLowerCase().split(/\s+/).every(word => search.includes(word));
+}
+
+function resolveProjectDispatchReceipt(receipt, projectId, rowId) {
+    if (receipt?.project?.id !== projectId || !Array.isArray(receipt.rows)
+        || (rowId && !receipt.rows.some(row => row.id === rowId && row.status === 'done' && row.completed_at))) {
+        throw new Error('Project receipt is missing. Retry to confirm the saved work.');
+    }
+    inventoryProjects = [...inventoryProjects.filter(project => project.id !== projectId), receipt.project];
+    inventoryProjectRows = [...inventoryProjectRows.filter(row => row.project_id !== projectId), ...receipt.rows];
+    cacheInventoryProjects();
+}
+
+function renderBloomProjectRouting() {
+    if (!isProductionProjectQueue()) return renderBloomProjectPicker('assignedTo', 'Assigned User', 'QC Team');
+    return '<label>Supervisor<select name="project-supervisor"></select></label>'
+        + '<label>Foreman<select name="project-foreman"></select></label>';
+}
+
+/** @param {HTMLFormElement|null} form @returns {void} */
+function fillBloomProjectRouting(form) {
+    if (!isProductionProjectQueue() || !form) return;
+    const directory = getProjectDispatchDirectory();
+    for (const key of ['supervisor','foreman']) {
+        const select = form.elements.namedItem('project-' + key);
+        if (!select) continue;
+        const prior = select.dataset.loaded === 'true' ? select.value : directory.defaults[key] || '';
+        select.replaceChildren(new Option('Choose ' + key, ''), ...directory.roster.filter(person => person.available)
+            .map(person => new Option(person.name, person.username)));
+        select.value = prior;
+        if (directory.roster.length) select.dataset.loaded = 'true';
+    }
+}
+
+function projectCrewRoster(project) {
+    const route = project.project_meta?.dispatch || {};
+    const leads = new Set([route.supervisor, route.foreman, getProjectDispatchUser()].filter(Boolean));
+    const belongs = person => leads.has(person.supervisor) || leads.has(person.foreman);
+    const available = getProjectDispatchDirectory().roster.filter(person => person.available);
+    return { crew: available.filter(belongs), directory: available.filter(person => !belongs(person)) };
+}
+
+function projectWorkerChoice(person, assigned) {
+    return `<label class="project-check"><input type="checkbox" name="worker" value="${esc(person.username)}"
+        ${assigned.includes(person.username) ? 'checked' : ''}>${esc(person.name)}</label>`;
+}
+
+function renderProjectDispatchForm(project) {
+    const { crew, directory } = projectCrewRoster(project);
+    const assigned = project.assigned_users || [];
+    const list = people => people.map(person => projectWorkerChoice(person, assigned)).join('');
+    return `<details><summary>Assign / Send to Worker</summary>
+        <form data-project-action="assign" data-project-id="${esc(project.id)}">
+            <div class="project-work-field"><strong>Crew</strong>${list(crew) || '<p>No crew matches the directory reporting lines.</p>'}</div>
+            <details><summary>Add from Company Directory</summary>
+                <label class="project-work-field">Search directory<input name="directoryQuery" autocomplete="off"></label>
+                <div data-project-directory>${list(directory)}</div>
+            </details>
+            <label class="project-work-field">Foreman notes<textarea name="notes" maxlength="2000">${esc(project.project_meta?.dispatch?.notes || '')}</textarea></label>
+            <p data-project-command-status role="status"></p><button type="submit">Send to Worker</button>
+        </form></details>`;
+}
+
+function filterProjectDispatchDirectory(input) {
+    const query = input.value.toLowerCase().trim();
+    for (const label of input.form.querySelectorAll('[data-project-directory] label')) {
+        label.hidden = !label.textContent.toLowerCase().includes(query);
+    }
+}
+
+function renderProjectCompletionWorker(project) {
+    const actor = getProjectDispatchUser();
+    if (!projectDispatchIsLead(project)) return '';
+    const options = project.assigned_users.map(worker => {
+        const person = getProjectDispatchDirectory().roster.find(entry => entry.username === worker);
+        return `<option value="${esc(worker)}" ${worker === actor ? 'selected' : ''}>${esc(person?.name || worker)}</option>`;
+    }).join('');
+    return `<label class="project-work-field">Complete on Behalf of Worker
+        <select name="performer" required><option value="">Choose worker</option>${options}</select></label>`;
+}
+
+function renderProjectCompletionQuestions(project, row) {
+    const meta = project.project_meta || {};
+    const saved = row.completion_meta || {};
+    const photo = meta.parameters?.photo || meta.parameters?.photo_required;
+    const marking = row.snapshot_metrics?.marked_with || meta.marked_with || 'N/A';
+    return renderInventoryProjectTaskWork(project, row)
+        + (meta.parameters?.count ? '<label class="project-work-field">How Many Graded Out<input name="qty_graded_out" type="number" inputmode="numeric" min="0" required></label>' : '')
+        + `<label class="project-work-field">Marked with<input name="marked_with" maxlength="200" value="${esc(marking)}"></label>`
+        + '<label class="project-work-field">Worker notes<textarea name="notes" maxlength="4000"></textarea></label>'
+        + (photo ? `<label class="project-work-field">Completion Photo Proof${meta.parameters.photo_required ? ' (required)' : ' (optional)'}
+            <input type="file" name="photo" accept="image/jpeg,image/webp,image/*" ${meta.parameters.photo_required ? 'required' : ''}></label>` : '')
+        + getInventoryProjectCustomDefinitions(project).map(def => renderInventoryProjectCustomAnswer(def, saved.custom_variables?.[def.id])).join('');
+}
+
+function getInventoryProjectCustomDefinitions(project) {
+    const meta=project.project_meta||{};return [...(meta.custom_variables||[]),...(meta.optional_custom_variables||[])];
+}
+function renderInventoryProjectCustomAnswer(def,value='') {
+    const required=def.required!==false?'required':'',name='custom-'+escapeHtml(def.id),v=value??'';
+    const control=def.answer_type==='select'?'<select name="'+name+'" '+required+'><option value="">Choose</option>'+(def.choices||[]).map(choice=>'<option value="'+escapeHtml(choice)+'" '+(v===choice?'selected':'')+'>'+escapeHtml(choice)+'</option>').join('')+'</select>':def.type==='boolean'?'<select name="'+name+'" '+required+'><option value="">Choose</option><option value="true" '+(v===true?'selected':'')+'>Yes</option><option value="false" '+(v===false?'selected':'')+'>No</option></select>':'<input name="'+name+'" type="'+(def.type==='number'?'number':'text')+'" '+(def.type==='number'?'step="any" inputmode="decimal"':'maxlength="1000"')+' '+required+' value="'+escapeHtml(v)+'">';
+    return '<label class="project-work-field"><span>'+escapeHtml(def.label)+(def.required===false?' (optional)':'')+'</span>'+control+'</label>';
+}
+
 const bloomProjectPresets = {
     grading: ['Move to Open Stock Grade', 'Grade the best plants for an Open Stock lot.'],
     discard: ['Cull & Clean Block', 'Record culls and choose how to clear the block.'],
@@ -152,7 +302,7 @@ function renderBloomProjectSchedule(draft) {
     tomorrow.setDate(tomorrow.getDate() + 1);
     return `<div class="project-builder-grid">
         <label>Project Name<input name="projectName" required maxlength="160" value="${esc(bloomProjectDefaultName(draft.preset, draft.rows[0]))}"></label>
-        ${renderBloomProjectPicker('assignedTo', 'Assigned User', 'QC Team')}
+        ${renderBloomProjectRouting()}
         ${bloomProjectSelect('Priority', 'priority', ['Normal', 'High', 'Critical'].map(value => [value, value]))}
         <div class="project-builder-dates">
             <label>Start Date<input name="startDate" type="date" required value="${formatBloomProjectDate(today)}"></label>
@@ -168,7 +318,7 @@ function renderBloomProjectOptions() {
                 ['N/A', 'Red Ribbon', 'Blue Ribbon', 'White Ribbon', 'Yellow Ribbon', 'Pink Ribbon', 'Orange Ribbon', 'Tag / Stake'].map(value => [value, value]),
                 'onchange="this.form.elements[\'task-ribbon\'].value=this.value"')
             + bloomProjectInput('Custom marking', 'task-ribbon', 'N/A'))}
-        ${renderBloomProjectQuestionCard('photo', 'Include Photo Proof on Completion', '<p>Worker may upload a photo when completing.</p>')}
+        ${renderBloomProjectQuestionCard('photo', 'Include Photo Proof on Completion', isProductionProjectQueue() ? bloomProjectSelect('Photo proof', 'completionPhoto', [['optional','Optional'],['required','Required']]) : '<p>Worker may upload a photo when completing.</p>')}
         ${renderBloomProjectQuestionCard('sales', 'For a Sales Rep / Customer / Consignee',
             renderBloomProjectPicker('salesrep', 'Sales Rep Name')
             + renderBloomProjectPicker('customername', 'Customer Name', 'N/A')
@@ -213,6 +363,7 @@ function fillBloomProjectDirectories(draft) {
     setBloomProjectPickerOptions('salesrep', getAllRequestModalRepOptions().map(rep => normalizeRepDisplayOrder(rep.label)));
     setBloomProjectPickerOptions('customername', ['N/A']);
     setBloomProjectPickerOptions('consigneename', ['N/A']);
+    fillBloomProjectRouting(document.querySelector('#bloom-inventory-project-modal form'));
     setBloomProjectPickerOptions('assignedTo', ['QC Team', 'Eval Team', 'Production Team', ...getAssignableAppUserOptions().map(user => user.username)]);
 }
 
@@ -237,7 +388,9 @@ async function openBloomInventoryProject(items, onPartyChange) {
     void Promise.all([ensureRequestRepUserOptionsReady(), ensureAssignableAppUsers()]).then(() => fillBloomProjectDirectories(draft)).catch(() => {});
     ensureQueueInventoryProjectsData();
     void queueInventoryProjectsLoad?.then(() => {
-        if (draft === bloomInventoryProjectDraft && draft.owner === getSupabaseReadIdentityScope()) renderBloomProjectSavedVariables();
+        if (draft !== bloomInventoryProjectDraft || draft.owner !== getSupabaseReadIdentityScope()) return;
+        renderBloomProjectSavedVariables();
+        fillBloomProjectDirectories(draft);
     });
     return false;
 }

@@ -19016,6 +19016,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
         /* @runtime-fragment assets/bloom-cart-persistence.js */
         /* @runtime-fragment assets/bloom-cart-actions.js */
         /* @runtime-fragment assets/bloom-inventory-project.js */
+        /* @runtime-fragment assets/project-dispatch-queue.js */
         /* @runtime-fragment assets/app-update-state.js */
         /* @runtime-fragment assets/app-update-capture.js */
 /* @runtime-fragment assets/app-update-restore.js */
@@ -27041,7 +27042,10 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         }
 
         function getAuthorizedRequestCategories() {
-            return canAccessView('request') ? [...Object.keys(REQUEST_TAB_LABELS).filter(tab => (tab !== 'suspend-tag' || isSuspendTabAvailable()) && (isFullAppAdministrator() || hasExplicitViewPermission(tab === 'suspend-tag' ? 'queue-suspend' : 'queue-pending'))),...bloomscapesWorkQueueCategories()] : [];
+            if (!canAccessView('request')) return [];
+            const tabs = Object.keys(REQUEST_TAB_LABELS).filter(tab => (tab !== 'suspend-tag' || isSuspendTabAvailable())
+                && (isFullAppAdministrator() || hasExplicitViewPermission(tab === 'suspend-tag' ? 'queue-suspend' : 'queue-pending')));
+            return [...tabs, ...bloomscapesWorkQueueCategories(), ...(typeof canOpenProjectQueue === 'function' && canOpenProjectQueue() ? ['projects'] : [])];
         }
 
         const requestCategoryToolbarMarkupByNode = new WeakMap();
@@ -59777,7 +59781,7 @@ function syncDriveReturnedSelectionToolbar() {
         let activeInventoryProjectId = '';
         async function inventoryProjectApi(action, payload = {}) {
             const result = await postAppFunctionJson(APP_API_FUNCTION_URL, { action, ...payload }, { timeoutMs:30000, label:'Inventory Projects' });
-            if (!result?.ok) throw new Error(result?.message || 'Projects are unavailable.');
+            if (!result?.ok) throw new Error(result?.error || result?.message || 'Projects are unavailable.');
             return result.data;
         }
         async function openInventoryProjects() {
@@ -59803,7 +59807,9 @@ function syncDriveReturnedSelectionToolbar() {
             if (scope !== getSupabaseReadIdentityScope()) return;
             queueInventoryProjectsScope = scope;
             inventoryProjects = Array.isArray(data?.projects) ? data.projects : [];
-            inventoryProjectRows = Array.isArray(data?.rows) ? data.rows : [];cacheInventoryProjects();
+            inventoryProjectRows = Array.isArray(data?.rows) ? data.rows : [];
+            installProjectDispatchDirectory(data || {}, scope);
+            cacheInventoryProjects();
         }
         function closeInventoryProjects() {
             if (activeInventoryProjectId) {
@@ -59900,28 +59906,6 @@ function syncDriveReturnedSelectionToolbar() {
             input.dispatchEvent(new Event('change', { bubbles: true }));
             return false;
         }
-        async function submitBloomInventoryProject(form) {
-            const draft=bloomInventoryProjectDraft;if(!draft||draft.busy||draft.owner!==getSupabaseReadIdentityScope()||!form.reportValidity())return false;
-            const value=name=>String(form.elements.namedItem(name)?.value||'').trim(),parameters={...draft.parameters},status=form.querySelector('[data-project-status]');
-            const repName=parameters.sales?value('salesrep'):'',customer=parameters.sales?value('customername'):'N/A',consignee=parameters.sales?value('consigneename'):'N/A';
-            const rep=getAllRequestModalRepOptions().find(r=>normalizeRepDisplayOrder(r.label)===repName),pair=draft.pairs.find(r=>getCustomerRepMapCustomerValue(r)===customer&&getCustomerRepMapConsigneeValue(r)===consignee);
-            if(parameters.sales&&(!rep||(!pair&&!(customer==='N/A'&&consignee==='N/A')))){status.textContent='Choose a Sales Rep and one of their Customer / Consignee pairs.';return false;}
-            if(value('finishByDate')<value('startDate')){status.textContent='Finish By Date must be on or after Start Date.';return false;}
-            const definitions=draft.customVariables.filter(id=>form.elements.namedItem('custom-include-'+id)?.checked).map(id=>{const type=value('custom-type-'+id);return {id,label:value('custom-label-'+id),type:type==='select'?'text':type,answer_type:type,choices:type==='select'?[...new Set(value('custom-choices-'+id).split(',').map(s=>s.trim()).filter(Boolean))]:[],required:!!form.elements.namedItem('custom-required-'+id)?.checked,save_template:!!form.elements.namedItem('custom-save-'+id)?.checked};});
-            if(definitions.some(d=>d.answer_type==='select'&&!d.choices.length)){status.textContent='Add at least one dropdown choice.';return false;}
-            const tasks=collectBloomProjectTasks(form),grade=tasks.find(t=>t.type==='grading');parameters.count=!!grade;parameters.spec=!!grade;
-            if(grade&&(!Number.isSafeInteger(grade.target_qty)||grade.target_qty<draft.rows.length)){status.textContent='Target Count must be a whole number with at least one plant per selected row.';return false;}
-            const meta={builder_version:2,display_id:draft.displayId,...(tasks.length?{tasks}:{}),priority:value('priority')||'Normal',target_lot:grade?.target_lot||'',marked_with:parameters.marking?value('task-ribbon')||'N/A':'',mode:draft.mode,parameters,target_notes:parameters.notes?value('targetNotes'):'',custom_variables:definitions.filter(d=>d.required),optional_custom_variables:definitions.filter(d=>!d.required),custom_templates:definitions.filter(d=>d.save_template)};
-            const selected=value('assignedTo'),teams={'QC Team':'QC','Eval Team':'Eval','Production Team':'Production'},grader=getAssignableAppUserOptions().find(u=>[u.display,u.username].includes(selected)),assigned=teams[selected]||grader?.username||'';
-            if(!assigned){status.textContent='Choose a team or an active Greenleaf user.';return false;}
-            const weights=draft.rows.map(r=>Math.max(1,Number(String(r.PTRONHAND||0).replaceAll(',',''))||1));let remaining=grade?.target_qty||draft.rows.length,weight=weights.reduce((a,b)=>a+b,0);
-            const rows=draft.rows.map((row,index)=>{const left=draft.rows.length-index-1,qty=grade?(left?Math.min(remaining-left,Math.max(1,Math.round(remaining*weights[index]/weight))):remaining):1;remaining-=qty;weight-=weights[index];return {itemcode:row.ITEMCODE,locationcode:row.LOCATIONCODE,lotcode:row.LOTCODE,commonname:row.COMMONNAME||'',contsize:row.CONTSIZE||'',grade_qty:qty,marked_with:parameters.marking?value('task-ribbon')||'N/A':'N/A',grader_username:assigned,snapshotMetrics:{master_uid:row.UNIQUE_ID||row.unique_id||'',onHand:row.PTRONHAND,available:row.PTRAVAILABLE,openStock:getCardOpenStockValue(row),locOnHand:getCardLocationOnHandValue(row),spec:row.SPEC||'',photo:getRowPhotoLink(row,'drive')||''}};});
-            const payload={projectId:draft.id,projectName:value('projectName'),salesrep:repName,salesrepid:pair?.salesrepid||pair?.SALESREPID||rep?.salesrepId||'',customername:customer,consigneename:consignee,project_meta:meta,start_date:value('startDate'),finish_by_date:value('finishByDate'),rows};
-            if(draft.previewOnly)return renderProjectSandboxResult(payload);saveInventoryProjectDraft(payload);draft.busy=true;const button=form.querySelector('[type=submit]');button.disabled=true;status.textContent='Saving project…';
-            try{const result=await inventoryProjectApi('project_create_from_bloom',payload);if(draft.owner!==getSupabaseReadIdentityScope())return false;if(!result?.project?.id||!Array.isArray(result.rows))throw Error('Project receipt is missing. Retry to recover the saved project.');inventoryProjects=[...inventoryProjects.filter(p=>p.id!==result.project.id),result.project];inventoryProjectRows=[...inventoryProjectRows.filter(r=>r.project_id!==result.project.id),...result.rows];cacheInventoryProjects();rememberBloomProjectVariables(meta);try{localStorage.removeItem(inventoryProjectCacheKey()+':draft');}catch{}form.closest('dialog').close();syncRequestTabButtons();if(activeReqTab==='projects'&&isViewVisible('request'))renderQueueInventoryProjects(true);showToast('Inventory Project Created',rows.length+' selected rows added to Que → Projects.');}
-            catch(error){status.textContent=error.message+' Your draft remains on this device; retry to confirm cloud publication.';}finally{draft.busy=false;button.disabled=false;}return false;
-        }
-
         async function addInventoryRowToProject(domId){const item=[...(masterInventory||[]),...(fullInventory||[])].find(row=>String(row.DOM_ID||'')===String(domId));return addInventoryRowsToProject(item?[item]:[]);}
 
         function renderDiseasePestHub() {
@@ -65108,7 +65092,7 @@ function syncDriveReturnedSelectionToolbar() {
 
         function setReqTab(tab) {
             const areaRoute = tab === 'suspend-tag' ? 'suspend' : tab === 'pending' ? 'requests' : 'studio';
-            if (typeof allowsBloomscapesAreaSubview === 'function' && !allowsBloomscapesAreaSubview(areaRoute)) return false;
+            if (tab !== 'projects' && typeof allowsBloomscapesAreaSubview === 'function' && !allowsBloomscapesAreaSubview(areaRoute)) return false;
             const nextTab = normalizeRequestTabValue(tab);
             if (!['archived', 'reps'].includes(tab) && !getAuthorizedRequestCategories().includes(nextTab)) {
                 showToast('Access unavailable', 'You do not have permission to open this queue.', true);

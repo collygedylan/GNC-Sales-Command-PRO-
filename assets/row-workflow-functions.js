@@ -1910,15 +1910,6 @@ function useBloomProjectSavedVariable(input) {
 function rememberBloomProjectVariables(meta) {
     try{const fields=[...getBloomProjectSavedVariables(),...(meta.custom_templates||[])];localStorage.setItem(inventoryProjectCacheKey()+':questions',JSON.stringify([...new Map(fields.map(d=>[d.id,d])).values()].slice(-64)));}catch{}
 }
-function getInventoryProjectCustomDefinitions(project) {
-    const meta=project.project_meta||{};return [...(meta.custom_variables||[]),...(meta.optional_custom_variables||[])];
-}
-function renderInventoryProjectCustomAnswer(def,value='') {
-    const required=def.required!==false?'required':'',name='custom-'+escapeHtml(def.id),v=value??'';
-    const control=def.answer_type==='select'?'<select name="'+name+'" '+required+'><option value="">Choose</option>'+(def.choices||[]).map(choice=>'<option value="'+escapeHtml(choice)+'" '+(v===choice?'selected':'')+'>'+escapeHtml(choice)+'</option>').join('')+'</select>':def.type==='boolean'?'<select name="'+name+'" '+required+'><option value="">Choose</option><option value="true" '+(v===true?'selected':'')+'>Yes</option><option value="false" '+(v===false?'selected':'')+'>No</option></select>':'<input name="'+name+'" type="'+(def.type==='number'?'number':'text')+'" '+(def.type==='number'?'step="any"':'maxlength="1000"')+' '+required+' value="'+escapeHtml(v)+'">';
-    return '<label class="project-work-field"><span>'+escapeHtml(def.label)+(def.required===false?' (optional)':'')+'</span>'+control+'</label>';
-}
-
 function ensureQueueInventoryProjectsScope() {
     const scope=getSupabaseReadIdentityScope();
     if(queueInventoryProjectsScope!==scope){inventoryProjects=[];inventoryProjectRows=[];queueInventoryProjectsScope=scope;queueInventoryProjectsRefreshedAt=0;queueInventoryProjectsLoad=null;queueInventoryProjectsError='';restoreInventoryProjectsCache();}
@@ -1926,7 +1917,7 @@ function ensureQueueInventoryProjectsScope() {
 }
 function isInventoryProjectCompleted(project) {
     const rows=inventoryProjectRows.filter(row=>row.project_id===project.id);
-    return rows.length?rows.every(row=>row.status==='done'):project.status==='completed';
+    return ['COMPLETED','completed'].includes(project.status) || (rows.length > 0 && rows.every(row=>row.status==='done'));
 }
 function getQueueInventoryProjectActiveCount() {
     ensureQueueInventoryProjectsScope();return inventoryProjects.filter(project=>!isInventoryProjectCompleted(project)).length;
@@ -1934,7 +1925,7 @@ function getQueueInventoryProjectActiveCount() {
 function ensureQueueInventoryProjectsData(force=false) {
     const scope=ensureQueueInventoryProjectsScope();if(!currentUser||queueInventoryProjectsLoad||(!force&&Date.now()-queueInventoryProjectsRefreshedAt<60000))return;
     queueInventoryProjectsRefreshedAt=Date.now();
-    const task=refreshInventoryProjectsData().then(()=>{if(scope!==getSupabaseReadIdentityScope())return;queueInventoryProjectsError='';syncRequestTabButtons();if(activeReqTab==='projects'&&isViewVisible('request')&&!document.querySelector('#request-content form[data-dirty="true"]'))renderQueueInventoryProjects();}).catch(()=>{if(scope===getSupabaseReadIdentityScope()){queueInventoryProjectsError='Projects could not refresh. Saved projects remain available.';if(activeReqTab==='projects')document.querySelector('[data-project-refresh-status]')?.replaceChildren(document.createTextNode(queueInventoryProjectsError));}}).finally(()=>{if(queueInventoryProjectsLoad===task)queueInventoryProjectsLoad=null;});queueInventoryProjectsLoad=task;
+    const task=refreshInventoryProjectsData().then(()=>{if(scope!==getSupabaseReadIdentityScope())return;queueInventoryProjectsError='';syncRequestTabButtons();if(activeReqTab==='projects'&&isViewVisible('request')&&!document.querySelector('#request-content form[data-dirty="true"]'))renderCurrentInventoryProjectQueue();}).catch(()=>{if(scope===getSupabaseReadIdentityScope()){queueInventoryProjectsError='Projects could not refresh. Saved projects remain available.';if(activeReqTab==='projects')document.querySelector('[data-project-refresh-status]')?.replaceChildren(document.createTextNode(queueInventoryProjectsError));}}).finally(()=>{if(queueInventoryProjectsLoad===task)queueInventoryProjectsLoad=null;});queueInventoryProjectsLoad=task;
 }
 function setQueueInventoryProjectFilter(kind,value) {
     if(kind==='assigned')queueInventoryProjectsAssigned=value;else if(kind==='priority')queueInventoryProjectsPriority=value;else queueInventoryProjectsFilter=value;
@@ -1949,27 +1940,14 @@ function canCompleteInventoryProjectRow(project,row) {
     return ['admin','manager'].includes(role)||assigned===user||(assigned==='qc'&&['qc','qualitycontrol'].includes(role))||(assigned==='production'&&role==='production')||(assigned==='eval'&&['eval','evaluator'].includes(role))||(!assigned&&String(project.created_by).toLowerCase()===user);
 }
 function renderQueueInventoryProjects(force=false,targetId='request-content') {
+    if (targetId==='request-content' && typeof canOpenProjectQueue==='function' && canOpenProjectQueue()) return renderCurrentInventoryProjectQueue(force);
     if(targetId!=='project-sandbox-result-cards')inventoryProjectActivePanel=targetId;
     ensureQueueInventoryProjectsScope();const panel=document.getElementById(targetId);if(!panel||(!force&&panel.querySelector('form[data-dirty="true"]')))return false;
     const crumb=targetId==='request-content'?document.getElementById('request-crumb'):null;if(crumb)crumb.textContent='Projects';
     const completed=inventoryProjects.filter(isInventoryProjectCompleted).length;
     const assignedOptions=[...new Set(['QC','Eval',...inventoryProjects.flatMap(project=>project.assigned_users||[])])].filter(Boolean);
     const visible=inventoryProjects.filter(project=>queueInventoryProjectsPriority==='all'||(project.project_meta?.priority||'Normal')===queueInventoryProjectsPriority).filter(project=>(queueInventoryProjectsFilter==='all'||isInventoryProjectCompleted(project)===(queueInventoryProjectsFilter==='completed'))&&(queueInventoryProjectsAssigned==='all'||(project.assigned_users||[]).includes(queueInventoryProjectsAssigned)));
-    const date=value=>value?new Date(value.length===10?value+'T12:00:00':value).toLocaleDateString('en-US',{year:'numeric',month:'2-digit',day:'2-digit'}):'—';
-    const field=(label,input)=>`<label class="project-work-field"><span>${escapeHtml(label)}</span>${input}</label>`;
-    const cards=visible.map(project=>{const meta=project.project_meta||{},params=meta.parameters||{count:true,marking:true,notes:true},definitions=getInventoryProjectCustomDefinitions(project);
-        return `<section class="project-queue-card">${renderInventoryProjectHeader(project)}${targetId==='inventory-projects-panel'?'<div class="project-pills"><button type="button" data-id="'+escapeHtml(project.id)+'" onclick="return openInventoryProject(this.dataset.id)">Project Details</button><button type="button" data-id="'+escapeHtml(project.id)+'" onclick="return deleteInventoryProject(this.dataset.id)">Delete Project</button></div>':''}<p>Assigned To: ${escapeHtml((project.assigned_users||[]).map(u=>['QC','Eval','Production'].includes(u)?u+' Team':u).join(', ')||project.created_by)}</p><p>Start Date: ${escapeHtml(date(project.start_date))} · Finish By Date: ${escapeHtml(date(project.finish_by_date))}</p>${meta.goal?'<p>Target: '+escapeHtml(meta.goal)+'</p>':''}${meta.target_notes?'<p>'+escapeHtml(meta.target_notes)+'</p>':''}${params.sales?'<p>'+escapeHtml(project.instructions)+'</p>':''}
-        ${inventoryProjectRows.filter(row=>row.project_id===project.id).map(row=>{const live=getInventoryProjectLiveRow(row),snapshot=row.snapshot_metrics||{},done=row.status==='done',saved=row.completion_meta||{},photo=live?getRowPhotoLink(live,'drive'):snapshot.photo;const editable=!done&&canCompleteInventoryProjectRow(project,row);const finished=done&&row.completed_at?'✅ Finished: '+new Date(row.completed_at).toLocaleString('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true})+' by '+(row.completed_by||''):'⏳ In Progress';
-            return `<form class="project-row-card" data-project-row-id="${escapeHtml(row.id)}" oninput="updateInventoryProjectProgress(this)" onsubmit="event.preventDefault();return completeQueueInventoryProjectRow(this)"><div class="project-plant-summary">${photo?'<img width="84" height="84" loading="lazy" alt="Plant" src="'+escapeHtml(photo)+'">':''}<div><strong>${escapeHtml(row.commonname||row.itemcode)} ${escapeHtml(row.contsize||'')} · ${escapeHtml(row.locationcode)} · ${escapeHtml(row.lotcode)}</strong><p>${escapeHtml(row.itemcode)}</p><p>On Hand: ${escapeHtml(live?.PTRONHAND??snapshot.onHand??'—')} · Available: ${escapeHtml(live?.PTRAVAILABLE??snapshot.available??'—')} · Open Stock: ${escapeHtml(live?getCardOpenStockValue(live):snapshot.openStock??'—')}</p><p>Spec: ${escapeHtml(live?.SPEC??snapshot.spec??'—')}</p></div></div><p class="project-finished">${escapeHtml(finished)}</p>
-                <fieldset ${editable?'':'disabled'}>${renderInventoryProjectTaskWork(project,row)}
-                ${params.count?field('How Many Graded Out',`<input name="qty_graded_out" type="number" min="0" step="1" required value="${escapeHtml(row.qty_graded_out??'')}">`):''}
-                ${params.marking?field('Marked With',`<input name="marked_with" maxlength="200" required value="${escapeHtml(saved.marked_with??snapshot.marked_with??'N/A')}">`):''}
-                ${params.count||params.notes?field(params.count?'Graded Spec / Notes':'Worker Notes',`<textarea name="notes" maxlength="4000">${escapeHtml(saved.notes||'')}</textarea>`):''}
-                ${params.photo?field('Photo Proof · optional',`<input name="photo_file" type="file" accept="image/*" ><input name="photo_url" type="hidden" value="${escapeHtml(saved.photo_url||'')}">${saved.photo_url?'<a href="'+escapeHtml(saved.photo_url)+'" target="_blank" rel="noopener">View photo proof</a>':''}`):''}
-                ${definitions.map(def=>renderInventoryProjectCustomAnswer(def,saved.custom_variables?.[def.id])).join('')}
-                </fieldset><p role="status" data-project-row-status></p>${editable?'<button type="submit">✅ Complete Project</button>':''}${done&&Number(row.qty_graded_out)>0&&(meta.builder_version!==2||meta.target_lot)?'<button type="button" onclick="return moveGradedInventoryProjectQty(this.form.dataset.projectRowId)">⇄ Move Graded Qty to Open Stock</button>':''}</form>`;
-        }).join('')}</section>`;
-    }).join('');
+    const cards=visible.map(project=>renderLegacyInventoryProjectCard(project,targetId)).join('');
     panel.innerHTML=`${targetId==='inventory-projects-panel'?'<button type="button" class="project-sandbox-launcher" onclick="return createInventoryProject()">New Project Folder</button>':''}<div class="project-pills">${[['active','Active / In Progress',inventoryProjects.length-completed],['completed','Completed',completed],['all','All',inventoryProjects.length]].map(([key,label,count])=>`<button type="button" aria-pressed="${queueInventoryProjectsFilter===key}" onclick="return setQueueInventoryProjectFilter('status','${key}')">${label} (${count})</button>`).join('')}<label>Assigned To <select onchange="return setQueueInventoryProjectFilter('assigned',this.value)"><option value="all">All</option>${assignedOptions.map(value=>`<option value="${escapeHtml(value)}" ${queueInventoryProjectsAssigned===value?'selected':''}>${escapeHtml(value)}</option>`).join('')}</select></label><label>Priority <select onchange="return setQueueInventoryProjectFilter('priority',this.value)">${['all','Normal','High','Critical'].map(v=>`<option value="${v}" ${queueInventoryProjectsPriority===v?'selected':''}>${v==='all'?'All priorities':v}</option>`).join('')}</select></label><button type="button" onclick="ensureQueueInventoryProjectsData(true)">Refresh</button><button type="button" onclick="return retrySavedInventoryProject()">Retry Saved Draft</button></div><p role="status" data-project-refresh-status>${escapeHtml(queueInventoryProjectsError)}</p>${cards||'<p class="p-6">No matching projects.</p>'}`;
     updateGlobalBackButton();return false;
 }
