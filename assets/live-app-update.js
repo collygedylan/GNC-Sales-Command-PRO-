@@ -22,7 +22,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     const deadline = work => typeof root.withBootDeadline === 'function' ? root.withBootDeadline(work,null) : Promise.resolve(null);
     const runtimeReady = () => typeof root.saveWorkStateBeforeAppUpdate === 'function' && typeof root.getAppUpdateBusyState === 'function' && typeof root.isAppUpdateSnapshotCurrent === 'function' && typeof root.commitAppUpdateSnapshotForReload === 'function';
     const busy = () => {
-        if (!restoreReady || !runtimeReady() || doc.activeElement?.matches?.('input,textarea')) return true;
+        if (!restoreReady || !runtimeReady() || doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]') || Array.from(doc.querySelectorAll?.('dialog[open],[aria-modal=true],.modal-overlay.open') || []).some(node => node.getClientRects().length)) return true;
         try { return root.isAgDataAuthTransitionActive?.() === true || root.isAgDataEditorActive?.() === true || root.GncCameraState?.cameraCaptureInFlight === true || root.isCameraCaptureProtected?.() === true || Number(root.GncLiveUpdateNetwork?.pendingWrites || 0)>0 || root.getAppUpdateBusyState()?.busy !== false; }
         catch (error) { reportUnexpected(error,'UPDATE_BUSY_CHECK_FAILED'); return true; }
     };
@@ -82,14 +82,16 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         try { worker.postMessage({type:'GNC_GET_SHELL_VERSION'}); } catch { root.clearTimeout(timer);workerWaiters.delete(worker);resolve(''); }
         return promise;
     }
-    async function verifyShell(target) {
+    async function verifyShell(target, revision='') {
         const controller=new root.AbortController();
         try {
             const proof=await deadline((async()=>{
                 const response=await root.fetch('./index.html?verify='+encodeURIComponent(target)+'&t='+Date.now(),{cache:'no-store',referrerPolicy:'no-referrer',credentials:'same-origin',signal:controller.signal});
                 if(response?.status!==200)return null;
                 const text=await response.text();
-                const metadata = typeof root.DOMParser==='function' ? new root.DOMParser().parseFromString(text,'text/html').querySelectorAll('meta[name="agdata-release"]') : [];
+                const shell = typeof root.DOMParser==='function' && new root.DOMParser().parseFromString(text,'text/html');
+                if (revision && shellRevision(shell) !== revision) return null;
+                const metadata = shell ? shell.querySelectorAll('meta[name="agdata-release"]') : [];
                 return metadata.length===1 && normalize(metadata[0].getAttribute('content'))===target ? {target,at:Date.now()} : null;
             })());
             if(proof)lastShellProof=proof;return !!proof;
@@ -161,6 +163,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         if (handoffFlight) return handoffFlight;
         handoffFlight=(async()=>{
             if (await askWorkerVersion(worker)!==currentVersion() || reg.waiting!==worker) return false;
+            if (!await verifyShell(currentVersion()) || busy() || reg.waiting!==worker) return false;
             const receipt=await checkpoint(currentVersion(),true);
             const current = marker ? handoffReceiptMatches(readReloadHandoff(),receipt)
                 : automaticRelease === currentVersion() && snapshotIsCurrent(receipt,currentVersion(),true);
@@ -217,12 +220,14 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         return finishActivation(tap,navigate(tap.target,tap.receipt));
     }
     async function prepareUpdateActivation(tap) {
-        const [reg,verified] = await Promise.all([ensureRegistration(true),verifyShell(tap.target)]);
+        const verified = await verifyShell(tap.target);
         if (activation !== tap) return reloading;
         if (!verified) {
             return finishActivation(tap,false);
         }
         if (!snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
+        const reg = await ensureRegistration(true);
+        if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
         tap.shellVerified=true;
         if (reg?.installing && !reg.waiting) return tap.completion;
         if (serviceWorker?.register) {
@@ -267,6 +272,16 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         const response=await root.fetch('./version.json?t='+Date.now(),{cache:'no-store',referrerPolicy:'no-referrer',credentials:'same-origin',headers:{Accept:'application/json'},signal});
         return response?.status === 200 ? response.json() : null;
     }
+    function shellRevision(shell) {
+        const href = shell?.querySelector?.('link[rel=preload][href*="live-app-runtime-"]')?.getAttribute('href');
+        return href && new URL(href,root.location.href).searchParams.get('rev');
+    }
+    async function stageSameVersionWorker(manifest) {
+        const revision = manifest.commit, installed = shellRevision(doc);
+        if (!registeredVersion || !installed || !/^[a-f0-9]{40}$/.test(revision) || installed===revision || busy() || !visible()) return;
+        if (!await verifyShell(currentVersion(),revision) || busy() || !visible()) return;
+        await ensureRegistration(true);
+    }
     function updateManifestBackoff(manifest) {
         retryNotBefore = manifest ? 0 : Date.now() + manifestBackoff;
         manifestBackoff = manifest ? 45000 : Math.min(180000, manifestBackoff * 2);
@@ -291,9 +306,10 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
                 const release = manifest.version || manifest.release;
                 automaticRelease = normalize(release);
                 rememberTarget(release);
+                if (!targetVersion && automaticRelease===currentVersion()) await stageSameVersionWorker(manifest);
                 void resumeReloadHandoff();
             }
-            if(targetVersion) {void ensureRegistration(true).then(() => applyAutomaticUpdate());return true;}
+            if (targetVersion && manifest) { void applyAutomaticUpdate(); return true; }
             return false;
         })().finally(()=>{inFlightCheck=null;});return inFlightCheck;
     }

@@ -84,7 +84,7 @@ function recoverPreboot(state, code) {
 
 function checkPreboot(state) {
   if (state.env.window.__agdataSuppressBootFailure()) { disarmPreboot(state); return; }
-  if (state.env.document.readyState === 'loading' && !state.env.window.__agdataVersionReloadPending) return;
+  if (!state.env.document.getElementById('login-inputs')) return;
   recoverPreboot(state, 'BOOT_TIMEOUT');
 }
 
@@ -106,10 +106,7 @@ function installAgDataPrebootRecovery(version, env = globalThis) {
   };
   document.addEventListener('DOMContentLoaded', () => {
     if (window.__agdataSuppressBootFailure()) disarmPreboot(state);
-    else {
-      env.clearTimeout(state.timer);
-      state.timer = env.setTimeout(() => checkPreboot(state), 2200);
-    }
+    else if (state.expired) checkPreboot(state);
   }, { once: true });
   window.addEventListener('error', event => {
     if (!window.__agdataBootComplete && (event.target === window || event.target?.tagName === 'SCRIPT')) recoverPreboot(state, 'STARTUP_ERROR');
@@ -117,5 +114,8 @@ function installAgDataPrebootRecovery(version, env = globalThis) {
   window.addEventListener('unhandledrejection', () => {
     if (!window.__agdataBootComplete) recoverPreboot(state, 'STARTUP_REJECTION');
   });
-  state.timer = env.setTimeout(() => checkPreboot(state), 2200);
+  state.timer = env.setTimeout(() => {
+    state.expired = true;
+    checkPreboot(state);
+  }, 1200);
 }

@@ -296,7 +296,7 @@ async function postAppFunctionAttempt(url, body, options = {}) {
     const readHeaders = () => waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null), headerOptions);
     const passiveRead = isRecoverableOperationalRead(body || {});
     let nativeHeaders = safeOptions.nativeHeaders || getPassiveNativeAuthRequestHeaders();
-    if (!nativeHeaders?.Authorization && !passiveRead) nativeHeaders = await readHeaders();
+    if (action !== 'login' && !nativeHeaders?.Authorization && !passiveRead) nativeHeaders = await readHeaders();
     if (!nativeHeaders?.Authorization && passiveRead && nativeReadRequiresRls()) throw nativeSessionRecoveryError();
     if (bridgeOwner && !nativeHeaders?.Authorization) nativeHeaders = await readHeaders();
     if (bridgeOwner && !nativeHeaders?.Authorization) throw nativeSessionRecoveryError();
@@ -309,7 +309,7 @@ async function postAppFunctionAttempt(url, body, options = {}) {
     applyAppApiSessionHeaders(headers, nativeHeaders, safeOptions.includeSession !== false);
     const detached = action === 'inventory_reclass_move' && safeOptions.detachedReclass;
     const request = buildAppFunctionFetchRequest(body, safeOptions, headers, detached);
-    const timeout = Number(safeOptions.timeoutMs || 18000);
+    const timeout = action === 'login' ? 18000 : Number(safeOptions.timeoutMs || 18000);
     const {response, payload} = await fetchAppFunctionPayload(url, request, timeout, String(safeOptions.label || 'App Function'), detached);
     if (!current()) throw staleSupabaseReadScopeError();
     if (!response.ok) {
