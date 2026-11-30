@@ -109,6 +109,8 @@ function getRepBloomPickerActionVisibility(access, selection) {
     const allowsSelectionActions = canUseFullDriveActions || !hasRepBloomOnlySelection;
     const flyerProfileDenied = access.isRep
         && (typeof resolveUserAccessMatrix !== 'function' || resolveUserAccessMatrix()?.flyer_folder_access !== 'Y');
+    const selfRequest = access.isRep && typeof resolveUserAccessMatrix === 'function'
+        && resolveUserAccessMatrix()?.make_request === 'Y' && getRequestEntryCapabilities()?.canCreateGeneral === true;
     const showStockActions = access.isRep ? false : canUseFullDriveActions && canUseInventoryActions;
     return {
         showCopy: true,
@@ -117,7 +119,7 @@ function getRepBloomPickerActionVisibility(access, selection) {
         showAssign: false,
         showEvalTask: false,
         showNcr: false,
-        showRequest: allowsSelectionActions && canUseInventoryActions,
+        showRequest: (allowsSelectionActions || selfRequest) && canUseInventoryActions,
         showMove: false,
         showFlyer: !flyerProfileDenied && allowsSelectionActions && canUseFlyerFromBloom,
         showTakeBack: showStockActions,
