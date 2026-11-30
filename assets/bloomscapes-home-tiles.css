@@ -145,8 +145,20 @@ html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper
   }
 
   html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
-  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"]:not(:has(> :nth-child(7 of button:not([hidden], .hidden)))) {
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"]:not([data-rendered-module-count="2"], [data-rendered-module-count="4"]):not(:has(> :nth-child(7 of button:not([hidden], .hidden)))) {
     --home-columns: 3;
+  }
+}
+
+html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"][data-rendered-module-count="4"] {
+  --home-columns: 2;
+}
+
+@media (min-width: 768px) {
+  html body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"][data-rendered-module-count="2"] {
+    --home-columns: 2;
   }
 }
 
