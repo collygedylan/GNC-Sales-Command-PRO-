@@ -137,14 +137,17 @@ async function preparePagesProof(sourceRoot,pages,release) {
   const [binding,engine]=await Promise.all([readStagedBinding(pages,release),producingCheckout(sourceRoot,release)]);
   const identity=await pagesProofIdentity(engine,binding,release);
   await verifySealFiles(pages,binding.tree,binding.seal);
-  const proof=await run(process.execPath,['scripts/fast-regression-lock.mjs','--artifact-root',pages],command(engine));
-  if(!proof.stdout.includes('FAST REGRESSION LOCK PASS')) throw Error('Producer regression lock did not confirm the staged artifact');
+  const source=await run(process.execPath,['scripts/fast-regression-lock.mjs'],command(engine));
+  const artifact=await run(process.execPath,['scripts/fast-regression-lock.mjs','--pages-artifact-only',pages],command(engine));
+  if(!source.stdout.includes('FAST REGRESSION LOCK PASS') || !artifact.stdout.includes('FAST REGRESSION LOCK PASS')) {
+    throw Error('Producer regression locks did not confirm source and staged artifact');
+  }
   const after=await readStagedBinding(pages,release);
   const confirmedEngine=await producingCheckout(sourceRoot,release);
   if(await pagesProofIdentity(confirmedEngine,after,release)!==identity) throw Error('Pages inputs changed during qualification');
   const key=await pagesProofKey(binding.gitDir,true);
   await writeFile(path.join(binding.gitDir,proofFile),JSON.stringify({mac:proofMac(key,identity).toString('hex')}));
-  process.stdout.write(proof.stdout);
+  process.stdout.write(source.stdout+artifact.stdout);
 }
 
 if(process.argv[1] && fileURLToPath(import.meta.url)===path.resolve(process.argv[1])) {
