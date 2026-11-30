@@ -1,6 +1,6 @@
-import {createHash} from 'node:crypto';
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {execFile} from 'node:child_process';
-import {readFile,realpath} from 'node:fs/promises';
+import {mkdir,readFile,realpath,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -43,8 +43,7 @@ async function git(cwd,...args) {
   return (await run('git',args,command(cwd))).stdout.trimEnd();
 }
 
-// Hosted checks inspect the committed Git tree. The workstation checks the proposed Pages
-// index and also runs the producer's complete mandatory source-to-artifact regression lock.
+// Hosted checks inspect the committed Git tree. Local preflight qualifies the staged tree with the producer's full regression lock.
 export async function verifyCommittedProduction(release,repo,ref) {
   if(!oid(ref)) throw Error('Exact Pages commit required');
   const [tree,seal,version,cname]=await Promise.all([
@@ -55,26 +54,106 @@ export async function verifyCommittedProduction(release,repo,ref) {
   checkProductionBinding(release,tree,seal,JSON.parse(version),cname);
 }
 
-export async function verifyStagedProduction(sourceRoot,pages,release) {
+async function readStagedBinding(pages,release) {
   const pagesRoot=await realpath(await git(pages,'rev-parse','--show-toplevel'));
   if(pagesRoot!==await realpath(pages)) throw Error('A dedicated Pages checkout is required');
-  const [tree,seal,version,cname]=await Promise.all([
+  const [tree,seal,version,cname,gitDir,head]=await Promise.all([
     git(pages,'write-tree'),readFile(path.join(pages,'release-manifest.json')),
     readFile(path.join(pages,'version.json'),'utf8'),readFile(path.join(pages,'CNAME'),'utf8'),
+    git(pages,'rev-parse','--absolute-git-dir'),git(pages,'rev-parse','HEAD'),
     git(pages,'diff','--quiet','--')
   ]);
   checkProductionBinding(release,tree,seal,JSON.parse(version),cname);
+  return {tree,seal,gitDir,head};
+}
+
+async function producingCheckout(sourceRoot,release) {
   const common=await git(sourceRoot,'rev-parse','--path-format=absolute','--git-common-dir');
   const engine=await realpath(process.env.AGMETRIC_RELEASE_SOURCE || path.resolve(common,'../../worktrees/prod-app-phase2'));
   if(await git(engine,'rev-parse','HEAD')!==release.engineCommit) throw Error('Qualified engine checkout mismatch');
-  await git(engine,'diff','--quiet','HEAD','--','scripts','assets','src','package.json','version.json');
+  const dirty=await git(engine,'status','--porcelain','--untracked-files=all');
+  if(dirty) throw Error('Qualified engine checkout has uncommitted inputs');
+  return engine;
+}
+
+async function verifySealFiles(pages,tree,seal) {
+  const indexed=await git(pages,'ls-tree','-r','-z',tree);
+  const entries=new Map(indexed.split('\0').filter(Boolean).map(entry => {
+    const tab=entry.indexOf('\t');
+    return [entry.slice(tab+1),entry.slice(0,tab)];
+  }));
+  const manifest=JSON.parse(seal);
+  if(entries.size!==manifest.files.length+1) throw Error('Pages index and seal have different membership');
+  for(const file of manifest.files) {
+    const mode=entries.get(file.path);
+    if(file.path==='release-manifest.json' || !mode?.startsWith('100')) throw Error('Unsealed or invalid Pages file');
+    entries.delete(file.path);
+    const bytes=await readFile(path.join(pages,file.path));
+    if(bytes.length!==file.bytes || sha(bytes)!==file.sha256) throw Error('Sealed Pages file differs: '+file.path);
+  }
+  if(entries.size!==1 || !entries.get('release-manifest.json')?.startsWith('100')) throw Error('Missing staged Pages seal');
+}
+
+const proofMac=(key,identity)=>createHmac('sha256',key).update(identity).digest();
+const proofFile='agmetric-pages-proof.json';
+
+async function pagesProofIdentity(engine,binding,release) {
+  const guard=await readFile(fileURLToPath(import.meta.url));
+  return JSON.stringify({engine,release,head:binding.head,gitDir:binding.gitDir,guard:sha(guard)});
+}
+
+async function pagesProofKey(gitDir,create=false) {
+  const file=path.join(gitDir,'agmetric-pages-proof-key');
+  if(create) {
+    await mkdir(gitDir,{recursive:true});
+    await writeFile(file,randomBytes(32),{flag:'wx',mode:0o600}).catch(error=>{
+      if(error.code!=='EEXIST') throw error;
+    });
+  }
+  return readFile(file);
+}
+
+export function assertPagesProof(key,identity,proof) {
+  const supplied=Buffer.from(proof.mac || '', 'hex');
+  const expected=proofMac(key,identity);
+  if(supplied.length!==expected.length || !timingSafeEqual(supplied,expected)) {
+    throw Error('Pages qualification proof is stale or altered');
+  }
+}
+
+export async function verifyStagedProduction(sourceRoot,pages,release) {
+  const [binding,engine]=await Promise.all([readStagedBinding(pages,release),producingCheckout(sourceRoot,release)]);
+  const identity=await pagesProofIdentity(engine,binding,release);
+  const [key,raw]=await Promise.all([
+    pagesProofKey(binding.gitDir),readFile(path.join(binding.gitDir,proofFile),'utf8'),
+  ]).catch(error=>{
+    if(error.code!=='ENOENT') throw error;
+    throw Error('Pages qualification proof is missing. Run verify-agmetric-promotion.mjs --prepare-pages-proof first.');
+  });
+  assertPagesProof(key,identity,JSON.parse(raw));
+}
+
+async function preparePagesProof(sourceRoot,pages,release) {
+  const [binding,engine]=await Promise.all([readStagedBinding(pages,release),producingCheckout(sourceRoot,release)]);
+  const identity=await pagesProofIdentity(engine,binding,release);
+  await verifySealFiles(pages,binding.tree,binding.seal);
   const proof=await run(process.execPath,['scripts/fast-regression-lock.mjs','--artifact-root',pages],command(engine));
   if(!proof.stdout.includes('FAST REGRESSION LOCK PASS')) throw Error('Producer regression lock did not confirm the staged artifact');
+  const after=await readStagedBinding(pages,release);
+  const confirmedEngine=await producingCheckout(sourceRoot,release);
+  if(await pagesProofIdentity(confirmedEngine,after,release)!==identity) throw Error('Pages inputs changed during qualification');
+  const key=await pagesProofKey(binding.gitDir,true);
+  await writeFile(path.join(binding.gitDir,proofFile),JSON.stringify({mac:proofMac(key,identity).toString('hex')}));
+  process.stdout.write(proof.stdout);
 }
 
 if(process.argv[1] && fileURLToPath(import.meta.url)===path.resolve(process.argv[1])) {
   const release=await readProductionRelease();
   if(!release) throw Error('Production handoff receipt missing');
-  await verifyCommittedProduction(release,root,process.argv[2]);
-  process.stdout.write('Verified sealed AgMetric Pages tree and producing source revision\n');
+  if(process.argv[2]==='--prepare-pages-proof' && process.argv.length===4) {
+    await preparePagesProof(root,path.resolve(process.argv[3]),release);
+  } else {
+    await verifyCommittedProduction(release,root,process.argv[2]);
+    process.stdout.write('Verified sealed AgMetric Pages tree and producing source revision\n');
+  }
 }

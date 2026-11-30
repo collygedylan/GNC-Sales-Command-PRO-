@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import test from 'node:test';
-import {checkProductionBinding} from '../scripts/verify-agmetric-promotion.mjs';
+import {assertPagesProof,checkProductionBinding} from '../scripts/verify-agmetric-promotion.mjs';
 
 test('promotion binds the exact source, Git tree, manifest, hosting domain and release',()=>{
   const commit='1'.repeat(40),tree='2'.repeat(40);
@@ -13,4 +13,14 @@ test('promotion binds the exact source, Git tree, manifest, hosting domain and r
     [tree,seal,{...version,commit:tree},release.host],[tree,seal,version,'other.invalid']]) {
     assert.throws(()=>checkProductionBinding(release,...args),/differs/);
   }
+});
+
+test('Pages qualification accepts the signed tree and rejects changed inputs and forged proofs', () => {
+  const key = Buffer.alloc(32, 7);
+  const identity = JSON.stringify({tree: 'sealed-tree', source: 'qualified-source'});
+  const mac = createHmac('sha256', key).update(identity).digest('hex');
+  assert.doesNotThrow(() => assertPagesProof(key, identity, {mac}));
+  assert.throws(() => assertPagesProof(key, identity + 'changed', {mac}), /stale or altered/);
+  assert.throws(() => assertPagesProof(key, identity, {mac: '0'.repeat(64)}), /stale or altered/);
+  assert.throws(() => assertPagesProof(key, identity, {}), /stale or altered/);
 });
