@@ -1,0 +1,102 @@
+/* Let the mounted header and its search grow together above the scroll pane. */
+html body:not(.current-view-home) #app-wrapper #app-top-chrome {
+  box-sizing: border-box;
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 44px;
+  max-height: none !important;
+  overflow: visible !important;
+  padding-top: max(8px, env(safe-area-inset-top));
+}
+
+html body:not(.current-view-home) #app-wrapper #app-top-chrome #global-header-search-row {
+  height: auto !important;
+  min-height: 44px;
+  max-height: none !important;
+  overflow: visible !important;
+  padding-top: 0 !important;
+}
+
+html body.ios-device:not(.current-view-home) #app-wrapper #app-top-chrome {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  contain: none !important;
+}
+
+html body.ios-device:not(.current-view-home) #app-wrapper #main-scroll-area {
+  position: relative !important;
+  inset: auto !important;
+  flex: 1 1 auto !important;
+  margin-block-start: 0 !important;
+  min-height: 0 !important;
+}
+
+html body #app-wrapper #app-top-chrome #global-header-search-row > #global-header-search-slot:not(.hidden) {
+  height: auto !important;
+  min-width: 110px !important;
+  min-height: 36px !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+html body :is(
+  #global-header-search-slot input,
+  input[type="search"],
+  input[enterkeyhint="search"],
+  input[role="searchbox"],
+  input.global-search-input,
+  input[placeholder^="Search" i]:not([type="hidden"])
+):not([hidden], .hidden) {
+  box-sizing: border-box;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 110px !important;
+  min-height: 36px !important;
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 16px !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  pointer-events: auto !important;
+  position: relative !important;
+  z-index: 5;
+}
+
+/* Keep guidance dismissible without covering the mounted search. */
+html body:has(#global-header-search-slot:not(.hidden)) #toast-notification[data-kind="input-guidance"] {
+  top: auto !important;
+  bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+}
+#global-header-search-slot :is([id$="-search-clear"], button[aria-label="Clear search" i]) {
+  z-index: 6;
+}
+
+@layer editable-input-contrast {
+  html body :is(
+    #global-header-search-slot input,
+    input[type="search"],
+    input[enterkeyhint="search"],
+    input[role="searchbox"],
+    input.global-search-input,
+    input[placeholder^="Search" i]:not([type="hidden"])
+  ) {
+    background-color: #072316 !important;
+    border: 1px solid #68b89c !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    caret-color: #fff !important;
+
+    &::placeholder {
+      color: #a7f3d0 !important;
+      -webkit-text-fill-color: #a7f3d0 !important;
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #a7f3d0;
+      outline-offset: 1px;
+    }
+  }
+}
