@@ -173,7 +173,7 @@ function renderDrive({useVerifiedSnapshot = false,keepToolbar = false} = {}) {
 }
 
 function renderDriveOrdinaryTab(container,crumb,driveModeLabel) {
-    if (renderDriveUniversalSearchResultsOnly()) return;
+    if (activeDriveTab !== 'loc' && renderDriveUniversalSearchResultsOnly()) return;
     if (activeDriveMode !== 'ok') {
         syncDriveFilterStrip(document.getElementById('drive-season-filters'), '');
         hideDrivePlantFilters();

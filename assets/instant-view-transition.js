@@ -57,6 +57,10 @@ function setDriveTab(tab, { exitReport = false } = {}) {
     const preserveNameDrillSelection = !useReportFastPath && shouldPreserveDriveNameDrillSelectionForCard(nextTab);
     return runDirectTrackedNavigation('drive', `drive-tab:${nextTab}`, () => {
         const previousTab = activeDriveTab;
+        if (previousTab !== nextTab) {
+            driveUniversalSearchRestoreState = null;
+            driveUniversalSearchPendingScrollTop = null;
+        }
         applyDriveTabColumnFilterScope(previousTab, nextTab);
         activeDriveTab = nextTab;
         const mobileMode = document.getElementById('drive-mobile-mode');
