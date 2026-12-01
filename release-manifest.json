@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "970643a71658358ac74fac42251599ab0114bd2f",
+  "commit": "ceefb900083e141ef0a9415aedcc8dbc2bd008c9",
   "release": "AgData v3.1.86",
   "files": [
     {
@@ -1535,13 +1535,13 @@
     },
     {
       "path": "assets/drive-custom-reports.css",
-      "bytes": 3214,
-      "sha256": "220f1fb1f0601dbcc2295cfe4b9d02a3718af715a5a05d54fa19055289a1bd9a"
+      "bytes": 2836,
+      "sha256": "9b75ce668287256a6cce8262107a5e2f881c6152f6e3753cec4e884060146635"
     },
     {
       "path": "assets/drive-custom-reports.js",
-      "bytes": 29260,
-      "sha256": "c1049cefcf1532442ed2216ad8f492e7e426146b8cddc851a17ad567b341caf8"
+      "bytes": 33285,
+      "sha256": "adf7f43667e3afa87739abe0b030658b64a0630716ac93175ed609b7d4c15e5f"
     },
     {
       "path": "assets/drive-demand-detail.js",
@@ -2060,8 +2060,8 @@
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
-      "bytes": 53449,
-      "sha256": "110d43916e92c9f5bdaecf0d8d7b0ac6509474193c5e8dabd8382564f42f7d6f"
+      "bytes": 54480,
+      "sha256": "94b897de5a7ff2dbfaffb9dd3144eb7abef5b06981a257fcf12720b80494a135"
     },
     {
       "path": "assets/live-app-styles-base-v2026090503.css",
@@ -2935,8 +2935,8 @@
     },
     {
       "path": "assets/suspend-fulfillment.css",
-      "bytes": 10438,
-      "sha256": "a2a473f61f8e15264798c43b94688c275db94107f8b6cee4cbeac7f375d26234"
+      "bytes": 11468,
+      "sha256": "5aafd04a1ac9f06671fae52350b8012e58a6d79f2a3bd17ec7fe51b198298cb6"
     },
     {
       "path": "assets/suspend-inventory-target.js",
@@ -3156,12 +3156,12 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 187,
-      "sha256": "540b7a0d928e4e71b6979d1c08993c77b6219ff62c7226a5583c6019d09429c8"
+      "sha256": "7d68027a6273e3ca59c62825ab61c01016e389a82a8a0536ffc0f8c00b1fb8f9"
     },
     {
       "path": "deployment.json",
       "bytes": 187,
-      "sha256": "540b7a0d928e4e71b6979d1c08993c77b6219ff62c7226a5583c6019d09429c8"
+      "sha256": "7d68027a6273e3ca59c62825ab61c01016e389a82a8a0536ffc0f8c00b1fb8f9"
     },
     {
       "path": "deployments/0cba274a53871b19fda6aa871e59e3f512c83b68.json",
@@ -3294,6 +3294,11 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "path": "deployments/ceefb900083e141ef0a9415aedcc8dbc2bd008c9.json",
+      "bytes": 187,
+      "sha256": "7d68027a6273e3ca59c62825ab61c01016e389a82a8a0536ffc0f8c00b1fb8f9"
+    },
+    {
       "path": "deployments/d07d489fa417a161fa3769d6d56d3d8bc94347c3.json",
       "bytes": 187,
       "sha256": "8735ff9b6c92b3c0b43faa52ce5c27a6da2e150cc6c2ec653fb9eea6e2c23caa"
@@ -3326,7 +3331,7 @@
     {
       "path": "index.html",
       "bytes": 342610,
-      "sha256": "2e32ab5aeacd36983649fd5dba944fb99fec67fe848932f68efc05be3c58629e"
+      "sha256": "34076bf3a0686f522bd766e4e72119bff671237e791aa56d521cf0d0f48d7ef3"
     },
     {
       "path": "manifest.json",
@@ -3481,7 +3486,7 @@
     {
       "path": "sw.js",
       "bytes": 37986,
-      "sha256": "a390cd9f22f4117343a76b51970a97388d34a490cfc7fd986e15614f6309c8dc"
+      "sha256": "7e9ff8aba7dfbeb379f6427f401b9c81bd55c261893e1c9b806ca6bd021c9c38"
     },
     {
       "path": "utils/auraIntentParser.js",
@@ -3541,12 +3546,12 @@
     {
       "path": "version-parity.json",
       "bytes": 132,
-      "sha256": "b642ebe07fe6766a7d2edf310598b283dd2cf426dcb6242c36db77d1339e5dfd"
+      "sha256": "7715676c379eb09426685187dca7c01665342b7ede8c416b1f74bf4c94a56dac"
     },
     {
       "path": "version.json",
       "bytes": 134,
-      "sha256": "e378b2d336418e857a8da961f02baeff3537863fe9ac11d3b3f43d11716d3d7d"
+      "sha256": "3ed009f1585c71857f785bc88153f420ad85b7c53c04fce646533b116d145a3e"
     }
   ],
   "sourceInputs": {
@@ -3556,6 +3561,6 @@
       "v2": 84,
       "assets": 724
     },
-    "sha256": "7d551663f8f332990d9f6e283e73bc73519bf4b430c3175614b9ba95574cd256"
+    "sha256": "afd34e0a3d060dfc40387a18aec61896f9a0cfdf8b91ad1035c05b76979aaa6c"
   }
 }

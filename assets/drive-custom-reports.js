@@ -1,5 +1,67 @@
 "use strict";
 (() => {
+  // src/views/drive/drive-report-browse.js
+  function connectDriveReportBrowse(workspace, shell) {
+    const evaluate = shell.getDriveEvaluatorReportRows;
+    shell.getDriveEvaluatorReportRows = (...args) => workspace.scopeRows(evaluate(...args));
+    const signature = shell.getDriveReportSearchSignature;
+    shell.getDriveReportSearchSignature = () => {
+      const report = workspace.selected();
+      const base = signature();
+      return report ? base + JSON.stringify([report.id, report.updated_at]) : base;
+    };
+    const mount = shell.mountDriveSavedReports;
+    shell.mountDriveSavedReports = (...args) => {
+      mount(...args);
+      workspace.mountMode();
+    };
+    const sortLocation = shell.sortDriveLocationCards;
+    shell.sortDriveLocationCards = (rows) => workspace.selected()?.sort_config.length ? workspace.scopeRows(rows) : sortLocation(rows);
+    const records = shell.renderDriveRecordResults;
+    shell.renderDriveRecordResults = (token, host, crumb, rows, label, key, options = {}) => {
+      const report = workspace.selected();
+      if (!report) return records(token, host, crumb, rows, label, key, options);
+      const render = options.renderRow || ((item) => generateCard(
+        item,
+        "drive",
+        getDriveCardStatusClass(item, options.fallbackStatusClass || "status-green")
+      ));
+      const renderKey = JSON.stringify([key, report.id, report.updated_at]);
+      return records(
+        token,
+        host,
+        crumb,
+        rows,
+        label,
+        renderKey,
+        { ...options, reportCards: true, renderRow: workspace.cardRenderer(render, report) }
+      );
+    };
+  }
+  function renderAllCards(host, crumb, label, state) {
+    const rows = state.visibleItems;
+    const title = label + " > All Cards (" + rows.length.toLocaleString() + " items)";
+    if (!rows.length) {
+      applyDriveRenderMarkup(host, crumb, title, '<p class="p-8">No rows match this report.</p>', "drive:custom:empty");
+      return;
+    }
+    const key = getDriveListSignature(rows, "drive:report:cards", title);
+    renderDriveRecordResults("drive-main-card", host, crumb, rows, title, key, { reportCards: true });
+  }
+  function renderDriveReportBrowse(host, crumb, report) {
+    const state = buildDriveVisibleItemsState(false);
+    const rows = state.visibleItems;
+    if (driveViewLevel) reconcileDriveDrillSelectionWithVisibleItems(rows);
+    hideDriveReport2BrowseBar();
+    hideDrivePlantFilters();
+    renderDriveQuickRequestBar(activeDriveTab === "card" ? rows : []);
+    if (activeDriveTab === "name") syncDriveNameCatalogCompleteness(host);
+    const draw = { name: renderDriveCommonNameDrill, loc: renderDriveLocationDrill, card: renderAllCards }[activeDriveTab];
+    draw(host, crumb, DRIVE_MODE_LABELS[activeDriveMode], { ...state, reportCards: true, reportSort: !!report.sort_config.length });
+    scheduleDriveTopControlsRender(state.baseSearchFilteredItems, state.drivePlantFilterState);
+    return rows.length;
+  }
+
   // src/views/drive/drive-report-engine.js
   var operators = [
     ["eq", "Equals"],
@@ -314,42 +376,45 @@
     group.append(...options);
     return group;
   }
-  function syncDriveReportOptions(mode, state, author, standard) {
-    const key = JSON.stringify([author, state.reports.map(({ id, name }) => [id, name])]);
-    if (mode.dataset.customDriveSignature !== key || author && !mode.querySelector("[data-custom-drive-choices]")) {
-      mode.querySelectorAll("[data-custom-drive-choices]").forEach((group) => group.remove());
-      const saved = state.reports.map((report) => new Option(report.name, driveReportOptionPrefix + report.id));
-      if (saved.length) mode.append(groupOptions("Custom Reports", saved));
-      if (author) {
-        const build = new Option("+ Build New Report", driveReportBuildOption);
-        build.dataset.customDriveChoices = "";
-        mode.append(build);
-      }
-      mode.dataset.customDriveSignature = key;
+  function syncDriveReportOptions(select2, state, counts, author, standard) {
+    const labels = state.reports.map((report, i) => [
+      report.id,
+      report.name + (counts[i] === null ? " (\u2026)" : " (" + counts[i].toLocaleString() + ")")
+    ]);
+    const key = JSON.stringify([author, labels]);
+    const missing = (author || labels.length) && !select2.querySelector("[data-custom-drive-choices]");
+    if (select2.dataset.customDriveSignature !== key || missing) {
+      select2.querySelectorAll("[data-custom-drive-choices]").forEach((group) => group.remove());
+      const options = labels.map(([id, label]) => new Option(label, driveReportOptionPrefix + id));
+      if (author) options.push(new Option("+ Build New Report", driveReportBuildOption));
+      if (options.length) select2.append(groupOptions("Custom Reports", options));
+      select2.dataset.customDriveSignature = key;
     }
-    mode.value = state.selected ? driveReportOptionPrefix + state.selected : standard;
+    select2.value = state.selected ? driveReportOptionPrefix + state.selected : standard;
   }
-  function toolbarButton(label, action, disabled = false) {
+  function toolbarButton(label, action) {
     const button2 = document.createElement("button");
-    Object.assign(button2, { type: "button", textContent: label, onclick: action, disabled });
+    Object.assign(button2, { type: "button", textContent: label, onclick: action });
     return button2;
   }
-  function reportToolbar(report, rows, ctx, page, last) {
-    const bar = document.createElement("div");
-    bar.className = "drive-custom-report-actions";
-    const title = document.createElement("h2");
-    title.textContent = report.name;
-    const count = document.createElement("output");
-    count.textContent = rows.length.toLocaleString() + " matching rows";
-    bar.append(title, count);
-    if (last > 0) {
-      bar.append(
-        toolbarButton("Previous", () => ctx.page(page - 1), page === 0),
-        toolbarButton("Next", () => ctx.page(page + 1), page === last)
-      );
+  function mountReportToolbar(host, report, count, commands) {
+    let bar = host?.previousElementSibling;
+    if (!bar?.hasAttribute("data-drive-custom-toolbar")) bar = null;
+    if (!report) return bar?.remove();
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.dataset.driveCustomToolbar = "";
+      bar.className = "drive-custom-report-actions";
+      host.before(bar);
     }
-    if (ctx.edit) bar.append(toolbarButton("Edit", ctx.edit), removeReportControl(ctx.remove));
-    return bar;
+    const signature = JSON.stringify([report.id, report.updated_at, report.name, count, !!commands.edit]);
+    if (bar.dataset.signature === signature) return;
+    const title = document.createElement("strong");
+    title.textContent = report.name + " \xB7 " + count.toLocaleString() + " rows";
+    bar.replaceChildren(title);
+    if (commands.edit) bar.append(toolbarButton("Edit", commands.edit), removeReportControl(commands.remove));
+    bar.append(toolbarButton("Clear / All Rows", commands.clear));
+    bar.dataset.signature = signature;
   }
   function removeReportControl(remove) {
     const actions = document.createElement("span");
@@ -362,49 +427,6 @@
     });
     actions.append(start);
     return actions;
-  }
-  function reportTable(report, rows, ctx) {
-    const grid = document.createElement("div");
-    grid.className = "drive-custom-report-grid";
-    const table = document.createElement("table");
-    table.setAttribute("aria-label", report.name);
-    const head = table.createTHead().insertRow();
-    for (const key of report.visible_columns) {
-      const column = document.createElement("th");
-      column.scope = "col";
-      column.textContent = ctx.fields.get(key).label;
-      head.append(column);
-    }
-    const body = table.createTBody();
-    rows.forEach((row, index) => {
-      const line = body.insertRow();
-      line.tabIndex = 0;
-      line.dataset.driveCustomRow = index;
-      line.setAttribute("aria-label", "Open " + (row.value("COMMONNAME") || "Item Detail"));
-      report.visible_columns.forEach((key) => {
-        line.insertCell().textContent = row.value(key);
-      });
-    });
-    grid.append(table);
-    grid.onclick = (event) => openReportRow(event, rows, ctx.open);
-    grid.onkeydown = (event) => {
-      if (![" ", "Enter"].includes(event.key)) return;
-      event.preventDefault();
-      openReportRow(event, rows, ctx.open);
-    };
-    return grid;
-  }
-  function openReportRow(event, rows, open) {
-    const line = event.target.closest("[data-drive-custom-row]");
-    if (line) open(rows[Number(line.dataset.driveCustomRow)].row);
-  }
-  function paintDriveCustomReport(host, report, rows, ctx) {
-    const pageSize2 = 60;
-    const last = Math.max(0, Math.ceil(rows.length / pageSize2) - 1);
-    const page = Math.min(ctx.currentPage, last);
-    const start = page * pageSize2;
-    host.replaceChildren(reportToolbar(report, rows, ctx, page, last));
-    if (rows.length) host.append(reportTable(report, rows.slice(start, start + pageSize2), ctx));
   }
   function mountDriveReportCatalog(host, reports, open) {
     let bar = host.querySelector("[data-custom-drive-reports-catalog]");
@@ -479,11 +501,22 @@
     else if (isViewVisible("reports")) renderReports();
   }
   function openReportDrive() {
-    if (isViewVisible("drive")) {
-      setDriveTab("card", { exitReport: true });
-      return;
-    }
-    switchView("drive", { forceRender: true });
+    const state = getDriveReport2State(driveReport2Context());
+    if (state.scoped) driveReport2ApplySaved(state, "");
+    const evaluator = getDriveEvaluatorReportState();
+    if (evaluator) evaluator.report = "";
+    resetDriveDrillSelectionState();
+    if (!isViewVisible("drive")) switchView("drive", { forceRender: true });
+    if (!driveReport2BrowseTab(activeDriveTab)) setDriveTab("name", { exitReport: true });
+    else refreshReportView();
+  }
+  function matchPhysicalRows(rows, report, fields) {
+    const key = JSON.stringify(["drive-custom-rows", report.id, report.filter_rules, report.sort_config]);
+    return getCanonicalDriveProjection(rows, key, () => {
+      const projected = getCanonicalDriveProjection(rows, "prod-custom-drive-reports", () => rows.map(projectReportRow));
+      const matches = filterDriveReport(projected, report.filter_rules, fields);
+      return sortDriveReport(matches, report.sort_config, fields).map((entry) => entry.row);
+    });
   }
   function liveDriveReportContext() {
     const fields = [...driveReport2Fields(DRIVE_COLUMN_FILTER_ALLOWED_HEADERS), ...evaluationFields];
@@ -491,23 +524,22 @@
       fields: new Map(fields.map((field) => [field.key, { ...field, label: fieldLabels[field.key] || field.label }])),
       username: reportUsername,
       identity: reportIdentity,
-      mode: () => activeDriveTab,
       rows: authorizedReportRows,
-      openRow: openDriveReport2Row,
+      project: projectReportRow,
+      match: matchPhysicalRows,
       openDrive: openReportDrive,
       isDrive: () => isViewVisible("drive"),
       refresh: refreshReportView,
       notice: (message) => showToast("Custom Reports", message, true),
       requireSession: requireBloomscapesSession,
       requireOwner: requireBloomscapesOwner,
-      clear: resetDriveReportContent,
-      setCrumb: syncDriveCrumb
+      browse: () => activeDriveMode === "ok" && driveReport2BrowseTab(activeDriveTab)
     };
   }
 
   // src/views/drive/drive-report-workspace.js
   var DriveReportWorkspace = class {
-    boundModes = /* @__PURE__ */ new WeakSet();
+    pickers = /* @__PURE__ */ new WeakSet();
     constructor(context) {
       this.context = context;
       this.transport = createDriveReportTransport(context.requireSession, context.requireOwner);
@@ -516,7 +548,7 @@
       const key = this.context.identity();
       if (this.state?.key !== key) {
         this.state?.dialog?.close();
-        this.state = { key, reports: [], selected: "", page: 0, readAfter: 0, revision: 0 };
+        this.state = { key, reports: [], selected: "", readAfter: 0, revision: 0 };
       }
       return this.state;
     }
@@ -536,7 +568,7 @@
         if (!candidate.reports.some((report) => report.id === candidate.selected)) candidate.selected = "";
         this.context.refresh();
       }).catch(() => {
-        if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen the View dropdown to retry shortly.");
+        if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen the Report dropdown to retry shortly.");
       }).finally(() => {
         candidate.pending = null;
       });
@@ -544,7 +576,6 @@
     selectReport(candidate, id) {
       if (!this.current(candidate) || !candidate.reports.some((report) => report.id === id)) return;
       candidate.selected = id;
-      candidate.page = 0;
       this.context.openDrive();
     }
     async save(candidate, definition) {
@@ -595,64 +626,88 @@
         save: (definition) => this.save(candidate, definition)
       }, report);
     }
-    chooseMode(event) {
-      const mode = event.currentTarget;
+    selected() {
       const candidate = this.getState();
-      const key = mode.value;
+      return candidate.reports.find((report) => report.id === candidate.selected);
+    }
+    scopeRows(rows) {
+      const report = this.selected();
+      return report ? this.context.match(rows, report, this.context.fields) : rows;
+    }
+    cardRenderer(render, report) {
+      const extras = report.visible_columns.filter((key) => !driveReportCoreColumns.includes(key));
+      if (!extras.length) return render;
+      return (item) => {
+        const row = this.context.project(item);
+        const card = render(item);
+        const chips = extras.filter((key) => !card.includes('data-inventory-card-field="' + key.toLowerCase() + '"')).map((key) => '<span class="drive-custom-field">' + esc(this.context.fields.get(key).label) + " \xB7 " + esc(row.value(key) || "\u2014") + "</span>");
+        const details = '<div class="app-drive-card-details">';
+        return chips.length ? card.replace(details, () => details + "<div>" + chips.join("") + "</div>") : card;
+      };
+    }
+    choose(key, select2, standard) {
+      const candidate = this.getState();
       if (!key.startsWith(driveReportOptionPrefix)) {
         candidate.selected = "";
-        return;
+        return false;
       }
-      event.stopImmediatePropagation();
-      mode.value = candidate.selected ? driveReportOptionPrefix + candidate.selected : this.context.mode();
-      if (key === driveReportBuildOption) this.openEditor(candidate);
-      else this.selectReport(candidate, key.slice(driveReportOptionPrefix.length));
-    }
-    bindMode(mode) {
-      if (this.boundModes.has(mode)) return;
-      this.boundModes.add(mode);
-      mode.addEventListener("change", (event) => this.chooseMode(event), { capture: true });
-      mode.addEventListener("focus", () => this.readReports(this.getState()));
+      if (key === driveReportBuildOption) {
+        select2.value = candidate.selected ? driveReportOptionPrefix + candidate.selected : standard;
+        this.openEditor(candidate);
+      } else this.selectReport(candidate, key.slice(driveReportOptionPrefix.length));
+      return true;
     }
     mountMode() {
-      const mode = document.getElementById("drive-mobile-mode");
-      if (!mode) return;
+      const select2 = document.querySelector("[data-drive-saved-reports]");
+      if (!select2 || activeDriveMode !== "ok" || isBloomscapesDriveTour()) return;
       const candidate = this.getState();
-      this.bindMode(mode);
-      syncDriveReportOptions(mode, candidate, this.canWrite(), this.context.mode());
       this.readReports(candidate);
-      if (candidate.dialog?.open) candidate.dialog.refreshPreview();
+      if (select2.hidden && !candidate.reports.length && !this.canWrite()) return;
+      if (select2.hidden) {
+        select2.hidden = false;
+        if (!select2.options.length) select2.add(new Option("Report: All Rows", ""));
+      }
+      const state = getDriveReport2State(driveReport2Context());
+      const standard = activeDriveSavedReport(state, getDriveEvaluatorReportState());
+      this.mountOptions(select2, standard);
+      if (this.pickers.has(select2)) return;
+      this.pickers.add(select2);
+      select2.addEventListener("change", (event) => {
+        const current = getDriveReport2State(driveReport2Context());
+        const previous = activeDriveSavedReport(current, getDriveEvaluatorReportState());
+        if (this.choose(select2.value, select2, previous)) event.stopImmediatePropagation();
+        else if (!select2.onchange) this.context.openDrive();
+      }, true);
+      select2.addEventListener("focus", () => this.readReports(this.getState()));
     }
     render(host, crumb) {
       if (!host) return false;
-      const candidate = this.getState();
-      const report = candidate.reports.find((row) => row.id === candidate.selected);
-      if (!report) {
-        if (host.dataset.customDriveReportActive) this.context.clear(host);
-        delete host.dataset.customDriveReportActive;
-        return false;
-      }
-      if (!host.dataset.customDriveReportActive) this.context.clear(host);
-      host.dataset.customDriveReportActive = "true";
-      this.context.setCrumb(crumb, report.name);
-      const rows = this.context.rows();
-      if (rows) this.paintResults(candidate, host, report, rows);
-      return true;
+      const report = this.context.browse() && this.selected();
+      const count = report ? renderDriveReportBrowse(host, crumb, report) : 0;
+      this.toolbar(host, count);
+      return Boolean(report);
     }
-    paintResults(candidate, host, report, rows) {
-      const { fields } = this.context;
-      const matching = sortDriveReport(filterDriveReport(rows, report.filter_rules, fields), report.sort_config, fields);
-      const author = this.canWrite();
-      paintDriveCustomReport(host, report, matching, {
-        fields,
-        currentPage: candidate.page,
-        page: (page) => {
-          candidate.page = page;
-          this.context.refresh();
-        },
-        open: this.context.openRow,
-        edit: author ? () => this.openEditor(candidate, report) : null,
-        remove: author ? () => void this.remove(candidate, report) : null
+    mountOptions(select2, standard) {
+      const candidate = this.getState();
+      const projected = candidate.reports.length && this.context.rows();
+      const counts = candidate.reports.map((report) => projected ? getCanonicalDriveProjection(
+        projected,
+        JSON.stringify(["report-count", report.filter_rules]),
+        () => filterDriveReport(projected, report.filter_rules, this.context.fields).length
+      ) : null);
+      syncDriveReportOptions(select2, candidate, counts, this.canWrite(), standard);
+      if (candidate.dialog?.open) candidate.dialog.refreshPreview();
+    }
+    toolbar(host, count) {
+      const candidate = this.getState();
+      const report = this.context.browse() && this.selected();
+      mountReportToolbar(host, report, count, {
+        edit: this.canWrite() ? () => this.openEditor(candidate, report) : null,
+        remove: () => void this.remove(candidate, report),
+        clear: () => {
+          candidate.selected = "";
+          this.context.openDrive();
+        }
       });
     }
     mountCatalog(host) {
@@ -663,9 +718,12 @@
     }
   };
   var driveReportWorkspace;
-  if (globalThis.window) {
-    window.GncCustomDriveReports = {
-      get: () => driveReportWorkspace ??= new DriveReportWorkspace(liveDriveReportContext())
-    };
+  function currentWorkspace() {
+    if (!driveReportWorkspace) {
+      driveReportWorkspace = new DriveReportWorkspace(liveDriveReportContext());
+      connectDriveReportBrowse(driveReportWorkspace, window);
+    }
+    return driveReportWorkspace;
   }
+  if (globalThis.window) window.GncCustomDriveReports = { get: currentWorkspace };
 })();
