@@ -178,3 +178,22 @@ html body.current-view-home.global-back-active:has(#home-dashboard-grid > [data-
 #view-home [data-home-department] {
   min-width: 0;
 }
+
+/* Keep the last pair together when Reports would otherwise end a row. */
+#home-tile-reports:has(+ #home-tile-grower-inspections:not([hidden], .hidden)) {
+  grid-column-start: var(--home-grower-pair-column, auto);
+}
+
+@media (max-width: 1023px) {
+  #home-dashboard-grid:not([data-rendered-module-count="4"]) >
+  #home-tile-reports:nth-child(3n of button:not([hidden], .hidden)) {
+    --home-grower-pair-column: 1;
+  }
+}
+
+@media (min-width: 1024px) {
+  #home-dashboard-grid:is([data-rendered-module-count="9"], [data-rendered-module-count="13"],
+    [data-rendered-module-count="19"]) > #home-tile-reports {
+    --home-grower-pair-column: 1;
+  }
+}

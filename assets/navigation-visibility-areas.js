@@ -16,6 +16,7 @@ function bloomscapesPersonalScope() {
 
 /** @param {string} view @param {object|null} scope @returns {boolean|null} The personal route grant, or null for the general policy. */
 function bloomscapesPersonalRoute(view,scope=bloomscapesPersonalScope()) {
+    if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (salesRepOperationalRouteDenied(view)) return false;
     if (view === 'docks' && isBloomscapesDriveTour()) return true;
     if (view === 'shipping') return typeof canOpenPhShipping === 'function' && canOpenPhShipping();
@@ -342,9 +343,9 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
     const level = profile?.area_access?.[key];
     return level === 'FULL_EDIT' || required === 'VIEW_ONLY' && level === 'VIEW_ONLY';
 }
-
 /** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
+    if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (!allowsSalesRepHomeTile(view)) return false;
     const personal = typeof bloomscapesPersonalRoute === 'function' ? bloomscapesPersonalRoute(view) : null;
     if (personal !== null) return personal;
@@ -359,7 +360,6 @@ function canShowBloomscapesHomeTile(view) {
     const route = view === 'inventory-office' ? 'moves' : view === 'walkie' ? 'push-to-talk' : view;
     return canDisplayNavigationView(route) && (preview || canAccessView(route));
 }
-
 /** @param {HTMLElement} grid Home module grid. @returns {void} Applies effective tile visibility. */
 function syncBloomscapesHomeTileVisibility(grid) {
     if (typeof syncFieldWorkConsolidationVisibility==='function') syncFieldWorkConsolidationVisibility();
@@ -382,7 +382,6 @@ function syncBloomscapesHomeTileVisibility(grid) {
     const drawerStudio = queryBloomscapesStaticBody('side-drawer','#drawer-field-work-studio-btn');
     if (drawerStudio) drawerStudio.hidden = !canShowBloomscapesHomeTile('studio');
 }
-
 /** @returns {boolean} Whether Suspend approval reads are permitted. */
 function canReadBloomscapesSuspendApprovals() {
     if (isBloomscapesDriveTour() || isBloomscapesAreaScoped() || typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return false;

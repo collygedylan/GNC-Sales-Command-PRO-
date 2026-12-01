@@ -21,7 +21,8 @@ const BLOOMSCAPES_HOME_MODULES = Object.freeze([
     {view:'messages', label:'Messages', icon:'ph-chat-circle-text', action:'openBloomscapesMessages()'},
     {view:'walkie', label:'Push to Talk', icon:'ph-microphone', action:"openBloomscapesComm('voice')"},
     {view:'request', label:'Que', icon:'ph-list-checks', action:"switchView('request')"},
-    {view:'reports', label:'Reports', icon:'ph-chart-bar', action:'openBloomscapesHomeReports()'}
+    {view:'reports', label:'Reports', icon:'ph-chart-bar', action:'openBloomscapesHomeReports()'},
+    {view:'grower-inspections', label:'Grower', icon:'ph-plant', action:"switchView('grower-inspections')"}
 ]);
 
 /** @returns {unknown} Opens the active Reports destination. */

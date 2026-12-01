@@ -168,8 +168,7 @@ function canDisplayNavigationView(viewId = '', userOverride = '') {
     return defaults.has(nested?.parent || view) && navigationPreferencesAllowed(view, true);
 }
 function getNavigationDisplayChoices() {
-    const choices = [...getHomeModuleRegistry().map(module => module.view), 'tasks', 'take-back', 'weather-hold'];
-    return [...new Set(choices)].filter(view => !['borrowed-work','time-cards'].includes(view) && canDisplayNavigationView(view));
+    return [...new Set([...getHomeModuleRegistry().map(module => module.view), 'tasks', 'take-back', 'weather-hold'])].filter(view => !['borrowed-work','time-cards','grower-inspections'].includes(view) && canDisplayNavigationView(view));
 }
 function canShowFooterViewButton(viewId = '', access = getRoleAccessState()) {
     const targetView = String(viewId || '').trim();
