@@ -1,0 +1,33 @@
+:host { display:block; color:#f1faf4; color-scheme:dark; font:500 1rem/1.5 system-ui,sans-serif; }
+:host([hidden]), [hidden] { display:none !important; }
+*, *::before, *::after { box-sizing:border-box; }
+.workspace, dialog { color:#f1faf4; background:linear-gradient(150deg,#103220,#081c12); }
+.workspace { padding:clamp(12px,2vw,28px); border-radius:16px; max-width:100%; overflow-wrap:anywhere; }
+h1,h2,h3,h4,p,dl,figure { margin:0 0 .5rem; }
+h1 { font-size:1.8rem; margin-top:.65rem; }
+h2 { font-size:1.3rem; }
+h3 { font-size:1.1rem; }
+h4 { font-size:.95rem; }
+section section { margin-top:1rem; }
+article { background:#153c29; border:1px solid #60846b; border-radius:12px; padding:1rem; margin:.75rem 0; }
+label { display:grid; align-content:start; gap:.2rem; min-width:0; font-size:.95rem; }
+label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.5rem; }
+.fields,.metrics { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+input,select,textarea,button { max-width:100%; min-width:0; font:inherit; }
+input:not([type=checkbox]),select,textarea { width:100%; border:1px solid #8eae98; color:#f1faf4; background:#102b1d; border-radius:6px; padding:.55rem; }
+input::placeholder { color:#c4d6c8; }
+input[type=checkbox] { width:1.25rem; height:1.25rem; }
+button { background:#c2edcc; color:#102b1d; border:1px solid #a6d8b4; font-weight:650; padding:.55rem .85rem; border-radius:8px; margin:.4rem .4rem .4rem 0; cursor:pointer; }
+button:disabled { opacity:.75; }
+:focus-visible { outline:3px solid #ffda85; outline-offset:2px; }
+.badge { display:inline-block; background:#254e37; color:#e1f7e7; border:1px solid #799a83; padding:.12rem .5rem; border-radius:8px; margin:0 .4rem .5rem 0; }
+.metrics { gap:.5rem; margin:.6rem 0; grid-template-columns:repeat(2,minmax(0,1fr)); }
+dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; }
+small,dt { color:#c9dfce; }
+p { white-space:pre-wrap; }
+img { width:90px; height:90px; object-fit:cover; border-radius:6px; }
+dialog { width:min(34rem,94vw); max-height:85dvh; overflow:auto; border:1px solid #8eae98; border-radius:14px; padding:1.2rem; }
+dialog::backdrop { background:#04110bd9; }
+fieldset { min-inline-size:0; margin:.5rem 0; border:0; padding:0; }
+form label { margin:.6rem 0; }
+@media (min-width:760px) { .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); } }

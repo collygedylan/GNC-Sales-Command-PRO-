@@ -35,6 +35,7 @@ const bloomscapesDepartmentTabs = new Map();
 const bloomscapesDepartmentFrames = new Map();
 const BLOOMSCAPES_DEPARTMENT_DEFAULTS={production:'bloomscapes-studio','hl-order':'bloomscapes-replenishment','po-management':'bloomscapes-replenishment','disease-pest':'bloomscapes-lab',communication:'bloomscapes-radio'};
 
+/** @param {string} view Active view. @returns {void} Detaches inactive receiving panels. */
 function detachInactiveBloomscapesReceivingPanels(view) {
     for (const frame of document.querySelectorAll('[data-department-workspace="bloomscapes-replenishment"]')) {
         if (frame.closest('[id^="view-"]')?.id!=='view-'+view) frame.remove();
@@ -45,6 +46,11 @@ function bloomscapesDepartmentKey(view) {
     return getSupabaseReadIdentityScope()+':'+getBloomscapesFarm()+':'+view;
 }
 
+/**
+ * @param {string} view Department route.
+ * @param {string} tab Selected module.
+ * @returns {boolean} Navigation result.
+ */
 function openBloomscapesDepartmentModule(view,tab) {
     if (!canAccessView(view)) return false;
     if (tab==='bloomscapes-radio' || tab==='radio') bloomscapesCommState.mode='voice';
@@ -58,10 +64,39 @@ function openBloomscapesDepartmentModule(view,tab) {
     return switchView(view);
 }
 
+function syncProductionGrower(view) {
+    const root = document.getElementById('view-production');
+    const previous = root?.querySelector(':scope > [data-grower-host]');
+    const scope = view === 'production' && nativeAuthSessionActive ? bloomscapesDepartmentKey(view) : '';
+    if (previous && previous.dataset.growerHost !== scope) {
+        previous.remove();
+        delete root.dataset.growerOpen;
+    }
+    if (!root || !scope || !document.documentElement.hasAttribute('data-agmetric-shadow')) return;
+    if (previous?.isConnected) { previous.hidden = false; return; }
+    const host = document.createElement('agmetric-grower-tab');
+    host.dataset.growerHost = scope;
+    const display = document.createElement('style');
+    display.textContent = '#view-production[data-grower-open] > :not([data-grower-host]){display:none!important}';
+    host.append(display);
+    root.prepend(host);
+    const owner = document.querySelector('script[src*="/prod-shadow-transport.js"]');
+    const asset = name => new URL(name + new URL(owner.src).search,owner.src).href;
+    const active = () => host.isConnected && nativeAuthSessionActive && bloomscapesDepartmentKey('production') === scope;
+    void import(asset('grower-workspace.mjs')).then(() => {
+        if (!active()) return;
+        return host.mount({client:getSupabaseBrowserClient(),username:currentUser,farm:getBloomscapesFarm(),
+            inventory:() => bloomscapesWorkBrowserRows(),active,css:asset('grower-inspections.css')});
+    }).catch(() => { if (active()) host.remove(); });
+}
+
+/** @param {string} view Active department. @returns {void} Synchronizes department entry points. */
 function mountBloomscapesDepartmentShortcuts(view) {
+    syncProductionGrower(view);
     document.getElementById('view-'+view)?.querySelector(':scope > [data-department-shortcuts]')?.remove();
 }
 
+/** @param {string} view Department route. @returns {boolean} Whether a department workspace owns the view. */
 function renderBloomscapesDepartmentWorkspace(view) {
     if (!bloomscapesDepartmentViews.has(view) || !nativeAuthSessionActive) return false;
     const root = document.getElementById('view-'+view);
@@ -84,7 +119,7 @@ function renderBloomscapesDepartmentWorkspace(view) {
     if (mounted) unmountFieldWorkConsolidation(mounted);
     mounted?.remove();
     for (const child of root.children) {
-        if (child.hidden) continue;
+        if (child.hidden || child.hasAttribute('data-grower-host')) continue;
         child.dataset.departmentHidden = 'true';child.hidden = true;
     }
     let frame = bloomscapesDepartmentFrames.get(key+':'+tab);
@@ -113,7 +148,10 @@ function restoreBloomscapesDepartmentChildren(root) {
     }
 }
 
+/** @param {string} view Active department. @returns {boolean} Whether Back was handled. */
 function backBloomscapesDepartmentWorkspace(view) {
+    const grower = view === 'production' && document.querySelector('#view-production[data-grower-open] > [data-grower-host]');
+    if (grower) { grower.dispatchEvent(new Event('grower-back')); return true; }
     const advisor = view==='production' && document.querySelector('#view-production > [data-department-workspace="bloomscapes-consolidation"]');
     if (advisor) {
         if (!backFieldWorkConsolidation(advisor)) {
@@ -132,6 +170,7 @@ function backBloomscapesDepartmentWorkspace(view) {
     return true;
 }
 
+/** @param {string} view Current route. @returns {string} Display title. */
 function bloomscapesDepartmentTitle(view) {
     if (view==='hl-order' || view==='po-management') return 'PO Management';
     if (nativeAuthSessionActive && (view==='sales' || view==='sales-office')) return 'Sales & Marketing Studio';
@@ -143,6 +182,9 @@ function bloomscapesDepartmentTitle(view) {
     return '';
 }
 
+/**
+ * @returns {void} Mounts the current communication workspace.
+ */
 function renderCommunicationHub() {
     if (nativeAuthSessionActive) {
         if (getCurrentVisibleViewId()==='communication') {
@@ -172,6 +214,11 @@ function renderLegacyCommunicationHub() {
     else unmountAlphaCommandCenter('communications');
 }
 
+/**
+ * @param {object} state Transfer workspace state.
+ * @param {Function} dispatch Transfer command dispatcher.
+ * @returns {void} Paints transfer carts.
+ */
 function renderBloomscapesTransferCarts(state,dispatch) {
     if (!bloomscapesTransferVisible(state)) return;
     const host=state.root.querySelector('[data-transfer-carts]');
