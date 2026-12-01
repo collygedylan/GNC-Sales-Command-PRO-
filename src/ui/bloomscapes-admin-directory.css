@@ -139,4 +139,12 @@
     scrollbar-gutter: stable;
     padding-bottom: 96px;
 }
+[data-selected="user-controls"] [data-directory-detail] {
+    box-sizing: border-box;
+    max-height: calc(100dvh - 210px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
 [data-bloomscapes-user-directory] [hidden] { display: none !important; }
