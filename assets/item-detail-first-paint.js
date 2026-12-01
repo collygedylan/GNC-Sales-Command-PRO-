@@ -22,6 +22,7 @@ function renderDetailShellView() {
         scheduleRequestDetailEntryVisible('shell', { skipOptionLoad: true });
     }
     if (editPrefix) runDetailPanelRender(() => applyProtectedEditState(editPrefix));
+    globalThis.GncDriveGrower?.detail(detailSourceView,activeItem);
     recordInternalPerfDuration('detailShellDurations', detailShellStartedAt, detailSourceView || 'detail');
     return targetDetailTab;
 }
