@@ -276,3 +276,140 @@ html body #sync-diagnostics-detail{white-space:normal!important;overflow:visible
     background: #02150fd6; overscroll-behavior: contain;
 }
 .suspend-work-overlay .suspend-work-dialog { position: relative; margin: 0; inset: auto; }
+
+/* The pinned Queue uses this same scroll root for card windowing and Back. */
+body.current-view-request.agdata-pinned-results #app-wrapper:has(#view-request:not(.hidden) #request-suspend-tag-results) {
+    min-height: 0 !important;
+    & :is(#main-scroll-area, #view-wrapper, #view-request) {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        overflow: clip !important;
+    }
+    & #request-content {
+        display: block !important;
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        overflow: hidden auto !important;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        overscroll-behavior-y: contain;
+        padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+    }
+    & :is(#request-suspend-tag-results, #request-suspend-tag-card-list) {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+}
+
+#view-request #request-content #request-suspend-tag-card-list article[data-suspend-tag-card] {
+    --drive-card-photo-height: 54px;
+    background: #0b2919 !important;
+    color: white !important;
+    padding: 7px !important;
+    margin-bottom: 6px !important;
+    min-height: 0 !important;
+
+    & .app-drive-card-grid {
+        display: grid !important;
+        grid-template-columns: 54px minmax(0, 1fr) !important;
+        grid-template-rows: auto auto !important;
+        align-items: start !important;
+        gap: 4px 7px !important;
+    }
+    & .app-drive-card-main { display: contents !important; }
+    & .app-drive-card-photo, & .app-drive-card-photo :is(img, .app-inline-thumb-box) {
+        width: 54px !important;
+        height: 54px !important;
+        min-height: 0 !important;
+        grid-area: 1 / 1 !important;
+        object-fit: cover;
+    }
+    & .app-drive-card-header { grid-area: 1 / 2 !important; min-width: 0; }
+    & .app-drive-card-grid--no-photo .app-drive-card-header { grid-column: 1 / -1 !important; }
+    & .app-drive-card-details {
+        grid-area: 2 / 1 / auto / -1 !important;
+        display: flex !important;
+        flex-flow: row wrap !important;
+        align-items: center;
+        gap: 4px !important;
+    }
+    & .app-drive-card-details > * { flex: 1 1 100%; min-width: 0; margin: 0 !important; }
+    & .app-drive-card-details > .app-suspend-tag-actions { flex: 0 1 auto; }
+    & .app-drive-card-details > .app-suspend-tag-holdstop-row { flex: 1 1 160px; }
+    & .card-eval-owner { background: #103220 !important; color: #ecfdf5 !important; }
+    & .app-drive-card-title { color: #fff !important; font-weight: 800; line-height: 1.1 !important; }
+    & .app-drive-card-title-size { color: #a7f3d0 !important; }
+    & :is(.app-drive-card-itemcode, .app-drive-card-meta) { color: #e2e8f0 !important; font-weight: 600; line-height: 1.2; }
+    & .app-suspend-tag-header-badges { display: flex !important; flex-flow: row wrap; gap: 3px !important; }
+    & .app-suspend-tag-header-badges button { font-size: 12px !important; flex: 0 1 auto !important; min-width: 0 !important; width: auto !important; min-height: 32px !important; padding: 2px 5px !important; }
+    & button {
+        background: #103c2a !important;
+        color: #ecfdf5 !important;
+        border: 1px solid #34d399 !important;
+        line-height: 1.1 !important;
+        touch-action: pan-y;
+    }
+    & .suspend-planstart-badge {
+        background: var(--suspend-tag-accent, #64748b) !important;
+        border-inline-start: 6px solid var(--suspend-tag-accent, #64748b);
+        color: white !important;
+        padding: 2px 6px !important;
+    }
+    /* Wednesday keeps its green edge; white text needs a darker fill. */
+    &.app-planstart-wednesday .suspend-planstart-badge { background: #137d39 !important; }
+    & .app-suspend-tag-order-strip {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 3px !important;
+        padding: 0 !important;
+        background: transparent !important;
+    }
+    & .app-suspend-tag-order-field {
+        grid-column: span 2;
+        display: flex !important;
+        flex-flow: row wrap !important;
+        align-items: baseline;
+        gap: 0 3px;
+        min-height: 0 !important;
+        font-size: 11px !important;
+        line-height: 1.15 !important;
+        padding: 4px 7px !important;
+        white-space: normal !important;
+    }
+    & .app-suspend-tag-order-field > * { font-size: inherit !important; line-height: inherit !important; }
+    & .app-suspend-tag-order-field:nth-child(n+4) { grid-column: span 3; }
+    & :is(.app-suspend-tag-order-field, .app-card-qty-chip, .app-suspend-tag-holdstop-row > span,
+           .app-suspend-tag-data-note, .app-suspend-tag-data-chips > span, .app-card-note, .app-inline-thumb-box--empty) {
+        background: #103220 !important;
+        color: #d1fae5 !important;
+    }
+    & :is(.app-suspend-tag-order-field, .app-card-qty-chip, .app-suspend-tag-holdstop-row,
+           .app-suspend-tag-data-note, .app-suspend-tag-data-chips, .app-card-note, .app-inline-thumb-box--empty) * {
+        color: inherit !important;
+    }
+    & [data-false-block] { color: #fde68a !important; background: #443417 !important; padding: 3px 7px !important; }
+    & .app-card-qty-row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 3px !important; }
+    & .app-card-qty-chip { display: flex !important; flex-direction: row !important; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 3px; padding: 2px 4px !important; min-height: 0 !important; }
+    & .app-suspend-tag-holdstop-row > span { padding: 2px 5px !important; }
+    & .app-suspend-tag-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px !important; margin: 0 !important; }
+    & .app-suspend-tag-actions:has(> :only-child) { grid-template-columns: auto; }
+    & .app-suspend-tag-action { min-height: 34px !important; padding: 3px 6px !important; white-space: normal !important; border-radius: 999px !important; }
+}
+
+@media (min-width: 768px) {
+    #view-request #request-content #request-suspend-tag-card-list article[data-suspend-tag-card] {
+        & .app-drive-card-details {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) minmax(16rem, 30%);
+            align-items: start;
+        }
+        & .app-drive-card-details > * { grid-column: 1; }
+        & .app-request-card-bottom { grid-area: 1 / 2 / span 2; }
+        & .app-suspend-tag-order-strip { grid-template-columns: repeat(3, auto) repeat(2, minmax(0, 1fr)) !important; }
+        & .app-suspend-tag-order-field:nth-child(n) { grid-column: auto; }
+        & .app-card-qty-row { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+        & .app-suspend-tag-holdstop-row { grid-column: 2; grid-row: 3; }
+    }
+}

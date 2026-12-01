@@ -23,7 +23,9 @@ function mountModuleSubviewDropdown(host, { label = 'View', choices, value, sele
 }
 function updateModuleSubviewTrigger(picker, value) {
     const selected = picker.choices.find(([key]) => key === value);
-    const text = picker.search ? picker.label + ' â–¾' : picker.label + ': ' + (selected?.[1] || 'Choose') + ' â–¾';
+    const text = value === 'suspend-tag' && picker.trigger.closest('#request-filter-toolbar')
+        ? picker.label + ': ' + (selected?.[1] || 'Choose') + ' \u25be'
+        : picker.search ? picker.label + ' â–¾' : picker.label + ': ' + (selected?.[1] || 'Choose') + ' â–¾';
     if (picker.trigger.textContent !== text) picker.trigger.textContent = text;
 }
 function createModuleSubviewDropdown(host) {
