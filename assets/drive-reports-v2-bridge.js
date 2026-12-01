@@ -6,7 +6,6 @@ const driveReport2MetricReaders = {
     OPENSTOCK: row => getCardOpenStockValue(row, { preserveUnknown: true }),
     LOC_MATCH_QTY: row => getDisplayLocMatchQtyValue(row, 'drive')
 };
-
 function projectDriveReport2Row(row) {
     let canonical;
     return { row, value: key => {
@@ -17,30 +16,26 @@ function projectDriveReport2Row(row) {
         return driveReport2Value(getDriveColumnItemValue(row, key));
     } };
 }
-
 function openDriveReport2Row(row) {
     const uid = row.UNIQUE_ID ?? row.unique_id;
     if (!uid) return;
     openDetail(uid, 'drive', { sourceDomId: row.DOM_ID ?? row.dom_id });
 }
-
+/** @returns {string} Active Drive search profile. */
 function getDriveSearchProfile() {
     if (activeDriveTab === 'name') return 'drive_name';
     if (activeDriveTab === 'loc') return 'drive_loc';
     return 'drive_card';
 }
-
 function driveReport2Context() {
     return {
         owner: getSupabaseReadIdentityScope(), farm: getBloomscapesFarm(), authenticated: nativeAuthSessionActive,
         fields: driveReport2Fields(DRIVE_COLUMN_FILTER_ALLOWED_HEADERS), openRow: openDriveReport2Row
     };
 }
-
 function driveReport2Source(viewState) {
     return { rows: viewState.visibleItems, sourceKey: viewState.resolvedStateKey, projectRow: projectDriveReport2Row };
 }
-
 function renderDriveReport2Tab(container, crumb) {
     const mode = document.getElementById('drive-mobile-mode');
     if (mode) mode.value = 'reports-v2';
@@ -55,7 +50,7 @@ function renderDriveReport2Tab(container, crumb) {
     syncDriveCrumb(crumb, '');
     mountDriveReport2(container, { ...driveReport2Context(), ...driveReport2Source(state) });
 }
-
+/** @param {string} tokenKey @param {HTMLElement} container @param {HTMLElement} crumb @param {Array} rows @param {string} crumbText @param {string} renderKey @param {object} options @returns {boolean} Whether records were rendered. */
 function renderDriveRecordResults(tokenKey, container, crumb, rows, crumbText, renderKey = '', options = {}) {
     const input = Array.isArray(rows) ? rows : [];
     const safeRows = tokenKey === 'drive-loc-card' ? sortDriveLocationCards(input) : input;
@@ -98,7 +93,6 @@ function renderDriveRecordResults(tokenKey, container, crumb, rows, crumbText, r
     applyDriveRenderMarkup(container, crumb, crumbText, `${prefixHtml}${renderedRows.map((item) => renderRow(item)).join('')}${pageFooter}`, displayRenderKey);
     return true;
 }
-
 function syncDriveNameCatalogCompleteness(container) {
     const complete = !canUseProductionLiveSync() || getDatasetState('master').rowCompleteness === 'complete'
         || productionDisplayMasterReceipt?.rows === fullInventory;
@@ -150,6 +144,7 @@ function renderDriveReport2Browse(container, crumb, driveModeLabel) {
     return true;
 }
 
+/** @param {object} options Render controls. @returns {unknown} Drive render or tracked navigation. */
 function renderDrive({useVerifiedSnapshot = false,keepToolbar = false} = {}) {
     if (isBloomscapesDriveTour()) activeDriveTab = normalizeBloomscapesDriveTourTab(activeDriveTab);
     else if (activeDriveTab === 'season-sales-notes') activeDriveTab = 'card';
@@ -161,7 +156,10 @@ function renderDrive({useVerifiedSnapshot = false,keepToolbar = false} = {}) {
     const crumb = document.getElementById('drive-crumb');
     const driveModeLabel = DRIVE_MODE_LABELS[activeDriveMode] || 'Drive Mode';
     if (!keepToolbar) mountDriveSavedReports(getDriveReport2State(driveReport2Context()),getDriveEvaluatorReportState());
+    const custom = window.GncCustomDriveReports?.get();
+    custom?.mountMode();
     if (!useVerifiedSnapshot && ensureViewDataForRender('drive')) return;
+    if (custom?.render(container, crumb)) return;
     if (!canUseDriveCustomReports() && !driveReport2BrowseTab(activeDriveTab)) return setDriveTab('name',{exitReport:true});
     if (activeDriveMode === 'ok' && driveReport2BrowseTab(activeDriveTab)) {
         releaseDriveReport2Ui(container);
@@ -209,6 +207,7 @@ function renderDriveOrdinaryTab(container,crumb,driveModeLabel) {
     syncControls();
 }
 
+/** @returns {Array} Authorized visible inventory records. */
 function getDriveCurrentReturnedRows() {
     const driveView = document.getElementById('view-drive');
     if (!driveView || driveView.classList.contains('hidden')) return [];
@@ -240,6 +239,7 @@ function renderStandardDriveCards(container, crumb, driveModeLabel, driveViewSta
     });
 }
 
+/** @param {boolean} includeQuickFilters @returns {Array} Authorized filtered inventory records. */
 function getDriveFilteredItems(includeQuickFilters = false) {
     const candidates = getDriveAuthorizedBrowseRows(getDriveBaseFilteredItems());
     const baseItems = typeof applyInventoryExcelFilters === 'function' ? applyInventoryExcelFilters('drive',candidates) : candidates;

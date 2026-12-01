@@ -8,6 +8,7 @@ function getLegacyReportBrowseState() {
     return legacyReportBrowse;
 }
 
+/** @param {string} query Header search value. @returns {void} */
 function setLegacyReportHeaderSearch(query) {
     updateLegacyReportQuery(getLegacyReportBrowseState(),query);
 }
@@ -56,14 +57,8 @@ function paintLegacyReportBrowse(container,crumb,state,reportRenderKey) {
     paintReportInventoryDrill(container,state,filtered,[reportRenderKey,state.query],'',false,card);
 }
 
-function renderReports() {
-    if (renderEvalRoleReports()) return;
-    const container = document.getElementById('reports-content');
-    const crumb = document.getElementById('reports-crumb');
-    if (!container) return;
-    const browse = legacyReportBrowseControls(container);
-    if (ensureViewDataForRender('reports')) return;
-    const reportRenderKey = [
+function legacyReportRenderKey() {
+    return [
         resolvedViewStateEpoch,
         activeReportTab,
         safeRole,
@@ -84,6 +79,18 @@ function renderReports() {
         getDatasetLoadSignature('reserves'),
         getDatasetLoadSignature('soc')
     ].join('|');
+}
+
+/** @returns {void} Updates the authorized Reports view. */
+function renderReports() {
+    window.GncCustomDriveReports?.get().mountCatalog(document.getElementById('view-reports'));
+    if (renderEvalRoleReports()) return;
+    const container = document.getElementById('reports-content');
+    const crumb = document.getElementById('reports-crumb');
+    if (!container) return;
+    const browse = legacyReportBrowseControls(container);
+    if (ensureViewDataForRender('reports')) return;
+    const reportRenderKey = legacyReportRenderKey();
     if (browse.mode) {
         paintLegacyReportBrowse(container,crumb,browse,reportRenderKey);
         return;

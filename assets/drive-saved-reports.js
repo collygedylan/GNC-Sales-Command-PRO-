@@ -5,7 +5,7 @@ function driveSavedReportChoices(state,evaluator,scope) {
     if (scope === 'hidden') return [];
     const assigned = evaluator ? driveEvaluatorReportOptions().map(({id,label})=>['assigned:'+id,label]) : [];
     const saved = canUseDriveCustomReports(scope) ? state.saved.reports.map(entry=>['saved:'+entry.id,entry.report_name]) : [];
-    const save = canUseDriveCustomReports(scope) ? [['save','+ Save Current Column Filters as Report']] : [];
+    const save = !window.GncCustomDriveReports && canUseDriveCustomReports(scope) ? [['save','+ Save Current Column Filters as Report']] : [];
     return [driveReportAllRows,...assigned,...saved,...save];
 }
 
