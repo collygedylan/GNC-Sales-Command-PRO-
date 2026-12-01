@@ -99,7 +99,9 @@ function mountBloomscapesFarmWorkspace(root,selected) {
         root.dataset.nativeFarmWorkspace='true';
         root.dataset.owner=getSupabaseReadIdentityScope();
         root.dataset.selected=selected;
-        return mountBloomscapesUserDirectory(root);
+        const directory=mountBloomscapesUserDirectory(root);
+        if (selected==='user-role-access' && APP_API_FUNCTION_URL.endsWith('/prod-app-api')) mountGrowerPermissionMatrix(root);
+        return directory;
     }
     root.replaceChildren();
     root.dataset.nativeFarmWorkspace='true';
@@ -137,3 +139,42 @@ function keepBloomscapesFarmWorkspace(container) {
     return !!root && root.dataset.owner===getSupabaseReadIdentityScope()
         && root.dataset.selected===bloomscapesFarmWorkspaceSelection();
 }
+
+function paintGrowerPermissions(state) {
+    const byRole=state.mode==='role';
+    const entries=byRole?state.data.roles.map(row=>({...row,username:row.role,display_name:row.role})):state.data.users;
+    for(const button of state.controls.children)button.setAttribute('aria-pressed',String(button.dataset.accessEditMode===state.mode));
+    renderPermissionMatrixTable(state.host,{mode:state.mode,entries,columns:growerMatrixColumns(),
+        value:(entry,key)=>entry[key],disabled:(entry,key)=>state.busy || entry.active===false ||
+            key==='edit_grower_inspections' && !['grower','grower_admin','super-admin'].includes(entry.role),
+        change:(entry,key,value)=>refreshGrowerPermissions(state,{p_scope:state.mode,p_target:entry.username,p_key:key,p_value:value})});
+}
+
+async function refreshGrowerPermissions(state,command) {
+    if(state.busy)return;
+    state.busy=true;
+    if(state.data)paintGrowerPermissions(state);
+    try {
+        const receipt=await requestGrowerMatrix(command);
+        if(state.current()) {state.data=receipt;state.status.textContent='';}
+    } catch(error) {if(state.current())state.status.textContent=error.message;}
+    finally {state.busy=false;if(state.current() && state.data)paintGrowerPermissions(state);}
+}
+
+/** @param {Element} root User and Role Access directory. @returns {void} */
+function mountGrowerPermissionMatrix(root) {
+    const owner=getSupabaseReadIdentityScope(),host=document.createElement('section');
+    host.className='agdata-access-workspace';host.dataset.growerAccess='true';
+    const title=host.appendChild(document.createElement('h3'));title.textContent='Grower permissions';
+    const controls=host.appendChild(document.createElement('div'));controls.className='agdata-access-modes';
+    const status=host.appendChild(document.createElement('p'));status.setAttribute('role','status');
+    status.textContent='Loading Grower permissions…';
+    const state={host,controls,status,mode:'user',busy:false,data:null,current:()=>host.isConnected && owner===getSupabaseReadIdentityScope()};
+    for(const [mode,label] of [['role','Change By Role'],['user','Change By User']]){
+        const button=controls.appendChild(document.createElement('button'));button.type='button';button.textContent=label;
+        button.dataset.accessEditMode=mode;button.onclick=()=>{state.mode=mode;if(state.data)paintGrowerPermissions(state);};
+    }
+    root.prepend(host);
+    void refreshGrowerPermissions(state,{});
+}
+

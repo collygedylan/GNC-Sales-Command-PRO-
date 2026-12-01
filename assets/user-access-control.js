@@ -110,9 +110,11 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         const actions = [['make_request','Make Request'],['request_all_reps','All Sales Reps'],['edit_any_row','Update Any Row'],['edit_assigned_rows_only','Update Assigned Rows Only'],['view_all_requests','View All Requests'],['request_default_scope','Request Default Scope'],['view_all_suspend','View All Suspend Tags'],['suspend_default_scope','Suspend Default Scope'],['flyer_folder_access','Flyer Folders'],['create_project','Create Project'],['submit_reclass','Submit Reclass'],['complete_suspend_tag','Complete Suspend Tag'],['approve_suspend_tags','Approve Suspend Tags'],['manage_tables','Manage Tables'],['manage_user_access','Manage User & Role Access'],['use_weather_hold_risk_tools','Weather / Hold Risk Tools'],['use_aura_assistant','AURA Assistant']];
         const views = [...MATRIX_VIEWS.map(name=>[name,name==='view_nursery_command_tables'?'View Nursery Command Tables':name.replace(/^view_/,'View ').replaceAll('_',' ')]),['legacy:can_access_eval_reports_2','View Reports']];
         const reps = [['request_all_reps','All Sales Reps'],...getAccessSalesReps().map(rep=>['rep:'+rep.username,'Rep: '+rep.label])];
+        actions.push(...(globalThis.GncGrowerMatrix?.columns()||[]));
         return category==='actions'?actions:category==='views'?views:category==='reps'?reps:[...actions,...views,...reps.slice(1)];
     }
     function accessPermissionValue(matrix, flag, user = null) {
+        if(globalThis.GncGrowerMatrix?.isKey(flag)) return yn(matrix?.[flag]);
         if(flag.startsWith('legacy:')) return yn(user?.effective_permissions?.[flag.slice(7)] ?? matrix?.[flag]);
         if(flag.startsWith('rep:')) return canRequestSalesRep(matrix,flag.slice(4))?'Y':'N';
         if((flag.startsWith('view_') && !['view_all_requests','view_all_suspend'].includes(flag))) return yn(matrix.view_permissions?.[flag] ?? (flag==='view_nursery_command_tables'?'N':'Y'));
@@ -140,7 +142,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         publish('access-permission-optimistic');
         globalThis.showToast?.('Updating Permissions', 'Changes are visible; saving…');
         try {
-            const result=await transport('save_access_permission',{mode,target,permission:flag,value},{commandId:makeCommandId(),expectedRevision});
+            const result=globalThis.GncGrowerMatrix?.isKey(flag) ? await globalThis.GncGrowerMatrix.save(mode,target,flag,value,beforeRows,normalizeRole) : await transport('save_access_permission',{mode,target,permission:flag,value},{commandId:makeCommandId(),expectedRevision});
             if(epoch!==generation||owner?.id!==getIdentity()?.id)throw Error('USER_ACCESS_ACCOUNT_CHANGED');
             if(!result.ok||!Array.isArray(result.matrixRows))throw Error('USER_ACCESS_SAVE_RESPONSE_INVALID');
             setAccessMatrixRows(result.matrixRows.map(row => ({...row,__pendingAccessWrite:false})));if(result.roleMatrices)state.roleMatrices=result.roleMatrices;
@@ -149,20 +151,9 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         } catch(error){if(epoch===generation&&owner?.id===getIdentity()?.id){state.userAccess=beforeRows;directoryRecord=beforeDirectory;state.roleMatrices=beforeRoles;publish('access-permission-rollback');}throw error;}
         finally{if(epoch===generation&&owner?.id===getIdentity()?.id)matrixSaves.delete(mode+':'+target);}
     }
-    function renderAccessMatrix(container, users) {
-        const mode=container.dataset.accessEditMode||'user',category=container.dataset.accessCategory||'actions',columns=accessPermissionColumns(category);
-        const host=createElement('div',{className:'agdata-access-matrix','aria-label':mode==='role'?'Role permission matrix':'User permission matrix'});
-        const table=createElement('table'),thead=createElement('thead'),head=createElement('tr'),body=createElement('tbody');
-        [mode==='role'?'Role':'User',...columns.map(c=>c[1])].forEach(label=>head.append(createElement('th',{text:label,scope:'col'})));thead.append(head);table.append(thead,body);
-        const entries=mode==='role'?ROLE_KEYS.filter(role=>!container.dataset.accessRole||role===container.dataset.accessRole).map(role=>({username:role,role,display_name:role.replaceAll('_',' ')+' ('+users.filter(u=>normalizeRole(u.role)===role).length+' users)'})):users;
-        for(const user of entries){const baseline=(state.roleMatrices||[]).find(r=>r.role===user.role),matrix=mode==='role'?baseline?.matrix||{}:resolveUserAccessMatrix(user.username,user.role),row=createElement('tr');row.append(createElement('th',{text:user.display_name||user.username,scope:'row'}));
-            for(const [flag,label] of columns){let value=accessPermissionValue(matrix,flag,mode==='user'?user:null);
-                if(mode==='role' && !(flag in matrix) && !matrix.view_permissions?.[flag] && !matrix.sales_rep_access?.[flag.slice(4)]){const values=users.filter(u=>normalizeRole(u.role)===user.role).map(u=>accessPermissionValue(resolveUserAccessMatrix(u.username,u.role),flag,u));value=values.length&&values.every(v=>v===values[0])?values[0]:'—';}
-                const button=createElement('button',{type:'button',text:value,'aria-label':user.username+' '+label+' '+value,'data-matrix-user':user.username,'data-matrix-key':flag,'data-value':value,disabled:!isVerifiedManager()||matrixSaves.size>0||(mode==='user'&&user.active===false&&flag!=='view_all_requests')});
-                button.onclick=async()=>{const next=['Y','ALL'].includes(value)?'N':'Y',pending=saveAccessPermission(mode,user.username,flag,next);renderAccessMatrix(container,users);try{const result=await pending;if(result)root.showToast?.('Permissions Saved',mode==='role'?"Role '"+user.role+"' updated: set "+label+' = '+next+' for all '+result.count+" users in role '"+user.role+"'.":'Updated '+label+' = '+next+' for '+user.display_name+' only.');}catch(error){root.showToast?.('Access save failed',String(error.message||error),true);}renderManager(container);};
-                const cell=createElement('td');cell.append(button);row.append(cell);
-            }body.append(row);
-        }host.append(table);container.querySelector('.agdata-access-matrix')?.remove();container.append(host);
+    function renderAccessMatrix(container,users) {
+        globalThis.GncGrowerMatrix.renderLegacy(container,users,{ROLE_KEYS,normalizeRole,accessPermissionColumns,isVerifiedManager,matrixSaves,
+            renderAccessMatrix,saveAccessPermission,root,renderManager,state,resolveUserAccessMatrix,accessPermissionValue});
     }
     function renderAccessWorkspace(container, current, filteredUsers) {
         container.classList.add('agdata-access-workspace');
@@ -193,7 +184,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         csr: ['CSR', 'CUSTOMER SERVICE REPRESENTATIVE'],
         data_entry: ['DATA ENTRY', 'DATA-ENTRY'],
         foreman: ['FOREMAN'], crew: ['CREW'],
-        grower: ['GROWER'],
+        grower: ['GROWER'], grower_admin: ['GROWER_ADMIN','GROWER ADMIN'],
         take_backs: ['TAKE BACK', 'TAKEBACK', 'TAKE BACKS', 'TAKEBACKS']
     });
     const ROLE_KEYS = Object.freeze(Object.keys(ROLE_ALIASES));

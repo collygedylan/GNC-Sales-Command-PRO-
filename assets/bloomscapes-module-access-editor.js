@@ -213,3 +213,94 @@ async function saveDockPipelineAccessField(select,key,receipt,status,current) {
         if (current()) select.disabled = false;
     }
 }
+
+function renderLegacyPermissionMatrix(container,users,deps) {
+    const mode=container.dataset.accessEditMode||'user';
+    const columns=deps.accessPermissionColumns(container.dataset.accessCategory||'actions');
+    const entries=mode==='role'?legacyRoleEntries(container,users,deps):users;
+    const value=(user,flag)=>resolveMatrixCell(mode,user,flag,users,deps);
+    const disabled=(user,flag)=>!deps.isVerifiedManager() || deps.matrixSaves.size>0 ||
+        mode==='user' && user.active===false && flag!=='view_all_requests';
+    const change=(user,flag,next,label)=>commitLegacyCell({container,users,deps,mode,user,flag,next,label});
+    renderPermissionMatrixTable(container,{mode,entries,columns,value,disabled,change});
+}
+
+function legacyRoleEntries(container,users,deps) {
+    const roles=deps.ROLE_KEYS.filter(role=>!container.dataset.accessRole||role===container.dataset.accessRole);
+    return roles.map(role=>{
+        const count=users.filter(user=>deps.normalizeRole(user.role)===role).length;
+        return {username:role,role,display_name:role.replaceAll('_',' ')+' ('+count+' users)'};
+    });
+}
+
+async function commitLegacyCell({container,users,deps,mode,user,flag,next,label}) {
+    const pending=deps.saveAccessPermission(mode,user.username,flag,next);
+    deps.renderAccessMatrix(container,users);
+    try {
+        const result=await pending;
+        if(result)deps.root.showToast?.('Permissions Saved',mode==='role'?"Role '"+user.role+"' updated: set "+label+' = '+next+' for all '+result.count+" users in role '"+user.role+"'.":'Updated '+label+' = '+next+' for '+user.display_name+' only.');
+    } catch(error){deps.root.showToast?.('Access save failed',String(error.message||error),true);}
+    deps.renderManager(container);
+}
+    function resolveMatrixCell(mode,user,flag,users,deps) {
+        const {state,resolveUserAccessMatrix,accessPermissionValue,normalizeRole}=deps;
+        const matrix=mode==='role'?(state.roleMatrices||[]).find(r=>r.role===user.role)?.matrix||{}:resolveUserAccessMatrix(user.username,user.role);
+        if(mode!=='role'||flag in matrix||matrix.view_permissions?.[flag]||matrix.sales_rep_access?.[flag.slice(4)])return accessPermissionValue(matrix,flag,mode==='user'?user:null);
+        const values=users.filter(u=>normalizeRole(u.role)===user.role).map(u=>accessPermissionValue(resolveUserAccessMatrix(u.username,u.role),flag,u));
+        return values.length&&values.every(v=>v===values[0])?values[0]:'—';
+    }
+
+/** @returns {Array} Grower inspection permissions shared by both editing modes. */
+function growerMatrixColumns() {
+    return [['view_grower_tab','View Grower Tab'],['edit_grower_inspections','Edit Grower Inspections'],
+        ['view_grower_in_drive','View Grower in Drive'],['edit_note_for_grower','Edit Note for Grower']];
+}
+
+function isGrowerMatrixKey(key) {
+    return growerMatrixColumns().some(([field])=>field===key);
+}
+
+function matrixRow(document,entry,model) {
+    const row=document.createElement('tr'),name=document.createElement('th');
+    name.scope='row';name.textContent=entry.display_name||entry.username;row.append(name);
+    for(const [key,label] of model.columns) {
+        const value=model.value(entry,key),cell=row.insertCell(),button=document.createElement('button');
+        button.type='button';button.textContent=value;button.disabled=model.disabled(entry,key);
+        button.setAttribute('aria-label',[entry.username,label,value].join(' '));
+        Object.assign(button.dataset,{matrixUser:entry.username,matrixKey:key,value});
+        button.onclick=()=>model.change(entry,key,['Y','ALL'].includes(value)?'N':'Y',label);
+        cell.append(button);
+    }
+    return row;
+}
+
+/** @param {Element} container Matrix workspace. @param {object} model Entries, columns and commands. @returns {void} */
+function renderPermissionMatrixTable(container,model) {
+    const document=container.ownerDocument,host=document.createElement('div'),table=document.createElement('table');
+    host.className='agdata-access-matrix';host.setAttribute('aria-label',model.mode==='role'?'Role permission matrix':'User permission matrix');
+    const head=table.createTHead().insertRow();
+    for(const label of [model.mode==='role'?'Role':'User',...model.columns.map(c=>c[1])]){
+        const cell=document.createElement('th');cell.scope='col';cell.textContent=label;head.append(cell);
+    }
+    const body=table.createTBody();
+    for(const entry of model.entries)body.append(matrixRow(document,entry,model));
+    host.append(table);container.querySelector('.agdata-access-matrix')?.remove();container.append(host);
+}
+
+async function requestGrowerMatrix(command={}) {
+    const {client,owner}=await requireBloomscapesSession();
+    const {data,error}=await client.functions.invoke('prod-app-api/grower_permissions',{body:command});
+    await requireBloomscapesOwner(owner);
+    if(error || !Array.isArray(data?.users) || !Array.isArray(data?.roles))throw Error('Grower permissions could not be confirmed.');
+    return data;
+}
+
+async function saveGrowerMatrixCell(mode,target,key,value,previous,normalizeRole) {
+    const role=previous.find(row=>normalizeRole(row.role)===target)?.role || target;
+    const data=await requestGrowerMatrix({p_scope:mode,p_target:mode==='role'?role:target,p_key:key,p_value:value});
+    const affected=data.users.filter(row=>mode==='role'?row.role===role:row.username===target);
+    const byName=new Map(previous.map(row=>[row.username,row]));
+    return {ok:true,matrixRows:affected.map(row=>({...byName.get(row.username),...row}))};
+}
+
+globalThis.GncGrowerMatrix={columns:growerMatrixColumns,isKey:isGrowerMatrixKey,save:saveGrowerMatrixCell,renderLegacy:renderLegacyPermissionMatrix};
