@@ -1,0 +1,121 @@
+/* src/views/reports/ml-trends-panel.css */
+.gnc-ml-photo-review,
+gnc-ml-trends-panel details {
+  border: 1px solid #2f8269;
+  border-radius: 14px;
+  padding: clamp(.8rem, 3vw, 1.3rem);
+  color: #e4f8ec;
+  background: #09291f;
+}
+.gnc-ml-photo-review {
+  width: min(35rem, calc(100% - 1.4rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+}
+.gnc-ml-photo-review::backdrop {
+  background: #020f0cc9;
+}
+.gnc-ml-photo-review h2,
+gnc-ml-trends-panel h2 {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+.gnc-ml-photo-review img {
+  float: left;
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border-radius: 8px;
+  margin: .7rem .9rem .6rem 0;
+}
+.gnc-ml-photo-review dl {
+  margin: .65rem 0;
+  min-height: 6rem;
+}
+.gnc-ml-photo-review dt {
+  color: #a8d9c3;
+  font-weight: 700;
+}
+.gnc-ml-photo-review dd {
+  margin: 0 0 .4rem;
+  overflow-wrap: anywhere;
+}
+.gnc-ml-photo-review fieldset {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.gnc-ml-photo-review legend {
+  margin-bottom: .3rem;
+}
+.gnc-ml-photo-review fieldset label {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: center;
+  padding: .45rem;
+  border: 1px solid #56a28b;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.gnc-ml-photo-review fieldset label:has(:checked) {
+  background: #16664d;
+}
+.gnc-ml-photo-review input {
+  accent-color: #56d8a3;
+}
+.gnc-ml-photo-review .gnc-ml-note {
+  display: grid;
+  gap: .25rem;
+  margin: .75rem 0;
+}
+.gnc-ml-photo-review .gnc-ml-note input {
+  border: 1px solid #56a28b;
+  border-radius: .5rem;
+  padding: .5rem;
+  background: #051c15;
+  color: #f0fff7;
+}
+.gnc-ml-photo-review footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  justify-content: flex-end;
+  margin-top: .75rem;
+}
+.gnc-ml-photo-review button,
+gnc-ml-trends-panel button {
+  min-height: 44px;
+  border: 1px solid #6abb9c;
+  border-radius: 8px;
+  padding: .5rem .7rem;
+  background: #115039;
+  color: #f0fff7;
+  font-weight: 700;
+}
+.gnc-ml-photo-review button:disabled {
+  opacity: .55;
+}
+gnc-ml-trends-panel {
+  display: block;
+  margin: .65rem 0;
+}
+gnc-ml-trends-panel summary {
+  cursor: pointer;
+  min-height: 36px;
+  font-weight: 750;
+}
+gnc-ml-trends-panel h3 {
+  margin-top: .8rem;
+  color: #a8d9c3;
+  font-weight: 700;
+}
+gnc-ml-trends-panel li {
+  padding: .3rem 0;
+  border-bottom: 1px solid #2f6553;
+  overflow-wrap: anywhere;
+}
+gnc-ml-trends-panel button {
+  margin-top: .7rem;
+}

@@ -1,4 +1,4 @@
-import { make, formatQuantity } from "./primitives.js?v=AgData%20v3.1.85";
+import { make, formatQuantity } from "./primitives.js?v=AgData%20v3.1.86";
 
 function describeLegacyMaximum(data, intent, metric) {
   const season = intent.season || data.season || "current season";

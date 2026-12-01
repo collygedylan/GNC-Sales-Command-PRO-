@@ -107,7 +107,8 @@ function renderManagerEvalReport2MoreMenu(index = null, meta = null, sourceUpdat
 function renderManagerEvalReports2Panel() {
     if (!canViewManagerEvalReports2()) return renderManagerEvalReports2LegacyPanel();
     if (isEvalAggregateDashboardVisible()) {
-        return getManagerEvalReports2Api() ? renderEvalAggregateDashboard() : renderManagerEvalReports2LegacyPanel();
+        if (!getManagerEvalReports2Api()) return renderManagerEvalReports2LegacyPanel();
+        return (globalThis.GncMlPhotoGuard?.reports() || '') + renderEvalAggregateDashboard();
     }
     if (fieldAuditState().modes.eval !== 'audit') return renderManagerEvalReports2LegacyPanel();
     syncEvalOverviewAuditRows();

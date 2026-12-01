@@ -90,17 +90,25 @@ async function completeProjectDispatchWork(form, values, project, scope) {
     if (scope !== getSupabaseReadIdentityScope()) throw new Error('The signed-in account changed.');
     const counts = Object.fromEntries(['qty_graded_out','qty_hauled','qty_discarded'].map(key =>
         [key, values.get(key) ? Number(values.get(key)) : null]));
-    return inventoryProjectApi('project_complete_work', {
+    const receipt = await inventoryProjectApi('project_complete_work', {
         ...identity, completion: { ...counts, photo_path: proof, notes: values.get('notes'),
             marked_with: values.get('marked_with'), custom_variables: collectProjectDispatchAnswers(project,values),
             task_checks: Object.fromEntries(getProjectTaskTypes(project).map(task => [task.type, values.has('task-' + task.type)])) }
     });
+    const saved = receipt?.rows?.find(row => row.id === rowId);
+    const override = form.projectProof?.mlReview;
+    if (override?.id && saved?.status === 'done' && saved.completion_meta?.photo_url === form.projectProof.url) {
+        void globalThis.GncMlPhotoGuard?.published(override,form.projectProof.url,
+            () => scope === getSupabaseReadIdentityScope());
+    }
+    return receipt;
 }
 
 async function uploadProjectDispatchPhoto(form, file, identity, scope) {
     if (form.projectProof?.file === file) return form.projectProof.path;
     const optimized = await optimizePhotoBlobForUpload(file, file.name, { mainOnly:false });
     if (scope !== getSupabaseReadIdentityScope()) throw new Error('The signed-in account changed.');
+    const mlReview = await reviewProjectPhoto(optimized,identity,form,scope);
     const blob = optimized.blob || file;
     const encoded = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -111,8 +119,20 @@ async function uploadProjectDispatchPhoto(form, file, identity, scope) {
     if (scope !== getSupabaseReadIdentityScope()) throw new Error('The signed-in account changed.');
     const result = await inventoryProjectApi('project_upload_proof', { ...identity, bytes: encoded, mime: blob.type });
     if (!result?.path) throw new Error('Photo upload could not be verified.');
-    form.projectProof = { file, path: result.path };
+    form.projectProof = {file,path:result.path,url:result.publicUrl,mlReview};
     return result.path;
+}
+
+async function reviewProjectPhoto(optimized, identity, form, scope) {
+    const guard = globalThis.GncMlPhotoGuard;
+    if (!guard) return {};
+    const row = inventoryProjectRows.find(candidate => candidate.id === identity.rowId && candidate.project_id === identity.projectId);
+    if (!row) return {};
+    const result = await guard.review({optimized,identity:guard.identity(row,identity.rowId),
+        current:()=>form.isConnected && scope === getSupabaseReadIdentityScope()});
+    if (!result.cancelled) return result;
+    form.elements.namedItem('photo').value = '';
+    throw new Error('Select a replacement photo to complete this row.');
 }
 
 function bloomProjectSalesSelection(draft, value) {

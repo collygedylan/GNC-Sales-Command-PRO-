@@ -95,13 +95,15 @@ async function retainPreparedRowPhoto(job, optimized) {
 async function uploadRowPhotoAttachment(job) {
     job.uploadController = new AbortController();
     const detailPhoto = isQueuedDetailPhoto(job.prefix);
-    if (detailPhoto && !job.optimizedPhoto) {
+    if ((detailPhoto || (job.prefix === 'dock-' && globalThis.GncMlPhotoGuard)) && !job.optimizedPhoto) {
         const optimized = await optimizePhotoBlobForUpload(job.file, job.fileName, {mainOnly:false});
-        await retainPreparedRowPhoto(job, optimized);
+        if (detailPhoto) await retainPreparedRowPhoto(job, optimized);
+        else job.optimizedPhoto = optimized;
     }
     if (!isCurrentDrivePhotoAttachment(job)) return;
     if (job.status !== 'Uploading') setDrivePhotoAttachmentStatus(job,'Uploading');
     const master = await prepareQueuedRowPhoto(job);
+    if (globalThis.GncMlPhotoGuard && !await allowQueuedMlPhoto(job, master)) return;
     const nativeHeaders = SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix) ? await getQueuedRowPhotoHeaders(job) : null;
     if (!isCurrentDrivePhotoAttachment(job)) return;
     const identity = getRowPhotoUploadIdentity(job, master);
@@ -123,6 +125,32 @@ async function uploadRowPhotoAttachment(job) {
     if (detailPhoto) globalThis.protectCameraPhotoUpload?.(job.thumbnailSettlement);
 }
 
+async function allowQueuedMlPhoto(job, master) {
+    if (!isCurrentDrivePhotoAttachment(job)) return false;
+    const guard = globalThis.GncMlPhotoGuard;
+    if (!guard || !job.optimizedPhoto || job.mlReview || job.sourceView === 'reclass') return true;
+    const row = master || getMasterPhotoSyncItem(job.item) || job.item;
+    if (row === job.item && ['req-','dock-'].includes(job.prefix)) return true;
+    job.mlReview = await guard.review({
+        optimized:job.optimizedPhoto, identity:guard.identity(row),
+        current:()=>isCurrentDrivePhotoAttachment(job), signal:job.uploadController.signal
+    });
+    if (!isCurrentDrivePhotoAttachment(job)) return false;
+    if (!job.mlReview.cancelled) return true;
+    discardQueuedMlPhoto(job);
+    return false;
+}
+
+function discardQueuedMlPhoto(job) {
+    drivePhotoAttachments.delete(job.id);
+    clearPendingPhotoPreview(job.item, job.prefix, job.preview.id);
+    if (job.blobBackup) {
+        void job.blobBackup.then(() => deleteIndexedDbRecord(REQUEST_BLOB_STORE,job.blobId))
+            .catch(error => globalThis.GncRuntimeWatchdog?.capture?.(error,'discardQueuedMlPhoto'));
+    }
+    refreshPendingPhotoUiForItem(job.item,job.prefix);
+}
+
 function capturedPhotoSourceFields(job) {
     if (job.prefix!=='req-') return {};
     return isDockSuspendDcRequestMirrorRow(job.item)
@@ -138,6 +166,14 @@ function setDrivePhotoAttachmentStatus(job, status) {
         if (entry.id === job.preview.id) Object.assign(entry, { status, uploadId:job.id, scope:job.scope, storageUrl:job.upload?.publicUrl });
     });
     refreshPendingPhotoUiForItem(job.item, job.prefix, status === 'Optimizing');
+}
+
+/** @param {object} job Scoped photo and override. @param {function} persist Canonical publication. @returns {Promise<void>} Confirmed row save and feedback attempt. */
+async function persistReviewedRowPhoto(job, persist) {
+    await persist(job);
+    if (!job.mlReview?.id || drivePhotoAttachments.has(job.id)) return;
+    await globalThis.GncMlPhotoGuard?.published(job.mlReview,job.upload.publicUrl,
+        () => job.scope === getSupabaseReadIdentityScope());
 }
 
 /** @param {string} [value] Stored CSV photo evidence. @returns {string[]} Photo URLs with data URL delimiters preserved. */
@@ -285,7 +321,7 @@ async function enqueueRowPhotoSave(job, uploaded, persist = persistQueuedRowPhot
     const saving = Promise.allSettled([previous, uploaded]).then(([, upload]) => {
         if (!isCurrentDrivePhotoAttachment(job)) return;
         if (upload.status === 'rejected') throw upload.reason;
-        return persist(job);
+        return job.mlReview?.id ? persistReviewedRowPhoto(job, persist) : persist(job);
     });
     drivePhotoSaveChains.set(key,saving);
     try { await saving; }
