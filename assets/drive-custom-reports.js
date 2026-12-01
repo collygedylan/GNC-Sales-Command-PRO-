@@ -576,6 +576,32 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     window.GncDriveGrower = { badgeMarkup, detail };
   }
 
+  // src/views/drive/drive-browse-entry.js
+  function staleDriveEntry(saved, tab, display, level) {
+    return display === "name" && ["name", "card", "loc"].includes(tab) && saved?.activeDriveTab === tab && (tab !== "name" || level > 0 && Number(saved.driveViewLevel) === level);
+  }
+  function syncDriveBrowseEntry(state) {
+    const picker = document.getElementById("drive-mobile-mode");
+    if (!picker || !state.key || !isViewVisible("drive")) return;
+    if (!state.browseEntered && appFilterStateRestoredUserKey === getAppFilterStateStorageKey()) {
+      state.browseEntered = true;
+      const saved = readAppFilterStateSnapshot()?.drive;
+      if (staleDriveEntry(saved, activeDriveTab, picker.value, driveViewLevel) && !readCommittedAppUpdateSnapshot()) {
+        applyDriveTabColumnFilterScope(activeDriveTab, "name");
+        activeDriveTab = "name";
+        resetDriveDrillSelectionState();
+        driveUniversalSearchRestoreState = null;
+        driveUniversalSearchPendingScrollTop = null;
+        syncDriveTabPills();
+        renderDriveQuickRequestBar([]);
+        schedulePersistAppFilterState();
+      }
+    }
+    if (picker.value !== activeDriveTab && Array.from(picker.options).some((option) => option.value === activeDriveTab)) {
+      picker.value = activeDriveTab;
+    }
+  }
+
   // src/views/drive/drive-report-browse.js
   function connectDriveReportBrowse(workspace, shell) {
     const evaluate = shell.getDriveEvaluatorReportRows;
@@ -1237,6 +1263,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       const select2 = document.querySelector("[data-drive-saved-reports]");
       if (!select2 || activeDriveMode !== "ok" || isBloomscapesDriveTour()) return;
       const candidate = this.getState();
+      syncDriveBrowseEntry(candidate);
       this.readReports(candidate);
       if (select2.hidden && !candidate.reports.length && !this.canWrite()) return;
       if (select2.hidden) {
