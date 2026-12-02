@@ -5,7 +5,7 @@
 .grower-workspace-drill { min-width:0; max-width:100%; }
 .grower-workspace-drill [role=status]:empty { display:none; }
 .grower-workspace-drill [role=status]:not(:empty) { margin:.5rem 0; }
-.grower-workspace-drill article:not(.crop) { background:#153c29; border:1px solid #60846b; border-radius:12px; padding:1rem; margin:.75rem 0; }
+.grower-workspace-drill article:not(.crop,.pest-control-card) { background:#153c29; border:1px solid #60846b; border-radius:12px; padding:1rem; margin:.75rem 0; }
 :host label { display:grid; align-content:start; gap:.2rem; min-width:0; font-size:.95rem; }
 :host :is(input,select,textarea,button) { max-width:100%; min-width:0; font:inherit; }
 :host :is(input,select,textarea) { width:100%; border:1px solid #8eae98; color:#f1faf4; background:#102b1d; border-radius:6px; padding:.55rem; }
@@ -102,3 +102,16 @@ body.viewport-compact .grower-item-detail :is(label:not(.task-detail-camera-card
 body.viewport-compact .grower-item-detail .input-field { min-height:40px; padding:8px 10px; border-radius:10px; font-size:14px; }
 body.viewport-compact .grower-item-detail textarea.input-field { min-height:52px; }
 body.viewport-compact .grower-inspection-actions button { min-height:38px; padding:7px 10px; }
+
+.pest-control-stack { display:grid; gap:.6rem; min-width:0; }
+.pest-control-stack[hidden] { display:none; }
+.pest-control-tabs { margin-bottom:0; }
+.pest-control-tabs .detail-tab { appearance:none; }
+.pest-control-field { min-width:0; }
+.pest-control-card { position:relative; display:grid; gap:.3rem; width:100%; padding-right:2rem; text-align:left; }
+.pest-control-chevron { position:absolute; inset-inline-end:.7rem; top:50%; transform:translateY(-50%); }
+.pest-control-diagnosis { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; overflow-wrap:anywhere; }
+.pest-control-evidence img { display:block; max-width:100%; max-height:18rem; border-radius:.75rem; }
+.pest-control-stack code { overflow-wrap:anywhere; }
+.pest-label-print { position:fixed; width:1px; height:1px; border:0; opacity:0; pointer-events:none; }
+.pest-label-camera { max-width:100%; max-height:15rem; border-radius:.75rem; }

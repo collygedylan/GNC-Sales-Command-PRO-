@@ -93,7 +93,11 @@ async function openHomeGrowerInspections() {
     try {
         await entry.onclick();
         if (getCurrentVisibleViewId() !== 'home' || !getHomeGrowerEntry()) return;
-        if (root.dataset.growerOpen) switchView(HOME_GROWER_VIEW);
+        if (!root.dataset.growerOpen) return;
+        switchView(HOME_GROWER_VIEW);
+        if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) {
+            root.firstElementChild?.dispatchEvent(new Event('production-enter'));
+        }
     } finally {
         tile.disabled = false;
         if (tile.isConnected) syncBloomscapesHomeTileVisibility(tile.parentElement);
