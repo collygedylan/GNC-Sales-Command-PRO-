@@ -41,71 +41,64 @@
 .grower-crop-actions { margin-bottom:.75rem; }
 .grower-crop-actions .crop { margin-bottom:.25rem; }
 
-#view-wrapper:has(> :not(.hidden,[hidden]) .grower-item-detail:not([hidden])) { z-index:10001!important; }
-#app-wrapper:has(#view-wrapper > :not(.hidden,[hidden]) .grower-item-detail:not([hidden])) :is(#app-top-chrome,#bottom-nav) { visibility:hidden; }
-
-.grower-item-detail {
-    position:fixed; inset:0; z-index:1; overflow:auto; overscroll-behavior:contain;
-    background:var(--bg-main,#081c12); color:var(--text-main,#f1faf4); color-scheme:dark;
-    scroll-padding-block-start:var(--grower-detail-header-size,14rem);
-}
-.grower-item-detail :is(h1,p,dl,dd) { margin:0; }
-.grower-item-detail :is(button,input,textarea) { font:inherit; }
-.grower-item-detail button { min-height:44px; cursor:pointer; touch-action:manipulation; }
-.grower-item-detail button:disabled { cursor:default; opacity:.7; }
+.grower-item-detail { position:relative; min-width:0; padding-bottom:.75rem; }
+.grower-item-detail :is(h1,p) { margin:0; }
 .grower-item-detail [role=status]:empty { display:none; }
-.grower-detail-header {
-    position:sticky; inset-block-start:0; z-index:2;
-    background:var(--bg-surface,#103220); border-bottom:1px solid var(--border-subtle,#4b765b);
-    box-shadow:0 5px 16px #03130a55; padding-top:env(safe-area-inset-top,0px);
+.grower-detail-back-target {
+    display:block!important; position:absolute; width:1px; height:1px;
+    padding:0; border:0; overflow:hidden; opacity:0; pointer-events:none;
 }
-.grower-detail-header-inner,.grower-detail-content { width:min(100%,68rem); margin-inline:auto; padding:clamp(.75rem,2vw,1.25rem); }
-.grower-detail-header h1 { font-weight:900; font-size:clamp(1.35rem,4vw,2rem); line-height:1.1; overflow-wrap:anywhere; }
-.grower-detail-toolbar { display:flex; align-items:center; gap:.75rem; margin-bottom:.4rem; }
-.grower-detail-toolbar [data-secondary-back] { display:inline-flex!important; align-items:center; color:inherit; background:transparent; border:1px solid var(--border-subtle,#4b765b); border-radius:.75rem; padding-inline:.75rem; font-weight:800; }
-.grower-detail-tab { font-weight:800; color:var(--accent,#80e3af); }
-.grower-item-detail .grower-detail-purpose { font-size:.76rem; font-weight:700; margin-bottom:.2rem; color:var(--text-muted,#c9dfce); }
-.grower-item-detail .grower-detail-summary { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.35rem; margin-top:.65rem; }
-.grower-detail-summary .overview-card { min-width:0; padding:.35rem .55rem; border-radius:.6rem; }
-.grower-detail-summary .overview-label { font-size:.66rem; }
-.grower-detail-summary .overview-val { font-size:.9rem; overflow-wrap:anywhere; }
-
-.grower-detail-content { padding-bottom:calc(1.25rem + env(safe-area-inset-bottom,0px)); }
-.grower-item-detail fieldset { min-width:0; margin:0; padding:0; border:none; }
-.grower-item-detail :is(.grower-detail-card,.grower-issues) {
-    margin-block:0 .9rem; border:1px solid var(--border-subtle,#4b765b); border-radius:.8rem;
-    padding:.6rem .8rem .8rem; background:var(--bg-surface,#103220);
+.grower-detail-header,.grower-photo-actions { width:100%; padding-inline:11px; }
+.grower-detail-title {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
+    column-gap:.55rem; color:#007a4d; padding-bottom:.08rem;
 }
-.grower-item-detail legend { font-weight:800; padding-inline:.2rem; }
-.grower-item-detail label { display:grid; gap:.2rem; margin:.5rem 0 0; font-weight:700; }
-.grower-item-detail :is(input:not([type=file]),textarea) {
-    width:100%; min-width:0; padding:.6rem; color:inherit; background:var(--bg-main,#081c12);
-    border:1px solid var(--border-subtle,#75a489); border-radius:.55rem; margin:0;
+.dark .grower-detail-title { color:#4ade80; }
+.grower-detail-title h1 { font-weight:900; font-size:clamp(1.02rem,3.5vw,1.38rem); line-height:1.05; overflow-wrap:anywhere; }
+.grower-detail-title p { font-weight:900; font-size:clamp(.82rem,2.9vw,1rem); line-height:1.05; white-space:nowrap; }
+.grower-detail-summary { font-size:13px; font-weight:900; color:var(--text-muted,#adc9b5); padding-block:.12rem .25rem; }
+.grower-item-detail .grower-photo-actions .task-detail-camera-card {
+    display:flex; align-items:center; justify-content:center; gap:.5rem; position:relative;
+    width:100%; min-height:3.15rem; padding:.56rem .72rem; overflow:hidden;
+    border:2px solid #a855f7; border-radius:14px; background:linear-gradient(180deg,#fbf7ff 0%,#f4edff 100%);
+    color:#6d28d9; box-shadow:0 14px 28px rgba(109,40,217,.16);
+    font-size:.66rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; cursor:pointer; touch-action:manipulation;
 }
-.grower-item-detail textarea { resize:vertical; }
-.grower-item-detail .grower-photo-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
-.grower-item-detail .grower-photo-picker {
-    display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:88px;
-    border:2px dashed #4c9d71; border-radius:.55rem; background:#0a3223; color:#bbf7d0; line-height:1.15;
-}
-.grower-photo-picker i { font-size:1.65rem; }
-.grower-photo-picker span { font-size:.8rem; font-weight:800; }
-.grower-item-detail .grower-photo-strip { padding-bottom:.35rem; }
+.grower-photo-actions .task-detail-camera-card span { line-height:1; }
+.grower-photo-actions .task-detail-camera-card i { font-size:1.28rem; }
+.grower-photo-actions .task-detail-camera-card:active { transform:scale(.99); }
+.grower-photo-actions .task-detail-camera-card:focus-visible { outline:3px solid #ffda85; outline-offset:2px; }
 .grower-item-detail .grower-photo-strip img { display:block; width:80px; height:80px; border-radius:.5rem; }
 .grower-item-detail .grower-photo-strip button {
-    position:absolute; inset:0 0 auto auto; min-width:44px; border:1px solid #759386;
+    position:absolute; inset:0 0 auto auto; width:32px; height:32px; border:1px solid #759386;
     border-radius:.5rem; padding:0; background:#081c12; color:#f1faf4; font-size:1.15rem;
 }
-.grower-issue-chips { display:flex; flex-wrap:wrap; gap:.45rem; }
-.grower-issue-chips button,.grower-shear-action {
-    border:1px solid #60ad8d; background:#123e2c; color:#ecfdf5; padding:.45rem .8rem; font-weight:700;
+
+.grower-item-detail fieldset { min-width:0; margin:0; padding:0; border:none; }
+.grower-detail-content > fieldset { display:grid; gap:.44rem; }
+.grower-item-detail label { display:block; margin:0; }
+.grower-item-detail :is(label:not(.task-detail-camera-card) > span,.grower-detail-micro) {
+    display:block; margin:0 0 2px; padding:0; font-size:8px; font-weight:700; line-height:1;
+    letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted,#adc9b5);
 }
-.grower-issue-chips button { border-radius:999px; }
+.grower-item-detail .input-field {
+    width:100%; min-height:44px; padding:9px 12px; border-radius:11px;
+    font-size:15px; line-height:1.2; margin:0;
+}
+.dark .grower-item-detail .input-field { background:var(--bg-surface,#072316); border:1px solid var(--border-subtle,rgba(34,197,94,.15)); }
+.dark .grower-item-detail input.input-field { color:#facc15; }
+.grower-item-detail textarea.input-field { min-height:58px; line-height:1.22; resize:vertical; }
+.grower-issue-chips { display:flex; flex-wrap:wrap; gap:.35rem; margin-bottom:.44rem; }
+.grower-issue-chips button {
+    border:1px solid var(--border-subtle,#60ad8d); border-radius:999px;
+    background:var(--bg-surface,#123e2c); color:var(--text-main,#ecfdf5); padding:.4rem .7rem; font-size:.75rem; font-weight:800;
+}
 .grower-issue-chips button[aria-pressed=true] { background:#bdebd1; color:#103220; border-color:#bdebd1; }
-.grower-shear-action { border-radius:.65rem; }
-.grower-inspection-actions { display:grid; gap:.5rem; margin-top:.9rem; }
-.grower-inspection-actions button { width:100%; border:0; border-radius:.7rem; padding:.55rem 1rem; background:#007a4d; color:white; font-weight:800; }
-@media (max-width:640px) {
-    .grower-item-detail .grower-detail-summary { grid-template-columns:repeat(3,minmax(0,1fr)); }
-    .grower-detail-summary .overview-card { padding-inline:.35rem; }
-}
+.grower-issues label + label { margin-top:.44rem; }
+.grower-inspection-actions { display:grid; gap:.44rem; margin-top:.6rem; }
+body.viewport-compact .grower-detail-title { column-gap:.4rem; }
+body.viewport-compact .grower-detail-content > fieldset { gap:.38rem; }
+body.viewport-compact .grower-item-detail :is(label:not(.task-detail-camera-card) > span,.grower-detail-micro) { font-size:7px; }
+body.viewport-compact .grower-item-detail .input-field { min-height:40px; padding:8px 10px; border-radius:10px; font-size:14px; }
+body.viewport-compact .grower-item-detail textarea.input-field { min-height:52px; }
+body.viewport-compact .grower-inspection-actions button { min-height:38px; padding:7px 10px; }
