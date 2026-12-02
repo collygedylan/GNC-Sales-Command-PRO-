@@ -1,5 +1,52 @@
 "use strict";
 (() => {
+  // src/views/grower/grower-inspection-receipts.js
+  var receiptKey = /* @__PURE__ */ Symbol.for("gnc.growerInspectionReceipts");
+  var receiptLifetime = 3e4;
+  function scopeRecords(client, scope) {
+    const clients = globalThis[receiptKey] ??= /* @__PURE__ */ new WeakMap();
+    if (!clients.has(client)) clients.set(client, /* @__PURE__ */ new Map());
+    const scopes = clients.get(client);
+    if (!scopes.has(scope)) scopes.set(scope, /* @__PURE__ */ new Map());
+    const records = scopes.get(scope);
+    for (const [id, entry] of records) {
+      if (entry.until <= Date.now()) records.delete(id);
+    }
+    return records;
+  }
+  function inspectionReceipts(client, username, farm, check) {
+    const auth = () => typeof getSupabaseReadIdentityScope === "function" ? getSupabaseReadIdentityScope() : "";
+    const records = () => scopeRecords(client, JSON.stringify([username, farm, auth()]));
+    function publish(row) {
+      check();
+      const cache = records();
+      cache.delete(row.id);
+      cache.set(row.id, { row, until: Date.now() + receiptLifetime });
+      if (cache.size > 32) cache.delete(cache.keys().next().value);
+      globalThis.dispatchEvent?.(new CustomEvent("gnc:grower-inspection-confirmed", { detail: { username, farm } }));
+    }
+    function attach(id, path) {
+      check();
+      const entry = records().get(id);
+      if (!entry) return;
+      const row = entry.row;
+      publish({ ...row, photos: [.../* @__PURE__ */ new Set([...row.photos || [], path])] });
+    }
+    function merge(rows, accept) {
+      check();
+      const merged = new Map(rows.map((row) => [row.id, row]));
+      for (const { row } of records().values()) {
+        if (!accept(row)) continue;
+        const live = merged.get(row.id);
+        const serverTime = Date.parse(live?.updated_at), receiptTime = Date.parse(row.updated_at);
+        const liveIsCurrent = serverTime > receiptTime || serverTime === receiptTime && (row.photos || []).every((path) => live.photos?.includes(path));
+        if (!liveIsCurrent) merged.set(row.id, row);
+      }
+      return [...merged.values()];
+    }
+    return { publish, attach, merge };
+  }
+
   // src/views/grower/grower-data.js
   var categories = ["Nutrients", "Grower", "Crew", "Pests", "Needs Graded", "Shearing", "Shotgun"];
   function data(result) {
@@ -15,6 +62,7 @@
     function check() {
       if (!active()) throw new Error("The Grower session has changed.");
     }
+    const receipts = inspectionReceipts(client, username, farm, check);
     async function access() {
       check();
       return data(await client.from("prod_user_access").select("role,view_grower_tab,edit_grower_inspections").eq("username", username).eq("active", true).maybeSingle());
@@ -22,6 +70,7 @@
     async function inspections(history) {
       const result = [];
       const at = (/* @__PURE__ */ new Date()).toISOString();
+      const include = (row) => history || Date.parse(row.expires_at) > Date.now();
       let after = "";
       while (true) {
         check();
@@ -30,7 +79,7 @@
         if (after) query = query.gt("id", after);
         const page = data(await query.order("id").limit(200));
         result.push(...page);
-        if (page.length < 200) return result;
+        if (page.length < 200) return receipts.merge(result, include);
         after = page.at(-1).id;
       }
     }
@@ -46,9 +95,16 @@
       check();
       return data(await client.from("prod_eval_grower_notes").select("*").eq("warehouse_id", farm).order("created_at", { ascending: false }).order("id").range(offset, offset + 19));
     }
-    return { access, inspections, totals, notes, ...growerMediaAndWrites(client, farm, check) };
+    return {
+      access,
+      inspections,
+      totals,
+      notes,
+      confirmedRecords: receipts.merge,
+      ...growerMediaAndWrites(client, farm, check, receipts)
+    };
   }
-  function growerMediaAndWrites(client, farm, check) {
+  function growerMediaAndWrites(client, farm, check, receipts) {
     async function invoke(name, options2) {
       check();
       return data(await client.functions.invoke("prod-app-api/" + name, options2));
@@ -68,6 +124,7 @@
         average_spec: averageSpec
       } });
       if (!receipt?.id || id && receipt.id !== id || receipt.warehouse_id !== farm || ["blockalpha", "blocknumber", "itemcode"].some((key) => receipt[key] !== item[key])) throw new Error("Inspection receipt did not match.");
+      receipts.publish(receipt);
       return receipt;
     }
     async function upload(id, file) {
@@ -77,6 +134,7 @@
       } });
       if (result?.id !== id || result.scan !== "submitted" || !result.path?.startsWith("grower-inspections/" + id + "/"))
         throw new Error("Photo attachment was not confirmed.");
+      receipts.attach(id, result.path);
       return result;
     }
     async function photos(row) {
@@ -513,8 +571,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       const valid = () => ctx.active() && revision === epoch;
       area.textContent = "Loading grower inspections\u2026";
       try {
-        const rows = await ctx.store.records(ctx.crop);
+        const found = await ctx.store.records(ctx.crop);
         if (!valid()) return;
+        const rows = ctx.store.service.confirmedRecords(found, (row) => cropKey(row) === cropKey(ctx.crop) && Date.parse(row.expires_at) > Date.now());
+        rows.sort((a, b) => Date.parse(b.inspected_at) - Date.parse(a.inspected_at));
         paintRecords(ctx, flags, area, rows, edit, valid);
       } catch {
         if (valid()) showRecordError(area, reopen);
@@ -577,6 +637,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
   if (globalThis.window && globalThis.customElements) {
     registerDriveBadge();
+    window.addEventListener("gnc:grower-inspection-confirmed", (event) => {
+      const store = driveStore();
+      if (store?.current() && store.user === event.detail.username && store.farm === event.detail.farm) {
+        invalidateDriveBadges(store);
+      }
+    });
     window.GncDriveGrower = { badgeMarkup, detail };
   }
 
