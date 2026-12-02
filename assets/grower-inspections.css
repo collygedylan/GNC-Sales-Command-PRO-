@@ -31,3 +31,7 @@ dialog::backdrop { background:#04110bd9; }
 fieldset { min-inline-size:0; margin:.5rem 0; border:0; padding:0; }
 form label { margin:.6rem 0; }
 @media (min-width:760px) { .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+.block { background:linear-gradient(135deg,#103220,#081c12); border:1px solid #507660; border-radius:12px; margin:.5rem 0; }
+summary { cursor:pointer; padding:.7rem .9rem; font-weight:700; }
+.crop { display:grid; width:calc(100% - 1rem); text-align:left; gap:.2rem; margin:.5rem; padding:.65rem; background:#163a27; color:#effbf2; border:1px solid #60846b; border-radius:8px; }

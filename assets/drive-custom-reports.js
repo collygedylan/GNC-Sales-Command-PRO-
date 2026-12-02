@@ -53,7 +53,7 @@
       check();
       return data(await client.functions.invoke("prod-app-api/" + name, options2));
     }
-    async function save(id, item, category, notes) {
+    async function save(id, item, category, notes, averageSpec) {
       const { variety, sale_year, container_size, aggregated_on_hand, aggregated_available } = item;
       const identity2 = id ? { id } : { warehouse_id: farm, blockalpha: item.blockalpha, blocknumber: item.blocknumber, itemcode: item.itemcode };
       const receipt = await invoke("grower_save_inspection", { body: {
@@ -64,7 +64,8 @@
         aggregated_on_hand,
         aggregated_available,
         category,
-        grower_notes: notes
+        grower_notes: notes,
+        average_spec: averageSpec
       } });
       if (!receipt?.id || id && receipt.id !== id || receipt.warehouse_id !== farm || ["blockalpha", "blocknumber", "itemcode"].some((key) => receipt[key] !== item[key])) throw new Error("Inspection receipt did not match.");
       return receipt;
@@ -141,7 +142,7 @@
   async function addPhotos(section, row, service, active) {
     const expires = Date.parse(row.expires_at);
     if (!row.photos?.length || expires <= Date.now()) return;
-    section.append(el("h4", "Private Grower Photos"), el("p", "Pest & disease scan \xB7 Grower notes: " + (row.grower_notes || "None recorded")));
+    section.append(el("h4", "Private Grower Photos"), el("h4", "AI Pest & Disease Scanner"));
     const figures = /* @__PURE__ */ new Map();
     for (const path of row.photos) {
       const figure = el("figure");
@@ -167,6 +168,9 @@
       el("small", "Block " + row.block_label + " \xB7 " + dateLabel(row.inspected_at)),
       el("h3", row.variety),
       el("p", row.itemcode + " \xB7 SY " + (row.sale_year || "\u2014") + " \xB7 " + (row.container_size || "\u2014")),
+      el("h4", "Average Spec"),
+      el("p", row.average_spec || "\u2014"),
+      el("h4", "Issue Category"),
       el("span", row.category, { class: "badge" }),
       el("span", days > 0 ? "Expires in " + days + " days" : "Expired", { class: "badge" }),
       el("h4", "Grower Notes"),
