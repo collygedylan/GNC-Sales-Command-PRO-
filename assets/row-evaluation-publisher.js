@@ -1,4 +1,5 @@
 
+/** @param {object} result Save receipt. @param {string} scope Account scope. @param {object} identity Physical tag identity. @returns {boolean} Whether the projection applied. */
 function applySuspendTagInventoryReceipt(result, scope, identity = null) {
             if (scope !== getSupabaseReadIdentityScope()) return false;
             const rows = Array.isArray(result?.inventoryRows) ? result.inventoryRows : result?.inventoryRow ? [result.inventoryRow] : [];
@@ -23,6 +24,7 @@ function applySuspendTagInventoryReceipt(result, scope, identity = null) {
             return applied;
         }
 
+/** @param {object|string} item Physical row or UID. @param {object} patch Evidence changes. @param {object} options Publication context. @returns {Promise<object>} Canonical publication receipt. */
 async function publishRowEvaluationToMasterAndNotes(item, patch, options = null) {
     if (typeof item === 'string') {
         item = masterInventoryById.get(item) || await loadExactMasterDetailRow(item);
@@ -31,13 +33,7 @@ async function publishRowEvaluationToMasterAndNotes(item, patch, options = null)
     if (!item) throw new Error('Exact inventory row is required.');
     if (!canPublishRowEvidenceCommand(item,options)) throw new Error('ROW_EVALUATION_FORBIDDEN');
     if (options?.seasonSalesOffice === true) return publishSeasonSalesOfficeEvaluation(item, patch, options);
-    if (options?.requestWork) {
-        const saved = await publishRequestWorkEvaluation(item, patch, options);
-        if ((options.photoAttachmentUrl || patch?.req_photo_link) && saved?.status === 'saved' && saved.result?.master_row) {
-            schedulePublishedPlantHealthPhoto(saved.result.master_row,{photo_link:options.photoAttachmentUrl || patch.req_photo_link},null,options.scope);
-        }
-        return saved;
-    }
+    if (options?.requestWork) return publishRequestEvidence(item,patch,options);
     if (!options || options.suspendCompletionScope) {
         const completionScope = options?.suspendCompletionScope || getSupabaseReadIdentityScope();
         const source = findDockSuspendDcRequestSourceRow(item) || item;
@@ -69,6 +65,17 @@ async function publishRowEvaluationToMasterAndNotes(item, patch, options = null)
     } catch (error) { rollback(); throw error; }
 }
 
+async function publishRequestEvidence(item,patch,options) {
+    const previous = item.req_photo_link ?? item.REQ_PHOTO_LINK;
+    const photos = options.photoAttachmentUrl || patch?.req_photo_link;
+    const saved = await publishRequestWorkEvaluation(item,patch,options);
+    if (saved?.status === 'saved' && photos) {
+        if (saved.result?.master_row) schedulePublishedPlantHealthPhoto(saved.result.master_row,{photo_link:photos},null,options.scope);
+        queuePublishedPestScans('request',saved.result?.row || item,photos,previous,options.scope);
+    }
+    return saved;
+}
+
 function prepareInventoryRowEvaluation(item,patch,options) {
     const scope = options.scope || getSupabaseReadIdentityScope();
     const linked = options.photoOnly === true ? null : findLinkedMasterRow(item);
@@ -92,10 +99,14 @@ function settleInventoryRowEvaluation(result,context,options) {
         if (!isSameDriveEvidenceLocation(canonical,options.photoIdentity || target,true)) throw new Error('The saved photo location could not be verified. Reopen the item.');
         beginRowEvaluationMemoryPublication(target,patch,scope).commit?.();
         schedulePublishedPlantHealthPhoto(target,patch,context.baseline,scope);
+        scanInventoryPhoto(canonical,context,options);
     }
     try {
         const applied = reconcileConfirmedDriveEvidence(result,target,options.prefix,{scope,photoOnly:options.photoOnly === true,preserveDetailDraft:options.preserveDetailDraft === true});
-        if (!options.photoOnly && !result.noOp && patch?.photo_link) schedulePublishedPlantHealthPhoto(target,patch,context.baseline,scope);
+        if (!options.photoOnly && !result.noOp && patch?.photo_link) {
+            schedulePublishedPlantHealthPhoto(target,patch,context.baseline,scope);
+            scanInventoryPhoto(applied?.row,context,options);
+        }
         return {result,applied};
     } catch (error) {
         if (options.photoOnly !== true) throw error;
@@ -105,6 +116,14 @@ function settleInventoryRowEvaluation(result,context,options) {
     }
 }
 
+function scanInventoryPhoto(row,context,options) {
+    const source = inventoryPestSource(options.sourceView);
+    if (!source || !row) return;
+    const photos = row.photo_link ?? row.PHOTO_LINK;
+    queuePublishedPestScans(source,row,photos,context.baseline?.photo_link,context.scope);
+}
+
+/** @param {string} masterId Physical inventory UID. @param {string} nextAvNote Confirmed note. @returns {Promise<boolean>} Whether the note was saved. */
 async function saveSeasonSalesOfficeAvNoteSnapshot(masterId = '', nextAvNote = '') {
     if (nativeAuthSessionActive) return false;
     const normalizedMasterId = String(masterId || '').trim();
@@ -130,6 +149,7 @@ async function saveSeasonSalesOfficeAvNoteSnapshot(masterId = '', nextAvNote = '
     return true;
 }
 
+/** @param {string} masterId Physical row UID. @param {string} nextAvNote Updated note. @returns {Promise<object>} Office note synchronization result. */
 async function syncSeasonSalesOfficeAvNoteRemote(masterId = '', nextAvNote = '') {
     if (nativeAuthSessionActive) return false;
     const normalizedMasterId = String(masterId || '').trim();
@@ -161,6 +181,7 @@ async function syncSeasonSalesOfficeAvNoteRemote(masterId = '', nextAvNote = '')
     return true;
 }
 
+/** @param {Array} itemCodes Exact item codes. @param {object} options Synchronization context. @returns {void} Updates the matching office state. */
 function syncSeasonSalesOfficeStateForItemCodes(itemCodes = [], options = {}) {
             if (nativeAuthSessionActive) return [];
             const normalizedCodes = new Set((Array.isArray(itemCodes) ? itemCodes : []).map((value) => String(value || '').trim().toUpperCase()).filter(Boolean));

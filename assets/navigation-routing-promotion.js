@@ -72,7 +72,12 @@ function homeGrowerScope() {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow') || !nativeAuthSessionActive
         || window.__agdataSessionBoundary || nativeAuthProfile?.username !== currentUser
         || borrowedHelpPreview() || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return '';
-    return getSupabaseReadIdentityScope();
+    const identity = getNavigationVisibilityIdentity();
+    return identity ? JSON.stringify([identity.id,identity.username,getBloomscapesFarm()]) : '';
+}
+
+function getMountedProductionHost(root) {
+    return root?.querySelector(':scope > agmetric-grower-tab[data-grower-host]');
 }
 
 /** @returns {HTMLButtonElement|null} The Grower entry confirmed by the existing inspection permission read. */
@@ -80,7 +85,7 @@ function getHomeGrowerEntry() {
     const scope = homeGrowerScope();
     const root = getViewElementById(HOME_GROWER_VIEW);
     if (!scope || root?.dataset.growerScope !== scope) return null;
-    return root.firstElementChild?.shadowRoot?.querySelector('button') || null;
+    return getMountedProductionHost(root)?.shadowRoot?.querySelector('button') || null;
 }
 
 /** @returns {Promise<void>} Opens the authorized Grower workspace. */
@@ -96,7 +101,7 @@ async function openHomeGrowerInspections() {
         if (!root.dataset.growerOpen) return;
         switchView(HOME_GROWER_VIEW);
         if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) {
-            root.firstElementChild?.dispatchEvent(new Event('production-enter'));
+            getMountedProductionHost(root)?.dispatchEvent(new Event('production-enter'));
         }
     } finally {
         tile.disabled = false;
@@ -118,24 +123,32 @@ function prepareHomeGrowerAccess(grid) {
     root.dataset.growerScope = scope;
     document.getElementById('view-wrapper').append(root);
     const active = () => root.isConnected && homeGrowerScope() === scope;
-    const {host, ready} = mountProductionGrowerHost(root, scope, active);
-    void ready.then(() => {
+    const mount = () => mountProductionGrowerHost(root,scope,active).ready;
+    void mount().catch(() => {
         if (!active()) return;
-        const style = document.createElement('style');
-        style.textContent = '.workspace > button:first-child{display:none}';
-        host.shadowRoot.append(style);
+        getMountedProductionHost(root)?.remove();
+        return mount();
+    }).then(() => {
+        if (!active()) return;
         syncBloomscapesHomeTileVisibility(grid);
     }).catch(() => {
         if (!active()) return;
-        host.remove();
+        root.remove();
         globalThis.reportHandledRuntimeIssue?.('home-grower-access', 'HANDLED_OPERATION_FAILURE');
     });
 }
 
-/** @param {string} view Active view. @returns {boolean} Whether its inspection dialog handled Back. */
+/** @param {string} view Active view. @returns {boolean} Whether the Production workspace handled Back. */
 function backHomeGrowerDialog(view) {
     if (view !== HOME_GROWER_VIEW) return false;
-    const dialog = getViewElementById(view)?.firstElementChild?.shadowRoot?.querySelector('dialog[open]');
-    dialog?.close();
-    return !!dialog;
+    const dialog = getMountedProductionHost(getViewElementById(view))?.shadowRoot?.querySelector('dialog[open]');
+    if (dialog) {
+        dialog.close();
+        return true;
+    }
+    const secondary = getVisibleSecondaryBack();
+    if (!secondary) return false;
+    secondary.click();
+    updateGlobalBackButton();
+    return true;
 }

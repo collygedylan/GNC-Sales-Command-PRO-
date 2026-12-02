@@ -1,3 +1,48 @@
+const publishedPestFlights = new Set();
+
+function photoUrls(values) {
+    return String(values ?? '').split(',').map(value => value.trim()).filter(Boolean);
+}
+
+/** @param {string} source Confirmed photo workflow. @param {object} row Confirmed source row. @param {string} photos Published photos. @param {string} previous Prior photos. @param {string} scope Publication owner. @returns {void} Queues only newly published photos. */
+function queuePublishedPestScans(source,row,photos,previous,scope) {
+    if (!document.documentElement.hasAttribute('data-agmetric-shadow') || !nativeAuthSessionActive ||
+        !scope || scope !== getSupabaseReadIdentityScope()) return;
+    const uid = String(row?.unique_id || row?.UNIQUE_ID || '');
+    if (!uid) return;
+    const farm = getBloomscapesFarm();
+    const prior = new Set(photoUrls(previous));
+    const urls = [...new Set(photoUrls(photos))].filter(url => !prior.has(url));
+    for (const url of urls) {
+        const key = JSON.stringify([scope,farm,source,uid,url]);
+        if (publishedPestFlights.has(key) || publishedPestFlights.size >= 24) continue;
+        publishedPestFlights.add(key);
+        void sendPestScan({source,uid,farm,url},scope).catch(() => {
+            if (scope === getSupabaseReadIdentityScope()) {
+                globalThis.reportHandledRuntimeIssue?.('published-pest-scan','PEST_SCAN_UNAVAILABLE');
+            }
+        }).finally(() => publishedPestFlights.delete(key));
+    }
+}
+
+async function sendPestScan(body,scope) {
+    const client = getSupabaseBrowserClient();
+    if (!client || scope !== getSupabaseReadIdentityScope() || body.farm !== getBloomscapesFarm()) return;
+    const {error} = await client.functions.invoke('prod-app-api/pest_control/scan_published_photo',{body});
+    if (error) throw error;
+}
+
+/** @param {string} view Detail origin. @returns {string|null} A workflow eligible for inventory scanning. */
+function inventoryPestSource(view) {
+    switch (view) {
+        case 'drive': return 'drive_mode';
+        case 'av': return 'av';
+        case 'qc': return 'qc';
+        default: return null;
+    }
+}
+
+/** @returns {void} Aborts and clears the previous owner’s photo jobs. */
 function clearDrivePhotoAttachments() {
     drivePhotoAttachments.forEach(job => {
         job.uploadController?.abort();
@@ -17,7 +62,7 @@ function isCurrentDrivePhotoAttachment(job) {
 
 async function persistDrivePhotoAttachment(job) {
     if (!isCurrentDrivePhotoAttachment(job)) throw new Error('Photo session changed.');
-    if (job.prefix === 'eval-') return persistEvalPhotoAttachment(job);
+    if (job.prefix === 'eval-') return saveAndScanQcPhoto(job);
     const current = getMasterPhotoSyncItem(job.item) || job.item;
     if (job.prefix === 'req-' || job.prefix === 'dock-') return persistQueuePhotoAttachment(job);
     if (!canEditEvidenceWorkflow(job.prefix, current, job.sourceView) || !isSameDriveEvidenceLocation(current, job.identity, true)) {
@@ -49,8 +94,17 @@ async function persistDrivePhotoAttachment(job) {
     refreshPendingPhotoUiForItem(job.item, job.prefix);
 }
 
+async function saveAndScanQcPhoto(job) {
+    await persistEvalPhotoAttachment(job);
+    const {workId,originUid} = job.formFields;
+    if (workId && originUid) {
+        queuePublishedPestScans('qc',{unique_id:workId+':'+originUid},job.upload.publicUrl,null,job.scope);
+    }
+}
+
 globalThis.persistDrivePhotoAttachment = persistDrivePhotoAttachment;
 
+/** @param {object} item Optional exact row. @returns {boolean} Whether a retry started. */
 function retryFailedSeasonDrivePhotoAttachments(item = null) {
     if (navigator.onLine === false) return false;
     let retried = false;
@@ -63,12 +117,14 @@ function retryFailedSeasonDrivePhotoAttachments(item = null) {
     return retried;
 }
 
+/** @param {object} body Completion command. @returns {object} Patch with pending photo intents. */
 function requestCompletionPhotoPatch(body) {
     if (body.complete !== true) return body.patch;
     const ids = getQueuedRequestPhotoIds({unique_id:body.request_id});
     return ids.length ? {...body.patch,queued_photo_ids:ids} : body.patch;
 }
 
+/** @param {object} patch Submitted photo intents. @param {object} receipt Completion receipt. @returns {void} Records an unconfirmed intent. */
 function acknowledgeRequestPhotoIntentReceipt(patch, receipt) {
     if (patch?.queued_photo_ids?.length && receipt?.photo_intents_registered !== true) {
         globalThis.reportHandledRuntimeIssue?.('requestCompletionPhotoPatch','REQUEST_PHOTO_INTENT_UNCONFIRMED');
@@ -91,6 +147,7 @@ function stageDetailPhotoCapture(job) {
     job.blobBackup = retainDetailPhotoBlob(job, job.file);
 }
 
+/** @param {object} item Physical row. @param {string} prefix Evidence workflow. @param {File} file Original image. @param {string} fileName Display name. @param {object} formFields Draft evidence. @param {object} inquiry Query context. @returns {boolean} Whether an upload was queued. */
 function queueDrivePhotoAttachment(item, prefix, file, fileName, formFields = null, inquiry = null) {
     if (!isPhotoMutationSurface(prefix)) return false;
     markLocalRowSaveRefreshQuiet('photo-attachment');
@@ -106,6 +163,7 @@ function queueDrivePhotoAttachment(item, prefix, file, fileName, formFields = nu
     return true;
 }
 
+/** @param {object} input Capture state. @returns {void} Retains the active row for camera return. */
 function persistCameraDetailSession(input = null) {
     if (!activeItem || !currentUser) return;
     const state = window.GncCameraState;
@@ -121,6 +179,7 @@ function persistCameraDetailSession(input = null) {
     } catch { /* Camera capture remains usable when storage is disabled. */ }
 }
 
+/** @returns {boolean} Whether the same account’s camera row was restored. */
 function restoreCameraDetailSession() {
     if (!currentUser) return false;
     try {
@@ -147,6 +206,7 @@ async function persistQueuePhotoAttachment(job) {
         const proof = await loadCurrentSuspendTagPhotoRow(item);
         const receipt = await persistSuspendTagUploadedPhoto(item, proof, upload.publicUrl, upload.fileName);
         if (!receipt?.acknowledged) throw new Error('Suspend photo save was not confirmed.');
+        queuePublishedPestScans('suspend_tag',proof.row,upload.publicUrl,null,job.scope);
     } else if (prefix === 'req-') {
         await persistRegularRequestPhotoAttachment(job,uid);
     } else {
@@ -154,6 +214,7 @@ async function persistQueuePhotoAttachment(job) {
             dock_photo_name:appendPhotoCsvValue(item.DOCK_PHOTO_NAME,upload.fileName)};
         const receipt = await writeSocReviewThroughAppApi('PATCH',patch,'unique_id=eq.' + encodeURIComponent(uid));
         if (!receipt?.row || String(receipt.row.unique_id) !== uid || !parsePhotoCsvValues(receipt.row.dock_photo_link).includes(upload.publicUrl)) throw new Error('Dock photo save was not confirmed.');
+        queuePublishedPestScans('docks',receipt.row,upload.publicUrl,null,job.scope);
         if (isCurrentDrivePhotoAttachment(job)) setPhotoAliasFieldsForPrefix(item,prefix,receipt.row.dock_photo_link,receipt.row.dock_photo_name);
     }
     if (isCurrentDrivePhotoAttachment(job)) confirmRowPhotoSlot(job);
