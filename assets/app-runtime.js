@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.87';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.88';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -5936,11 +5936,6 @@ const FORCE_VISIBLE_VIEW_REFRESH_IDS = new Set(['drive', 'av', 'reserves', 'task
         async function forceShellBuildReload(targetBuild = '', reason = '', options = {}) { return await (window.requestLiveAppUpdate?.(targetBuild,{...options,reason}) || Promise.resolve(false)); }
 
         async function maybeForceLatestStandaloneShell(reason = '', options = {}) { return await (window.checkForLiveAppUpdate?.(reason,{force:options.forceManifest === true}) || Promise.resolve(false)); }
-
-        function getDisplayedShellBuild() {
-            const versionEl = document.getElementById('header-version');
-            return String((versionEl && versionEl.textContent) || '').trim();
-        }
 
         function getIosRuntimeShellMismatchReason() {
             const currentBuild = String(APP_SHELL_BUILD || APP_SHELL_VERSION || '').trim();
@@ -21907,7 +21902,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.87';
+        const APP_VERSION = '3.1.88';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -101088,27 +101083,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
 
 
 
-        function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs = null, toolTabs = null) {
-            const safeApprovalTabs = Array.isArray(approvalTabs) ? approvalTabs : getManagerApprovalTabs(access);
-            const safeToolTabs = Array.isArray(toolTabs) ? toolTabs : getManagerToolTabs(access);
-            const options = [];
-            if (['dylan_collyge', 'megan_kelly', 'jd_jones'].includes(String(currentUser || '').trim().toLowerCase())) {
-                options.push({ id: MANAGER_RUNTIME_WATCHDOG_VIEW, label: 'WATCHDOG MONITOR' });
-            }
-            safeToolTabs.forEach((tab) => options.push(Object.assign({}, tab)));
-            safeApprovalTabs
-                .filter((tab) => ![SHEAR_APPROVAL_VIEW, NCR_APPROVAL_NEW_CROP_VIEW].includes(String(tab && tab.id || '').trim().toLowerCase()))
-                .forEach((tab) => options.push(Object.assign({}, tab)));
-            if (access.canViewProductivity) options.push({ id: 'productivity', label: 'Productivity' });
-            const seen = new Set();
-            return options.filter((option) => {
-                const id = String(option && option.id || '').trim().toLowerCase();
-                if (!id || seen.has(id)) return false;
-                seen.add(id);
-                return true;
-            });
-        }
-
+        /* @runtime-fragment assets/agmetric-shell.js */
         /* @runtime-fragment assets/manager-module-meta.js */
         function getManagersSearchTokens() {
             return String(managersSearchTerm || '').trim().toLowerCase().split(/\s+/).filter(Boolean);

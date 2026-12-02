@@ -1,9 +1,6 @@
 /** @returns {void} Mounts the current account’s Home controls. */
 function mountBloomscapesHomeModules() {
-    for (const id of ['header-version','app-release-version']) {
-        const pill = document.getElementById(id);
-        if (pill) pill.textContent = window.__APP_RELEASE_VERSION__;
-    }
+    mountReleaseBadges();
     mountBloomscapesFarmSelector();
     if (typeof mountSuperAdminViewAs === 'function') mountSuperAdminViewAs();
     if (typeof primeBorrowedHelpRoutes === 'function') primeBorrowedHelpRoutes();

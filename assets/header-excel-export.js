@@ -157,11 +157,9 @@ function buildQueueMetricExportColumns(suspend) {
 /** @param {object} chromeState Active header state. @param {object} mounts Header elements and visibility options. @returns {void} Mounts shared header controls. */
 function mountGlobalHeaderChrome(chromeState, { searchRow, title, searchSlot, inlineTitle, homeIdentityOnly, keepSearchMounted }) {
     const headerUser = document.getElementById('header-user');
-    const headerVersion = document.getElementById('header-version');
     const userLabel = currentUserDisplay || currentUser || 'User';
-    const versionLabel = `AgData v${APP_VERSION}`;
     if (headerUser && headerUser.textContent !== userLabel) headerUser.textContent = userLabel;
-    if (headerVersion && headerVersion.textContent !== versionLabel) headerVersion.textContent = versionLabel;
+    mountReleaseBadges();
     if (chromeState.currentView === 'home') syncGoogleScriptButton();
     if (title && title.textContent !== chromeState.resolvedTitle) title.textContent = chromeState.resolvedTitle;
     lastGlobalHeaderChromeSignature = chromeState.signature;

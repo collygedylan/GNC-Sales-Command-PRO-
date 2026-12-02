@@ -63,7 +63,7 @@ function assignedFallbackCellHtml(row, field, code, { state, editable, preview }
  * @returns {void}
  */
 function renderAssignedItemsFirstFrame(host, rows) {
-    host.innerHTML = renderManagerTableManagementWorkspace(renderManagerAssignedFallbackRows([], true), 'assigned-items');
+    host.innerHTML = renderManagerDirectoryWorkspace(renderManagerAssignedFallbackRows([], true), 'assigned-items');
     const body = host.querySelector('[data-assigned-fallback] tbody');
     if (!body) return;
     const state = getManagerAssignedColumnState();

@@ -42,7 +42,7 @@ function renderManagers() {
     let html = buildManagerRenderHtml(tabs);
     if (usesManagerTableShell()) {
         const table=activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW ? managerTableManagementSelection : getManagerTableManagementKey(activeHomeTab);
-        html=renderManagerTableManagementWorkspace(html,table);
+        html=renderManagerDirectoryWorkspace(html,table);
     }
     patchManagerRenderedSurface(container, html);
     if (bloomscapesWorkflowTab(activeHomeTab)) mountBloomscapesWorkflowPanel(container, activeHomeTab);
