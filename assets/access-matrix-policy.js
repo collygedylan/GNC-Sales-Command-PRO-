@@ -285,3 +285,14 @@ async function readEvalReportsScope(farm, preview = null) {
         || receipt.evaluators[0].username !== preview)) throw new Error('Evaluator preview scope could not be verified.');
     return receipt;
 }
+
+/** @param {string} action Fixed Pest Control API action.
+ * @param {object} [body] Command fields. @returns {Promise<object>} The same-account server receipt.
+ */
+async function requestPestControl(action,body={}) {
+    const {client,owner}=await requireBloomscapesSession();
+    const {data,error}=await client.functions.invoke('prod-app-api/pest_control/'+action,{body});
+    await requireBloomscapesOwner(owner);
+    if(error || data==null) throw Error('Pest Control could not confirm the request.');
+    return data;
+}

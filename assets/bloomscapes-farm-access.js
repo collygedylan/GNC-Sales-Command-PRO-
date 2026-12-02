@@ -144,7 +144,8 @@ function paintGrowerPermissions(state) {
     const byRole=state.mode==='role';
     const entries=byRole?state.data.roles.map(row=>({...row,username:row.role,display_name:row.role})):state.data.users;
     for(const button of state.controls.children)button.setAttribute('aria-pressed',String(button.dataset.accessEditMode===state.mode));
-    renderPermissionMatrixTable(state.host,{mode:state.mode,entries,columns:growerMatrixColumns(),
+    const columns=state.data.pestReady?globalThis.GncGrowerMatrix.columns():growerMatrixColumns();
+    renderPermissionMatrixTable(state.host,{mode:state.mode,entries,columns,
         value:(entry,key)=>entry[key],disabled:(entry,key)=>state.busy || entry.active===false ||
             key==='edit_grower_inspections' && !['grower','grower_admin','super-admin'].includes(entry.role),
         change:(entry,key,value)=>refreshGrowerPermissions(state,{p_scope:state.mode,p_target:entry.username,p_key:key,p_value:value})});
@@ -155,7 +156,7 @@ async function refreshGrowerPermissions(state,command) {
     state.busy=true;
     if(state.data)paintGrowerPermissions(state);
     try {
-        const receipt=await requestGrowerMatrix(command);
+        const receipt=await requestProductionPermissionMatrix(command);
         if(state.current()) {state.data=receipt;state.status.textContent='';}
     } catch(error) {if(state.current())state.status.textContent=error.message;}
     finally {state.busy=false;if(state.current() && state.data)paintGrowerPermissions(state);}
@@ -165,10 +166,10 @@ async function refreshGrowerPermissions(state,command) {
 function mountGrowerPermissionMatrix(root) {
     const owner=getSupabaseReadIdentityScope(),host=document.createElement('section');
     host.className='agdata-access-workspace';host.dataset.growerAccess='true';
-    const title=host.appendChild(document.createElement('h3'));title.textContent='Grower permissions';
+    const title=host.appendChild(document.createElement('h3'));title.textContent='Grower and Pest Control permissions';
     const controls=host.appendChild(document.createElement('div'));controls.className='agdata-access-modes';
     const status=host.appendChild(document.createElement('p'));status.setAttribute('role','status');
-    status.textContent='Loading Grower permissions…';
+    status.textContent='Loading Grower and Pest Control permissions…';
     const state={host,controls,status,mode:'user',busy:false,data:null,current:()=>host.isConnected && owner===getSupabaseReadIdentityScope()};
     for(const [mode,label] of [['role','Change By Role'],['user','Change By User']]){
         const button=controls.appendChild(document.createElement('button'));button.type='button';button.textContent=label;
@@ -178,3 +179,30 @@ function mountGrowerPermissionMatrix(root) {
     void refreshGrowerPermissions(state,{});
 }
 
+
+const pestPermissionKeys=['view_pest_control_tab','review_pest_diagnostics','edit_scout_reports'];
+
+function mergePermissionRows(grower,pest,subject) {
+    const bySubject=new Map(pest.map(row=>[row[subject],row]));
+    return grower.map(row=>{
+        const pestRow=bySubject.get(row[subject]);
+        const flags=Object.fromEntries(pestPermissionKeys.map(key=>[key,pestRow?.[key]??'N']));
+        return {...row,...flags};
+    });
+}
+
+/** @param {object} command Two-mode permission operation. @returns {Promise<object>} Shared matrix receipt.
+ */
+async function requestProductionPermissionMatrix(command={}) {
+    const pestEdit=pestPermissionKeys.includes(command.p_key);
+    const [grower,pest]=await Promise.allSettled([
+        requestGrowerMatrix(pestEdit?{}:command),requestPestControl('permissions',pestEdit?command:{})
+    ]);
+    if(grower.status==='rejected') throw grower.reason;
+    if(pest.status==='rejected') {
+        if(pestEdit) throw pest.reason;
+        return grower.value;
+    }
+    return {pestReady:true,users:mergePermissionRows(grower.value.users,pest.value.users,'username'),
+        roles:mergePermissionRows(grower.value.roles,pest.value.roles,'role')};
+}

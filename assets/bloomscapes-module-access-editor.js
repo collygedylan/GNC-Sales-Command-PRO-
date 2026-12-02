@@ -257,7 +257,7 @@ function growerMatrixColumns() {
 }
 
 function isGrowerMatrixKey(key) {
-    return growerMatrixColumns().some(([field])=>field===key);
+    return [...growerMatrixColumns(),...pestColumns].some(([field])=>field===key);
 }
 
 function matrixRow(document,entry,model) {
@@ -297,10 +297,14 @@ async function requestGrowerMatrix(command={}) {
 
 async function saveGrowerMatrixCell(mode,target,key,value,previous,normalizeRole) {
     const role=previous.find(row=>normalizeRole(row.role)===target)?.role || target;
-    const data=await requestGrowerMatrix({p_scope:mode,p_target:mode==='role'?role:target,p_key:key,p_value:value});
+    const command={p_scope:mode,p_target:mode==='role'?role:target,p_key:key,p_value:value};
+    const data=await (pestColumns.some(([field])=>field===key)?requestPestControl('permissions',command):requestGrowerMatrix(command));
     const affected=data.users.filter(row=>mode==='role'?row.role===role:row.username===target);
     const byName=new Map(previous.map(row=>[row.username,row]));
     return {ok:true,matrixRows:affected.map(row=>({...byName.get(row.username),...row}))};
 }
 
-globalThis.GncGrowerMatrix={columns:growerMatrixColumns,isKey:isGrowerMatrixKey,save:saveGrowerMatrixCell,renderLegacy:renderLegacyPermissionMatrix};
+const pestColumns=[['view_pest_control_tab','View Pest Control Tab'],
+    ['review_pest_diagnostics','Review Pest Diagnostics'],['edit_scout_reports','Edit Scout Reports']];
+
+globalThis.GncGrowerMatrix={columns:()=>[...growerMatrixColumns(),...pestColumns],isKey:isGrowerMatrixKey,save:saveGrowerMatrixCell,renderLegacy:renderLegacyPermissionMatrix};
