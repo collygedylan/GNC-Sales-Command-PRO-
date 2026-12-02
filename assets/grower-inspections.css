@@ -38,3 +38,18 @@
 .grower-drill-list :is([data-grower-alpha],[data-grower-block]) { width:100%; text-align:left; }
 .grower-drill-list .crop { display:grid; width:100%; gap:.3rem; padding:1rem; margin:0 0 .75rem; text-align:left; }
 .grower-drill-list .crop .app-card-qty-row { justify-content:start; }
+
+:host .grower-inspection-modal { max-height:min(85dvh,calc(100dvh - 2rem)); }
+.grower-inspection-modal legend { font-weight:700; padding:0; }
+.grower-inspection-modal [role=status]:empty { display:none; }
+.grower-inspection-modal :is(.grower-inspection-actions,.grower-photo-actions,.grower-issue-chips) { display:flex; flex-wrap:wrap; gap:.45rem; margin:.45rem 0; }
+:host .grower-inspection-modal button { margin:0; min-height:44px; }
+:host .grower-inspection-modal :is(.grower-photo-actions,.grower-issue-chips) button { background:#123e2c; color:#ecfdf5; border-color:#60ad8d; }
+:host .grower-inspection-modal .grower-issue-chips button { border-radius:999px; }
+:host .grower-inspection-modal .grower-issue-chips button[aria-pressed=true] { background:#bdebd1; color:#103220; border-color:#bdebd1; }
+.grower-photo-strip { display:flex; gap:.6rem; overflow-x:auto; margin:.4rem 0; padding:.25rem; list-style:none; }
+.grower-photo-strip li { position:relative; flex:0 0 80px; }
+.grower-photo-strip img { display:block; width:80px; height:80px; object-fit:cover; border-radius:8px; }
+:host .grower-photo-strip button { position:absolute; inset:0 0 auto auto; min-width:44px; padding:0; background:#081c12; color:#f0faf3; }
+.grower-crop-actions { margin-bottom:.75rem; }
+.grower-crop-actions .crop { margin-bottom:.25rem; }
