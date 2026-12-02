@@ -1,7 +1,13 @@
-async function prepareBloomscapesFarmPublication(raw,owner,assertCurrent,checkpoint,publishEarly=true) {
+/** @param {object} raw @param {Function} assertCurrent @param {Function} [checkpoint] @returns {Promise<object>} Prepared farm inventory. */
+function prepareBloomscapesFarmMaster(raw,assertCurrent,checkpoint) {
     const identity = JSON.parse(getSupabaseReadIdentityScope());
     identity[identity.length-1] = raw.farm;
-    const prepared = await prepareProductionMasterSnapshot(raw.inventory,{identity:JSON.stringify(identity),assertCurrent,checkpoint,includeRawRows:false});
+    return prepareProductionMasterSnapshot(raw.inventory,{identity:JSON.stringify(identity),assertCurrent,checkpoint,includeRawRows:false});
+}
+
+/** @param {object} raw @param {string} owner @param {Function} assertCurrent @param {Function} checkpoint @param {boolean} publishEarly @param {object} [masterCheckpoint] @returns {Promise<object>} Prepared snapshot. */
+async function prepareBloomscapesFarmPublication(raw,owner,assertCurrent,checkpoint,publishEarly=true,masterCheckpoint) {
+    const prepared = masterCheckpoint || await prepareBloomscapesFarmMaster(raw,assertCurrent,checkpoint);
     assertCurrent();
     if (checkpoint) await checkpoint();
     const inventory = prepared.payload.data;
@@ -10,7 +16,7 @@ async function prepareBloomscapesFarmPublication(raw,owner,assertCurrent,checkpo
     if (!indexes?.byItemCode || !indexes.byId) throw new Error('Farm inventory indexes were not prepared.');
     indexes.byItemPrefix = buildMasterInventoryPrefixIndex(indexes.byItemCode);
     indexes.lookup = window.AgMetricQueueInventory.createIndex(inventory.flatMap(row=>row.__physicalInventoryRows || [row]));
-    if (publishEarly) publishEarlyBloomscapesInventory(raw,prepared);
+    if (publishEarly && !masterCheckpoint) publishEarlyBloomscapesInventory(raw,prepared);
     const resolveMaster = row=>resolveCanonicalInventoryTarget(row,indexes.byId,indexes.byItemCode);
     const socRaw = [], reservesRaw = [];
     const soc = await prepareBloomscapesSupportRows(raw.soc,'soc',resolveMaster,assertCurrent,checkpoint,socRaw);
@@ -35,6 +41,31 @@ function prepareBloomscapesFarmOwners(raw) {
     return {assigned,assignedMap,defaultOwnersByCode};
 }
 
+/** @returns {object} The assignment index scoped to the current farm and owner. */
+function getBloomscapesAssignmentIndex() {
+    const state = getManagerAssignedColumnState();
+    const cached = state.bloomscapesOwners;
+    const farm = getBloomscapesFarm();
+    const owner = getSupabaseReadIdentityScope();
+    const sameScope = cached?.owner===owner && cached.farm===farm;
+    if (sameScope && cached.index && cached.epoch===state.dataEpoch) return cached.index;
+    const overrides = sameScope ? cached.overrides : null;
+    const rows = overrides || warehouseAssignedItemsInventory || [];
+    const index = buildBloomscapesAssignmentIndex(farm,rows,(state.defaultOwnersByCode || new Map()).values());
+    state.bloomscapesOwners = {farm,epoch:state.dataEpoch,owner,index,overrides,
+        overrideKey:sameScope ? cached.overrideKey : null,receipt:sameScope ? cached.receipt : null};
+    return index;
+}
+
+/** @param {object} state @param {object} snapshot @param {object} index @returns {void} */
+function publishBloomscapesOwnerIndex(state, snapshot, index) {
+    const overrides = expandBloomscapesOwnerOverrides(snapshot);
+    state.bloomscapesOwners = {farm:snapshot.farm,epoch:state.dataEpoch,owner:getSupabaseReadIdentityScope(),
+        index:index || buildBloomscapesAssignmentIndex(snapshot.farm,overrides,state.defaultOwnersByCode.values()),
+        overrides,overrideKey:JSON.stringify([snapshot.blocks,snapshot.overrides])};
+}
+
+/** @param {string} farm @param {object} owners @param {string} revision @returns {void} */
 function publishVerifiedBloomscapesOwners(farm,owners,revision) {
     if (farm!==getBloomscapesFarm()) return;
     const state = getManagerAssignedColumnState();
@@ -47,6 +78,7 @@ function publishVerifiedBloomscapesOwners(farm,owners,revision) {
     state.bloomscapesOwners.receipt = {owners,revision,permission:getPassiveNativeReadPermissionVersion()};
 }
 
+/** @param {string} farm @param {string} revision @returns {object|undefined} */
 function reusableBloomscapesOwnerReceipt(farm,revision) {
     const saved = getManagerAssignedColumnState().bloomscapesOwners;
     const receipt = saved?.receipt;
@@ -87,8 +119,8 @@ async function prepareBloomscapesSupportRows(rows,kind,resolveMaster,assertCurre
 }
 
 function publishEarlyBloomscapesInventory(raw,prepared) {
-    if (raw.farm !== getBloomscapesFarm() || bloomscapesFarmState.readyFarm && bloomscapesFarmState.readyFarm!==raw.farm) return false;
-    const context=getProductionLiveSyncContext();
+    if (raw.farm!==getBloomscapesFarm()) return false;
+    const context = getProductionLiveSyncContext();
     return applyColdOperationalDisplay('master',{payload:prepared.payload,
-        rowCompleteness:'complete',rowCount:raw.inventory.length},context);
+        fieldCoverage:'full',rowCompleteness:'complete',rowCount:raw.inventory.length},context,true);
 }

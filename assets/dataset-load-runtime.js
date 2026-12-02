@@ -1,4 +1,8 @@
+/** @param {string} key @param {string} mode @param {object} options @returns {Promise<boolean>} Dataset readiness for the active account. */
 async function ensureDatasetLoaded(key, mode = 'initial', options = {}) {
+    if (key==='master' && typeof hasPendingBloomscapesFarmMaster==='function' && hasPendingBloomscapesFarmMaster()) {
+        return bloomscapesFarmState.selection?.then(Boolean,()=>false) ?? false;
+    }
     if (RETIRED_DATASET_KEYS.has(String(key || '').trim())) return false;
     const definition = DATASET_DEFINITIONS[key];
     if (!definition) return false;

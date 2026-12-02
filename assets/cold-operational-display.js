@@ -1,12 +1,14 @@
 const coldOperationalDisplayReads = new Map();
 const coldOperationalDisplayKeys = new Set(['master', 'requests', 'suspendTag', 'soc']);
 
+/** @param {string} viewId @param {AbortSignal|null} docksVisit @returns {void} */
 function ensureColdOperationalHydration(viewId = '', docksVisit = null) {
     if (!canUseProductionLiveSync() || !['home', 'drive', 'av', 'docks', 'request', 'managers', 'detail'].includes(viewId)) return;
     const keys = ['master', 'soc', 'requests', 'suspendTag', 'warehouseAssignedItems'];
     keys.forEach(key => { void hydrateColdSource(key, docksVisit); });
 }
 
+/** @param {string} key @param {AbortSignal|null} docksVisit @returns {Promise<boolean>} */
 async function hydrateColdSource(key = '', docksVisit = null) {
     const owner = resetPendingRowPatchesForOwner();
     if (!key || docksVisit?.aborted || !canUseProductionLiveSync()) return false;
@@ -38,11 +40,13 @@ async function hydrateColdSource(key = '', docksVisit = null) {
     return promise;
 }
 
-function isColdOperationalDisplayCurrent(key, context) {
+function isColdOperationalDisplayCurrent(key, context, replaceForeignMaster = false) {
+    const prior = key==='master' && productionDisplayMasterReceipt;
+    const foreign = replaceForeignMaster && (!prior || prior.readScope!==context.readIdentity);
     return context.readIdentity === getSupabaseReadIdentityScope()
         && context.dataPermissionVersion === String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '')
         && !document.hidden && !hasConfirmedCurrentAccountRevocation()
-        && !getDatasetState(key).fullLoaded && getDatasetRenderRowCount(key) === 0;
+        && (foreign || !getDatasetState(key).fullLoaded && getDatasetRenderRowCount(key) === 0);
 }
 
 async function readColdOperationalDisplay(adapter, key, context) {
@@ -54,17 +58,27 @@ async function readColdOperationalDisplay(adapter, key, context) {
     return read(alternate);
 }
 
-function applyColdOperationalDisplay(key, saved, context) {
+function applyColdOperationalDisplay(key, saved, context, replaceForeignMaster = false) {
     if (!saved?.payload || saved.rowCompleteness !== 'complete' || !saved.rowCount
-        || !isColdOperationalDisplayCurrent(key, context) || hasProductionLiveSyncDraft()) return false;
+        || !isColdOperationalDisplayCurrent(key, context, replaceForeignMaster) || hasProductionLiveSyncDraft()) return false;
     processAndLoadData({ ...saved.payload, _fromCache: true, _verifiedLiveSync: true });
     if (key === 'master') {
+        if (replaceForeignMaster) publishFarmMasterDisplayCoverage(saved);
         productionDisplayMasterReceipt = { rows: fullInventory, readScope: context.readIdentity,
             permission: context.dataPermissionVersion };
     }
     if (key === 'requests' || key === 'suspendTag') paintFooterRequestBadgeOnly();
     scheduleProductionLiveSyncRender(true, { cachedPreview: true });
     return true;
+}
+
+function publishFarmMasterDisplayCoverage(saved) {
+    const fieldCoverage = saved.fieldCoverage==='full' ? 'full' : 'browse';
+    Object.assign(getDatasetState('master'),{
+        initialLoaded:true,fullLoaded:fieldCoverage==='full',fieldCoverage,rowCompleteness:'complete',
+        expectedRowCount:saved.rowCount,firstPagePreviewLoaded:false,
+        liveVerifiedScope:'',liveVerifiedPermission:'',liveVerifiedRevision:''
+    });
 }
 
 function warmColdOperationalDisplayAdapter(adapter, context) {
@@ -81,6 +95,7 @@ function warmColdOperationalDisplayAdapter(adapter, context) {
     return task.promise;
 }
 
+/** @returns {boolean} Whether cached display hydration was scheduled. */
 function warmColdOperationalDisplay() {
     if (!canUseProductionLiveSync()) return false;
     const context = getProductionLiveSyncContext();

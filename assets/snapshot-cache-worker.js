@@ -2,7 +2,16 @@
 
 const snapshotCacheLibrary = new URL('bounded-snapshot-cache.js',self.location.href);
 snapshotCacheLibrary.search = self.location.search;
-importScripts(snapshotCacheLibrary.href);
+function startFarmSnapshotWorker() {
+    try {
+        importScripts(snapshotCacheLibrary.href);
+    } catch {
+        return false;
+    }
+    if (!self.AgMetricBoundedSnapshotCache) return false;
+    self.onmessage = ({data}) => { void runFarmSnapshotOperation(data); };
+    return true;
+}
 
 const FARM_SNAPSHOT_DATABASE = 'GNC_DDC_DB_V2';
 const FARM_SNAPSHOT_STORE = 'inventory_cache';
@@ -47,5 +56,4 @@ async function runFarmSnapshotOperation({id,operation,key,value}) {
     }
 }
 
-self.onmessage = ({data}) => { void runFarmSnapshotOperation(data); };
-self.postMessage({ready:true});
+self.postMessage({ready:startFarmSnapshotWorker()});

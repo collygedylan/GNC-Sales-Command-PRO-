@@ -113,7 +113,7 @@ function getProductionLiveSyncContext() {
     const describedAdapters = describeProductionLiveAdapters(registry,view,foregroundContext);
     const salesOfficeAdapters = partitionSalesOfficeLiveAdapters(describedAdapters, view, foregroundContext.surfaces);
     const adapters = salesOfficeAdapters.foreground;
-    if (view === 'home' && (canAccessView('drive') || canAccessView('av')) && !adapters.some(adapter => adapter.id === 'core:master')) {
+    if (!isFarmOwnedMasterKey('master') && view === 'home' && (canAccessView('drive') || canAccessView('av')) && !adapters.some(adapter => adapter.id === 'core:master')) {
         const projection = getProductionCoreLiveProjection('master', view, foregroundContext);
         adapters.unshift(createProductionCoreLiveAdapter('master', projection, {
             pageConcurrency: projection === 'full' ? 8 : 2,
@@ -173,13 +173,17 @@ function shouldUseAppLiveEventsRealtime(viewId = '') {
 }
 
 
+function isFarmOwnedMasterKey(key) {
+    return key==='master' && typeof hasPendingBloomscapesFarmMaster==='function' && hasPendingBloomscapesFarmMaster();
+}
+
 function describeProductionLiveAdapters(registry,targetView,targetContext) {
     const nativeKeys=getBloomscapesNativeBrowseKeys(targetView);
-    if (nativeKeys) return nativeKeys.map(key=>createProductionCoreLiveAdapter(key,'full',{pageConcurrency:1}));
+    if (nativeKeys) return nativeKeys.filter(key=>!isFarmOwnedMasterKey(key)).map(key=>createProductionCoreLiveAdapter(key,'full',{pageConcurrency:1}));
     const fastPagedViews = targetView === 'tasks' || targetView === 'drive' || targetView === 'av' || targetView === 'docks'
         || targetView === 'request' && targetContext.surfaces.includes('request:suspend-tag');
     const result = [
-        ...canonicalizeProductionCoreLiveKeys(registry.getCoreKeys(targetView, targetContext)).filter((key) => !RETIRED_DATASET_KEYS.has(key))
+        ...canonicalizeProductionCoreLiveKeys(registry.getCoreKeys(targetView, targetContext)).filter(key=>!RETIRED_DATASET_KEYS.has(key) && !isFarmOwnedMasterKey(key))
         .map((key) => createProductionCoreLiveAdapter(key, getProductionCoreLiveProjection(key, targetView, targetContext), {
             pageConcurrency: key === 'master' ? 2 : fastPagedViews ? 2 : 1
         })),

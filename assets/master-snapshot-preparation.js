@@ -11,8 +11,9 @@ function closeSnapshotCacheWorker(connection) {
 }
 
 function receiveSnapshotCacheWorkerMessage(connection,{id,result,ready}) {
-    if (ready === true) {
-        connection.accept(true);
+    if (typeof ready === 'boolean') {
+        if (ready) connection.accept(true);
+        else closeSnapshotCacheWorker(connection);
         return;
     }
     connection.pending.get(id)?.(result);
@@ -37,7 +38,10 @@ function getSnapshotCacheWorker() {
             };
         });
         worker.onmessage = event => receiveSnapshotCacheWorkerMessage(connection,event.data);
-        worker.onerror = () => closeSnapshotCacheWorker(connection);
+        worker.onerror = event => {
+            event.preventDefault();
+            closeSnapshotCacheWorker(connection);
+        };
         worker.onmessageerror = () => closeSnapshotCacheWorker(connection);
         snapshotCacheWorkerConnection = connection;
         return connection;
@@ -63,6 +67,7 @@ function sendSnapshotCacheWorkerOperation(connection,operation,key,value) {
     });
 }
 
+/** @param {string} key @returns {Promise<object|null>} Scoped IndexedDB snapshot. */
 async function readFarmSnapshotCache(key) {
     const connection = getSnapshotCacheWorker();
     if (connection && await connection.ready && connection.available) {
@@ -72,13 +77,15 @@ async function readFarmSnapshotCache(key) {
     return loadCacheValue(key);
 }
 
+/** @param {string} key @param {object} value @returns {Promise<boolean>} Durable write status. */
 async function writeFarmSnapshotCache(key,value) {
     const connection = getSnapshotCacheWorker();
     if (!connection || !await connection.ready || !connection.available) return saveCacheValue(key,value);
     const result = await sendSnapshotCacheWorkerOperation(connection,'write',key,value);
-    return result === 'unavailable' ? saveCacheValue(key,value) : result === true;
+    return result === undefined || result === 'unavailable' ? saveCacheValue(key,value) : result === true;
 }
 
+/** @param {Array} sourceRows @param {object} options @returns {Promise<object>} */
 async function prepareProductionMasterSnapshot(sourceRows = [], options = {}) {
     const identity = String(options.identity || getSupabaseReadIdentityScope());
     const permissionVersion = String(options.permissionVersion ?? appAccessSnapshotState.snapshot?.dataPermissionVersion ?? '');
@@ -164,6 +171,7 @@ function prepareMasterAvRow(master,masterById,context) {
     context.avOpenRows.push(item);
 }
 
+/** @param {object} prepared @param {boolean} rowsUnchanged @returns {object|null} */
 function takePreparedMasterIndexMaps(prepared, rowsUnchanged = false) {
     if (!rowsUnchanged || !prepared?.indexMaps || prepared.indexesConsumed) return null;
     prepared.indexesConsumed = true;
@@ -172,11 +180,11 @@ function takePreparedMasterIndexMaps(prepared, rowsUnchanged = false) {
 
 async function persistCompleteDirectMasterDisplay(rows) {
     const read = rows.readMeta;
-    if (!rows.length || read?.rowCompleteness !== 'complete' || read.fieldCoverage !== 'full'
+    if (!rows.length || read?.rowCompleteness !== 'complete' || !['browse','full'].includes(read.fieldCoverage)
         || Number(read.total) !== rows.length || !nativeAuthSessionActive || hasConfirmedCurrentAccountRevocation()) return;
     const context = getProductionLiveSyncContext();
     if (!context.authenticated || context.accessDenied || !context.dataPermissionSnapshotFresh) return;
-    const adapter = createProductionCoreLiveAdapter('master','full');
+    const adapter = createProductionCoreLiveAdapter('master',read.fieldCoverage);
     const meta = {contractVersion:1,scope:context.scope,adapterId:adapter.id,cacheKey:adapter.cacheKey,
         dataPermissionVersion:context.dataPermissionVersion};
     const previous = await loadCacheValue(verifiedSnapshotCacheKey(meta));
@@ -187,6 +195,7 @@ async function persistCompleteDirectMasterDisplay(rows) {
     await writeProductionVerifiedSnapshot(adapter,{...read,key:'master',rawRows:rows,rowCount:rows.length},meta);
 }
 
+/** @param {Array} rows @returns {object} */
 function buildDirectMasterDatasetPayload(rows) {
     void persistCompleteDirectMasterDisplay(rows);
     const formatted = formatFetchedRows(rows,DATASET_DEFINITIONS.master.sourceTable);
@@ -194,6 +203,7 @@ function buildDirectMasterDatasetPayload(rows) {
     return {data:formatted};
 }
 
+/** @returns {boolean} Whether the farm permission belongs to the active session. */
 function hasVerifiedBloomscapesFarmPermission() {
     const access = appAccessSnapshotState;
     return access.status==='ready' && !access.stale && access.snapshot?.dataPermissionVersion
@@ -203,41 +213,45 @@ function hasVerifiedBloomscapesFarmPermission() {
 
 let bloomscapesBootMasterRead;
 
-function restoreBloomscapesBootMaster() {
+/** @param {boolean} replaceForeignMaster @returns {Promise<boolean>|boolean} */
+function restoreBloomscapesBootMaster(replaceForeignMaster = false) {
     if (!canUseProductionLiveSync() || !bloomscapesFarmState.loaded || !bloomscapesFarmState.confirmed
-        || !canAccessView('drive') && !canAccessView('av') || getDatasetRenderRowCount('master') > 0) return false;
+        || !canAccessView('drive') && !canAccessView('av')) return false;
+    if (getDatasetRenderRowCount('master') > 0 && (!replaceForeignMaster
+        || productionDisplayMasterReceipt?.readScope===getSupabaseReadIdentityScope())) return false;
     const context = getProductionLiveSyncContext();
     if (!context.authenticated || context.accessDenied || !context.dataPermissionVersion) return false;
     const key = JSON.stringify([context.readIdentity,context.dataPermissionVersion]);
     if (bloomscapesBootMasterRead?.key === key) return bloomscapesBootMasterRead.promise;
-    const flight = {key,promise:readBloomscapesBootMaster(context).finally(()=>{
+    const flight = {key,promise:readBloomscapesBootMaster(context,replaceForeignMaster).finally(()=>{
         if (bloomscapesBootMasterRead === flight) bloomscapesBootMasterRead = null;
     })};
     bloomscapesBootMasterRead = flight;
     return flight.promise;
 }
 
-async function readBloomscapesBootMaster(context) {
+async function readBloomscapesBootMaster(context,replaceForeignMaster) {
     try {
-        const adapter = createProductionCoreLiveAdapter('master','full');
-        const meta = {contractVersion:1,scope:context.scope,adapterId:adapter.id,cacheKey:adapter.cacheKey,
-            dataPermissionVersion:context.dataPermissionVersion};
-        const saved = await readProductionDisplaySnapshot(adapter,meta,{boot:true});
-        return applyColdOperationalDisplay('master',saved,context);
+        const read = projection => {
+            const adapter = createProductionCoreLiveAdapter('master',projection);
+            const meta = {contractVersion:1,scope:context.scope,adapterId:adapter.id,cacheKey:adapter.cacheKey,
+                dataPermissionVersion:context.dataPermissionVersion};
+            return readProductionDisplaySnapshot(adapter,meta,{boot:true});
+        };
+        const saved = await read('full') || await read('browse');
+        return applyColdOperationalDisplay('master',saved,context,replaceForeignMaster);
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error,'operational-display-cache');
         return false;
     }
 }
 
+/** @param {string} view @returns {Promise<void>} */
 async function startBloomscapesCachedBoot(view) {
     const owner = getSupabaseReadIdentityScope();
     if (!canUseProductionLiveSync()) return;
     try {
-        if (bloomscapesFarmState.confirmed) {
-            hydrateBloomscapesReferenceSnapshot();
-            await restoreBloomscapesBootMaster();
-        }
+        await restoreConfirmedBloomscapesBootFarm().catch(error=>window.GncRuntimeWatchdog?.capture?.(error,'farm-boot-access'));
         await warmColdOperationalDisplay();
     } finally {
         if (owner === getSupabaseReadIdentityScope() && !hasConfirmedCurrentAccountRevocation()) {
@@ -246,6 +260,7 @@ async function startBloomscapesCachedBoot(view) {
     }
 }
 
+/** @param {object} adapter @param {object} meta @param {object} [options] @returns {Promise<object|null>} */
 async function readProductionDisplaySnapshot(adapter, meta, {boot = false} = {}) {
     if (!adapter.id.startsWith('core:') && !PRODUCTION_DISPLAY_CACHE_SIDE_ADAPTERS.has(adapter.id)) return null;
     const owner = getSupabaseReadIdentityScope();
@@ -296,6 +311,7 @@ async function prepareCachedMasterDisplayPayload(rows,owner,meta,boot) {
     }
 }
 
+/** @param {object} adapter @param {object} value @param {object} meta @returns {Promise<boolean>|undefined} */
 function writeProductionVerifiedSnapshot(adapter, value, meta) {
     if (adapter.id.startsWith('side:')) {
         const displayValue = serializeProductionSideDisplayValue(adapter, value);

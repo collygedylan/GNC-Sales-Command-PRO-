@@ -57,12 +57,14 @@ function refreshBloomscapesBorrowedRoutes() {
     if (scope!==state.scope) Object.assign(state,{scope,routes:[],flight:null});
     if (state.flight) return state.flight;
     const farm=getBloomscapesFarm();
+    const isCurrent=()=>scope===currentBorrowedRouteScope() && state.flight===read;
     const read=readBloomscapesBorrowedWorkRoutes(farm).then(routes=>{
-        if (scope!==currentBorrowedRouteScope() || state.flight!==read) return;
+        if (!isCurrent()) return;
         state.routes=routes;
         syncRoleAccessUi(getRoleAccessState());
-    }).catch(error=>reportHandledRuntimeIssue('borrowed-work-routes',error.message))
-        .finally(()=>{if (state.flight===read) state.flight=null;});
+    }).catch(error=>{
+        if (isCurrent()) reportHandledRuntimeIssue('borrowed-work-routes',error.message);
+    }).finally(()=>{if (state.flight===read) state.flight=null;});
     state.flight=read;
     return read;
 }

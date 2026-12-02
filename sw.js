@@ -1,4 +1,4 @@
-// AgData source commit: 65d4f2055ac5a80a4a40df77d0546fde7dd95370
+// AgData source commit: 61f7d252be237732106a232b750c94ad4037c722
 const APP_SHELL_BUILD = 'AgData v3.1.87';
 const APP_SHELL_RUNTIME_REVISION = 'cloud-relay-cache-r2';
 const APP_ASSET_VERSION = '3.1.87';
@@ -12,8 +12,8 @@ const APP_SHELL_QUERY_PARAM = 'shellv';
 const APP_SHELL_URL = './index.html?shellv=' + encodeURIComponent(APP_SHELL_BUILD);
 const INSTALL_ASSET_TIMEOUT_MS = 8500;
 const CACHE_VERSION = 'agdata-v3.1.87';
-const CACHE_RUNTIME_REVISION = '65d4f2055ac5a80a4a40df77d0546fde7dd95370';
-const CACHE_NAME = CACHE_VERSION + '-pest-stage3-' + CACHE_RUNTIME_REVISION;
+const CACHE_RUNTIME_REVISION = '61f7d252be237732106a232b750c94ad4037c722';
+const CACHE_NAME = CACHE_VERSION + '-watchdog-farm-snapshot-1c-' + CACHE_RUNTIME_REVISION;
 const SHELL_FETCH_TIMEOUT_MS = 1200;
 const IMAGE_CACHE_NAME = 'agdata-photo-cache-v1';
 let runtimeImageCacheQueue = Promise.resolve();
@@ -261,7 +261,7 @@ const ASSETS_TO_CACHE = [
   if (!/\.(?:css|js|mjs)(?:\?|$)/i.test(asset)) return asset;
   const revision = new URL(asset, 'https://cache.invalid/').searchParams.get('v') || '';
   const version = revision.startsWith(APP_ASSET_VERSION + '.') ? revision : APP_ASSET_VERSION;
-  return asset.split('?')[0] + '?v=' + version + '&rev=65d4f2055ac5a80a4a40df77d0546fde7dd95370';
+  return asset.split('?')[0] + '?v=' + version + '&rev=61f7d252be237732106a232b750c94ad4037c722';
 });
 const RUNTIME_CACHE_EXTENSION_REGEX = /\.(?:css|js|mjs|json|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
 const CONTENT_VERSION_REGEX = /(?:[._-](?:v?20\d{6,}|[a-f0-9]{8,})[._-]|\/assets\/vendor\/)/i;
