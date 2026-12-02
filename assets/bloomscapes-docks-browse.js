@@ -13,6 +13,7 @@ function getBloomscapesDockRowEvidenceSignature(rows) {
     }));
 }
 
+/** @param {HTMLElement} container Docks results. @param {HTMLElement} crumb Docks breadcrumb. @param {string} label Dock label. @param {object[]} dockRows Visible Dock rows. @returns {void} Renders the selected drop. */
 function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     const selected = normalizeDockViewStopKey(selectedDockStop);
     const rows = dockRows.filter(item => normalizeDockViewStopKey(item?.STOPNUMBER) === selected);
@@ -24,9 +25,12 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
         return;
     }
     const crumbText = `${label} › Drop ${selectedDockStop}`;
-    const prefixHtml = renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop);
+    const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(
+        label,selectedDockStop,getBloomscapesDockBrowseSource().filter(matchesSelectedDockDrop)
+    ) : '';
+    const prefixHtml = checkerCopy + renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop,Boolean(checkerCopy));
     const signature = buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
-        + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision();
+        + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy;
     renderBloomscapesDockPage('docks-stop-items',container,crumb,rows,crumbText,
         renderFulfilledDockOrderCard,{
             prefixHtml,approxCardHeight:265,
@@ -34,6 +38,11 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
             renderSignature:signature,verifyRowSelector:'[data-docks-stop-card]',reserveSpace:true
         });
     restoreBloomscapesDockDrafts(container);
+}
+
+function matchesSelectedDockDrop(row) {
+    return normalizeDockViewDockKey(row.DOCK_NUM) === normalizeDockViewDockKey(selectedDockNum)
+        && normalizeDockViewStopKey(row.STOPNUMBER) === normalizeDockViewStopKey(selectedDockStop);
 }
 
 let salesRepDockBrowse;

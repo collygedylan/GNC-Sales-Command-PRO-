@@ -46,4 +46,93 @@ html body[data-ops-theme="dark"] #app-wrapper :is(.app-inline-thumb-box--empty,.
 html body #dashboard-sync-accordion #dashboard-sync-files{max-height:none!important;overflow:visible!important}
 html body #sync-status-text,html body #global-sync-status{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
 
+@media screen {
+  html body.current-view-docks.agdata-pinned-results #app-wrapper :is(#main-scroll-area,#view-wrapper,#view-docks) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: hidden !important;
+  }
+  html body.current-view-docks.agdata-pinned-results #app-wrapper #main-scroll-area {
+    position: relative !important;
+    inset: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html body.current-view-docks.agdata-pinned-results #app-wrapper #bottom-nav {
+    position: relative !important;
+    inset: auto !important;
+    flex: 0 0 auto !important;
+  }
+  html body.current-view-docks.agdata-pinned-results #app-wrapper #docks-content.agdata-results-scroll {
+    display: block !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow: hidden auto !important;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+  }
+}
+
+html body #app-wrapper #docks-content [data-docks-stop-card].bloomscapes-order-card .app-drive-card-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0,clamp(56px,19vw,118px)) minmax(0,1fr) !important;
+  grid-template-areas: "photo main" !important;
+  flex: 1 1 0;
+  width: auto !important;
+  min-width: 0;
+}
+html body #app-wrapper #docks-content [data-docks-stop-card].bloomscapes-order-card .app-drive-card-main {
+  display: flex !important;
+  grid-area: main;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+#docks-content [data-docks-stop-card] :is(.app-drive-card-title,.app-drive-card-itemcode,[data-compact-order-strip]) {
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: anywhere;
+}
+
+[data-dock-checker-copy] {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid #34765a;
+  border-radius: 10px;
+  background: #103220;
+  color: #ecfdf5;
+}
+[data-dock-checker-copy] > summary { cursor: pointer; font-weight: 750; }
+[data-dock-checker-document] { margin: 10px 0; font-size: .875rem; line-height: 1.45; }
+[data-dock-checker-document] > section { margin-top: 12px; }
+[data-dock-checker-document] h3 { margin-block: 4px; font-weight: 750; }
+[data-dock-checker-document] table { width: 100%; border-collapse: collapse; text-align: left; }
+[data-dock-checker-document] :is(th,td) {
+  padding: 5px 8px;
+  border: 1px solid #34765a;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+@media screen and (max-width: 600px) {
+  [data-dock-checker-document] thead { position: absolute; clip-path: inset(50%); }
+  [data-dock-checker-document] tbody { display: block; }
+  [data-dock-checker-document] tr {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    margin-bottom: 8px;
+  }
+  [data-dock-checker-document] td { display: block; min-width: 0; }
+  [data-dock-checker-document] td:is(:first-child,:last-child) { grid-column: 1 / -1; }
+  [data-dock-checker-document] td::before {
+    content: attr(data-label);
+    display: block;
+    color: #bbf7d0;
+    font-size: .75rem;
+    font-weight: 700;
+  }
+}
+
 html body #sync-diagnostics-detail{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important;line-height:1.3}

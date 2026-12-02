@@ -182,6 +182,7 @@ function handleBloomscapesDockClick(event) {
         details?.querySelector('[data-bloom-choice-source]')?.focus();
     }
     if (button.dataset.pullClick === 'print') printBloomscapesCheckerCopy(button);
+    if (button.dataset.pullClick === 'print-browse') printDockBrowseCheckerCopy(button);
 }
 
 function handleBloomscapesDockFilter(event) {

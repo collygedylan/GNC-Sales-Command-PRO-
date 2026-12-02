@@ -23,12 +23,20 @@ function applyPipelinePermissions(state, rail) {
         if (!pipelineIsCurrent(state)) return;
         state.permissions = receipt.permissions;
         drawPipelineSelector(rail,state);
+        if (dockViewLevel === 2) scheduleDocksRender(0);
     }).catch(error=>{
         if (!pipelineIsCurrent(state)) return;
         window.GncRuntimeWatchdog?.capture?.(error,{rpcName:'gnc_dock_pipeline',action:'meta'});
         if (Number(error.status) === 403 || error.code === '42501') state.permissions = {};
         else state.metaRetryAt = Date.now() + 3000;
     }).finally(()=>{state.meta = null;});
+}
+
+/** @returns {boolean} Whether the current actor has an authorized Checker or Inspector view. */
+function canViewBloomscapesCheckerCopy() {
+    if (!borrowedHelpPreview() && canEditDockWorkflow()) return true;
+    const {permissions} = currentDockPipelineState();
+    return permissions?.docks_checker_copy === 'Y' || permissions?.docks_inspector_copy === 'Y';
 }
 
 function drawPipelineSelector(rail,state) {
@@ -89,6 +97,7 @@ function pipelineInputs(state,term) {
     return dockPipelineQuery(state,term,{level:dockViewLevel,dock:selectedDockNum ?? '',stop:selectedDockStop ?? ''});
 }
 
+/** @param {HTMLElement} container Docks results. @param {HTMLElement} crumb Docks breadcrumb. @param {string} term Active search. @returns {boolean} Whether a pipeline view was drawn. */
 function renderBloomscapesDockPipeline(container,crumb,term) {
     const state = currentDockPipelineState();
     const rail = mountPipelineSelector(container,state);
