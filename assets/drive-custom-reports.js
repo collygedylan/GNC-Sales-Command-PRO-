@@ -65,7 +65,7 @@
     const receipts = inspectionReceipts(client, username, farm, check);
     async function access() {
       check();
-      return data(await client.from("prod_user_access").select("role,view_grower_tab,edit_grower_inspections,view_pest_control_tab,review_pest_diagnostics").eq("username", username).eq("active", true).maybeSingle());
+      return data(await client.from("prod_user_access").select("role,view_grower_tab,edit_grower_inspections,view_pest_control_tab,review_pest_diagnostics,edit_scout_reports").eq("username", username).eq("active", true).maybeSingle());
     }
     async function inspections(history) {
       const result = [];
