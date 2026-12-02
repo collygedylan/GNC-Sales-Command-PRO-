@@ -1,4 +1,5 @@
 
+/** @param {object} row Farm-bound record. @param {string} [fallback] Default farm. @returns {string} Canonical farm code. */
 function bloomscapesRowFarm(row,fallback='10') {
     const raw = row?.farm_code || row?.FARM_CODE || row?.warehouse_id || row?.WAREHOUSE_ID || row?.WAREHOUSEI || row?.warehousei || row?.WAREHOUSEID || row?.warehouseid || fallback;
     const code = String(raw).split('-')[0];
@@ -18,6 +19,7 @@ function bloomscapesAssignmentBlock(location) {
     return location.split('.').slice(0, 2).join('.');
 }
 
+/** @param {object} snapshot Verified owner receipt. @returns {object[]} Itemcode default rows. */
 function expandBloomscapesOwnerDefaults(snapshot) {
     return snapshot.defaults.flatMap(([owner,revision,plantGroup,codes])=>codes.map(code=>({
         farm_code:snapshot.farm,itemcode:code,itemcode_normalized:code,revision,
@@ -25,6 +27,7 @@ function expandBloomscapesOwnerDefaults(snapshot) {
     })));
 }
 
+/** @param {object} snapshot Verified owner receipt. @returns {object[]} Block and exact-row overrides. */
 function expandBloomscapesOwnerOverrides(snapshot) {
     const {farm,blocks,overrides} = snapshot;
     return [
@@ -35,17 +38,43 @@ function expandBloomscapesOwnerOverrides(snapshot) {
     ];
 }
 
+/** @param {string} farm Active farm. @param {Iterable<object>} rows Overrides. @param {Iterable<object>} defaults Defaults. @returns {object} Farm owner index. */
 function buildBloomscapesAssignmentIndex(farm, rows, defaults) {
-    const index = {farm, location:new Map(), block:new Map(), item:new Map()};
+    const index = {farm, location:new Map(), block:new Map(), item:new Map(), suspendItem:new Map(), suspendLocation:new Map()};
     for (const row of defaults) {
         if (bloomscapesRowFarm(row) !== farm) continue;
         const code = buildManagerEvalAssignmentKey(row.itemcode_normalized || row.itemcode || row.ITEMCODE);
-        if (code) index.item.set(code, bloomscapesOwnerValue({assignedto:row.default_owner_username ?? row.assignedto}));
+        const owner = bloomscapesOwnerValue({assignedto:row.default_owner_username ?? row.assignedto});
+        if (!code) continue;
+        index.item.set(code,owner);
+        const normalized = normalizeSuspendOwnerCode(code);
+        recordSuspendOwner(index.suspendItem,normalized,owner);
+        const base = normalized.split('.')[0];
+        if (base !== normalized) recordSuspendOwner(index.suspendItem,base,owner);
     }
     for (const row of rows) {
         if (bloomscapesRowFarm(row) === farm) rememberBloomscapesAssignment(index, row);
     }
     return index;
+}
+
+function recordSuspendOwner(owners,code,owner) {
+    if (owners.has(code) && owners.get(code) !== owner) owners.set(code,'');
+    else owners.set(code,owner);
+}
+
+/** @param {object} row Physical Suspend row. @param {object} index Farm owner index. @returns {string} Override, default owner or empty. */
+function resolveNativeSuspendOwner(row,index) {
+    if (!row || !index || bloomscapesRowFarm(row) !== index.farm) return '';
+    const rawCode = row.ITEMCODE || row.itemcode || row.ITEM || row.item;
+    const location = bloomscapesOwnerCode(row.LOCATIONCODE || row.locationcode || row.location_code);
+    const code = normalizeSuspendOwnerCode(rawCode), exact = buildManagerEvalAssignmentKey(rawCode);
+    const override = location && location !== '0.00.111' && (index.suspendLocation.get(code+'@'+location)
+        || index.block.get(bloomscapesAssignmentBlock(location)));
+    if (override) return override;
+    if (index.item.has(exact)) return index.item.get(exact);
+    if (index.suspendItem.has(code)) return index.suspendItem.get(code);
+    return index.suspendItem.get(code.split('.')[0]) || '';
 }
 
 function rememberBloomscapesAssignment(index, row) {
@@ -56,25 +85,30 @@ function rememberBloomscapesAssignment(index, row) {
     if (owner && location && reason === 'zone_zoe' && (!code || owner === 'zoe_green')) index.block.set(bloomscapesAssignmentBlock(location), owner);
     if (code && location && owner && (row.zone_override_active === true || row.ZONE_OVERRIDE_ACTIVE === true)) {
         index.location.set(code + '@' + location, owner);
+        recordSuspendOwner(index.suspendLocation,normalizeSuspendOwnerCode(code)+'@'+location,owner);
     }
 }
 
+/** @param {object} row Farm inventory row. @param {object} index Farm owner index. @returns {string} Effective owner. */
 function resolveBloomscapesAssignedOwner(row, index) {
     if (!row || !index || bloomscapesRowFarm(row) !== index.farm) return '';
     return readCanonicalAssignedOwner(row, index, () => resolveIndexedBloomscapesOwner(row, index));
 }
 
+/** @param {object} row Farm inventory row. @param {object} index Farm owner index. @returns {string|undefined} Exact or block override. */
 function getBloomscapesIndexedOwnerOverride(row, index) {
     const code = buildManagerEvalAssignmentKey(row.ITEMCODE || row.itemcode || row.ITEM || row.item);
     const location = bloomscapesOwnerCode(row.LOCATIONCODE || row.locationcode || row.location_code);
     return index.location.get(code + '@' + location) || index.block.get(bloomscapesAssignmentBlock(location));
 }
 
+/** @param {object} row Farm inventory row. @param {object} index Farm owner index. @returns {string} Effective indexed owner. */
 function resolveIndexedBloomscapesOwner(row, index) {
     const code = buildManagerEvalAssignmentKey(row.ITEMCODE || row.itemcode || row.ITEM || row.item);
     return getBloomscapesIndexedOwnerOverride(row,index) || index.item.get(code) || '';
 }
 
+/** @param {object} item Inventory row. @returns {string} Item/location identity with farm scope. */
 function getInventoryCardItemLocationKey(item = null) {
     if (!item || typeof item !== 'object') return '';
     const helper = window.AgMetricQueueInventory;
@@ -89,6 +123,7 @@ function getInventoryCardItemLocationKey(item = null) {
     return JSON.stringify(key);
 }
 
+/** @param {object} item Inventory row. @returns {string} Exact physical inventory identity. */
 function getMasterInventoryExactKey(item) {
     if (!item) return '';
     const helper = window.AgMetricQueueInventory;
@@ -104,6 +139,7 @@ function getMasterInventoryExactKey(item) {
     return `${itemCode}__${locationCode}__${lotCode}__${sourceCode}${farm}`;
 }
 
+/** @param {object} row Assignment projection. @param {string[]} fields Assignment fields. @param {string} assignee Default owner. @returns {void} */
 function projectOptimisticAssignedItemOwner(row, fields, assignee) {
     fields.slice(0, 4).forEach(field => { row[field] = assignee; });
     if (isManagerEvalZoneAssignment(row)) return;

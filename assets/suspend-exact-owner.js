@@ -142,6 +142,7 @@ function resolveExactSuspendOwner(item, code, state) {
 
 }
 
+/** @param {object|null} item Queue row. @returns {boolean} Whether the current user may view it. */
 function canCurrentUserViewDockSuspendDcRequests(item = null) {
     if (item?.DOCK_SUSPEND_DC_REQUEST === true) {
         const scope = queueAccessScope('suspend-tag');
@@ -152,13 +153,17 @@ function canCurrentUserViewDockSuspendDcRequests(item = null) {
     return resolveCanonicalRowAccess(currentUser, {}).canEditAnyRow;
 }
 
+/** @param {object} item Queue row. @returns {string} Effective Eval owner or Unassigned. */
 function resolveSuspendOwner(item) {
     const code = buildManagerEvalAssignmentKey(item?.ITEMCODE || item?.itemcode || item?.ITEM || item?.item);
     const state = getManagerAssignedColumnState();
+    const suspend = item?.DOCK_SUSPEND_DC_REQUEST === true || isDockSuspendDcRequestSource(item);
     if (typeof nativeAuthSessionActive!=='undefined' && nativeAuthSessionActive && typeof getBloomscapesAssignmentIndex==='function') {
-        return resolveBloomscapesAssignedOwner(item,getBloomscapesAssignmentIndex()) || 'Unassigned';
+        const index = getBloomscapesAssignmentIndex();
+        const owner = suspend ? resolveNativeSuspendOwner(item,index) : resolveBloomscapesAssignedOwner(item,index);
+        return owner || 'Unassigned';
     }
-    if (item?.DOCK_SUSPEND_DC_REQUEST === true || isDockSuspendDcRequestSource(item)) {
+    if (suspend) {
         return resolveExactSuspendOwner(item, code, state);
     }
     const { exact, family } = getCardEvalOwnerIndex(state);
@@ -171,10 +176,12 @@ function resolveSuspendOwner(item) {
     return 'Unassigned';
 }
 
+/** @param {object} item Queue row. @returns {string} The Eval badge owner. */
 function getSuspendEvalOwner(item) {
     return resolveSuspendOwner(item);
 }
 
+/** @param {string} value Raw nursery itemcode. @returns {string} Canonical assignment key. */
 function normalizeSuspendOwnerCode(value) {
     const code = String(value || '').trim().toUpperCase().replace(/\s+/g, '').replace(/\.+$/, '');
     if (/^\d{1,6}$/.test(code)) return code.padStart(6, '0');
@@ -230,6 +237,7 @@ function collectSuspendOwnerCandidates(entries, inventory, code, family) {
     return owners;
 }
 
+/** @param {object} row Queue row. @param {object} [index] Legacy owner lookup. @returns {string} Assigned user. */
 function getAssignedQueueOwner(row,index) {
     if (nativeAuthSessionActive) return resolveSuspendOwner(row);
     // Rows without any tag provenance do not need the Dock classification path.

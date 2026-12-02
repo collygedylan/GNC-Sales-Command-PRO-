@@ -76,6 +76,7 @@ function publishVerifiedBloomscapesOwners(farm,owners,revision) {
     clearWarehouseAssignedItemCaches();
     publishBloomscapesOwnerIndex(state,owners);
     state.bloomscapesOwners.receipt = {owners,revision,permission:getPassiveNativeReadPermissionVersion()};
+    if (activeReqTab === 'suspend-tag' && isViewVisible('request')) scheduleRequestRender(0,44,true);
 }
 
 /** @param {string} farm @param {string} revision @returns {object|undefined} */

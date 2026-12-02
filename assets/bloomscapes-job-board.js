@@ -86,9 +86,10 @@ function buildSuspendTagRenderPlan(items) {
     const mode = `request:suspend-tag:${filterKey}`;
     const sortedItems = requestSuspendTagStatusFilter === 'active' ? sortBloomscapesUrgentSuspendTags(filteredItems) : filteredItems;
     const plan = buildRequestPagedRenderPlan(mode,'Suspend Tag',sortedItems);
+    const ownerEpoch = typeof managerAssignedColumnState === 'undefined' ? 0 : managerAssignedColumnState.dataEpoch;
     return { ...plan, allItems, searchItems, assignedItems, contSizeItems, sourceLookup,
         renderSignature: buildSuspendTagPlanSignature(plan, latestSourceRows, sourceLookupRevision)
-            + ':' + bloomscapesDockBoardRevision() + ':' + (water?.version ?? 0) };
+            + ':' + bloomscapesDockBoardRevision() + ':' + (water?.version ?? 0) + ':' + ownerEpoch };
 }
 
 const bloomscapesJobFacets = new Map();

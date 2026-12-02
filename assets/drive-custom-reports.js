@@ -48,7 +48,6 @@
   }
 
   // src/views/grower/grower-data.js
-  var categories = ["Nutrients", "Grower", "Crew", "Pests", "Needs Graded", "Shearing", "Shotgun"];
   function data(result) {
     if (result.error) throw new Error(result.error.message || "Grower service unavailable");
     return result.data;
@@ -105,9 +104,9 @@
     };
   }
   function growerMediaAndWrites(client, farm, check, receipts) {
-    async function invoke(name, options2) {
+    async function invoke(name, options) {
       check();
-      return data(await client.functions.invoke("prod-app-api/" + name, options2));
+      return data(await client.functions.invoke("prod-app-api/" + name, options));
     }
     async function save(id, item, category, notes, averageSpec) {
       const { variety, sale_year, container_size, aggregated_on_hand, aggregated_available } = item;
@@ -132,7 +131,7 @@
         "content-type": file.type,
         "x-grower-inspection-id": id
       } });
-      if (result?.id !== id || result.scan !== "submitted" || !result.path?.startsWith("grower-inspections/" + id + "/"))
+      if (result?.id !== id || !["scored", "submitted", "unavailable"].includes(result.scan) || !result.path?.startsWith("grower-inspections/" + id + "/"))
         throw new Error("Photo attachment was not confirmed.");
       receipts.attach(id, result.path);
       return result;
@@ -158,18 +157,6 @@
     const node = el("button", text, { type: "button" });
     node.onclick = action;
     return node;
-  }
-  function field(label, control) {
-    const wrapper = el("label");
-    control.setAttribute("aria-label", label);
-    wrapper.append(el("span", label), control);
-    return wrapper;
-  }
-  function options(select2, entries, first) {
-    const old = select2.value;
-    select2.replaceChildren(new Option(first, ""));
-    for (const value2 of entries) select2.add(new Option(value2, value2));
-    if (entries.includes(old)) select2.value = old;
   }
   function metrics(item) {
     const list = el("dl", null, { class: "metrics" });
@@ -219,7 +206,7 @@
       section.append(el("p", "Private thumbnails could not be loaded."));
     }
   }
-  function inspectionCard(row, liveTotals, service, active, edit) {
+  function inspectionCard(row, liveTotals, service, active, edit, { showNotes = true } = {}) {
     const card = el("article", null, { "data-inspection": row.id });
     const days = Math.ceil((Date.parse(row.expires_at) - Date.now()) / 864e5);
     card.append(
@@ -230,10 +217,9 @@
       el("p", row.average_spec || "\u2014"),
       el("h4", "Issue Category"),
       el("span", row.category, { class: "badge" }),
-      el("span", days > 0 ? "Expires in " + days + " days" : "Expired", { class: "badge" }),
-      el("h4", "Grower Notes"),
-      el("p", row.grower_notes || "\u2014")
+      el("span", days > 0 ? "Expires in " + days + " days" : "Expired", { class: "badge" })
     );
+    if (showNotes) card.append(el("h4", "Grower Notes"), el("p", row.grower_notes || "\u2014"));
     const summary = el("div", "Loading live totals\u2026");
     card.append(summary);
     liveTotals(blockOf(row)).then((items) => {
@@ -250,7 +236,7 @@
   }
 
   // src/views/drive/drive-grower-data.js
-  var flagColumns = "role,view_grower_in_drive,edit_grower_inspections,edit_note_for_grower";
+  var flagColumns = "view_grower_in_drive";
   var activeColumns = "id,blockalpha,blocknumber,itemcode,category,expires_at";
   function unwrap(result) {
     if (result.error) throw new Error(result.error.message || "Grower data unavailable");
@@ -275,9 +261,6 @@
   }
   function cropKey(row) {
     return JSON.stringify([row.blockalpha, row.blocknumber, row.itemcode]);
-  }
-  function canEditDriveInspection(flags) {
-    return flags?.view_grower_in_drive === "Y" && flags.edit_grower_inspections === "Y" && ["super-admin", "grower_admin", "grower"].includes(flags.role);
   }
   function actorKey() {
     if (!nativeAuthSessionActive || window.__agdataSessionBoundary || nativeAuthProfile?.username !== currentUser || borrowedHelpPreview()) return "";
@@ -326,9 +309,9 @@
     }
     const service = growerService(client, user, farm, current);
     let flags, index, refreshed = 0;
-    function permissions(fresh = false) {
+    function permissions() {
       check();
-      if (!flags || fresh || Date.now() >= refreshed) {
+      if (!flags || Date.now() >= refreshed) {
         refreshed = Date.now() + 3e4;
         flags = client.from("prod_user_access").select(flagColumns).eq("username", user).eq("active", true).maybeSingle().then(unwrap);
       }
@@ -343,34 +326,9 @@
       }
       return index;
     }
-    return {
-      farm,
-      user,
-      current,
-      service,
-      permissions,
-      badges,
-      records: (row) => loadRecords(client, farm, check, row),
-      resetBadges: () => {
-        index = null;
-      },
-      saveNote: (...args) => {
-        check();
-        return saveNote(client, user, ...args);
-      }
-    };
-  }
-  async function saveNote(client, user, row, note, spec, photos, previous) {
-    const fields = { note_for_grower: note, eval_spec: spec, eval_photo_urls: photos };
-    const table = client.from("prod_eval_grower_notes");
-    const command = previous ? table.update(fields).eq("id", previous).eq("created_by", user).match(rowIdentity(row)) : table.insert({ ...row, ...fields });
-    const saved = unwrap(await command.select("id,warehouse_id,blockalpha,blocknumber,itemcode,locationcode,lotcode,created_by,note_for_grower").single());
-    if (!saved?.id || saved.created_by !== user || saved.note_for_grower !== note || Object.entries(rowIdentity(row)).some(([k, v]) => saved[k] !== v)) throw new Error("Note receipt did not match this lot.");
-    return saved.id;
-  }
-  function rowIdentity(row) {
-    const { warehouse_id, blockalpha, blocknumber, itemcode, locationcode, lotcode } = row;
-    return { warehouse_id, blockalpha, blocknumber, itemcode, locationcode, lotcode };
+    return { farm, user, current, service, permissions, badges, records: (row) => loadRecords(client, farm, check, row), resetBadges: () => {
+      index = null;
+    } };
   }
   var session;
   function driveStore() {
@@ -388,10 +346,10 @@
   function paintBadge(node, rows) {
     node.replaceChildren();
     const active = rows.filter((row) => Date.parse(row.expires_at) > Date.now());
-    const categories2 = [...new Set(active.map((row) => row.category))];
-    if (!categories2.length) return;
+    const categories = [...new Set(active.map((row) => row.category))];
+    if (!categories.length) return;
     const label = document.createElement("span");
-    label.textContent = "Grower: " + categories2.join(", ");
+    label.textContent = "Grower: " + categories.join(", ");
     label.style.cssText = "display:inline-block;background:#103220;color:#edfff1;border-radius:8px;padding:2px 7px;font:600 12px/1.5 system-ui";
     node.append(label);
     const deadline = Math.min(...active.map((row) => Date.parse(row.expires_at)));
@@ -446,74 +404,6 @@
     for (const badge of liveBadges) void refreshBadge(badge);
   }
 
-  // src/views/drive/drive-grower-commands.js
-  function publishedEval(row) {
-    const spec = document.getElementById("lsn-spec");
-    const source = resolveCanonicalInventoryRow(row) || row;
-    return {
-      spec: spec?.value ?? getItemDisplayValue(source, "SPEC", "drive") ?? "",
-      photos: [...new Set(getPhotoUrlList(getSharedAppPhotoLinkCsvRaw(source, { includePending: false })))].filter((url) => /^https:\/\//i.test(url))
-    };
-  }
-  function noteEditor(ctx) {
-    const form = el("form"), input = el("textarea", null, { rows: "2", "aria-label": "Note for Grower", maxlength: "8000" });
-    const send = el("button", "Save note", { type: "submit" }), status = el("p", null, { role: "status" });
-    let id = "", lastText;
-    form.append(field("Note for Grower", input), send, status);
-    form.onsubmit = async (event) => {
-      event.preventDefault();
-      const note = input.value.trim();
-      if (!ctx.active() || send.disabled || !note || note === lastText) return;
-      const evaluation = publishedEval(activeItem);
-      send.disabled = true;
-      input.readOnly = true;
-      try {
-        const flags = await ctx.store.permissions(true);
-        if (!ctx.active() || flags?.edit_note_for_grower !== "Y") throw new Error("Note permission is required.");
-        id = await ctx.store.saveNote(ctx.crop, note, evaluation.spec, evaluation.photos, id);
-        if (!ctx.active()) return;
-        lastText = note;
-        send.textContent = "Update note";
-        status.textContent = "Saved to Eval Notes for Grower.";
-      } catch (error) {
-        if (ctx.active()) status.textContent = error.message;
-      } finally {
-        send.disabled = false;
-        input.readOnly = false;
-      }
-    };
-    return form;
-  }
-  function inspectionEditor(ctx, row, done) {
-    const form = el("form"), category = el("select"), notes = el("textarea", row?.grower_notes || "", { rows: "3", maxlength: "8000" });
-    options(category, categories, "Choose category");
-    category.required = true;
-    category.value = row?.category || "";
-    const save = el("button", "Save inspection", { type: "submit" }), cancel = button("Cancel", () => done(false));
-    const status = el("p", null, { role: "status" });
-    form.append(el("h3", row ? "Edit inspection" : "New inspection"), field("Issue category", category), field("Grower notes", notes), save, cancel, status);
-    form.onsubmit = async (event) => {
-      event.preventDefault();
-      if (!ctx.active() || save.disabled) return;
-      save.disabled = cancel.disabled = true;
-      try {
-        const permission = await ctx.store.permissions(true);
-        if (!canEditDriveInspection(permission) || !ctx.active()) throw new Error("Inspection edit permission is required.");
-        const block = { alpha: ctx.crop.blockalpha, number: ctx.crop.blocknumber };
-        const items = await ctx.store.service.totals(block);
-        const item = items.find((item2) => item2.itemcode === ctx.crop.itemcode) || row;
-        if (!item || !ctx.active()) throw new Error("This block and item are unavailable.");
-        await ctx.store.service.save(row?.id, item, category.value, notes.value);
-        if (ctx.active()) done(true);
-      } catch (error) {
-        if (ctx.active()) status.textContent = error.message;
-      } finally {
-        save.disabled = cancel.disabled = false;
-      }
-    };
-    return form;
-  }
-
   // src/views/drive/drive-grower-panel.js
   var theme = `
 :host{display:block;color:#f0faf3;font:500 15px/1.45 system-ui;min-width:0}
@@ -533,17 +423,16 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     shadow.append(el("style", theme));
     return { host, shadow };
   }
-  function paintRecords(ctx, flags, area, rows, edit, valid) {
+  function paintRecords(ctx, area, rows, valid) {
     area.replaceChildren(el("h2", "Grower inspections"));
-    if (canEditDriveInspection(flags)) area.append(button("+ Add inspection", () => edit(null)));
     if (!rows.length) area.append(el("p", "No active inspections for this block and item."));
     const totals = rows.length ? ctx.store.service.totals(blockOf(ctx.crop)) : null;
-    for (const row of rows) area.append(inspectionCard(row, () => totals, ctx.store.service, valid, canEditDriveInspection(flags) ? edit : null));
+    for (const row of rows) area.append(inspectionCard(row, () => totals, ctx.store.service, valid, null, { showNotes: false }));
   }
   function showRecordError(area, retry) {
     area.replaceChildren("Inspections could not be loaded. ", button("Retry", retry));
   }
-  function tabPanel(ctx, flags) {
+  function tabPanel(ctx) {
     const nav = el("nav", null, { "aria-label": "Drive item detail" }), area = el("section");
     const details = button("Details", () => select2(false)), grower = button("Grower", () => select2(true));
     let revision = 0;
@@ -560,13 +449,6 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     function reopen() {
       select2(true);
     }
-    function edit(row) {
-      const editor = inspectionEditor(ctx, row, (saved) => {
-        if (saved) invalidateDriveBadges(ctx.store);
-        select2(true);
-      });
-      area.replaceChildren(editor);
-    }
     async function show(epoch) {
       const valid = () => ctx.active() && revision === epoch;
       area.textContent = "Loading grower inspections\u2026";
@@ -575,7 +457,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         if (!valid()) return;
         const rows = ctx.store.service.confirmedRecords(found, (row) => cropKey(row) === cropKey(ctx.crop) && Date.parse(row.expires_at) > Date.now());
         rows.sort((a, b) => Date.parse(b.inspected_at) - Date.parse(a.inspected_at));
-        paintRecords(ctx, flags, area, rows, edit, valid);
+        paintRecords(ctx, area, rows, valid);
       } catch {
         if (valid()) showRecordError(area, reopen);
       }
@@ -589,7 +471,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
   function createMount(root, crop, store) {
     const key = identity(crop);
-    const top = surface("data-drive-grower-top"), note = surface("data-drive-grower-note");
+    const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
       return mounted === mount && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
@@ -597,7 +479,6 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     function dispose() {
       observer.disconnect();
       top.host.remove();
-      note.host.remove();
       if (mounted === mount) {
         root.removeAttribute("data-drive-grower-open");
         mounted = null;
@@ -612,13 +493,8 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       if (!active()) return;
       if (flags?.view_grower_in_drive === "Y") {
         top.host.append(el("style", "#view-detail[data-drive-grower-open] > :not([data-drive-grower-top]){display:none!important}"));
-        top.shadow.append(...tabPanel(ctx, flags));
+        top.shadow.append(...tabPanel(ctx));
         root.prepend(top.host);
-      }
-      const fields = root.querySelector("#lsn-input-container");
-      if (flags?.edit_note_for_grower === "Y" && fields) {
-        note.shadow.append(noteEditor(ctx));
-        fields.after(note.host);
       }
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
@@ -690,13 +566,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const sortLocation = shell.sortDriveLocationCards;
     shell.sortDriveLocationCards = (rows) => workspace.selected()?.sort_config.length ? workspace.scopeRows(rows) : sortLocation(rows);
     const records = shell.renderDriveRecordResults;
-    shell.renderDriveRecordResults = (token, host, crumb, rows, label, key, options2 = {}) => {
+    shell.renderDriveRecordResults = (token, host, crumb, rows, label, key, options = {}) => {
       const report = workspace.selected();
-      if (!report) return records(token, host, crumb, rows, label, key, options2);
-      const render = options2.renderRow || ((item) => generateCard(
+      if (!report) return records(token, host, crumb, rows, label, key, options);
+      const render = options.renderRow || ((item) => generateCard(
         item,
         "drive",
-        getDriveCardStatusClass(item, options2.fallbackStatusClass || "status-green")
+        getDriveCardStatusClass(item, options.fallbackStatusClass || "status-green")
       ));
       const renderKey = JSON.stringify([key, report.id, report.updated_at]);
       return records(
@@ -706,7 +582,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         rows,
         label,
         renderKey,
-        { ...options2, reportCards: true, renderRow: workspace.cardRenderer(render, report) }
+        { ...options, reportCards: true, renderRow: workspace.cardRenderer(render, report) }
       );
     };
   }
@@ -763,21 +639,21 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const text = String(value2).replace(/,/g, "").replace(/%$/, "").trim();
     return text && Number.isFinite(Number(text)) ? Number(text) : null;
   }
-  function compare(left, right, field2) {
-    if (field2.numeric) {
+  function compare(left, right, field) {
+    if (field.numeric) {
       const a = numeric(left), b = numeric(right);
       if (a !== null && b !== null) return a - b;
     }
     return collator.compare(left, right);
   }
-  function match(value2, rule, field2) {
+  function match(value2, rule, field) {
     const { operator, value: expected } = rule;
     if (operator === "blank") return value2 === "";
     if (operator === "not-blank") return value2 !== "";
     if (operator === "contains") return value2.toLowerCase().includes(expected.toLowerCase());
-    if (operator === "in") return expected.split(/[,\n]/).map((part) => part.trim()).some((part) => part && compare(value2, part, field2) === 0);
-    if (comparisonOperators.has(operator) && (!value2 || field2.numeric && numeric(value2) === null)) return false;
-    const order = compare(value2, expected, field2);
+    if (operator === "in") return expected.split(/[,\n]/).map((part) => part.trim()).some((part) => part && compare(value2, part, field) === 0);
+    if (comparisonOperators.has(operator) && (!value2 || field.numeric && numeric(value2) === null)) return false;
+    const order = compare(value2, expected, field);
     if (operator === "eq") return order === 0;
     if (operator === "ne") return order !== 0;
     if (operator === "ge") return order >= 0;
@@ -786,18 +662,18 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return order < 0;
   }
   function validRule(rule, fields) {
-    const field2 = fields.get(rule?.field);
-    if (!field2 || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
+    const field = fields.get(rule?.field);
+    if (!field || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
     if (!driveReportNeedsValue(rule.operator)) return rule.value === "";
     if (rule.operator === "in") return rule.value.split(/[,\n]/).some((part) => part.trim());
-    if (field2.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
+    if (field.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
     return Boolean(rule.value.trim());
   }
   function validDriveReport(report, fields) {
     return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
   }
-  function rowValue(row, field2) {
-    return String(row.value(field2) ?? "").trim();
+  function rowValue(row, field) {
+    return String(row.value(field) ?? "").trim();
   }
   function filterDriveReport(rows, rules, fields) {
     if (!rules.length || !rules.every((rule) => validRule(rule, fields))) return [];
@@ -829,10 +705,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     node.onclick = command;
     return node;
   }
-  function select(options2, selected, label) {
+  function select(options, selected, label) {
     const node = element("select");
     node.setAttribute("aria-label", label);
-    node.append(...options2.map(([value2, text]) => new Option(text, value2)));
+    node.append(...options.map(([value2, text]) => new Option(text, value2)));
     node.value = selected;
     return node;
   }
@@ -841,10 +717,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     label.append(control);
     return label;
   }
-  function ruleEditor({ field: field2, operator, value: value2 }, ctx) {
+  function ruleEditor({ field, operator, value: value2 }, ctx) {
     const line = element("div");
     line.className = "drive-custom-rule";
-    const fields = select(ctx.fieldOptions, field2, "Filter column");
+    const fields = select(ctx.fieldOptions, field, "Filter column");
     const operators2 = select([...driveReportOperators], operator, "Filter operator");
     const input = element("input");
     input.setAttribute("aria-label", "Filter value");
@@ -905,7 +781,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
     return fieldset;
   }
-  function reportFormControls(options2, report) {
+  function reportFormControls(options, report) {
     const form = element("form");
     const name = element("input");
     Object.assign(name, { required: true, maxLength: 100, value: report?.name || "" });
@@ -916,13 +792,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     status.setAttribute("role", "alert");
     const submit = element("button", "Save & Run Report");
     submit.type = "submit";
-    const ctx = { fieldOptions: [...options2.fields].map(([key, field2]) => [key, field2.label]) };
+    const ctx = { fieldOptions: [...options.fields].map(([key, field]) => [key, field.label]) };
     const columns2 = columnPicker(ctx, report?.visible_columns ?? driveReportCoreColumns);
     const visibility = visibilityPicker(report?.visibility_scope || "core_three");
     return { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility };
   }
-  function buildDialogForm(dialog, options2, report) {
-    const { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility } = reportFormControls(options2, report);
+  function buildDialogForm(dialog, options, report) {
+    const { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility } = reportFormControls(options, report);
     const read = () => ({
       ...report && { id: report.id, updated_at: report.updated_at },
       name: name.value.trim(),
@@ -938,9 +814,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     };
     ctx.refresh = () => {
       const definition = read();
-      const count = options2.count(definition.filter_rules);
+      const count = options.count(definition.filter_rules);
       counter.textContent = count === null ? "Matching Rows: Loading inventory\u2026" : "Matching Rows: " + count.toLocaleString();
-      submit.disabled = options2.busy() || count === null || !validDriveReport(definition, options2.fields);
+      submit.disabled = options.busy() || count === null || !validDriveReport(definition, options.fields);
       addRule.disabled = rules.children.length >= 32;
     };
     const addRule = button2("Add Filter Rule", add);
@@ -956,24 +832,24 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       visibility,
       status,
       button2("Cancel", () => {
-        if (!options2.busy()) dialog.close();
+        if (!options.busy()) dialog.close();
       }),
       submit
     );
     form.oninput = ctx.refresh;
     form.onsubmit = (event) => {
       event.preventDefault();
-      void saveDialogReport(options2, dialog, read(), status, ctx.refresh);
+      void saveDialogReport(options, dialog, read(), status, ctx.refresh);
     };
     dialog.append(form);
     ctx.refresh();
     return ctx.refresh;
   }
-  async function saveDialogReport(options2, dialog, definition, status, refresh) {
-    if (options2.busy() || !validDriveReport(definition, options2.fields)) return;
+  async function saveDialogReport(options, dialog, definition, status, refresh) {
+    if (options.busy() || !validDriveReport(definition, options.fields)) return;
     try {
       status.textContent = "";
-      const pending = options2.save(definition);
+      const pending = options.save(definition);
       refresh();
       if (await pending && dialog.open) dialog.close();
     } catch (error) {
@@ -982,16 +858,16 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       if (dialog.open) refresh();
     }
   }
-  function openDriveReportBuilder(options2, report) {
+  function openDriveReportBuilder(options, report) {
     const dialog = element("dialog");
     dialog.className = "drive-custom-report-dialog";
     dialog.setAttribute("aria-label", report ? "Edit Custom Report" : "Build New Report");
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     dialog.addEventListener("cancel", (event) => {
-      if (options2.busy()) event.preventDefault();
+      if (options.busy()) event.preventDefault();
     });
     document.body.append(dialog);
-    dialog.refreshPreview = buildDialogForm(dialog, options2, report);
+    dialog.refreshPreview = buildDialogForm(dialog, options, report);
     dialog.showModal();
     return dialog;
   }
@@ -1041,11 +917,11 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   // src/views/drive/drive-report-results.js
   var driveReportOptionPrefix = "custom-drive-report:";
   var driveReportBuildOption = driveReportOptionPrefix + "build";
-  function groupOptions(label, options2) {
+  function groupOptions(label, options) {
     const group = document.createElement("optgroup");
     group.label = label;
     group.dataset.customDriveChoices = "";
-    group.append(...options2);
+    group.append(...options);
     return group;
   }
   function syncDriveReportOptions(select2, state, counts, author, standard) {
@@ -1057,9 +933,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const missing = (author || labels.length) && !select2.querySelector("[data-custom-drive-choices]");
     if (select2.dataset.customDriveSignature !== key || missing) {
       select2.querySelectorAll("[data-custom-drive-choices]").forEach((group) => group.remove());
-      const options2 = labels.map(([id, label]) => new Option(label, driveReportOptionPrefix + id));
-      if (author) options2.push(new Option("+ Build New Report", driveReportBuildOption));
-      if (options2.length) select2.append(groupOptions("Custom Reports", options2));
+      const options = labels.map(([id, label]) => new Option(label, driveReportOptionPrefix + id));
+      if (author) options.push(new Option("+ Build New Report", driveReportBuildOption));
+      if (options.length) select2.append(groupOptions("Custom Reports", options));
       select2.dataset.customDriveSignature = key;
     }
     select2.value = state.selected ? driveReportOptionPrefix + state.selected : standard;
@@ -1140,7 +1016,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     { key: "LOC_MATCH_PCT", label: "Loc Match %", numeric: true },
     { key: "HAS_PHOTOS", label: "Has Photos" }
   ];
-  var evaluationKeys = new Set(evaluationFields.map((field2) => field2.key));
+  var evaluationKeys = new Set(evaluationFields.map((field) => field.key));
   function reportUsername() {
     if (!nativeAuthSessionActive || window.__agdataSessionBoundary || nativeAuthProfile?.username !== currentUser || borrowedHelpPreview()) return "";
     return currentUser;
@@ -1193,7 +1069,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function liveDriveReportContext() {
     const fields = [...driveReport2Fields(DRIVE_COLUMN_FILTER_ALLOWED_HEADERS), ...evaluationFields];
     return {
-      fields: new Map(fields.map((field2) => [field2.key, { ...field2, label: fieldLabels[field2.key] || field2.label }])),
+      fields: new Map(fields.map((field) => [field.key, { ...field, label: fieldLabels[field.key] || field.label }])),
       username: reportUsername,
       identity: reportIdentity,
       rows: authorizedReportRows,
