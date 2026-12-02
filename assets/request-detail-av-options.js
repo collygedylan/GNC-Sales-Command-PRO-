@@ -131,7 +131,18 @@ function prepareRequestAvOptions(item, detailSourceView, options) {
             const hiddenCurrentSeasonRows = Math.max(0, allRows.length - rows.length);
             const isOpen = requestAvOptionsDropdownOpen === true;
             const suspendFillTag = isDockSuspendDcRequestMirrorRow(item);
-            return { panel, sharedPanel, legacyPanel, state, rows, hiddenCurrentSeasonRows, isOpen, suspendFillTag, canAddOptions };
+            return { panel, sharedPanel, legacyPanel, state, rows, hiddenCurrentSeasonRows, isOpen, suspendFillTag, canAddOptions, sourceView:safeSourceView };
+}
+
+function renderQueueSuspendLocationActions(item, option, sourceView) {
+    if (sourceView !== 'request' || !document.documentElement?.hasAttribute('data-agmetric-shadow') || getBloomscapesFarm() !== '10-PH') {
+        return buildSuspendLocationOptionActions(item, option);
+    }
+    const uid = escJsAttrValue(String(item.UNIQUE_ID || item.unique_id || ''));
+    return `<div class="suspend-location-actions">
+        <button type="button" onclick="event.stopPropagation(); return openSuspendPullPicker('${uid}')">Change / Add Location</button>
+        <button type="button" onclick="event.stopPropagation(); return closeDockSuspendDcRequestFromCard('${uid}')">Review Split Order</button>
+    </div>`;
 }
 
 function renderRequestAvOptionCard(row, index, item, context, existingKeysForRender) {
@@ -163,7 +174,7 @@ function renderRequestAvOptionCard(row, index, item, context, existingKeysForRen
                     ${sendToEvalHtml}
                     <div class="mb-2 flex flex-wrap gap-1.5">${getRequestItemCodeOptionHoldBadgeHtml(optionRow)}${getRequestItemCodeOptionValidBadgeHtml(optionRow)}</div>
                     ${suspendFillTag ? `<div class="suspend-av-option-evidence"><div class="request-av-option-card-shell">${generateCard(optionRow, 'drive')}</div></div>` : `<div class="request-av-option-card-shell">${generateCard(optionRow, 'drive')}</div>`}
-                    ${suspendFillTag && selectable ? buildSuspendLocationOptionActions(item, optionRow) : ''}
+                    ${suspendFillTag && selectable ? renderQueueSuspendLocationActions(item, optionRow, context.sourceView) : ''}
                 </div>`;
 }
 

@@ -263,8 +263,12 @@ async function ensureBloomscapesFieldQueue(force=false) {
     if (state.pending) return state.pending;
     if (state.loaded && !force && Date.now()-state.loadedAt<45000) return state;
     state.pending = readBloomscapesFieldWork().then(data=>{
-        if (state!==bloomscapesFieldQueueState || owner!==getSupabaseReadIdentityScope()) return state;
-        applyBloomscapesFieldQueueSnapshot(data);
+        if (state===bloomscapesFieldQueueState) applyBloomscapesFieldQueueSnapshot(data);
+        return state;
+    },error=>{
+        if (state!==bloomscapesFieldQueueState || owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) return state;
+        globalThis.GncRuntimeWatchdog?.capture?.(error,{rpcName:'gnc_list_que_field_work',action:'field_work_queue'});
+        if (!state.loaded) throw error;
         return state;
     });
     try { return await state.pending; }

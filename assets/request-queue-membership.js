@@ -58,8 +58,11 @@ function queueAccessScope(tab = 'suspend-tag') {
     const access = globalThis.GncUserAccessControl;
     const resolved = access?.resolveUserAccessMatrix(user);
     const matrix = resolved?.__pendingAccessWrite ? null : resolved;
-    const role = String(matrix?.role || (typeof currentRole === 'string' ? currentRole : '')).toUpperCase().replace(/[^A-Z]/g, '');
     const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
+    if (tab === 'pending' && user && !preview && matrix?.view_all_requests === 'Y') {
+        return { user, all:true, initial:'ALL' };
+    }
+    const role = String(matrix?.role || (typeof currentRole === 'string' ? currentRole : '')).toUpperCase().replace(/[^A-Z]/g, '');
     const effectiveRole = String(preview?.role || role).toUpperCase();
     if (['EVAL','EVALUATOR'].includes(effectiveRole)) {
         const owner = preview ? normalizeEvalAssignableUser(preview.username || '') : user;
@@ -68,7 +71,7 @@ function queueAccessScope(tab = 'suspend-tag') {
     const admin = ['ADMIN', 'ADMINISTRATOR', 'SUPERADMIN'].includes(role);
     if (tab === 'pending') {
         const all = !!user && (admin || role === 'MANAGER'
-            || GLOBAL_LIVE_CHANGE_USER_KEYS.has(user) || matrix?.view_all_requests === 'Y'
+            || GLOBAL_LIVE_CHANGE_USER_KEYS.has(user)
             || matrix?.request_default_scope === 'ALL');
         return { user, all, initial: all ? 'ALL' : user };
     }
