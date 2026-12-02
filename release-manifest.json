@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "438c0b546115b0ed9e498fbdeffc390e062fb474",
+  "commit": "5d9a6df19066c3facd902e149211c45e7bbce4a7",
   "release": "AgData v3.1.87",
   "files": [
     {
@@ -250,8 +250,8 @@
     },
     {
       "path": "assets/app-runtime.js",
-      "bytes": 8413514,
-      "sha256": "e24610fc554c84abceaf7055eac8c6b6d28e1ebd1f01aefb932e86a804c292d2"
+      "bytes": 8409490,
+      "sha256": "8ecabcb228783ad7d0503941231165239774c65dd9892c540d303d73c0b58d17"
     },
     {
       "path": "assets/app-shell-prepaint.css",
@@ -2065,8 +2065,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9469276,
-      "sha256": "453fc231a443d9f93f1a10831d411d47c57615643f87dca9230cbc6b2074dd25"
+      "bytes": 9471225,
+      "sha256": "b82523d38fd79ec587aa8a3987b78430d8166d8c83a79fa041c211c469d64de4"
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
@@ -2729,9 +2729,14 @@
       "sha256": "1f846e1db9a42730c21138f4fbe345463ff163416ea3ebe85910ed93a635ddb5"
     },
     {
+      "path": "assets/reclass-preflight.js",
+      "bytes": 8967,
+      "sha256": "ae0538427cefcdd47441dcf95f31507b77d495c8d98f093fa1905d5f34db3bf4"
+    },
+    {
       "path": "assets/reclass-submission.js",
-      "bytes": 21623,
-      "sha256": "9e5a3fcbcc69b8de90e1191a7b41dac7b192dc45eac8d452ed19d4725b057305"
+      "bytes": 19559,
+      "sha256": "c062fad80e23627e68e0e20acdd087b45e0f39147c225459bed89b9c5ad269f2"
     },
     {
       "path": "assets/report-pages-live.js",
@@ -3171,12 +3176,12 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 187,
-      "sha256": "6c0bfc0be4af9dbe1d8ace565d0895adbc6b205fbfb7e22eb9a7431dcce375e9"
+      "sha256": "98739975aead364d91eefd54ae49912550072737609d129bb642a8078a7af8df"
     },
     {
       "path": "deployment.json",
       "bytes": 187,
-      "sha256": "6c0bfc0be4af9dbe1d8ace565d0895adbc6b205fbfb7e22eb9a7431dcce375e9"
+      "sha256": "98739975aead364d91eefd54ae49912550072737609d129bb642a8078a7af8df"
     },
     {
       "path": "deployments/06a98f3bf4d5ce86de8345fd28e05bd603d25c31.json",
@@ -3277,6 +3282,11 @@
       "path": "deployments/5c187b4a9754f70d72afee17760d7043212ea7c5.json",
       "bytes": 187,
       "sha256": "74948b80f33d1167738c3a0c7dc3f7f9c3d9ce10b0b13cb1235663d03f45e928"
+    },
+    {
+      "path": "deployments/5d9a6df19066c3facd902e149211c45e7bbce4a7.json",
+      "bytes": 187,
+      "sha256": "98739975aead364d91eefd54ae49912550072737609d129bb642a8078a7af8df"
     },
     {
       "path": "deployments/61f7d252be237732106a232b750c94ad4037c722.json",
@@ -3455,8 +3465,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 342764,
-      "sha256": "9c71004db6f61bebf7139feb1f737fc6d2ca4e114eae1230c86adeb3de15f5b3"
+      "bytes": 342765,
+      "sha256": "e542b2cb58d3b850204b90992df7d624c5cad307a8311e0daf8cddb201530ae7"
     },
     {
       "path": "manifest.json",
@@ -3610,8 +3620,8 @@
     },
     {
       "path": "sw.js",
-      "bytes": 38649,
-      "sha256": "a3beab905a4b421d84fbddb6de4d0f66d6587e61c7cfda03fc4c08bb965f6dd6"
+      "bytes": 38682,
+      "sha256": "206e6cc51de90499bcf80348f05f2bed1562c2bfc2a861600d5b865065befa71"
     },
     {
       "path": "utils/auraIntentParser.js",
@@ -3671,12 +3681,12 @@
     {
       "path": "version-parity.json",
       "bytes": 132,
-      "sha256": "09012f16cb01aba7908891b23eda4bee41e649aa54aaa312e5250046a2d45bc6"
+      "sha256": "0152ca25c39659daa188dcd28908fead9b64bf94532a591e131632e12f68142f"
     },
     {
       "path": "version.json",
       "bytes": 134,
-      "sha256": "13ed8daa18e8d82648d7b3d852636d46832f88d4ece453bb14941e10815bf5c8"
+      "sha256": "74c46b50190c713ced551e15963cb7cbfa5b6dee86aacca9e1c2748dffa6a530"
     }
   ],
   "sourceInputs": {
@@ -3684,8 +3694,8 @@
       "packages": 2,
       "docs": 407,
       "v2": 84,
-      "assets": 727
+      "assets": 728
     },
-    "sha256": "8bca0748f6609ea8ad9cd4a4a2685c47c8c57a341e184ddbdd8a348d506a8953"
+    "sha256": "4996e98f8d896c1f738af64fa1b11080154d1feb3780b3558c04f0e3b4d3bbdc"
   }
 }

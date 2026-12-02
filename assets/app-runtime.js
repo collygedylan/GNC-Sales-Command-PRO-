@@ -35144,28 +35144,7 @@ let searchRenderToken = {};
             }).join('');
         }
 
-        function requestArgosReclassSubmission(event = null, mode = 'apply') {
-            if (event && typeof event.preventDefault === 'function') event.preventDefault();
-            const state = argosInventoryTransactionState;
-            if (!state || state.submitting) return false;
-            try {
-                ensureArgosReclassSubmissionVerification(state);
-                const payload = applyArgosInventoryTransactionSourceContext(buildArgosInventoryTransactionPayload());
-                const fingerprint = JSON.stringify(payload);
-                const identity = getArgosReclassLiveEditIdentityKey();
-                const item = document.getElementById('argos-inventory-transaction-title')?.textContent || '';
-                const summary = '<p><strong>Item:</strong> ' + escapeHtml(item) + '</p><ul>' + buildArgosReclassSubmissionSummary(payload) + '</ul>';
-                return showArgosReclassConfirmation('Confirm Reclass Submission?', summary, () => {
-                    if (argosInventoryTransactionState !== state || identity !== getArgosReclassLiveEditIdentityKey() || state.submitting) return;
-                    try {
-                        if (fingerprint !== JSON.stringify(applyArgosInventoryTransactionSourceContext(buildArgosInventoryTransactionPayload()))) throw new Error('The draft changed. Review the updated changes before submitting.');
-                        if (mode === 'review') void openEvalWorkSetupFromReclass(payload);
-                        else void submitArgosInventoryTransaction(null, payload);
-                    } catch (error) { showToast('Review Reclass', error.message, true); }
-                });
-            } catch (error) { showToast('Review Reclass', error.message, true); }
-            return false;
-        }
+        /* @runtime-fragment assets/reclass-preflight.js */
 
         function renderArgosReclassInquiryEditor(model = null, originatingUid = '') {
             const safeModel = model && typeof model === 'object' ? model : { identity: {}, seasons: [], locationRows: [] };
@@ -35473,18 +35452,6 @@ let searchRenderToken = {};
                 || !isConfirmedInventoryReadRevisionCurrent(revision) || !Array.isArray(entries) || !entries.length
                 || !group.sourceSignature || group.sourceSignature !== getArgosReclassSourceRowsSignature(entries.map((entry) => entry.sourceRow))) return '';
             return revision;
-        }
-
-        function ensureArgosReclassSubmissionVerification(state = null) {
-            // Cached-row freshness is not authorization. The authenticated API
-            // rechecks access and source identity inside the atomic transaction.
-            const identityKey = getArgosReclassLiveEditIdentityKey();
-            if (!state || !canUseProductionLiveSync() || !getSupabaseReadIdentityScope()
-                || state.verificationIdentityKey && state.verificationIdentityKey !== identityKey
-                || state.verifiedInquiryGroup && state.verifiedInquiryGroup.identityKey !== identityKey) {
-                throw new Error('Reclass access changed. Sign in to the original account before submitting this draft.');
-            }
-            // Pending outcomes retain their exact original command for replay.
         }
 
         function captureArgosInventoryTransactionDraftBaseline(modal = null) {
@@ -36119,27 +36086,6 @@ let searchRenderToken = {};
             const sourceContext = payload && payload.sourceContext && typeof payload.sourceContext === 'object'
                 ? payload.sourceContext : {};
             return String(sourceContext.sourceMode || '').trim().toLowerCase() === 'drive';
-        }
-
-        async function driveReclassApi(operation = 'create', payload = {}, options = {}) {
-            if (operation === 'create' && !options.serialized && payload.idempotencyToken) {
-                const ids = [...new Set([payload.source?.unique_id, ...(payload.rowOverlays || []).map(row => row.unique_id),
-                    ...(payload.transaction?.holdStopProposals || []).map(row => row.sourceUid)].filter(Boolean))].sort();
-                const send = () => driveReclassApi(operation, payload, {...options, serialized:true});
-                // Consistent acquisition order prevents overlapping multi-row inquiries from waiting on each other.
-                const queued = ids.reduceRight((next, id) => () => serializeSuspendTagRowWrite({UNIQUE_ID:id}, next, 'reclass|' + payload.idempotencyToken), send);
-                return queued();
-            }
-            return await postReclassCommand({
-                ...(payload && typeof payload === 'object' ? payload : {}),
-                action: 'drive_reclass_inquiry',
-                operation: String(operation || '').trim().toLowerCase()
-            }, {
-                timeoutMs: Math.max(3000, Number(options && options.timeoutMs) || 18000),
-                label: `Drive Reclass ${operation}`,
-                signal: options && options.signal,
-                idempotencyKey: String(options && options.idempotencyKey || payload && payload.idempotencyToken || '').trim()
-            });
         }
 
         /* @runtime-fragment assets/bloomscapes-reclass-delivery-poll.js */

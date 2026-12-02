@@ -17,24 +17,6 @@ function beginArgosReclassSubmission(state) {
         actorUsername: getCurrentReclassDeliveryActor(), sourceView: String(state.sourceView || 'drive') };
 }
 
-function reportArgosReclassSubmitFailure(error, submission) {
-    if (!submission.isContextCurrent()) return;
-    if (error.inventoryMovePending || error.inventoryStatusPending) {
-        showToast('Move Confirmation Pending', 'Your saved command will retry with the same request ID.');
-        return;
-    }
-    if (submission.state.backgroundSubmission || error.code === 'INVENTORY_RECLASS_PENDING_STORAGE_UNAVAILABLE') {
-        showToast('Move Not Saved', getFriendlyBackendErrorMessage(error, 'The database save failed. Review the worksheet and retry.'), true);
-        return;
-    }
-    window.__gncOpsPilot?.captureFailure?.('commit', error);
-    const priorityReportOnly = getArgosInventoryTransactionRequestAction() === 'priority_change';
-    const message = submission.moveSaved
-        ? 'Inventory moves were saved. Your remaining inquiry draft is still open.'
-        : getFriendlyBackendErrorMessage(error, priorityReportOnly ? 'Priority Change report did not send.' : 'Reclass inquiry did not send. Your draft is still open so you can retry.');
-    showToast(submission.moveSaved ? 'Moves Saved' : 'Email Error', message, true);
-}
-
 function buildArgosReclassSubmissionPayload(state, confirmedPayload) {
     if (state.pendingReclassMove) return getArgosInventoryTransactionPayloadForPendingMove(state, null);
     return confirmedPayload || applyArgosInventoryTransactionSourceContext(buildArgosInventoryTransactionPayload());
@@ -94,22 +76,6 @@ async function confirmArgosReclassMoveSubmission(submission, inquiryPayload) {
     const view = getCurrentVisibleViewId();
     if (view) queueInteractiveViewRender(view, false, false, 0, 120);
     return null;
-}
-
-function reportArgosReclassDraftFailure(error, pendingDraft, submission) {
-    if (String(error?.code || '').toUpperCase() === 'REQUEST_ABORTED') return;
-    if (isInventoryStatusOutcomeUncertain(error) || error?.inventoryStatusPending) {
-        if (submission.isIdentityCurrent()) showToast('Move Confirmation Pending', 'Your saved inquiry will retry with the same request ID.');
-        return;
-    }
-    upsertReclassDeliveryJob(Object.assign({}, pendingDraft, {
-        status: 'failed', pendingCreate: true,
-        errorCode: String(error?.code || error?.status || ''),
-        message: getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.')
-    }));
-    if (submission.isIdentityCurrent()) {
-        showToast('Moves Not Saved', getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.'), true);
-    }
 }
 
 function queueArgosReclassInquiryDraft(submission, payload) {

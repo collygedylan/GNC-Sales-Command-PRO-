@@ -1,0 +1,175 @@
+/** Checks whether this worksheet still belongs to the authorized session.
+ * @param {object|null} state The open worksheet.
+ * @returns {void}
+ */
+function ensureArgosReclassSubmissionVerification(state = null) {
+    const identityKey = getArgosReclassLiveEditIdentityKey();
+    if (!state || !canUseProductionLiveSync() || !getSupabaseReadIdentityScope()
+        || state.verificationIdentityKey && state.verificationIdentityKey !== identityKey
+        || state.verifiedInquiryGroup && state.verifiedInquiryGroup.identityKey !== identityKey) {
+        throw Object.assign(new Error('Reclass access changed. Sign in to the original account before submitting this draft.'),
+            { code: 'RECLASS_SESSION_REQUIRED' });
+    }
+}
+
+function readReclassConfirmationPayload() {
+    return applyArgosInventoryTransactionSourceContext(buildArgosInventoryTransactionPayload());
+}
+
+function reclassExceptionReason(error) {
+    const identifier = /^(?:INVENTORY_RECLASS|DRIVE_RECLASS|RECLASS)_[A-Z0-9_]{2,70}$/;
+    const message = String(error?.message || error?.code || '');
+    const code = String(error?.code || '');
+    if (identifier.test(message)) return message;
+    if (identifier.test(code)) return code;
+    if (/The draft changed\./i.test(message)) return 'RECLASS_DRAFT_CHANGED';
+    if (/choose at least one|reclass explanation|quantity|requires a hold\/stop reason/i.test(message)) {
+        return 'RECLASS_DRAFT_VALIDATION_REQUIRED';
+    }
+    if (/is not defined|before initialization/.test(message)) return 'RECLASS_RUNTIME_REFERENCE_ERROR';
+    if (/is not a function|cannot read properties/i.test(message)) return 'RECLASS_RUNTIME_TYPE_ERROR';
+    return 'RECLASS_OPERATION_FAILED';
+}
+
+/** Publishes a bounded exception reason without copying worksheet text into Watchdog. */
+function reportReclassOperationException(error, operation) {
+    const reason = reclassExceptionReason(error);
+    if (!['RECLASS_DRAFT_CHANGED', 'RECLASS_DRAFT_VALIDATION_REQUIRED'].includes(reason)) {
+        globalThis.GncRuntimeWatchdog?.record?.('OPERATIONAL_FAILURE', {
+            severity: 'high',
+            sub_module: 'reclass',
+            error_message: 'Reclass ' + operation + ' failed: ' + reason,
+            suspected_functions: [operation]
+        });
+    }
+}
+
+function reportReclassPreflightFailure(error) {
+    reportReclassOperationException(error, 'preflight');
+    const message = String(error?.message || error?.code || 'Review the Reclass worksheet before submitting.');
+    showToast('Review Reclass', message, true, { requestInputGuidance: true });
+}
+
+function dispatchConfirmedReclassDraft(state, identity, fingerprint, payload, mode) {
+    if (argosInventoryTransactionState !== state || identity !== getArgosReclassLiveEditIdentityKey()
+        || state.submitting || state.pendingReclassMove) return;
+    try {
+        ensureArgosReclassSubmissionVerification(state);
+        if (fingerprint !== JSON.stringify(readReclassConfirmationPayload())) {
+            throw new Error('The draft changed. Review the updated changes before submitting.');
+        }
+        if (mode === 'review') void openEvalWorkSetupFromReclass(payload);
+        else void submitArgosInventoryTransaction(null, payload);
+    } catch (error) {
+        reportReclassPreflightFailure(error);
+    }
+}
+
+/** Confirms a new worksheet or recovers the exact previously confirmed move.
+ * @param {Event|null} event The worksheet form event.
+ * @param {string} mode Apply or send as review.
+ * @returns {false} Prevents default form submission.
+ */
+function requestArgosReclassSubmission(event = null, mode = 'apply') {
+    event?.preventDefault?.();
+    const state = argosInventoryTransactionState;
+    if (!state || state.submitting) return false;
+    try {
+        ensureArgosReclassSubmissionVerification(state);
+        if (state.pendingReclassMove) {
+            if (mode === 'apply') void submitArgosInventoryTransaction();
+            return false;
+        }
+        const payload = readReclassConfirmationPayload();
+        const fingerprint = JSON.stringify(payload);
+        const identity = getArgosReclassLiveEditIdentityKey();
+        const item = document.getElementById('argos-inventory-transaction-title')?.textContent || '';
+        const summary = '<p><strong>Item:</strong> ' + escapeHtml(item) + '</p><ul>' + buildArgosReclassSubmissionSummary(payload) + '</ul>';
+        return showArgosReclassConfirmation('Confirm Reclass Submission?', summary,
+            () => dispatchConfirmedReclassDraft(state, identity, fingerprint, payload, mode));
+    } catch (error) {
+        reportReclassPreflightFailure(error);
+        return false;
+    }
+}
+
+function reclassInquiryWriteRows(payload) {
+    const overlays = payload.rowOverlays || [];
+    const holdRows = payload.transaction?.holdStopProposals || [];
+    return [...new Set([payload.source?.unique_id, ...overlays.map(row => row.unique_id),
+        ...holdRows.map(row => row.sourceUid)].filter(Boolean))].sort();
+}
+
+function sendReclassInquiry(operation, payload, options) {
+    return postReclassCommand({ ...payload, action: 'drive_reclass_inquiry', operation }, {
+        timeoutMs: Math.max(3000, Number(options.timeoutMs) || 18000),
+        label: 'Drive Reclass ' + operation,
+        signal: options.signal,
+        idempotencyKey: String(options.idempotencyKey || payload.idempotencyToken || '').trim()
+    });
+}
+
+/** Uses the same ordered per-row queue for each overlapping inquiry write.
+ * @param {string} operation The requested inquiry operation.
+ * @param {object} payload The inquiry command or lookup.
+ * @param {object} options Authenticated transport options.
+ * @returns {Promise<unknown>} The API response.
+ */
+function driveReclassApi(operation = 'create', payload = {}, options = {}) {
+    const command = String(operation || '').trim().toLowerCase();
+    const body = payload && typeof payload === 'object' ? payload : {};
+    const send = () => sendReclassInquiry(command, body, options);
+    if (command !== 'create' || !body.idempotencyToken) return send();
+    const writeKey = 'reclass|' + body.idempotencyToken;
+    // Acquire row locks in the same order for each overlapping inquiry.
+    const enqueue = reclassInquiryWriteRows(body).reduceRight(
+        (next, id) => () => serializeSuspendTagRowWrite({ UNIQUE_ID: id }, next, writeKey), send);
+    return enqueue();
+}
+
+/** Reports a failed submission to its original owner.
+ * @param {unknown} error Submission failure.
+ * @param {object} submission The account-bound submission context.
+ * @returns {void}
+ */
+function reportArgosReclassSubmitFailure(error, submission) {
+    if (!submission.isContextCurrent()) return;
+    if (error?.inventoryMovePending || error?.inventoryStatusPending) {
+        showToast('Move Confirmation Pending', 'Your saved command will retry with the same request ID.');
+        return;
+    }
+    reportReclassOperationException(error, 'submission');
+    if (submission.state.backgroundSubmission || error?.code === 'INVENTORY_RECLASS_PENDING_STORAGE_UNAVAILABLE') {
+        showToast('Move Not Saved', getFriendlyBackendErrorMessage(error, 'The database save failed. Review the worksheet and retry.'), true);
+        return;
+    }
+    window.__gncOpsPilot?.captureFailure?.('commit', error);
+    const priorityReportOnly = getArgosInventoryTransactionRequestAction() === 'priority_change';
+    const message = submission.moveSaved
+        ? 'Inventory moves were saved. Your remaining inquiry draft is still open.'
+        : getFriendlyBackendErrorMessage(error, priorityReportOnly ? 'Priority Change report did not send.' : 'Reclass inquiry did not send. Your draft is still open so you can retry.');
+    showToast(submission.moveSaved ? 'Moves Saved' : 'Email Error', message, true);
+}
+
+/** Keeps a failed inquiry available for retry.
+ * @param {unknown} error Inquiry failure.
+ * @param {object} pendingDraft The saved inquiry.
+ * @param {object} submission The account-bound submission context.
+ * @returns {void}
+ */
+function reportArgosReclassDraftFailure(error, pendingDraft, submission) {
+    if (String(error?.code || '').toUpperCase() === 'REQUEST_ABORTED') return;
+    if (isInventoryStatusOutcomeUncertain(error) || error?.inventoryStatusPending) {
+        if (submission.isIdentityCurrent()) showToast('Move Confirmation Pending', 'Your saved inquiry will retry with the same request ID.');
+        return;
+    }
+    reportReclassOperationException(error, 'inquiry');
+    upsertReclassDeliveryJob(Object.assign({}, pendingDraft, {
+        status: 'failed', pendingCreate: true,
+        errorCode: String(error?.code || error?.status || ''),
+        message: getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.')
+    }));
+    if (submission.isIdentityCurrent()) {
+        showToast('Moves Not Saved', getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.'), true);
+    }
+}
