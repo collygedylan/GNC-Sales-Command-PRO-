@@ -1,5 +1,5 @@
-import { GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.93";
-import { createAuraGeminiSpeech } from "../../../services/auraGeminiSpeech.js?v=AgData%20v3.1.93";
+import { GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.94";
+import { createAuraGeminiSpeech } from "../../../services/auraGeminiSpeech.js?v=AgData%20v3.1.94";
 
 function speakReply(widget, text, identity) {
   if (widget.audioOwners.size || !widget.voiceReplyMode || !widget.handsFreeEnabled && !widget.panelOpen) return false;

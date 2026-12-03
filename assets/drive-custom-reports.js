@@ -1193,10 +1193,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const width = Math.min(Math.max(box.width, 256), innerWidth - 16);
     menu.style.width = width + "px";
     menu.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + "px";
-    menu.style.top = Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8) + "px";
+    menu.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8)) + "px";
   }
   function mount(host) {
-    host.innerHTML = '<button type="button" data-drive-report-trigger popovertarget="drive-report-menu" aria-haspopup="dialog" aria-expanded="false"></button><div id="drive-report-menu" popover role="dialog" aria-label="Report filters"><button type="button" data-drive-report-clear>All Rows (None)</button><div role="group" aria-label="Reports" data-drive-report-choices></div><button type="button" data-drive-report-build>Build new report</button></div>';
+    host.innerHTML = '<button type="button" data-drive-report-trigger popovertarget="drive-report-menu" aria-haspopup="dialog" aria-expanded="false"></button><div id="drive-report-menu" class="fixed" popover role="dialog" aria-label="Report filters"><button type="button" data-drive-report-clear>All Rows (None)</button><div role="group" aria-label="Reports" data-drive-report-choices></div><button type="button" data-drive-report-build>Build new report</button></div>';
     const trigger = host.querySelector("[data-drive-report-trigger]");
     const menu = host.querySelector("[popover]");
     menu.addEventListener("toggle", (event) => {
