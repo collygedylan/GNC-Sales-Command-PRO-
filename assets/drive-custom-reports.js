@@ -147,14 +147,14 @@
   }
 
   // src/views/grower/grower-elements.js
-  function el(tag, text, attrs = {}) {
+  function el(tag, text2, attrs = {}) {
     const node = document.createElement(tag);
-    if (text !== void 0 && text !== null) node.textContent = text;
+    if (text2 !== void 0 && text2 !== null) node.textContent = text2;
     for (const [key, value2] of Object.entries(attrs)) node.setAttribute(key, value2);
     return node;
   }
-  function button(text, action) {
-    const node = el("button", text, { type: "button" });
+  function button(text2, action) {
+    const node = el("button", text2, { type: "button" });
     node.onclick = action;
     return node;
   }
@@ -474,12 +474,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
-      return mounted === mount && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
+      return mounted === mount2 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
     }
     function dispose() {
       observer.disconnect();
       top.host.remove();
-      if (mounted === mount) {
+      if (mounted === mount2) {
         root.removeAttribute("data-drive-grower-open");
         mounted = null;
       }
@@ -487,7 +487,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const observer = new MutationObserver(() => {
       if (root.hidden || root.classList.contains("hidden") || !active()) dispose();
     });
-    const mount = { key, store, dispose, ready, active };
+    const mount2 = { key, store, dispose, ready, active };
     async function ready() {
       const flags = await store.permissions();
       if (!active()) return;
@@ -498,7 +498,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       }
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
-    return mount;
+    return mount2;
   }
   function detail(source, row) {
     const store = source === "drive" && row ? driveStore() : null;
@@ -507,9 +507,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     mounted?.dispose();
     const root = document.getElementById("view-detail");
     if (!crop || !root) return;
-    const mount = createMount(root, crop, store);
-    mounted = mount;
-    void mount.ready().catch(() => mount.dispose());
+    const mount2 = createMount(root, crop, store);
+    mounted = mount2;
+    void mount2.ready().catch(() => mount2.dispose());
   }
   if (globalThis.window && globalThis.customElements) {
     registerDriveBadge();
@@ -543,7 +543,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         schedulePersistAppFilterState();
       }
     }
-    if (picker.value !== activeDriveTab && Array.from(picker.options).some((option) => option.value === activeDriveTab)) {
+    if (picker.value !== activeDriveTab && Array.from(picker.options).some((option2) => option2.value === activeDriveTab)) {
       picker.value = activeDriveTab;
     }
   }
@@ -553,16 +553,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const evaluate = shell.getDriveEvaluatorReportRows;
     shell.getDriveEvaluatorReportRows = (...args) => workspace.scopeRows(evaluate(...args));
     const signature = shell.getDriveReportSearchSignature;
-    shell.getDriveReportSearchSignature = () => {
-      const report = workspace.selected();
-      const base = signature();
-      return report ? base + JSON.stringify([report.id, report.updated_at]) : base;
-    };
-    const mount = shell.mountDriveSavedReports;
-    shell.mountDriveSavedReports = (...args) => {
-      mount(...args);
-      workspace.mountMode();
-    };
+    shell.getDriveReportSearchSignature = () => signature() + workspace.selectionSignature();
     const sortLocation = shell.sortDriveLocationCards;
     shell.sortDriveLocationCards = (rows) => workspace.selected()?.sort_config.length ? workspace.scopeRows(rows) : sortLocation(rows);
     const records = shell.renderDriveRecordResults;
@@ -636,8 +627,8 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return operator !== "blank" && operator !== "not-blank";
   }
   function numeric(value2) {
-    const text = String(value2).replace(/,/g, "").replace(/%$/, "").trim();
-    return text && Number.isFinite(Number(text)) ? Number(text) : null;
+    const text2 = String(value2).replace(/,/g, "").replace(/%$/, "").trim();
+    return text2 && Number.isFinite(Number(text2)) ? Number(text2) : null;
   }
   function compare(left, right, field) {
     if (field.numeric) {
@@ -694,9 +685,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/drive/drive-report-builder.js
-  function element(tag, text = "") {
+  function element(tag, text2 = "") {
     const node = document.createElement(tag);
-    node.textContent = text;
+    node.textContent = text2;
     return node;
   }
   function button2(label, command) {
@@ -708,12 +699,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function select(options, selected, label) {
     const node = element("select");
     node.setAttribute("aria-label", label);
-    node.append(...options.map(([value2, text]) => new Option(text, value2)));
+    node.append(...options.map(([value2, text2]) => new Option(text2, value2)));
     node.value = selected;
     return node;
   }
-  function labelControl(text, control) {
-    const label = element("label", text);
+  function labelControl(text2, control) {
+    const label = element("label", text2);
     label.append(control);
     return label;
   }
@@ -746,12 +737,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const fieldset = element("fieldset");
     const grid = element("div");
     grid.className = "drive-custom-columns";
-    const entries = ctx.fieldOptions.map(([key, text]) => {
+    const entries = ctx.fieldOptions.map(([key, text2]) => {
       const checkbox = element("input");
       checkbox.type = "checkbox";
       checkbox.value = key;
       checkbox.checked = selected.includes(key);
-      grid.append(labelControl(text, checkbox));
+      grid.append(labelControl(text2, checkbox));
       return checkbox;
     });
     const apply = (predicate) => {
@@ -771,13 +762,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function visibilityPicker(selected) {
     const fieldset = element("fieldset");
     fieldset.append(element("legend", "Visibility / Sharing"));
-    for (const [value2, text] of [
+    for (const [value2, text2] of [
       ["core_three", "Only Dylan, Megan, & JD"],
       ["drive_and_reports_users", "All Users with Drive Mode & Reports Access"]
     ]) {
       const input = element("input");
       Object.assign(input, { type: "radio", name: "visibility_scope", value: value2, checked: value2 === selected });
-      fieldset.append(labelControl(text, input));
+      fieldset.append(labelControl(text2, input));
     }
     return fieldset;
   }
@@ -915,31 +906,6 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/drive/drive-report-results.js
-  var driveReportOptionPrefix = "custom-drive-report:";
-  var driveReportBuildOption = driveReportOptionPrefix + "build";
-  function groupOptions(label, options) {
-    const group = document.createElement("optgroup");
-    group.label = label;
-    group.dataset.customDriveChoices = "";
-    group.append(...options);
-    return group;
-  }
-  function syncDriveReportOptions(select2, state, counts, author, standard) {
-    const labels = state.reports.map((report, i) => [
-      report.id,
-      report.name + (counts[i] === null ? " (\u2026)" : " (" + counts[i].toLocaleString() + ")")
-    ]);
-    const key = JSON.stringify([author, labels]);
-    const missing = (author || labels.length) && !select2.querySelector("[data-custom-drive-choices]");
-    if (select2.dataset.customDriveSignature !== key || missing) {
-      select2.querySelectorAll("[data-custom-drive-choices]").forEach((group) => group.remove());
-      const options = labels.map(([id, label]) => new Option(label, driveReportOptionPrefix + id));
-      if (author) options.push(new Option("+ Build New Report", driveReportBuildOption));
-      if (options.length) select2.append(groupOptions("Custom Reports", options));
-      select2.dataset.customDriveSignature = key;
-    }
-    select2.value = state.selected ? driveReportOptionPrefix + state.selected : standard;
-  }
   function toolbarButton(label, action) {
     const button3 = document.createElement("button");
     Object.assign(button3, { type: "button", textContent: label, onclick: action });
@@ -998,6 +964,87 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     bar.dataset.signature = signature;
   }
 
+  // src/views/reports/crop-report-presets.js
+  var nurseryOrder = ["U1", "U2", "U3", "F1", "S1", "X", "Y", "Z"];
+  var staticChoices = [
+    ["summer", "All SY U Crop"],
+    ["U1", "All SY U1 Crop"],
+    ["U2", "All SY U2"],
+    ["U3", "All SY U3 Crop"],
+    ["X", "All SY X Crop"],
+    ["Y", "All SY Y Crop"],
+    ["Z", "All SY Z Crop"],
+    ["F1", "All SY F1"],
+    ["S1", "All SY S1"],
+    ["current", "Current Season+SY"],
+    ["hold", "Hold/Stop"],
+    ["carry", "Carry Over Crop"]
+  ];
+  var prefixed = /^(\d{4}|\d{2})\s*\.\s*([A-Z][A-Z0-9_-]*)$/;
+  var text = (value2) => String(value2 ?? "").trim().toUpperCase();
+  function salesYear(value2) {
+    const raw = text(value2);
+    const year = prefixed.exec(raw)?.[1] || raw;
+    if (/^\d{2}$/.test(year)) return 2e3 + Number(year);
+    return /^\d{4}$/.test(year) ? Number(year) : null;
+  }
+  function cropFacts(row) {
+    const raw = text(row.SEASON || row.season);
+    const yearField = row.SALEYEAR || row.saleyear || row.SALESYEAR || row.salesyear || row.sales_year;
+    const parts = prefixed.exec(raw);
+    const encodedYear = prefixed.exec(text(yearField));
+    const season = parts?.[2] || raw || encodedYear?.[2] || "";
+    return {
+      season,
+      year: salesYear(yearField) ?? salesYear(parts?.[1]),
+      hold: ["H", "S"].includes(text(row.HOLDSTOPCODE || row.holdstopcode))
+    };
+  }
+  function comparePairs(a, b) {
+    const rank = (season) => nurseryOrder.includes(season) ? nurseryOrder.indexOf(season) : nurseryOrder.length;
+    return a.year - b.year || rank(a.season) - rank(b.season) || a.season.localeCompare(b.season);
+  }
+  function cropKeys(facts, current) {
+    const { season, year, hold } = facts;
+    const keys = [];
+    if (nurseryOrder.includes(season)) keys.push(season);
+    if (["U1", "U2", "U3"].includes(season)) keys.push("summer");
+    if (hold) keys.push("hold");
+    if (year !== null && current.year !== null) {
+      if (year < current.year) keys.push("carry");
+      if (season && season === current.season && year <= current.year) keys.push("current");
+    }
+    return keys;
+  }
+  function cropReportCatalog(rows, settings) {
+    const current = cropFacts(settings);
+    const choices = new Map(staticChoices.map(([id, label]) => [id, { id, label, count: 0 }]));
+    const pairs = /* @__PURE__ */ new Map();
+    const records = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const id = String(row.UNIQUE_ID ?? row.unique_id ?? "").trim();
+      if (!id || records.has(id)) continue;
+      const facts = cropFacts(row);
+      const keys = cropKeys(facts, current);
+      for (const key of keys) choices.get(key).count++;
+      if (facts.year !== null && facts.season) {
+        const key = facts.year + "." + facts.season;
+        if (!pairs.has(key)) pairs.set(key, { ...facts, id: key, label: "SY " + String(facts.year).slice(-2) + " \xB7 " + facts.season, count: 0 });
+        pairs.get(key).count++;
+        keys.push(key);
+      }
+      records.set(id, { row, keys });
+    }
+    return { choices: [...choices.values(), ...Array.from(pairs.values()).sort(comparePairs)], records };
+  }
+  function selectedCropRows(catalog, selection) {
+    const rows = [];
+    for (const { row, keys } of catalog.records.values()) {
+      if (!selection.size || keys.some((key) => selection.has(key))) rows.push(row);
+    }
+    return rows;
+  }
+
   // src/views/drive/drive-report-context.js
   var fieldLabels = {
     CONTSIZE: "Cont Size",
@@ -1025,7 +1072,17 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const username = reportUsername();
     if (!username) return "";
     const views = resolveUserAccessMatrix(username)?.view_permissions;
-    return JSON.stringify([getSupabaseReadIdentityScope(), views?.view_drive_mode, views?.view_reports]);
+    return JSON.stringify([getSupabaseReadIdentityScope(), getBloomscapesFarm(), views?.view_drive_mode, views?.view_reports]);
+  }
+  function driveCropSettings() {
+    return { season: getConfiguredCurrentSeasonCode(), saleyear: getConfiguredCurrentSalesYearCode() };
+  }
+  function driveReportCropCatalog() {
+    const farm = getBloomscapesFarm();
+    const rows = getDriveAuthorizedBrowseRows(fullInventory);
+    const settings = driveCropSettings();
+    const key = JSON.stringify(["drive-crop-catalog", farm, settings]);
+    return getCanonicalDriveProjection(rows, key, () => cropReportCatalog(rows.filter((row) => evalReportRowIsInFarm(row, farm)), settings));
   }
   function projectReportRow(row) {
     const drive = projectDriveReport2Row(row);
@@ -1076,6 +1133,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       project: projectReportRow,
       match: matchPhysicalRows,
       openDrive: openReportDrive,
+      cropCatalog: driveReportCropCatalog,
+      cropSettings: driveCropSettings,
+      projectRows: getCanonicalDriveProjection,
       isDrive: () => isViewVisible("drive"),
       refresh: refreshReportView,
       notice: (message) => showToast("Custom Reports", message, true),
@@ -1085,9 +1145,98 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     };
   }
 
+  // src/views/drive/drive-report-selection.js
+  var customPrefix = "custom:";
+  var rowId = (row) => String(row.UNIQUE_ID ?? row.unique_id ?? "").trim();
+  function customReportKey(report) {
+    return customPrefix + report.id;
+  }
+  function driveReportChoices(catalog, reports) {
+    return [...catalog.choices, ...reports.map((report) => ({ id: customReportKey(report), label: report.name }))];
+  }
+  function matchingDriveReportRows(rows, selection, catalog, reports, match2) {
+    if (!selection.size) return rows;
+    const custom = reports.filter((report) => selection.has(customReportKey(report)));
+    const crops = new Set([...selection].filter((id) => !id.startsWith(customPrefix)));
+    if (!crops.size && custom.length === 1) return distinctRows(match2(rows, custom[0]));
+    const matches = new Set(crops.size ? selectedCropRows(catalog, crops).map(rowId) : []);
+    for (const report of custom) {
+      for (const row of match2(rows, report)) matches.add(rowId(row));
+    }
+    return distinctRows(rows.filter((row) => matches.has(rowId(row))));
+  }
+  function distinctRows(rows) {
+    const distinct = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const id = rowId(row);
+      if (id && !distinct.has(id)) distinct.set(id, row);
+    }
+    return [...distinct.values()];
+  }
+
+  // src/ui/drive-report-multiselect.js
+  var allRows = "All Rows (None)";
+  function option(choice) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = choice.id;
+    label.append(input, choice.label);
+    return label;
+  }
+  function closePicker(host) {
+    const menu = host.querySelector("[popover]");
+    if (menu.matches(":popover-open")) menu.hidePopover();
+  }
+  function positionPicker(trigger, menu) {
+    const box = trigger.getBoundingClientRect();
+    const width = Math.min(Math.max(box.width, 256), innerWidth - 16);
+    menu.style.width = width + "px";
+    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + "px";
+    menu.style.top = Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8) + "px";
+  }
+  function mount(host) {
+    host.innerHTML = '<button type="button" data-drive-report-trigger popovertarget="drive-report-menu" aria-haspopup="dialog" aria-expanded="false"></button><div id="drive-report-menu" popover role="dialog" aria-label="Report filters"><button type="button" data-drive-report-clear>All Rows (None)</button><div role="group" aria-label="Reports" data-drive-report-choices></div><button type="button" data-drive-report-build>Build new report</button></div>';
+    const trigger = host.querySelector("[data-drive-report-trigger]");
+    const menu = host.querySelector("[popover]");
+    menu.addEventListener("toggle", (event) => {
+      const open = event.newState === "open";
+      trigger.setAttribute("aria-expanded", String(open));
+      if (open) positionPicker(trigger, menu);
+    });
+  }
+  function paintChoices(list, choices, selected) {
+    const signature = JSON.stringify(choices.map(({ id, label }) => [id, label]));
+    if (list.dataset.signature !== signature) {
+      list.replaceChildren(...choices.map(option));
+      list.dataset.signature = signature;
+    }
+    for (const input of list.querySelectorAll("input")) input.checked = selected.has(input.value);
+  }
+  function paintDriveReportPicker(host, { choices, selected, toggle, clear, build }) {
+    if (!host.querySelector("[data-drive-report-trigger]")) mount(host);
+    const trigger = host.querySelector("[data-drive-report-trigger]");
+    const labels = new Map(choices.map(({ id, label }) => [id, label]));
+    const active = [...selected].filter((id) => labels.has(id));
+    const suffix = active.length > 1 ? " + " + (active.length - 1) + " more" : "";
+    trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
+    const list = host.querySelector("[data-drive-report-choices]");
+    paintChoices(list, choices, selected);
+    list.onchange = (event) => toggle(event.target.value);
+    host.querySelector("[data-drive-report-clear]").onclick = () => {
+      closePicker(host);
+      clear();
+    };
+    const builder = host.querySelector("[data-drive-report-build]");
+    builder.hidden = !build;
+    builder.onclick = build && (() => {
+      closePicker(host);
+      build();
+    });
+  }
+
   // src/views/drive/drive-report-workspace.js
   var DriveReportWorkspace = class {
-    pickers = /* @__PURE__ */ new WeakSet();
     constructor(context) {
       this.context = context;
       this.transport = createDriveReportTransport(context.requireSession, context.requireOwner);
@@ -1096,7 +1245,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       const key = this.context.identity();
       if (this.state?.key !== key) {
         this.state?.dialog?.close();
-        this.state = { key, reports: [], selected: "", readAfter: 0, revision: 0 };
+        this.state = { key, reports: [], selection: /* @__PURE__ */ new Set(), readAfter: 0, revision: 0 };
       }
       return this.state;
     }
@@ -1113,7 +1262,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       candidate.pending = this.transport.list().then((reports) => {
         if (!this.current(candidate) || candidate.revision !== revision) return;
         candidate.reports = reports.filter((report) => validDriveReport(report, this.context.fields));
-        if (!candidate.reports.some((report) => report.id === candidate.selected)) candidate.selected = "";
+        const authorized = new Set(candidate.reports.map(customReportKey));
+        for (const key of candidate.selection) {
+          if (key.startsWith("custom:") && !authorized.has(key)) candidate.selection.delete(key);
+        }
         this.context.refresh();
       }).catch(() => {
         if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen the Report dropdown to retry shortly.");
@@ -1123,7 +1275,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
     selectReport(candidate, id) {
       if (!this.current(candidate) || !candidate.reports.some((report) => report.id === id)) return;
-      candidate.selected = id;
+      candidate.selection = /* @__PURE__ */ new Set([customReportKey({ id })]);
       this.context.openDrive();
     }
     async save(candidate, definition) {
@@ -1148,7 +1300,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         const id = await this.transport.remove(report);
         if (!this.current(candidate)) return;
         candidate.reports = candidate.reports.filter((row) => row.id !== id);
-        candidate.selected = "";
+        candidate.selection.delete(customReportKey({ id }));
         this.context.refresh();
       } catch (error) {
         if (this.current(candidate)) this.context.notice(error.message);
@@ -1176,11 +1328,26 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
     selected() {
       const candidate = this.getState();
-      return candidate.reports.find((report) => report.id === candidate.selected);
+      if (candidate.selection.size !== 1) return;
+      return candidate.reports.find((report) => candidate.selection.has(customReportKey(report)));
+    }
+    selectionSignature() {
+      const { selection, reports } = this.getState();
+      if (!selection.size || !this.context.browse()) return "";
+      const custom = reports.filter((report) => selection.has(customReportKey(report)));
+      return JSON.stringify([...selection, this.context.cropSettings(), custom.map((report) => [report.id, report.updated_at])]);
     }
     scopeRows(rows) {
-      const report = this.selected();
-      return report ? this.context.match(rows, report, this.context.fields) : rows;
+      const signature = this.selectionSignature();
+      if (!signature || !rows.length) return rows;
+      const { selection, reports } = this.getState();
+      return this.context.projectRows(rows, "drive-report-union:" + signature, () => matchingDriveReportRows(
+        rows,
+        selection,
+        this.context.cropCatalog(),
+        reports,
+        (input, report) => this.context.match(input, report, this.context.fields)
+      ));
     }
     cardRenderer(render, report) {
       const extras = report.visible_columns.filter((key) => !driveReportCoreColumns.includes(key));
@@ -1193,41 +1360,39 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         return chips.length ? card.replace(details, () => details + "<div>" + chips.join("") + "</div>") : card;
       };
     }
-    choose(key, select2, standard) {
-      const candidate = this.getState();
-      if (!key.startsWith(driveReportOptionPrefix)) {
-        candidate.selected = "";
-        return false;
-      }
-      if (key === driveReportBuildOption) {
-        select2.value = candidate.selected ? driveReportOptionPrefix + candidate.selected : standard;
-        this.openEditor(candidate);
-      } else this.selectReport(candidate, key.slice(driveReportOptionPrefix.length));
-      return true;
+    updateSelection(candidate, key) {
+      if (!this.current(candidate) || !this.context.isDrive()) return;
+      if (!key) candidate.selection.clear();
+      else if (candidate.selection.has(key)) candidate.selection.delete(key);
+      else candidate.selection.add(key);
+      if (this.context.browse()) this.context.refresh();
+      else this.context.openDrive();
     }
     mountMode() {
-      const select2 = document.querySelector("[data-drive-saved-reports]");
-      if (!select2 || activeDriveMode !== "ok" || isBloomscapesDriveTour()) return;
+      const host = document.querySelector("[data-drive-crop-reports]");
+      if (!host) return;
       const candidate = this.getState();
+      const scope = getActiveEvalReportsAccess().scope;
+      host.hidden = !candidate.key || activeDriveMode !== "ok" || isBloomscapesDriveTour();
+      if (host.hidden) return;
       syncDriveBrowseEntry(candidate);
       this.readReports(candidate);
-      if (select2.hidden && !candidate.reports.length && !this.canWrite()) return;
-      if (select2.hidden) {
-        select2.hidden = false;
-        if (!select2.options.length) select2.add(new Option("Report: All Rows", ""));
+      const catalog = scope === "hidden" ? { choices: [] } : this.context.cropCatalog();
+      const choices = driveReportChoices(catalog, candidate.reports);
+      const available = new Set(choices.map((choice) => choice.id));
+      for (const key of candidate.selection) {
+        if (!available.has(key) && (scope === "hidden" || key.startsWith("custom:"))) candidate.selection.delete(key);
       }
-      const state = getDriveReport2State(driveReport2Context());
-      const standard = activeDriveSavedReport(state, getDriveEvaluatorReportState());
-      this.mountOptions(select2, standard);
-      if (this.pickers.has(select2)) return;
-      this.pickers.add(select2);
-      select2.addEventListener("change", (event) => {
-        const current = getDriveReport2State(driveReport2Context());
-        const previous = activeDriveSavedReport(current, getDriveEvaluatorReportState());
-        if (this.choose(select2.value, select2, previous)) event.stopImmediatePropagation();
-        else if (!select2.onchange) this.context.openDrive();
-      }, true);
-      select2.addEventListener("focus", () => this.readReports(this.getState()));
+      host.hidden = !catalog.choices.length && !candidate.reports.length && !this.canWrite();
+      if (host.hidden) return;
+      paintDriveReportPicker(host, {
+        choices,
+        selected: candidate.selection,
+        toggle: (key) => this.updateSelection(candidate, key),
+        clear: () => this.updateSelection(candidate),
+        build: this.canWrite() ? () => this.openEditor(candidate) : null
+      });
+      if (candidate.dialog?.open) candidate.dialog.refreshPreview();
     }
     render(host, crumb) {
       if (!host) return false;
@@ -1236,27 +1401,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       this.toolbar(host, count);
       return Boolean(report);
     }
-    mountOptions(select2, standard) {
-      const candidate = this.getState();
-      const projected = candidate.reports.length && this.context.rows();
-      const counts = candidate.reports.map((report) => projected ? getCanonicalDriveProjection(
-        projected,
-        JSON.stringify(["report-count", report.filter_rules]),
-        () => filterDriveReport(projected, report.filter_rules, this.context.fields).length
-      ) : null);
-      syncDriveReportOptions(select2, candidate, counts, this.canWrite(), standard);
-      if (candidate.dialog?.open) candidate.dialog.refreshPreview();
-    }
     toolbar(host, count) {
       const candidate = this.getState();
       const report = this.context.browse() && this.selected();
       mountReportToolbar(host, report, count, {
         edit: this.canWrite() ? () => this.openEditor(candidate, report) : null,
         remove: () => void this.remove(candidate, report),
-        clear: () => {
-          candidate.selected = "";
-          this.context.openDrive();
-        }
+        clear: () => this.updateSelection(candidate)
       });
     }
     mountCatalog(host) {

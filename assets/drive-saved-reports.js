@@ -58,10 +58,12 @@ function mountDriveAssignedUsers(evaluator) {
  */
 function mountDriveSavedReports(state,evaluator) {
     const host = document.querySelector('[data-drive-saved-reports]');
-    if (!host) return;
+    const productionHost = document.querySelector('[data-drive-crop-reports]');
+    if (!host && !productionHost) return;
     const {scope} = getActiveEvalReportsAccess();
-    host.hidden = isBloomscapesDriveTour() || scope === 'hidden' || activeDriveMode !== 'ok';
-    if (!host.hidden) {
+    const hidden = isBloomscapesDriveTour() || scope === 'hidden' || activeDriveMode !== 'ok';
+    if (host) host.hidden = hidden;
+    if (host && !hidden) {
         const selected = activeDriveSavedReport(state,evaluator);
         syncDriveReportSelect(host,'Report',driveSavedReportChoices(state,evaluator,scope),selected,key=>{
             if (key === 'save') host.value = selected;
@@ -70,7 +72,7 @@ function mountDriveSavedReports(state,evaluator) {
         host.onfocus = ()=>openDriveSavedReportPicker(state,evaluator,scope);
     }
     const columns = document.getElementById('drive-column-command');
-    if (columns) columns.hidden = host.hidden;
+    if (columns) columns.hidden = hidden;
     mountDriveAssignedUsers(evaluator);
 }
 

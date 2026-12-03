@@ -38,3 +38,40 @@
 #view-reports .crop-report-pill[aria-pressed="true"] { background: #b5f3ce; color: #103220; }
 #view-reports [data-crop-clear]:disabled { opacity: .55; }
 #view-reports [hidden] { display: none !important; }
+#drive-report-filter[data-drive-crop-reports]:not([hidden]) { display: inline-flex; min-width: 0; }
+#drive-report-filter [data-drive-report-trigger], #drive-report-menu button {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #387c5b;
+    border-radius: 12px;
+    background: #103220;
+    color: #e1ffee;
+    font: inherit;
+}
+#drive-report-filter [data-drive-report-trigger] { text-align: start; }
+#drive-report-filter [data-drive-report-trigger]::after { content: ' ▾'; }
+#drive-report-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid #387c5b;
+    border-radius: 14px;
+    background: #081c12;
+    color: #e1ffee;
+}
+#drive-report-menu:popover-open { display: grid; gap: 6px; }
+#drive-report-menu [data-drive-report-choices] {
+    max-height: min(42vh, 300px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#drive-report-menu label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 10px;
+    padding: 4px 8px;
+}
+#drive-report-menu label:has(:checked) { background: #184932; }
+#drive-report-menu input { width: 18px; height: 18px; accent-color: #75e4a5; }

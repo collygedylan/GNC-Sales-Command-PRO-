@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.92';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.93';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21902,7 +21902,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.92';
+        const APP_VERSION = '3.1.93';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -113481,18 +113481,6 @@ ${folderNote ? `Folder Note: ${folderNote}
             const nextSignature = String(signature || `drive-filters:${String(html || '').length}`);
             const didUpdate = setContainerHtmlWithSignature(container, html, nextSignature);
             if (didUpdate) scheduleStickyRailOffsetSync('drive-filter-strip');
-        }
-
-        function buildDriveVisibleItemsState(reconcile = true) {
-            const baseSearchFilteredItems = getDriveFilteredItems(false);
-            const drivePlantFilterState = buildDrivePlantFilterState(baseSearchFilteredItems);
-            const resolvedStateKey = getDriveVisibleProjectionKey();
-            driveVisibleItemsStateCache = readDriveVisibleProjection(baseSearchFilteredItems, drivePlantFilterState, resolvedStateKey);
-            if (reconcile && (driveVisibleItemsStateCacheKey !== resolvedStateKey || driveViewLevel !== 0)) {
-                reconcileDriveDrillSelectionWithVisibleItems(driveVisibleItemsStateCache.visibleItems);
-            }
-            driveVisibleItemsStateCacheKey = resolvedStateKey;
-            return driveVisibleItemsStateCache;
         }
 
         function getDriveCardNameDrillScope(items = [], driveModeLabel = '') {

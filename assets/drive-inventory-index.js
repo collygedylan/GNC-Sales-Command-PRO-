@@ -63,6 +63,21 @@ function readDriveVisibleProjection(baseSearchFilteredItems, drivePlantFilterSta
     return visibleItems === base.visibleItems ? base : {...base,visibleItems,resolvedStateKey:key};
 }
 
+/** @param {boolean} reconcile Whether to reconcile the current drill against visible rows.
+ * @returns {object} Drive's visible rows and associated filter state. */
+function buildDriveVisibleItemsState(reconcile = true) {
+    const baseSearchFilteredItems = getDriveFilteredItems(false);
+    const drivePlantFilterState = buildDrivePlantFilterState(baseSearchFilteredItems);
+    const projectionKey = getDriveVisibleProjectionKey();
+    const projection = readDriveVisibleProjection(baseSearchFilteredItems, drivePlantFilterState, projectionKey);
+    driveVisibleItemsStateCache = projection;
+    if (reconcile && (driveVisibleItemsStateCacheKey !== projectionKey || driveViewLevel !== 0)) {
+        reconcileDriveDrillSelectionWithVisibleItems(projection.visibleItems);
+    }
+    driveVisibleItemsStateCacheKey = projectionKey;
+    return projection;
+}
+
 let driveListIdentity = 0;
 /** Identify a rendered Drive list by mode, breadcrumb and inventory revision.
  * @param {Array} entries
