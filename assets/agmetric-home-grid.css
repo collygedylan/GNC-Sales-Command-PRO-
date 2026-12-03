@@ -1,4 +1,9 @@
 html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home:not(.hidden) {
+  height: var(--home-stage-height, 100%) !important;
+  flex: none !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
   padding: 0 !important;
 }
 
@@ -12,7 +17,9 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
   height: var(--home-stage-height, 100%) !important;
   max-height: none !important;
   flex: none !important;
-  overflow-y: auto !important;
+  overflow: hidden !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   grid-template-columns: repeat(var(--home-tracks, 2), minmax(0, 1fr)) !important;
   grid-template-rows: repeat(var(--home-rows, 1), minmax(0, 1fr)) !important;
   padding: 0 !important;
@@ -24,9 +31,28 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
   min-width: 0 !important;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 767px), (orientation: portrait) {
   html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
   #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
-    grid-template-rows: repeat(var(--home-rows, 1), minmax(68px, 1fr)) !important;
+    --home-gap: clamp(2px, 1vmin, 6px);
+    --home-icon: clamp(16px, 5vmin, 26px);
+    --home-label: clamp(10px, 3vmin, 14px);
+  }
+
+  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile {
+    min-height: 0 !important;
+    padding: 2px !important;
+    gap: 2px !important;
+  }
+
+  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile > span {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-line-clamp: unset;
   }
 }
