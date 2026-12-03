@@ -92,6 +92,8 @@ function getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSal
 
 /** @param {object} [options] AV projection options including prepared sales rows. @returns {object} Current scoped AV rows, filter metadata and completeness. */
 function buildResolvedAVBaseState(options = {}) {
+    const report = globalThis.GncCustomDriveReports?.av?.projection();
+    if (report) return report;
     const term = getAvSearchTerm();
     const safeTab = String(activeAVTab || 'open').trim();
     const photoMode = getAvPhotoMode();
@@ -185,20 +187,19 @@ function renderEmptyAvInventory(container, crumb, avState, warm) {
     }
     const bucketOption = getAvSalesBucketOption();
     const bucketLabel = bucketOption.emptyLabel || String(bucketOption.label || 'AV rows').toLowerCase();
-    const emptyLabel = getAvPhotoMode() === 'photos' ? `${bucketLabel} with photos` : bucketLabel;
+    const emptyLabel = avState.reportLabel || (getAvPhotoMode() === 'photos' ? `${bucketLabel} with photos` : bucketLabel);
     updateAVExportButton(0);
     renderAvPhotoOutreachPanel([]);
     const emptySignature = buildRowsRenderSignature(`av-empty|${activeAvSalesBucket}|${activeAvPhotoMode}|${term}|${emptyLabel}`, []);
     setContainerHtmlWithSignature(container, `<div class="p-8 text-center text-gray-400">${['valid_photos','photos'].includes(getAvPhotoMode()) ? 'No rows with valid photos match your search.' : `No ${esc(emptyLabel)} found.`}</div>`, emptySignature);
-    crumb.innerText = term.length > 0 ? 'Search Results (0)' : `No ${getAvSalesBucketLabel()} rows`;
-    return;
+    crumb.innerText = term.length > 0 ? 'Search Results (0)' : `No ${avState.reportLabel || getAvSalesBucketLabel()} rows`;
 }
 
 function renderOpenAvInventory(container, crumb, items, term, avState) {
     const sourceView = getAvPhotoMode() === 'photos' ? 'av-photo' : 'av';
     const openExportContext = getAvDisplayExportContext(items,term);
     const openRows = openExportContext.rows;
-    const bucketLabel = getAvSalesBucketLabel();
+    const bucketLabel = avState.reportLabel || getAvSalesBucketLabel();
     const crumbText = formatAvReadySummary(bucketLabel, openRows.length);
     renderAvPhotoOutreachPanel(avState.isPartial ? [] : openRows);
     const pageKey = buildAVBrowsePageKey(`av-open|${sourceView}|${activeAvSalesBucket}|${activeAvPhotoMode}|${term}|${crumbText}`, openRows);
@@ -214,7 +215,6 @@ function renderOpenAvInventory(container, crumb, items, term, avState) {
     const renderSignature = buildRowsRenderSignature(pageKey, browsePage.rows, ['CAV_HOT_PRICE','CAV_ITEMCODE','CAV_HOT_PRICE_MATCH_KEY','AV_RESERVE_CUSTOMER_PREVIEW','AV_RESERVE_QTY_TOTAL']);
     setContainerHtmlWithSignature(container, `${browsePage.rows.map((i, rowIndex) => generateCard(i, sourceView, 'status-teal', { rowIndex })).join('')}${pageFooter}`, `${renderSignature}:page:${browsePage.pageIndex}`);
     scheduleDeferredCardPhotoHydration(container);
-    return;
 }
 
 function renderReserveAvInventory(container, crumb, items, term) {
@@ -235,7 +235,6 @@ function renderReserveAvInventory(container, crumb, items, term) {
     const renderSignature = buildRowsRenderSignature(pageKey, reserveBrowsePage.rows, ['ITEMCODE','LOTCODE','LOCATIONCODE','AV_RESERVE_CUSTOMER_PREVIEW','AV_RESERVE_SALESREP_PREVIEW','AV_RESERVE_ROW_COUNT','AV_RESERVE_CUSTOMER_COUNT']);
     setContainerHtmlWithSignature(container, `${reserveBrowsePage.rows.map((item, rowIndex) => generateCard(item, reserveSourceView, 'status-teal', { rowIndex })).join('')}${reservePageFooter}`, `${renderSignature}:page:${reserveBrowsePage.pageIndex}`);
     scheduleDeferredCardPhotoHydration(container);
-    return;
 }
 
 /** @param {string} farm Warm authorized farm code. @returns {void} Schedules the existing AV derivation for that farm. */
@@ -274,7 +273,9 @@ function renderAV() {
         ensureAvDefaultSeasonSelection();
         queueAvViewReads();
         const avState = getCurrentAVBaseItems({ usePreparedSalesRows: activeAVTab === 'open' && (!warm || hasPreparedWarmAvRows()) });
-        renderAvTopControls(avState.filterBaseItems || [],avState.avFilterState);
+        window.GncCustomDriveReports?.av?.mount(Boolean(avState.reportLabel));
+        if (avState.reportLabel) document.getElementById('av-top-filters')?.classList.add('hidden');
+        else renderAvTopControls(avState.filterBaseItems || [],avState.avFilterState);
         const { items, term } = avState;
         if (!items.length) return renderEmptyAvInventory(container, crumb, avState, warm);
         updateAVExportButton(avState.isPartial ? 0 : getAVVisibleExportCount(items));

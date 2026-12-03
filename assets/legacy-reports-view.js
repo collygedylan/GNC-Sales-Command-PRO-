@@ -26,6 +26,9 @@ var agMetricCropReports = (() => {
   });
 
   // src/views/reports/crop-report-presets.js
+  var shftReportId = "shft-season";
+  var shftReportLabel = "SHFT Season F1, S1, X";
+  var shftSeasons = /* @__PURE__ */ new Set(["F1", "S1", "X"]);
   var nurseryOrder = ["U1", "U2", "U3", "F1", "S1", "X", "Y", "Z"];
   var staticChoices = [
     ["summer", "All SY U Crop"],
@@ -39,10 +42,19 @@ var agMetricCropReports = (() => {
     ["S1", "All SY S1"],
     ["current", "Current Season+SY"],
     ["hold", "Hold/Stop"],
-    ["carry", "Carry Over Crop"]
+    ["carry", "Carry Over Crop"],
+    [shftReportId, shftReportLabel]
   ];
   var prefixed = /^(\d{4}|\d{2})\s*\.\s*([A-Z][A-Z0-9_-]*)$/;
   var text = (value) => String(value ?? "").trim().toUpperCase();
+  function inventoryReportSeason(row) {
+    const season = text(row.SEASON ?? row.season);
+    const lot = text(row.LOTCODE ?? row.lotcode);
+    return prefixed.exec(season)?.[2] || season || prefixed.exec(lot)?.[2] || "";
+  }
+  function matchesShftSeasonReport(row) {
+    return shftSeasons.has(inventoryReportSeason(row)) && text(row.DESIGITEM ?? row.desigitem).includes("SHFT");
+  }
   function salesYear(value) {
     const raw = text(value);
     const year = prefixed.exec(raw)?.[1] || raw;
@@ -87,6 +99,7 @@ var agMetricCropReports = (() => {
       if (!id || records.has(id)) continue;
       const facts = cropFacts(row);
       const keys = cropKeys(facts, current2);
+      if (matchesShftSeasonReport(row)) keys.push(shftReportId);
       for (const key of keys) choices.get(key).count++;
       if (facts.year !== null && facts.season) {
         const key = facts.year + "." + facts.season;

@@ -474,12 +474,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
-      return mounted === mount2 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
+      return mounted === mount3 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
     }
     function dispose() {
       observer.disconnect();
       top.host.remove();
-      if (mounted === mount2) {
+      if (mounted === mount3) {
         root.removeAttribute("data-drive-grower-open");
         mounted = null;
       }
@@ -487,7 +487,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const observer = new MutationObserver(() => {
       if (root.hidden || root.classList.contains("hidden") || !active()) dispose();
     });
-    const mount2 = { key, store, dispose, ready, active };
+    const mount3 = { key, store, dispose, ready, active };
     async function ready() {
       const flags = await store.permissions();
       if (!active()) return;
@@ -498,7 +498,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       }
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
-    return mount2;
+    return mount3;
   }
   function detail(source, row) {
     const store = source === "drive" && row ? driveStore() : null;
@@ -507,9 +507,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     mounted?.dispose();
     const root = document.getElementById("view-detail");
     if (!crop || !root) return;
-    const mount2 = createMount(root, crop, store);
-    mounted = mount2;
-    void mount2.ready().catch(() => mount2.dispose());
+    const mount3 = createMount(root, crop, store);
+    mounted = mount3;
+    void mount3.ready().catch(() => mount3.dispose());
   }
   if (globalThis.window && globalThis.customElements) {
     registerDriveBadge();
@@ -521,6 +521,147 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     });
     window.GncDriveGrower = { badgeMarkup, detail };
   }
+
+  // src/views/reports/crop-report-presets.js
+  var shftReportId = "shft-season";
+  var shftReportLabel = "SHFT Season F1, S1, X";
+  var shftSeasons = /* @__PURE__ */ new Set(["F1", "S1", "X"]);
+  var nurseryOrder = ["U1", "U2", "U3", "F1", "S1", "X", "Y", "Z"];
+  var staticChoices = [
+    ["summer", "All SY U Crop"],
+    ["U1", "All SY U1 Crop"],
+    ["U2", "All SY U2"],
+    ["U3", "All SY U3 Crop"],
+    ["X", "All SY X Crop"],
+    ["Y", "All SY Y Crop"],
+    ["Z", "All SY Z Crop"],
+    ["F1", "All SY F1"],
+    ["S1", "All SY S1"],
+    ["current", "Current Season+SY"],
+    ["hold", "Hold/Stop"],
+    ["carry", "Carry Over Crop"],
+    [shftReportId, shftReportLabel]
+  ];
+  var prefixed = /^(\d{4}|\d{2})\s*\.\s*([A-Z][A-Z0-9_-]*)$/;
+  var text = (value2) => String(value2 ?? "").trim().toUpperCase();
+  function inventoryReportSeason(row) {
+    const season = text(row.SEASON ?? row.season);
+    const lot = text(row.LOTCODE ?? row.lotcode);
+    return prefixed.exec(season)?.[2] || season || prefixed.exec(lot)?.[2] || "";
+  }
+  function matchesShftSeasonReport(row) {
+    return shftSeasons.has(inventoryReportSeason(row)) && text(row.DESIGITEM ?? row.desigitem).includes("SHFT");
+  }
+  function salesYear(value2) {
+    const raw = text(value2);
+    const year = prefixed.exec(raw)?.[1] || raw;
+    if (/^\d{2}$/.test(year)) return 2e3 + Number(year);
+    return /^\d{4}$/.test(year) ? Number(year) : null;
+  }
+  function cropFacts(row) {
+    const raw = text(row.SEASON || row.season);
+    const yearField = row.SALEYEAR || row.saleyear || row.SALESYEAR || row.salesyear || row.sales_year;
+    const parts = prefixed.exec(raw);
+    const encodedYear = prefixed.exec(text(yearField));
+    const season = parts?.[2] || raw || encodedYear?.[2] || "";
+    return {
+      season,
+      year: salesYear(yearField) ?? salesYear(parts?.[1]),
+      hold: ["H", "S"].includes(text(row.HOLDSTOPCODE || row.holdstopcode))
+    };
+  }
+  function comparePairs(a, b) {
+    const rank = (season) => nurseryOrder.includes(season) ? nurseryOrder.indexOf(season) : nurseryOrder.length;
+    return a.year - b.year || rank(a.season) - rank(b.season) || a.season.localeCompare(b.season);
+  }
+  function cropKeys(facts, current) {
+    const { season, year, hold } = facts;
+    const keys = [];
+    if (nurseryOrder.includes(season)) keys.push(season);
+    if (["U1", "U2", "U3"].includes(season)) keys.push("summer");
+    if (hold) keys.push("hold");
+    if (year !== null && current.year !== null) {
+      if (year < current.year) keys.push("carry");
+      if (season && season === current.season && year <= current.year) keys.push("current");
+    }
+    return keys;
+  }
+  function cropReportCatalog(rows, settings) {
+    const current = cropFacts(settings);
+    const choices = new Map(staticChoices.map(([id, label]) => [id, { id, label, count: 0 }]));
+    const pairs = /* @__PURE__ */ new Map();
+    const records = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const id = String(row.UNIQUE_ID ?? row.unique_id ?? "").trim();
+      if (!id || records.has(id)) continue;
+      const facts = cropFacts(row);
+      const keys = cropKeys(facts, current);
+      if (matchesShftSeasonReport(row)) keys.push(shftReportId);
+      for (const key of keys) choices.get(key).count++;
+      if (facts.year !== null && facts.season) {
+        const key = facts.year + "." + facts.season;
+        if (!pairs.has(key)) pairs.set(key, { ...facts, id: key, label: "SY " + String(facts.year).slice(-2) + " \xB7 " + facts.season, count: 0 });
+        pairs.get(key).count++;
+        keys.push(key);
+      }
+      records.set(id, { row, keys });
+    }
+    return { choices: [...choices.values(), ...Array.from(pairs.values()).sort(comparePairs)], records };
+  }
+  function selectedCropRows(catalog, selection) {
+    const rows = [];
+    for (const { row, keys } of catalog.records.values()) {
+      if (!selection.size || keys.some((key) => selection.has(key))) rows.push(row);
+    }
+    return rows;
+  }
+
+  // src/views/reports/av-shft-report.js
+  var selectedOwner = "";
+  function eligibleOwner() {
+    if (!nativeAuthSessionActive || window.__agdataSessionBoundary || activeAVTab !== "open" || isBloomscapesDriveTour() || !canAccessView("av")) return "";
+    return getSupabaseReadIdentityScope();
+  }
+  function scopedShftRows(rows, farm) {
+    return rows.filter((row) => row && evalReportRowIsInFarm(row, farm) && matchesShftSeasonReport(row) && !shouldHideNotOnInventoryApprovalRowFromInventory(row));
+  }
+  function projection() {
+    const owner = eligibleOwner();
+    if (!owner || selectedOwner !== owner) return null;
+    const farm = getBloomscapesFarm();
+    const source = getAvSalesInventorySourceRows({ skipSalesWindow: true });
+    const base = getCanonicalDriveProjection(source, "av-shft-report:" + owner, () => scopedShftRows(filterBloomscapesPreviewInventoryRows(source), farm));
+    const term = getAvSearchTerm();
+    let items = term ? filterBySearch(base, term, "av_open") : base;
+    if (typeof applyInventoryExcelFilters === "function") items = applyInventoryExcelFilters("av", items);
+    return { items, term, reportLabel: shftReportLabel, isPartial: isAvLiveCatalogIncomplete() };
+  }
+  function toggle() {
+    const owner = eligibleOwner();
+    if (!owner) return;
+    selectedOwner = selectedOwner === owner ? "" : owner;
+    invalidateResolvedViewStateCaches();
+    scheduleAVRender(0, 16, true);
+  }
+  function mount(active) {
+    const filters = document.getElementById("av-top-filters");
+    if (!filters) return;
+    const visible = Boolean(eligibleOwner());
+    let button3 = filters.previousElementSibling;
+    if (!button3?.hasAttribute("data-av-shft-report")) {
+      if (!visible) return;
+      button3 = document.createElement("button");
+      button3.type = "button";
+      button3.className = "crop-report-pill";
+      button3.dataset.avShftReport = "";
+      button3.textContent = shftReportLabel;
+      button3.onclick = toggle;
+      filters.before(button3);
+    }
+    button3.hidden = !visible;
+    button3.setAttribute("aria-pressed", String(active));
+  }
+  var avShftReport = { mount, projection };
 
   // src/views/drive/drive-browse-entry.js
   function staleDriveEntry(saved, tab, display, level) {
@@ -620,6 +761,14 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   var coreAuthors = /* @__PURE__ */ new Set(["dylan_collyge", "megan_kelly", "jd_jones"]);
   var collator = new Intl.Collator(void 0, { numeric: true, sensitivity: "base" });
   var comparisonOperators = /* @__PURE__ */ new Set(["ge", "le", "gt", "lt"]);
+  var positiveOperators = /* @__PURE__ */ new Set(["eq", "contains"]);
+  function driveReportAcceptsList(operator) {
+    return positiveOperators.has(operator) || operator === "in";
+  }
+  function operands(value2, field, operator) {
+    if (operator === "eq" && field.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value2.trim())) return [value2.trim()];
+    return value2.split(operator === "in" ? /[,\n]/ : ",").map((part) => part.trim()).filter(Boolean);
+  }
   function canAuthorDriveReport(username) {
     return coreAuthors.has(username);
   }
@@ -641,11 +790,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const { operator, value: expected } = rule;
     if (operator === "blank") return value2 === "";
     if (operator === "not-blank") return value2 !== "";
-    if (operator === "contains") return value2.toLowerCase().includes(expected.toLowerCase());
-    if (operator === "in") return expected.split(/[,\n]/).map((part) => part.trim()).some((part) => part && compare(value2, part, field) === 0);
+    if (operator === "contains") return rule.operands.some((part) => value2.toLowerCase().includes(part.toLowerCase()));
+    if (operator === "in" || operator === "eq") return rule.operands.some((part) => compare(value2, part, field) === 0);
     if (comparisonOperators.has(operator) && (!value2 || field.numeric && numeric(value2) === null)) return false;
     const order = compare(value2, expected, field);
-    if (operator === "eq") return order === 0;
     if (operator === "ne") return order !== 0;
     if (operator === "ge") return order >= 0;
     if (operator === "le") return order <= 0;
@@ -656,19 +804,42 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const field = fields.get(rule?.field);
     if (!field || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
     if (!driveReportNeedsValue(rule.operator)) return rule.value === "";
-    if (rule.operator === "in") return rule.value.split(/[,\n]/).some((part) => part.trim());
+    if (driveReportAcceptsList(rule.operator)) return operands(rule.value, field, rule.operator).length > 0;
     if (field.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
     return Boolean(rule.value.trim());
   }
   function validDriveReport(report, fields) {
-    return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
+    return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && report.name.trim().toLowerCase() !== shftReportLabel.toLowerCase() && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
   }
   function rowValue(row, field) {
     return String(row.value(field) ?? "").trim();
   }
+  function compileRuleGroups(rules, fields) {
+    const positive = /* @__PURE__ */ new Map();
+    const groups = [];
+    for (const rule of rules) {
+      const field = fields.get(rule.field);
+      const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field, rule.operator) : [] };
+      const matches = (row) => match(rowValue(row, rule.field), compiled, field);
+      if (!positiveOperators.has(rule.operator)) {
+        groups.push([matches]);
+        continue;
+      }
+      if (!positive.has(rule.field)) {
+        positive.set(rule.field, []);
+        groups.push(positive.get(rule.field));
+      }
+      positive.get(rule.field).push(matches);
+    }
+    return groups;
+  }
+  function matchesRuleGroup(row, group) {
+    return group.some((matches) => matches(row));
+  }
   function filterDriveReport(rows, rules, fields) {
     if (!rules.length || !rules.every((rule) => validRule(rule, fields))) return [];
-    return rows.filter((row) => rules.every((rule) => match(rowValue(row, rule.field), rule, fields.get(rule.field))));
+    const groups = compileRuleGroups(rules, fields);
+    return rows.filter((row) => groups.every((group) => matchesRuleGroup(row, group)));
   }
   function compareRows(left, right, sorting, fields) {
     for (const { column, direction } of sorting) {
@@ -719,7 +890,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     input.value = value2;
     const sync = () => {
       input.disabled = !driveReportNeedsValue(operators2.value);
-      input.placeholder = operators2.value === "in" ? "Separate values with commas" : "Value";
+      input.placeholder = driveReportAcceptsList(operators2.value) ? "Separate values with commas" : "Value";
       ctx.refresh();
     };
     const remove = button2("Remove rule", () => {
@@ -729,7 +900,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     line.append(fields, operators2, input, remove);
     operators2.onchange = sync;
     input.disabled = !driveReportNeedsValue(operator);
-    input.placeholder = operator === "in" ? "Separate values with commas" : "Value";
+    input.placeholder = driveReportAcceptsList(operator) ? "Separate values with commas" : "Value";
     line.readRule = () => ({ field: fields.value, operator: operators2.value, value: input.disabled ? "" : input.value.trim() });
     return line;
   }
@@ -818,6 +989,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       element("h3", "Filter Rules"),
       rules,
       addRule,
+      element("p", "Equals and Contains use any comma-separated value. Positive rules for the same column match any of those rules."),
       counter,
       columns2.fieldset,
       visibility,
@@ -864,45 +1036,74 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/drive/drive-report-transport.js
+  var relation = "custom_drive_reports";
   var columns = "id,name,created_by,updated_by,visibility_scope,filter_rules,visible_columns,sort_config,created_at,updated_at";
   var pageSize = 100;
-  async function listReports(requireSession, request) {
+  var timeoutMs = 8e3;
+  async function listReports(requireSession, request, signal) {
     const reports = [];
     const session2 = await requireSession();
-    const deadline = AbortSignal.timeout(8e3);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     for (; ; ) {
       deadline.throwIfAborted();
+      const query = { select: columns, order: "id.asc", limit: String(pageSize) };
       const after = reports.at(-1)?.id;
-      const page = await request((table) => reportPage(table, after), session2, deadline);
+      if (after) query.id = "gt." + after;
+      const page = await request("GET", query, void 0, session2, deadline);
       reports.push(...page);
       if (page.length < pageSize) return reports;
     }
   }
-  function reportPage(table, after) {
-    const query = table.select(columns).order("id").limit(pageSize);
-    return after ? query.gt("id", after) : query;
+  function reportFilter(report) {
+    return { id: "eq." + report.id, updated_at: "eq." + report.updated_at };
   }
-  function createDriveReportTransport(requireSession, requireOwner) {
-    async function request(build, session2, signal = AbortSignal.timeout(8e3)) {
-      const { client, owner } = session2 ?? await requireSession();
-      const response = await build(client.from("custom_drive_reports")).abortSignal(signal);
-      await requireOwner(owner);
-      if (response.error) throw new Error("Saved reports could not be updated or read. Try again.");
-      return response.data;
+  function reportRequestError(status) {
+    return Object.assign(new Error("Custom Reports request failed (HTTP " + status + "). Try again."), { status });
+  }
+  async function readReportResponse(response) {
+    if (!response.ok) throw reportRequestError(response.status);
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error("Custom Reports returned an invalid response. Try again.");
+    return rows;
+  }
+  function createDriveReportTransport({ url, requireSession, requireOwner, send }) {
+    async function request(method, query, body, session2, signal = AbortSignal.timeout(timeoutMs)) {
+      const { headers, owner } = session2 ?? await requireSession();
+      signal.throwIfAborted();
+      const resource = url + "/rest/v1/" + relation + "?" + new URLSearchParams(query);
+      const options = {
+        method,
+        signal,
+        headers: { ...headers, Prefer: "return=representation" },
+        body: body ? JSON.stringify(body) : void 0,
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        recoverableRpcAttempt: true
+      };
+      try {
+        const rows = await send(resource, options, timeoutMs, "Custom Reports", readReportResponse);
+        await requireOwner(owner);
+        signal.throwIfAborted();
+        return rows;
+      } catch (error) {
+        signal.throwIfAborted();
+        throw error;
+      }
     }
     async function save(definition, actor) {
       const { id, updated_at, ...input } = definition;
       const target = id || crypto.randomUUID();
-      const receipt = await request((table) => (id ? table.update(input).eq("id", id).eq("updated_at", updated_at) : table.insert({ ...input, id: target })).select(columns).maybeSingle());
-      if (receipt?.id !== target || receipt.updated_by !== actor || receipt.name !== input.name || receipt.visibility_scope !== input.visibility_scope) throw new Error("The report changed. Refresh the list before saving again.");
+      const query = id ? { select: columns, ...reportFilter({ id, updated_at }) } : { select: columns };
+      const [receipt, extra] = await request(id ? "PATCH" : "POST", query, id ? input : { ...input, id: target });
+      if (extra || receipt?.id !== target || receipt.updated_by !== actor || receipt.name !== input.name || receipt.visibility_scope !== input.visibility_scope) throw new Error("The report changed. Refresh the list before saving again.");
       return receipt;
     }
     async function remove(report) {
-      const receipt = await request((table) => table.delete().eq("id", report.id).eq("updated_at", report.updated_at).select("id").maybeSingle());
-      if (receipt?.id !== report.id) throw new Error("The report changed. Refresh the list before deleting again.");
+      const [receipt, extra] = await request("DELETE", { select: "id", ...reportFilter(report) });
+      if (extra || receipt?.id !== report.id) throw new Error("The report changed. Refresh the list before deleting again.");
       return receipt.id;
     }
-    return { list: () => listReports(requireSession, request), save, remove };
+    return { list: (signal) => listReports(requireSession, request, signal), save, remove };
   }
 
   // src/views/drive/drive-report-results.js
@@ -964,87 +1165,6 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     bar.dataset.signature = signature;
   }
 
-  // src/views/reports/crop-report-presets.js
-  var nurseryOrder = ["U1", "U2", "U3", "F1", "S1", "X", "Y", "Z"];
-  var staticChoices = [
-    ["summer", "All SY U Crop"],
-    ["U1", "All SY U1 Crop"],
-    ["U2", "All SY U2"],
-    ["U3", "All SY U3 Crop"],
-    ["X", "All SY X Crop"],
-    ["Y", "All SY Y Crop"],
-    ["Z", "All SY Z Crop"],
-    ["F1", "All SY F1"],
-    ["S1", "All SY S1"],
-    ["current", "Current Season+SY"],
-    ["hold", "Hold/Stop"],
-    ["carry", "Carry Over Crop"]
-  ];
-  var prefixed = /^(\d{4}|\d{2})\s*\.\s*([A-Z][A-Z0-9_-]*)$/;
-  var text = (value2) => String(value2 ?? "").trim().toUpperCase();
-  function salesYear(value2) {
-    const raw = text(value2);
-    const year = prefixed.exec(raw)?.[1] || raw;
-    if (/^\d{2}$/.test(year)) return 2e3 + Number(year);
-    return /^\d{4}$/.test(year) ? Number(year) : null;
-  }
-  function cropFacts(row) {
-    const raw = text(row.SEASON || row.season);
-    const yearField = row.SALEYEAR || row.saleyear || row.SALESYEAR || row.salesyear || row.sales_year;
-    const parts = prefixed.exec(raw);
-    const encodedYear = prefixed.exec(text(yearField));
-    const season = parts?.[2] || raw || encodedYear?.[2] || "";
-    return {
-      season,
-      year: salesYear(yearField) ?? salesYear(parts?.[1]),
-      hold: ["H", "S"].includes(text(row.HOLDSTOPCODE || row.holdstopcode))
-    };
-  }
-  function comparePairs(a, b) {
-    const rank = (season) => nurseryOrder.includes(season) ? nurseryOrder.indexOf(season) : nurseryOrder.length;
-    return a.year - b.year || rank(a.season) - rank(b.season) || a.season.localeCompare(b.season);
-  }
-  function cropKeys(facts, current) {
-    const { season, year, hold } = facts;
-    const keys = [];
-    if (nurseryOrder.includes(season)) keys.push(season);
-    if (["U1", "U2", "U3"].includes(season)) keys.push("summer");
-    if (hold) keys.push("hold");
-    if (year !== null && current.year !== null) {
-      if (year < current.year) keys.push("carry");
-      if (season && season === current.season && year <= current.year) keys.push("current");
-    }
-    return keys;
-  }
-  function cropReportCatalog(rows, settings) {
-    const current = cropFacts(settings);
-    const choices = new Map(staticChoices.map(([id, label]) => [id, { id, label, count: 0 }]));
-    const pairs = /* @__PURE__ */ new Map();
-    const records = /* @__PURE__ */ new Map();
-    for (const row of rows) {
-      const id = String(row.UNIQUE_ID ?? row.unique_id ?? "").trim();
-      if (!id || records.has(id)) continue;
-      const facts = cropFacts(row);
-      const keys = cropKeys(facts, current);
-      for (const key of keys) choices.get(key).count++;
-      if (facts.year !== null && facts.season) {
-        const key = facts.year + "." + facts.season;
-        if (!pairs.has(key)) pairs.set(key, { ...facts, id: key, label: "SY " + String(facts.year).slice(-2) + " \xB7 " + facts.season, count: 0 });
-        pairs.get(key).count++;
-        keys.push(key);
-      }
-      records.set(id, { row, keys });
-    }
-    return { choices: [...choices.values(), ...Array.from(pairs.values()).sort(comparePairs)], records };
-  }
-  function selectedCropRows(catalog, selection) {
-    const rows = [];
-    for (const { row, keys } of catalog.records.values()) {
-      if (!selection.size || keys.some((key) => selection.has(key))) rows.push(row);
-    }
-    return rows;
-  }
-
   // src/views/drive/drive-report-context.js
   var fieldLabels = {
     CONTSIZE: "Cont Size",
@@ -1074,6 +1194,26 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const views = resolveUserAccessMatrix(username)?.view_permissions;
     return JSON.stringify([getSupabaseReadIdentityScope(), getBloomscapesFarm(), views?.view_drive_mode, views?.view_reports]);
   }
+  function reportCacheIdentity() {
+    const username = reportUsername();
+    if (!username) return "";
+    const views = resolveUserAccessMatrix(username)?.view_permissions;
+    return JSON.stringify([
+      location.origin,
+      nativeAuthProfile.id || username,
+      getBloomscapesFarm(),
+      views?.view_drive_mode,
+      views?.view_reports
+    ]);
+  }
+  function recordReportFailure(operation, error) {
+    window.GncRuntimeWatchdog?.record?.("RPC_FAILURE", {
+      severity: "medium",
+      sub_module: "custom_reports",
+      error_message: "RPC_FAILURE:custom_reports:" + operation.toUpperCase() + (error.status ? "_HTTP_" + error.status : "_FAILED"),
+      suspected_functions: ["DriveReportWorkspace." + (operation === "list" ? "readReports" : "save")]
+    });
+  }
   function driveCropSettings() {
     return { season: getConfiguredCurrentSeasonCode(), saleyear: getConfiguredCurrentSalesYearCode() };
   }
@@ -1088,6 +1228,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const drive = projectDriveReport2Row(row);
     let canonical;
     return { row, value: (key) => {
+      if (key === "SEASON") return inventoryReportSeason(row);
       if (!evaluationKeys.has(key)) return drive.value(key);
       canonical ||= resolveCanonicalInventoryRow(row) || row;
       if (key === "HAS_PHOTOS") return getLocPhotoEvidenceState(canonical, "drive").photoCount > 0 ? "Yes" : "No";
@@ -1123,12 +1264,24 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       return sortDriveReport(matches, report.sort_config, fields).map((entry) => entry.row);
     });
   }
+  async function requireDriveReportSession() {
+    const { owner } = await requireBloomscapesSession();
+    const headers = await getNativeAuthRequestHeaders();
+    await requireBloomscapesOwner(owner);
+    if (!headers) throw Object.assign(
+      new Error("Custom Reports is waiting for account verification. Try again."),
+      { code: "NATIVE_PROFILE_RETRY_REQUIRED" }
+    );
+    return { headers, owner };
+  }
   function liveDriveReportContext() {
     const fields = [...driveReport2Fields(DRIVE_COLUMN_FILTER_ALLOWED_HEADERS), ...evaluationFields];
     return {
       fields: new Map(fields.map((field) => [field.key, { ...field, label: fieldLabels[field.key] || field.label }])),
       username: reportUsername,
       identity: reportIdentity,
+      cacheIdentity: reportCacheIdentity,
+      recordFailure: recordReportFailure,
       rows: authorizedReportRows,
       project: projectReportRow,
       match: matchPhysicalRows,
@@ -1139,8 +1292,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       isDrive: () => isViewVisible("drive"),
       refresh: refreshReportView,
       notice: (message) => showToast("Custom Reports", message, true),
-      requireSession: requireBloomscapesSession,
-      requireOwner: requireBloomscapesOwner,
+      transport: {
+        url: SUPABASE_URL,
+        requireSession: requireDriveReportSession,
+        requireOwner: requireBloomscapesOwner,
+        send: fetchWithTimeout
+      },
       browse: () => activeDriveMode === "ok" && driveReport2BrowseTab(activeDriveTab)
     };
   }
@@ -1153,7 +1310,8 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return customPrefix + report.id;
   }
   function isVisibleSavedReport(report) {
-    return !legacyCropRoll.test(String(report.name ?? report.report_name ?? ""));
+    const name = String(report?.name ?? report?.report_name ?? "");
+    return report?.id !== "b90a1a70-4532-4587-b8ca-c469bef71585" && name.trim().toLowerCase() !== shftReportLabel.toLowerCase() && !legacyCropRoll.test(name);
   }
   function driveReportChoices(catalog, reports) {
     return [...catalog.choices, ...reports.map((report) => ({ id: customReportKey(report), label: report.name }))];
@@ -1178,6 +1336,63 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return [...distinct.values()];
   }
 
+  // src/views/drive/drive-report-library.js
+  var prefix = "agmetric.custom-drive-reports.v1:";
+  var transient = /* @__PURE__ */ new Set([0, 408, 425, 429, 502, 503, 504]);
+  function cacheKey(identity2) {
+    return prefix + identity2;
+  }
+  function usableReports(reports, fields) {
+    return Array.isArray(reports) ? reports.filter((report) => typeof report?.id === "string" && isVisibleSavedReport(report) && validDriveReport(report, fields)) : [];
+  }
+  function cachedDriveReports(identity2, fields) {
+    if (!identity2) return [];
+    try {
+      const saved = JSON.parse(globalThis.localStorage.getItem(cacheKey(identity2)));
+      const reports = usableReports(saved, fields);
+      if (Array.isArray(saved) && saved.length !== reports.length) storeDriveReports(identity2, reports);
+      return reports;
+    } catch {
+      return [];
+    }
+  }
+  function storeDriveReports(identity2, reports) {
+    if (!identity2) return;
+    try {
+      globalThis.localStorage.setItem(cacheKey(identity2), JSON.stringify(reports));
+    } catch {
+    }
+  }
+  function wasDriveReportCanceled(error) {
+    return error?.name === "AbortError" || error?.code === "REQUEST_ABORTED";
+  }
+  function waitForRetry(signal) {
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, 800);
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }
+  async function loadDriveReports(list, signal, fields) {
+    if (globalThis.navigator?.onLine === false) return null;
+    let reports;
+    try {
+      reports = await list(signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!transient.has(error.status) && error.name !== "TimeoutError" && error.code !== "NATIVE_PROFILE_RETRY_REQUIRED" && error.code !== "TRANSPORT_TIMEOUT" && !(error instanceof TypeError)) throw error;
+      await waitForRetry(signal);
+      signal.throwIfAborted();
+      if (globalThis.navigator?.onLine === false) return null;
+      reports = await list(signal);
+    }
+    return usableReports(reports, fields);
+  }
+
   // src/ui/drive-report-multiselect.js
   var allRows = "All Rows (None)";
   var pickers = /* @__PURE__ */ new WeakMap();
@@ -1194,6 +1409,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     </div>
     <div role="group" aria-label="Reports" data-drive-report-choices></div>
     <p data-drive-report-empty hidden>No reports match your search.</p>
+    <div data-drive-report-status hidden>
+        <p role="alert" data-drive-report-error></p>
+        <button type="button" data-drive-report-retry>Retry</button>
+    </div>
     <footer class="drive-report-modal-footer">
         <button type="button" data-drive-report-build>Build New</button>
         <button type="button" data-drive-report-clear>Clear</button>
@@ -1234,6 +1453,11 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     filterChoices(picker);
     picker.count.textContent = picker.draft.size + " selected";
   }
+  function paintStatus(picker) {
+    const message = picker.model.error || "";
+    picker.status.hidden = !message;
+    picker.error.textContent = message;
+  }
   function openPicker(picker) {
     if (picker.dialog.open) return;
     picker.draft = new Set(picker.model.selected);
@@ -1242,6 +1466,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     picker.list.scrollTop = 0;
     picker.dialog.showModal();
     picker.trigger.setAttribute("aria-expanded", "true");
+    picker.model.open?.(true);
   }
   function commit(picker, selection) {
     picker.dialog.close();
@@ -1260,8 +1485,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       count.textContent = picker.draft.size + " selected";
     };
     dialog.onclose = () => {
-      if (!dialog.open) trigger.setAttribute("aria-expanded", "false");
+      if (!dialog.open) {
+        trigger.setAttribute("aria-expanded", "false");
+        picker.model.open?.(false);
+        paintStatus(picker);
+      }
     };
+    dialog.querySelector("[data-drive-report-retry]").onclick = () => picker.model.retry?.();
     dialog.querySelector("[data-drive-report-done]").onclick = () => commit(picker, picker.draft);
     dialog.querySelector("[data-drive-report-clear]").onclick = () => commit(picker, /* @__PURE__ */ new Set());
     dialog.querySelector("[data-drive-report-cancel]").onclick = () => dialog.close();
@@ -1270,7 +1500,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       picker.model.build?.();
     };
   }
-  function mount(host) {
+  function mount2(host) {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.dataset.driveReportTrigger = "";
@@ -1289,14 +1519,16 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       search: dialog.querySelector("input"),
       count: dialog.querySelector("[data-drive-report-count]"),
       empty: dialog.querySelector("[data-drive-report-empty]"),
-      builder: dialog.querySelector("[data-drive-report-build]")
+      builder: dialog.querySelector("[data-drive-report-build]"),
+      status: dialog.querySelector("[data-drive-report-status]"),
+      error: dialog.querySelector("[data-drive-report-error]")
     };
     bindPicker(picker);
     pickers.set(host, picker);
     return picker;
   }
   function paintDriveReportPicker(host, model) {
-    const picker = pickers.get(host) || mount(host);
+    const picker = pickers.get(host) || mount2(host);
     if (picker.dialog.open && picker.model?.owner !== model.owner) picker.dialog.close();
     picker.model = model;
     const labels = new Map(model.choices.map(({ id, label }) => [id, label]));
@@ -1305,6 +1537,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     picker.trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
     picker.builder.hidden = !model.build;
     if (picker.dialog.open) paintChecklist(picker);
+    paintStatus(picker);
   }
   function closeDriveReportPicker(host) {
     const dialog = pickers.get(host)?.dialog;
@@ -1315,13 +1548,22 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   var DriveReportWorkspace = class {
     constructor(context) {
       this.context = context;
-      this.transport = createDriveReportTransport(context.requireSession, context.requireOwner);
+      this.transport = createDriveReportTransport(context.transport || {});
     }
     getState() {
       const key = this.context.identity();
       if (this.state?.key !== key) {
         this.state?.dialog?.close();
-        this.state = { key, reports: [], selection: /* @__PURE__ */ new Set(), readAfter: 0, revision: 0 };
+        this.state?.reader?.abort();
+        const cacheIdentity = key ? this.context.cacheIdentity?.() || key : "";
+        this.state = {
+          key,
+          cacheIdentity,
+          reports: cachedDriveReports(cacheIdentity, this.context.fields),
+          selection: /* @__PURE__ */ new Set(),
+          readAfter: 0,
+          revision: 0
+        };
       }
       return this.state;
     }
@@ -1331,23 +1573,45 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     canWrite() {
       return canAuthorDriveReport(this.context.username());
     }
-    readReports(candidate) {
-      if (!candidate.key || candidate.pending || candidate.busy || Date.now() < candidate.readAfter) return;
+    replaceReports(candidate, reports) {
+      candidate.reports = reports;
+      storeDriveReports(candidate.cacheIdentity, reports);
+      const authorized = new Set(reports.map(customReportKey));
+      for (const key of candidate.selection) {
+        if (key.startsWith("custom:") && !authorized.has(key)) candidate.selection.delete(key);
+      }
+    }
+    async readReports(candidate, foreground = false) {
+      if (!this.current(candidate) || candidate.reader && !candidate.reader.signal.aborted || candidate.busy || !foreground && Date.now() < candidate.readAfter) return;
+      const reader = new AbortController();
       const revision = candidate.revision;
+      candidate.reader = reader;
       candidate.readAfter = Date.now() + 3e4;
-      candidate.pending = this.transport.list().then((reports) => {
-        if (!this.current(candidate) || candidate.revision !== revision) return;
-        candidate.reports = reports.filter((report) => isVisibleSavedReport(report) && validDriveReport(report, this.context.fields));
-        const authorized = new Set(candidate.reports.map(customReportKey));
-        for (const key of candidate.selection) {
-          if (key.startsWith("custom:") && !authorized.has(key)) candidate.selection.delete(key);
+      candidate.loadError = "";
+      try {
+        const reports = await loadDriveReports(this.transport.list, reader.signal, this.context.fields);
+        if (!reader.signal.aborted && reports && this.current(candidate) && candidate.revision === revision) {
+          this.replaceReports(candidate, reports);
+          this.context.refresh();
         }
-        this.context.refresh();
-      }).catch(() => {
-        if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen Select Reports to retry shortly.");
-      }).finally(() => {
-        candidate.pending = null;
-      });
+      } catch (error) {
+        this.reportReadFailure(candidate, error, reader);
+      } finally {
+        if (candidate.reader === reader) candidate.reader = null;
+      }
+    }
+    reportReadFailure(candidate, error, reader) {
+      if (reader.signal.aborted || wasDriveReportCanceled(error) || !this.current(candidate) || !candidate.pickerOpen || !this.context.isDrive() || globalThis.document?.hidden || globalThis.navigator?.onLine === false) return;
+      candidate.loadError = "Saved reports could not be loaded. Retry to refresh the list.";
+      this.context.recordFailure?.("list", error);
+      this.context.refresh();
+    }
+    setPickerOpen(candidate, open) {
+      if (!this.current(candidate)) return;
+      candidate.pickerOpen = open;
+      candidate.loadError = "";
+      if (open) void this.readReports(candidate, true);
+      else candidate.reader?.abort();
     }
     selectReport(candidate, id) {
       if (!this.current(candidate) || !candidate.reports.some((report) => report.id === id)) return;
@@ -1361,9 +1625,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       try {
         const receipt = await this.transport.save(definition, this.context.username());
         if (!this.current(candidate) || !this.canWrite()) return false;
-        candidate.reports = [...candidate.reports.filter((row) => row.id !== receipt.id), receipt].filter(isVisibleSavedReport);
+        this.replaceReports(candidate, [...candidate.reports.filter((row) => row.id !== receipt.id), receipt].filter(isVisibleSavedReport));
         if (this.context.isDrive()) this.selectReport(candidate, receipt.id);
         return true;
+      } catch (error) {
+        if (wasDriveReportCanceled(error) || !this.current(candidate)) return false;
+        if (globalThis.navigator?.onLine !== false) this.context.recordFailure?.("save", error);
+        throw error;
       } finally {
         candidate.busy = false;
       }
@@ -1375,8 +1643,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       try {
         const id = await this.transport.remove(report);
         if (!this.current(candidate)) return;
-        candidate.reports = candidate.reports.filter((row) => row.id !== id);
-        candidate.selection.delete(customReportKey({ id }));
+        this.replaceReports(candidate, candidate.reports.filter((row) => row.id !== id));
         this.context.refresh();
       } catch (error) {
         if (this.current(candidate)) this.context.notice(error.message);
@@ -1450,7 +1717,6 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       host.hidden = !candidate.key || activeDriveMode !== "ok" || isBloomscapesDriveTour();
       if (host.hidden) return closeDriveReportPicker(host);
       syncDriveBrowseEntry(candidate);
-      this.readReports(candidate);
       const catalog = scope === "hidden" ? { choices: [] } : this.context.cropCatalog();
       const choices = driveReportChoices(catalog, candidate.reports);
       const available = new Set(choices.map((choice) => choice.id));
@@ -1464,7 +1730,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         owner: candidate,
         selected: candidate.selection,
         apply: (keys) => this.updateSelection(candidate, keys),
-        build: this.canWrite() ? () => this.openEditor(candidate) : null
+        build: this.canWrite() ? () => this.openEditor(candidate) : null,
+        error: candidate.loadError,
+        open: (open) => this.setPickerOpen(candidate, open),
+        retry: () => {
+          void this.readReports(candidate, true);
+          this.context.refresh();
+        }
       });
       if (candidate.dialog?.open) candidate.dialog.refreshPreview();
     }
@@ -1488,7 +1760,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       if (!host) return;
       const candidate = this.getState();
       mountDriveReportCatalog(host, candidate.reports, (id) => this.selectReport(candidate, id));
-      this.readReports(candidate);
+      void this.readReports(candidate);
     }
   };
   var driveReportWorkspace;
@@ -1499,5 +1771,5 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
     return driveReportWorkspace;
   }
-  if (globalThis.window) window.GncCustomDriveReports = { get: currentWorkspace };
+  if (globalThis.window) window.GncCustomDriveReports = { get: currentWorkspace, av: avShftReport };
 })();
