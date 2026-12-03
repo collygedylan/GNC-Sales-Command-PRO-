@@ -32,6 +32,7 @@ export function parseProductionRelease(data) {
   if(release.host!=='agmetricapp.com' || release.project!=='kzrnyjsosryejjejliii' ||
       release.api!=='prod-app-api' || !oid(source) || !oid(release.pagesTree) ||
       (release.engineCommit !== undefined && release.engineCommit !== source) ||
+      (release.qualificationCommit !== undefined && !oid(release.qualificationCommit)) ||
       !/^[a-f0-9]{64}$/.test(release.sealSha256) || !/^3\.\d+\.\d+$/.test(release.version))
     throw Error('Invalid production handoff receipt');
   return {...release,engineSourceCommit:source};
@@ -77,10 +78,30 @@ async function readStagedBinding(pages,release) {
 async function producingCheckout(sourceRoot,release) {
   const common=await git(sourceRoot,'rev-parse','--path-format=absolute','--git-common-dir');
   const engine=await realpath(process.env.AGMETRIC_RELEASE_SOURCE || path.resolve(common,'../../worktrees/prod-app-phase2'));
-  if(await git(engine,'rev-parse','HEAD^{commit}')!==release.engineSourceCommit) throw Error('Qualified engine checkout mismatch');
+  const checkout=release.qualificationCommit ?? release.engineSourceCommit;
+  if(await git(engine,'rev-parse','HEAD^{commit}')!==checkout) throw Error('Qualified engine checkout mismatch');
   const dirty=await git(engine,'status','--porcelain','--untracked-files=all');
   if(dirty) throw Error('Qualified engine checkout has uncommitted inputs');
+  if(checkout!==release.engineSourceCommit) await verifyTestOnlyQualification(engine,release.engineSourceCommit,checkout);
   return engine;
+}
+
+async function sealedProducerCheckout(engine,release) {
+  if(!release.qualificationCommit || release.qualificationCommit===release.engineSourceCommit) return engine;
+  const producer=await realpath(process.env.AGMETRIC_SEALED_SOURCE || '');
+  const revision=await git(producer,'rev-parse','HEAD^{commit}');
+  if(revision!==release.engineSourceCommit || await git(producer,'status','--porcelain','--untracked-files=all')) {
+    throw Error('Exact clean sealed producer checkout is required');
+  }
+  return producer;
+}
+
+export async function verifyTestOnlyQualification(engine,source,checkout) {
+  if(!oid(source) || !oid(checkout)) throw Error('Exact source and qualification commits are required');
+  await git(engine,'merge-base','--is-ancestor',source,checkout);
+  const paths=await git(engine,'diff','--no-renames','--name-only','-z',source,checkout,'--');
+  const files=paths.split('\0').filter(Boolean);
+  if(!files.length || files.some(file=>!file.startsWith('tests/'))) throw Error('Qualification must change only tests');
 }
 
 async function verifySealFiles(pages,tree,seal) {
@@ -104,9 +125,9 @@ async function verifySealFiles(pages,tree,seal) {
 const proofMac=(key,identity)=>createHmac('sha256',key).update(identity).digest();
 const proofFile='agmetric-pages-proof.json';
 
-async function pagesProofIdentity(engine,binding,release) {
+async function pagesProofIdentity(engine,producer,binding,release) {
   const guard=await readFile(fileURLToPath(import.meta.url));
-  return JSON.stringify({engine,release,head:binding.head,gitDir:binding.gitDir,guard:sha(guard)});
+  return JSON.stringify({engine,producer,release,head:binding.head,gitDir:binding.gitDir,guard:sha(guard)});
 }
 
 async function pagesProofKey(gitDir,create=false) {
@@ -130,7 +151,8 @@ export function assertPagesProof(key,identity,proof) {
 
 export async function verifyStagedProduction(sourceRoot,pages,release) {
   const [binding,engine]=await Promise.all([readStagedBinding(pages,release),producingCheckout(sourceRoot,release)]);
-  const identity=await pagesProofIdentity(engine,binding,release);
+  const producer=await sealedProducerCheckout(engine,release);
+  const identity=await pagesProofIdentity(engine,producer,binding,release);
   const [key,raw]=await Promise.all([
     pagesProofKey(binding.gitDir),readFile(path.join(binding.gitDir,proofFile),'utf8'),
   ]).catch(error=>{
@@ -142,19 +164,48 @@ export async function verifyStagedProduction(sourceRoot,pages,release) {
 
 async function preparePagesProof(sourceRoot,pages,release) {
   const [binding,engine]=await Promise.all([readStagedBinding(pages,release),producingCheckout(sourceRoot,release)]);
-  const identity=await pagesProofIdentity(engine,binding,release);
+  const producer=await sealedProducerCheckout(engine,release);
+  const identity=await pagesProofIdentity(engine,producer,binding,release);
   await verifySealFiles(pages,binding.tree,binding.seal);
   const source=await run(process.execPath,['scripts/fast-regression-lock.mjs'],command(engine));
-  const artifact=await run(process.execPath,['scripts/fast-regression-lock.mjs','--pages-artifact-only',pages],command(engine));
+  const artifact=await run(process.execPath,['scripts/fast-regression-lock.mjs','--pages-artifact-only',pages],command(producer));
   if(!source.stdout.includes('FAST REGRESSION LOCK PASS') || !artifact.stdout.includes('FAST REGRESSION LOCK PASS')) {
     throw Error('Producer regression locks did not confirm source and staged artifact');
   }
+  const browser=command(engine);
+  browser.env.AGMETRIC_GEOMETRY_SITE=pages;
+  delete browser.env.AGMETRIC_GEOMETRY_REVISION;
+  if(!oid(release.rollbackMainCommit)) throw Error('Exact prior public release commit required');
+  const rollback=await git(sourceRoot,'show',release.rollbackMainCommit+':'+releasePath);
+  browser.env.AGMETRIC_PREVIOUS_ENGINE=parseProductionRelease(rollback).engineSourceCommit;
+  await runBlockingBrowserGate(browser);
+  await verifySealFiles(pages,binding.tree,binding.seal);
   const after=await readStagedBinding(pages,release);
   const confirmedEngine=await producingCheckout(sourceRoot,release);
-  if(await pagesProofIdentity(confirmedEngine,after,release)!==identity) throw Error('Pages inputs changed during qualification');
+  const confirmedProducer=await sealedProducerCheckout(confirmedEngine,release);
+  if(await pagesProofIdentity(confirmedEngine,confirmedProducer,after,release)!==identity) throw Error('Pages inputs changed during qualification');
   const key=await pagesProofKey(binding.gitDir,true);
   await writeFile(path.join(binding.gitDir,proofFile),JSON.stringify({mac:proofMac(key,identity).toString('hex')}));
   process.stdout.write(source.stdout+artifact.stdout);
+}
+
+async function runBlockingBrowserGate(options) {
+  const started=performance.now();
+  const output=await run(process.execPath,['tests/agmetric-all-views-ui-lock.browser.mjs'],{
+    ...options,timeout:59500
+  }).catch(error=>{
+    process.stdout.write(error.stdout || '');
+    throw Error(error.killed ? 'Chromium release gate exceeded its time limit' : 'Chromium release gate failed: '+error.stderr);
+  });
+  process.stdout.write(output.stdout);
+  const receipt=JSON.parse(output.stdout.trim().split('\n').at(-1)).chromiumBudget;
+  assertChromiumBudget(receipt,performance.now()-started);
+}
+
+export function assertChromiumBudget(receipt,elapsed) {
+  if(!Number.isSafeInteger(receipt?.peakBytes) || receipt.peakBytes<=0 || receipt.peakBytes>=500000000 ||
+    !Number.isSafeInteger(receipt?.elapsedMs) || receipt.elapsedMs<=0 || receipt.elapsedMs>=60000 ||
+    !Number.isFinite(elapsed) || elapsed<=0 || elapsed>=60000) throw Error('Chromium release budget was not confirmed');
 }
 
 if(process.argv[1] && fileURLToPath(import.meta.url)===path.resolve(process.argv[1])) {

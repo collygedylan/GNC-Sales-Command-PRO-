@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {verifyPublicRelease} from '../scripts/finalize-agmetric-promotion.mjs';
+import {verifyTestOnlyQualification} from '../scripts/verify-agmetric-promotion.mjs';
 
 function git(repo,...args) {
   const env = {...process.env,GIT_AUTHOR_DATE:'2026-01-01T00:00:00Z',GIT_COMMITTER_DATE:'2026-01-01T00:00:00Z'};
@@ -86,4 +87,19 @@ test('malformed engine provenance and superseded main fail before finalization',
   const tip = ledgerCommit(repo,{...record,engineSourceCommit:'origin/main'},baseMain);
   await assert.rejects(verifyPublicRelease(repo,tip),/Invalid production handoff/);
   await assert.rejects(verifyPublicRelease(repo,baseMain),/RELEASE_MAIN_SUPERSEDED/);
+});
+
+test('a qualification commit can advance the harness without changing sealed source',async t => {
+  const {repo,baseMain}=fixture(t);
+  git(repo,'read-tree',baseMain);
+  mkdirSync(path.join(repo,'tests'),{recursive:true});
+  writeFileSync(path.join(repo,'tests','geometry.mjs'),'export const geometry = true;\n');
+  git(repo,'add','tests');
+  const qualified=commit(repo,'Scoped browser qualification',baseMain);
+  await verifyTestOnlyQualification(repo,baseMain,qualified);
+  await assert.rejects(verifyTestOnlyQualification(repo,qualified,baseMain));
+  writeFileSync(path.join(repo,'index.html'),'<title>changed</title>');
+  git(repo,'add','index.html');
+  const changed=commit(repo,'Different runtime bytes',qualified);
+  await assert.rejects(verifyTestOnlyQualification(repo,baseMain,changed),/only tests/);
 });

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
 import test from 'node:test';
-import {assertPagesProof,checkProductionBinding} from '../scripts/verify-agmetric-promotion.mjs';
+import {assertChromiumBudget,assertPagesProof,checkProductionBinding} from '../scripts/verify-agmetric-promotion.mjs';
+
+test('Pages qualification requires a measured receipt below both browser budgets', () => {
+  const receipt={elapsedMs:58000,peakBytes:499000000};
+  assert.doesNotThrow(()=>assertChromiumBudget(receipt,59000));
+  for(const rejected of [null,{}, {...receipt,peakBytes:500000000},{...receipt,elapsedMs:60000}]) {
+    assert.throws(()=>assertChromiumBudget(rejected,59000),/budget was not confirmed/);
+  }
+  assert.throws(()=>assertChromiumBudget(receipt,60000),/budget was not confirmed/);
+});
 
 test('promotion binds the exact source, Git tree, manifest, hosting domain and release',()=>{
   const commit='1'.repeat(40),tree='2'.repeat(40);
