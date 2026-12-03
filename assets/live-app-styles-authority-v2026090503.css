@@ -220,7 +220,7 @@ html body #sync-status-text,html body #global-sync-status{white-space:normal!imp
     flex: 1 1 0 !important;
     min-height: 0 !important;
     height: auto !important;
-    overflow: hidden !important;
+    overflow: hidden auto !important;
   }
   html body.current-view-docks.agdata-pinned-results #app-wrapper #main-scroll-area {
     position: relative !important;

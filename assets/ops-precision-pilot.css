@@ -4440,7 +4440,7 @@ body.ops-precision-pilot #view-tasks .task-controls-sticky > :not(.hidden) > * {
 }
 
 body.ops-precision-pilot.current-view-chat #main-scroll-area {
-  overflow: hidden !important;
+  overflow: hidden auto !important;
   padding-bottom: 0 !important;
 }
 
@@ -4552,7 +4552,7 @@ body.ops-precision-pilot[data-ops-theme="dark"] {
 }
 
 body.ops-precision-pilot.current-view-chat.chat-conversation-open #main-scroll-area {
-  overflow: hidden !important;
+  overflow: hidden auto !important;
   overscroll-behavior: none !important;
   padding-top: 12px !important;
   padding-bottom: 12px !important;
@@ -4571,13 +4571,13 @@ body.ops-precision-pilot.current-view-chat.chat-conversation-open #chat-content 
 body.ops-precision-pilot.current-view-chat.chat-conversation-open #view-wrapper {
   width: min(100%, 1180px) !important;
   max-width: 1180px !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot.current-view-chat.chat-conversation-open #view-chat:not(.hidden) {
   display: flex !important;
   flex-direction: column !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot.current-view-chat.chat-conversation-open #chat-content {
@@ -5072,7 +5072,7 @@ body.ops-precision-pilot.current-view-chat.chat-conversation-open.keyboard-open 
   inset: var(--app-top-chrome-height, 0px) 0 0 !important;
   height: auto !important;
   padding: 0 !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot.current-view-chat.chat-conversation-open.keyboard-open .chat-thread-composer {
@@ -5685,7 +5685,7 @@ body.ops-precision-pilot #home-dashboard-grid .home-module-tile.hidden { display
 body.ops-precision-pilot .workflow-control-rail,
 body.ops-precision-pilot .docks-filter-row,
 body.ops-precision-pilot #view-tasks .task-controls-sticky { display: flex !important; flex-flow: row nowrap !important; overflow-x: auto !important; }
-body.ops-precision-pilot.current-view-chat #main-scroll-area { overflow: hidden !important; padding-bottom: 0 !important; }
+body.ops-precision-pilot.current-view-chat #main-scroll-area { overflow: hidden auto !important; padding-bottom: 0 !important; }
 body.ops-precision-pilot.current-view-chat :is(#view-wrapper, #view-chat, #chat-content) { height: var(--ops-content-available-height, calc(100dvh - var(--footer-nav-reserve, 0px))) !important; max-height: var(--ops-content-available-height, calc(100dvh - var(--footer-nav-reserve, 0px))) !important; min-height: 0 !important; }
 body.ops-precision-pilot.current-view-chat :is(.chat-thread-shell, .android-chat-shell) { display: grid !important; grid-template-rows: auto minmax(0, 1fr) auto !important; height: 100% !important; max-height: 100% !important; min-height: 0 !important; }
 body.ops-precision-pilot.current-view-chat #chat-message-list { min-height: 0 !important; overflow-y: auto !important; }
@@ -5970,7 +5970,7 @@ body.ops-precision-pilot.current-view-chat #main-scroll-area {
   display: block !important;
   height: var(--ops-content-available-height, calc(100dvh - var(--footer-nav-reserve, 0px))) !important;
   max-height: var(--ops-content-available-height, calc(100dvh - var(--footer-nav-reserve, 0px))) !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
   padding: 0 !important;
 }
 
@@ -5978,7 +5978,7 @@ body.ops-precision-pilot.current-view-chat #view-wrapper {
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot.current-view-chat #view-chat:not(.hidden) {
@@ -5987,7 +5987,7 @@ body.ops-precision-pilot.current-view-chat #view-chat:not(.hidden) {
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot.current-view-chat #view-chat.chat-thread-active {
@@ -6484,7 +6484,7 @@ body.ops-precision-pilot #view-detail.detail-request-mode:not(.hidden) {
   min-width: 0 !important;
   min-height: 0 !important;
   max-width: min(100%, 1500px) !important;
-  overflow: hidden !important;
+  overflow: hidden auto !important;
 }
 
 body.ops-precision-pilot #view-detail.detail-request-mode #det-request-content:not(.hidden) {
@@ -7703,7 +7703,7 @@ body.ops-precision-pilot #view-detail.detail-request-mode.detail-item-inquiry-mo
 }
 
 body.ops-precision-pilot:has(#view-detail.detail-item-inquiry-mode:not(.hidden)) #main-scroll-area {
-  overflow: hidden !important;
+  overflow: hidden auto !important;
   padding-bottom: calc(4px + env(safe-area-inset-bottom)) !important;
   scroll-padding-bottom: calc(4px + env(safe-area-inset-bottom)) !important;
 }
@@ -7787,7 +7787,7 @@ html.outdoor-mode body.ops-precision-pilot #item-inquiry-panel :is(
   body.ops-precision-pilot #view-detail.detail-request-mode:has(#det-item-inquiry-content:not(.hidden)) {
     grid-template-rows: auto minmax(0, 1fr) !important;
     gap: 4px !important;
-    overflow: hidden !important;
+    overflow: hidden auto !important;
   }
 
   body.ops-precision-pilot #view-detail.detail-request-mode:has(#det-item-inquiry-content:not(.hidden)) #det-tabs-container {

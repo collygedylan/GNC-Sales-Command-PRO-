@@ -30,8 +30,16 @@ function attachTrackedScrollRestore(options, viewId, renderKey) {
     if (typeof afterRender !== 'function' && top === null && !reset) return;
     const callbacks = typeof afterRender === 'function' ? [afterRender] : [];
     if (top !== null) callbacks.push(() => schedulePostRenderMainAreaScrollRestore(viewId,key,top));
-    else if (reset) callbacks.push(() => schedulePostRenderMainAreaTopReset(viewId,key));
+    else if (reset) callbacks.push(trackedTopReset(viewId,key));
     options.afterRender = () => callbacks.forEach(runTrackedNavigationCallback);
+}
+
+function trackedTopReset(viewId,key) {
+    if (viewId !== 'request' || !key.startsWith('request-tab:')) return () => schedulePostRenderMainAreaTopReset(viewId,key);
+    const scrollAtNavigation = lastScrollAt;
+    return () => {
+        if (lastScrollAt === scrollAtNavigation) schedulePostRenderMainAreaScrollRestore(viewId,key,0);
+    };
 }
 
 function runTrackedNavigationCallback(callback) {

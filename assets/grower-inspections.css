@@ -117,7 +117,7 @@ body.viewport-compact .grower-inspection-actions button { min-height:38px; paddi
 .production-entry-proxy { display: none; }
 
 body.current-view-grower-inspections:has([data-production-hub]:not([hidden], [hidden] *, .hidden *)) #main-scroll-area {
-    overflow: hidden !important;
+    overflow: hidden auto !important;
     padding: 0 0 max(64px, var(--bottom-nav-height, 0px), var(--mobile-bottom-nav-height, 0px)) !important;
 }
 body.current-view-grower-inspections:has([data-production-hub]:not([hidden], [hidden] *, .hidden *))

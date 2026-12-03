@@ -22,7 +22,7 @@
 .agdata-user-access__inherited{background:var(--uac-muted);border-radius:8px;color:var(--uac-subtle);font-size:.88rem;margin:12px 0;padding:10px}
 @media(max-width:760px){.agdata-user-access__grid{grid-template-columns:minmax(0,1fr)}.agdata-user-access__heading{align-items:flex-start;flex-direction:column}.agdata-user-access__heading button{width:100%}.agdata-user-access__permission select{max-width:52%}}
 
-html body.current-view-managers #app-wrapper #main-scroll-area:has(.agdata-access-workspace),html body.current-view-managers #app-wrapper #view-wrapper:has(.agdata-access-workspace){overflow:hidden!important}
+html body.current-view-managers #app-wrapper #main-scroll-area:has(.agdata-access-workspace),html body.current-view-managers #app-wrapper #view-wrapper:has(.agdata-access-workspace){overflow:hidden auto!important}
 .agdata-user-access.agdata-access-workspace{height:calc(100dvh - 240px);min-height:0;display:flex;flex-direction:column;overflow:hidden;gap:8px}
 .agdata-access-controls{flex:0 0 auto;z-index:30;display:grid;gap:6px;background:#0b2417;padding:8px;border:1px solid #287f64;border-radius:12px}
 .agdata-access-modes,.agdata-access-categories,.agdata-access-pickers{display:flex;gap:6px;flex-wrap:wrap;align-items:center}

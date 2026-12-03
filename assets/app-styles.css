@@ -1890,7 +1890,7 @@ html body #docks-content .app-smart-card.app-operational-planstart-card.app-card
 html body.agdata-pinned-results #app-wrapper {
   display:flex!important; flex-direction:column!important;
   height:var(--mobile-visible-height,100vh)!important; min-height:0!important;
-  max-height:var(--mobile-visible-height,100vh)!important; overflow:hidden!important;
+  max-height:var(--mobile-visible-height,100vh)!important; overflow:hidden auto!important;
 }
 @supports (height:100dvh) {
   html body.agdata-pinned-results #app-wrapper { height:100dvh!important; max-height:100dvh!important; }
@@ -1903,12 +1903,12 @@ html body.agdata-pinned-results #app-wrapper #main-scroll-area,
 html body.agdata-pinned-results #app-wrapper #view-wrapper {
   display:flex!important; flex-direction:column!important; flex:1 1 0%!important;
   min-height:0!important; height:auto!important; max-height:100%!important;
-  overflow:hidden!important; margin:0!important; padding:0!important;
+  overflow:hidden auto!important; margin:0!important; padding:0!important;
 }
 html body.agdata-pinned-results #app-wrapper .agdata-pinned-view:not(.hidden):not([hidden]) {
   display:flex!important; flex-direction:column!important; flex:1 1 0%!important;
   min-height:0!important; height:auto!important; max-height:100%!important;
-  overflow:hidden!important; padding:6px 8px 0!important; margin:0!important;
+  overflow:hidden auto!important; padding:6px 8px 0!important; margin:0!important;
   --freeze-panel-offset:0px; --fixed-filter-space:0px; --task-filter-fixed-space:0px;
 }
 html body.agdata-pinned-results #app-wrapper .agdata-pinned-view > :not(.agdata-results-scroll):not(.agdata-results-host):not(.agdata-results-bridge) { flex:0 0 auto!important; }
@@ -2095,8 +2095,8 @@ html body #app-wrapper #view-drive #drive-advanced-filters > summary { display:n
 @media (max-width:600px) { html body #app-wrapper #view-drive #drive-mobile-mode { flex:0 1 120px!important; width:120px!important; } }
 @media screen {
  html body.current-view-drive.agdata-pinned-results #app-wrapper :is(#main-scroll-area,#view-wrapper,#view-drive,#drive-content) { height:auto!important; max-height:none!important; min-height:0!important; margin-bottom:0!important; flex:1 1 0%!important; }
- html body.current-view-drive.agdata-pinned-results #app-wrapper #view-wrapper { padding-bottom:0!important; overflow:hidden!important; }
- html body.current-view-drive.agdata-pinned-results #app-wrapper #view-drive { display:flex!important; flex-direction:column!important; padding-bottom:0!important; overflow:hidden!important; }
+ html body.current-view-drive.agdata-pinned-results #app-wrapper #view-wrapper { padding-bottom:0!important; overflow:hidden auto!important; }
+ html body.current-view-drive.agdata-pinned-results #app-wrapper #view-drive { display:flex!important; flex-direction:column!important; padding-bottom:0!important; overflow:hidden auto!important; }
  html body.current-view-drive.agdata-pinned-results #app-wrapper #drive-content { overflow-y:auto!important; padding-bottom:8px!important; }
 }
 

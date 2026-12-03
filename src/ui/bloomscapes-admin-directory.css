@@ -148,3 +148,43 @@
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 [data-bloomscapes-user-directory] [hidden] { display: none !important; }
+
+html[data-agmetric-shadow] body.current-view-managers #main-scroll-area:has(#view-table-management) {
+    display: flex;
+    flex-direction: column;
+}
+html[data-agmetric-shadow] body.current-view-managers #main-scroll-area :is(#view-wrapper, #view-managers, #managers-content):has(#view-table-management),
+html[data-agmetric-shadow] body.current-view-managers #main-scroll-area #view-table-management {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 100% !important;
+}
+html[data-agmetric-shadow] #view-table-management [data-native-farm-workspace]:is([data-selected="company-directory"], [data-selected="user-controls"]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+}
+html[data-agmetric-shadow] #view-table-management :is([data-farm-access-editor], [data-selected="user-controls"] [data-directory-list]) {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+}
+html[data-agmetric-shadow] #view-table-management :is(.farm-directory-scroll, [data-directory-rows]) {
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+}
+html[data-agmetric-shadow] #app-wrapper #view-table-management .table-management-workspace {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+}
+html[data-agmetric-shadow] #view-managers .manager-module-grid {
+    padding-block-start: 4px;
+}

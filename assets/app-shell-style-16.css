@@ -88,8 +88,8 @@
     #bloom-inventory-project-modal .bloom-project-markings [data-marked]{border:1px solid rgba(52,211,153,.4);border-radius:999px;background:#0d2b1c;color:#ecfdf5}
 
 /* Table Management owns one viewport; selectors and filters are outside the row scroll. */
-html body.current-view-managers #app-wrapper :is(#main-scroll-area,#view-wrapper):has(#view-table-management){overflow:hidden!important}
-#view-table-management{height:var(--table-management-height,calc(100vh - var(--header-height,68px) - var(--bottom-nav-height,68px)));max-height:var(--table-management-height,calc(100vh - var(--header-height,68px) - var(--bottom-nav-height,68px)));min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden!important;gap:6px;background:#0b2417!important;color:#ecfdf5!important;border:1px solid #1f5c3a;border-radius:12px;padding:6px;box-sizing:border-box}
+html body.current-view-managers #app-wrapper :is(#main-scroll-area,#view-wrapper):has(#view-table-management){overflow:hidden auto!important}
+#view-table-management{height:var(--table-management-height,calc(100vh - var(--header-height,68px) - var(--bottom-nav-height,68px)));max-height:var(--table-management-height,calc(100vh - var(--header-height,68px) - var(--bottom-nav-height,68px)));min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden auto!important;gap:6px;background:#0b2417!important;color:#ecfdf5!important;border:1px solid #1f5c3a;border-radius:12px;padding:6px;box-sizing:border-box}
 #view-table-management :is(section,header,footer,aside,div,form,details,summary,table,th,td){background-color:#0b2417!important;color:#ecfdf5!important;border-color:rgba(52,211,153,.24)!important}
 #view-table-management :is(input,select,textarea,button){background:#103220!important;color:#ecfdf5!important;border-color:#1f5c3a!important;accent-color:#34d399;color-scheme:dark}
 #view-table-management :is(h2,h3,strong,label,span,p,em,a){color:inherit!important}

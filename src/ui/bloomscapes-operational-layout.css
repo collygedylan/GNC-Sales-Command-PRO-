@@ -364,3 +364,36 @@ body.current-view-production #view-wrapper:has(> #view-production > [data-depart
   margin: 0;
   font-weight: 700;
 }
+
+/* The footer is fixed. Bound the working area above it, including on short screens. */
+html[data-agmetric-shadow] body:not(.current-view-home):not(.current-view-drive) #app-wrapper #main-scroll-area {
+  box-sizing: border-box;
+  min-height: 0 !important;
+  margin-bottom: max(64px, var(--mobile-bottom-nav-height, 0px), var(--bottom-nav-height, 0px)) !important;
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+html[data-agmetric-shadow] body.current-view-request #app-wrapper #main-scroll-area > #view-wrapper {
+  flex: 1 1 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+}
+
+html[data-agmetric-shadow] body.current-view-request #app-wrapper #view-wrapper > #view-request.que-request {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+html[data-agmetric-shadow] body.current-view-request #app-wrapper #view-request #request-content {
+  min-height: 0 !important;
+  padding-block-start: max(.42rem, 8px) !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}

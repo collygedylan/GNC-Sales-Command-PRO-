@@ -68,13 +68,15 @@ html body #app-wrapper #view-request #request-filter-toolbar[data-toolbar-single
 html body #app-wrapper #request-filter-toolbar [hidden]{display:none!important;}
 html body #app-wrapper #global-header-search-row #bloomscapes-farm-selector{border-radius:999px!important;}
 
-html body #app-wrapper #main-scroll-area:has(:is(#view-docks,#view-request):not(.hidden)),
+html:not([data-agmetric-shadow]) body #app-wrapper #main-scroll-area:has(:is(#view-docks,#view-request):not(.hidden)),
 html body #app-wrapper #main-scroll-area:has(#view-wrapper > :not(.hidden) [data-ph-pull-work]) {
   flex:1 1 auto; min-height:0; overflow-y:auto!important; -webkit-overflow-scrolling:touch;
   padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))!important;
 }
-html body #app-wrapper #main-scroll-area #view-wrapper:has(> :is(#view-docks,#view-request):not(.hidden), > :not(.hidden) [data-ph-pull-work]),
-html body #app-wrapper #main-scroll-area #view-wrapper > :is(#view-docks,#view-request,[id^="view-"]:has([data-ph-pull-work])):not(.hidden) {
+html:not([data-agmetric-shadow]) body #app-wrapper #main-scroll-area #view-wrapper:has(> :is(#view-docks,#view-request):not(.hidden)),
+html:not([data-agmetric-shadow]) body #app-wrapper #main-scroll-area #view-wrapper > :is(#view-docks,#view-request):not(.hidden),
+html body #app-wrapper #main-scroll-area #view-wrapper:has(> :not(.hidden) [data-ph-pull-work]),
+html body #app-wrapper #main-scroll-area #view-wrapper > [id^="view-"]:has([data-ph-pull-work]):not(.hidden) {
   flex:1 0 auto!important; height:auto!important; min-height:0!important; max-height:none!important;
   overflow-x:clip!important; overflow-y:visible!important;
 }

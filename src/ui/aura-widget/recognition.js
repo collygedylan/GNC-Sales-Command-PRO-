@@ -1,6 +1,6 @@
-import { createAuraVoiceSession } from "../../../services/auraVoiceService.js?v=AgData%20v3.1.95";
-import { parseAuraIntent } from "../../../utils/auraIntentParser.js?v=AgData%20v3.1.95";
-import { acceptsAuraFollowUp, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.95";
+import { createAuraVoiceSession } from "../../../services/auraVoiceService.js?v=AgData%20v3.1.96";
+import { parseAuraIntent } from "../../../utils/auraIntentParser.js?v=AgData%20v3.1.96";
+import { acceptsAuraFollowUp, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.96";
 
 function joinedResults(results) {
   const spans = [];

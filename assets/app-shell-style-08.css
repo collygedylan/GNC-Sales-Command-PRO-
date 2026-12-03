@@ -993,7 +993,7 @@
             max-width:100vw !important;
             height:var(--app-height,100vh) !important;
             min-height:var(--app-height,100vh) !important;
-            overflow:hidden !important;
+            overflow:hidden auto !important;
             overscroll-behavior:none !important;
         }
         body.ios-device.ios-fixed-top-chrome:not(.keyboard-open):not(.detail-field-active):not(.measurement-keyboard-open) #app-top-chrome{
