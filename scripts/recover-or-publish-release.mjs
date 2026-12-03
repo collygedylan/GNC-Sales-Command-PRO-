@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
+import {finalizePublicPromotion} from './finalize-agmetric-promotion.mjs';
 import { classifyReleasePaths, changedReleasePaths } from './release-scope.mjs';
 
 const workflow='pages-static.yml';
@@ -105,4 +106,14 @@ async function run(){
       const settings=await settingsClient(root);try{await finalizeVerifiedRelease({version,sha,runId:run.id,liveCommit:live.commit,updateSetting:settings.update,verifySetting:settings.read,saveState:async data=>{let browser;try{const receipt=JSON.parse(fs.readFileSync(path.join(evidence,'table-management-browser-proof.json'),'utf8'));if(receipt.release===version&&receipt.pass)browser=receipt;}catch{}writeReleaseState(root,releaseStateLines({...data,browser}));await fs.promises.writeFile(path.join(evidence,'verified-release-publication.json'),JSON.stringify({...data,verifiedAt:new Date().toISOString()},null,2)+'\n');}});}finally{await settings.close();}}
   });console.log(JSON.stringify({published:true,...outcome}));
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){try{await run();}catch(error){console.error(JSON.stringify({published:false,error:String(error.message||'').startsWith('RELEASE_')?error.message:error.code||'RELEASE_PUBLICATION_FAILED'}));process.exitCode=1;}}
+async function runReleaseCommand() {
+  const root=process.cwd();
+  if(!fs.existsSync(path.join(root,'deployments/agmetric-production.json'))) return run();
+  if(process.argv.slice(2).some(arg=>arg!=='--no-push')) return run();
+  const expected=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  const receipt=await finalizePublicPromotion(root,expected,process.env.RELEASE_EVIDENCE_DIR ||
+    (process.platform==='win32'?'G:/My Drive/GNC/AgData/Release Evidence':process.env.RUNNER_TEMP || root));
+  process.stdout.write(JSON.stringify(receipt)+'\n');
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){try{await runReleaseCommand();}catch(error){console.error(JSON.stringify({published:false,error:String(error.message||'').startsWith('RELEASE_')?error.message:error.code||'RELEASE_PUBLICATION_FAILED'}));process.exitCode=1;}}

@@ -23,19 +23,26 @@ export async function readProductionRelease(sourceRoot=root) {
     return null;
   });
   if(data===null) return null;
+  return parseProductionRelease(data);
+}
+
+export function parseProductionRelease(data) {
   const release=JSON.parse(data);
+  const source=release.engineSourceCommit ?? release.engineCommit;
   if(release.host!=='agmetricapp.com' || release.project!=='kzrnyjsosryejjejliii' ||
-      release.api!=='prod-app-api' || !oid(release.engineCommit) || !oid(release.pagesTree) ||
+      release.api!=='prod-app-api' || !oid(source) || !oid(release.pagesTree) ||
+      (release.engineCommit !== undefined && release.engineCommit !== source) ||
       !/^[a-f0-9]{64}$/.test(release.sealSha256) || !/^3\.\d+\.\d+$/.test(release.version))
     throw Error('Invalid production handoff receipt');
-  return release;
+  return {...release,engineSourceCommit:source};
 }
 
 export function checkProductionBinding(release,tree,seal,version,cname) {
   const meta=JSON.parse(seal);
-  if(tree!==release.pagesTree || sha(seal)!==release.sealSha256 || meta.commit!==release.engineCommit ||
+  if(tree!==release.pagesTree || sha(seal)!==release.sealSha256 || meta.commit!==release.engineSourceCommit ||
     meta.schemaVersion!=='gnc-release-artifact-v1' || !meta.sourceInputs?.sha256 || meta.release!=='AgData v'+release.version ||
-    version.commit!==release.engineCommit || version.version!==release.version || cname.trim()!==release.host)
+    version.commit!==release.engineSourceCommit || version.version!==release.version || cname.trim()!==release.host ||
+    (release.release !== undefined && version.release!==release.release))
     throw Error('Published tree, source revision, release seal or hostname differs from the qualified candidate');
 }
 
@@ -70,7 +77,7 @@ async function readStagedBinding(pages,release) {
 async function producingCheckout(sourceRoot,release) {
   const common=await git(sourceRoot,'rev-parse','--path-format=absolute','--git-common-dir');
   const engine=await realpath(process.env.AGMETRIC_RELEASE_SOURCE || path.resolve(common,'../../worktrees/prod-app-phase2'));
-  if(await git(engine,'rev-parse','HEAD')!==release.engineCommit) throw Error('Qualified engine checkout mismatch');
+  if(await git(engine,'rev-parse','HEAD^{commit}')!==release.engineSourceCommit) throw Error('Qualified engine checkout mismatch');
   const dirty=await git(engine,'status','--porcelain','--untracked-files=all');
   if(dirty) throw Error('Qualified engine checkout has uncommitted inputs');
   return engine;

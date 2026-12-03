@@ -25,17 +25,24 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
+        if: hashFiles('deployments/agmetric-production.json') == ''
       - name: Recover unpublished frontend and reconcile verified release state
+        if: hashFiles('deployments/agmetric-production.json') == ''
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCTION_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           PRODUCTION_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RELEASE_EVIDENCE_DIR: ${{ runner.temp }}/release-evidence
         run: node scripts/recover-or-publish-release.mjs --no-push
+      - name: Verify public Pages promotion and static rollback
+        if: hashFiles('deployments/agmetric-production.json') != ''
+        env:
+          RELEASE_EVIDENCE_DIR: ${{ runner.temp }}/release-evidence
+        run: node scripts/finalize-agmetric-promotion.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: release-state-${{ github.event.workflow_run.head_sha }}
-          path: .gnc-local/latest-state.md
+          path: ${{ hashFiles('deployments/agmetric-production.json') != '' && format('{0}/release-evidence/agmetric-finalizer.json', runner.temp) || '.gnc-local/latest-state.md' }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
