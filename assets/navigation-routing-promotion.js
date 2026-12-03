@@ -67,17 +67,30 @@ function promoteNavigationDisplayAfterAccess() {
 }
 
 const HOME_GROWER_VIEW = 'grower-inspections';
+const HOME_GROWER_HASH = '#view-' + HOME_GROWER_VIEW;
+const HOME_GROWER_USERS = new Set([
+    'dylan_collyge', 'matt_stubblefield', 'matt_stubblefiled', 'jason_brown', 'libby_armstrong'
+]);
 
 function homeGrowerScope() {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow') || !nativeAuthSessionActive
         || window.__agdataSessionBoundary || nativeAuthProfile?.username !== currentUser
-        || borrowedHelpPreview() || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return '';
+        || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return '';
     const identity = getNavigationVisibilityIdentity();
-    return identity ? JSON.stringify([identity.id,identity.username,getBloomscapesFarm()]) : '';
+    if (!identity) return '';
+    const preview = borrowedHelpPreview();
+    const username = normalizeNavigationVisibilityUsername(preview ? preview.username : identity.username);
+    if (!HOME_GROWER_USERS.has(username)) return '';
+    return JSON.stringify([identity.id,identity.username,username,getBloomscapesFarm()]);
 }
 
 function getMountedProductionHost(root) {
     return root?.querySelector(':scope > agmetric-grower-tab[data-grower-host]');
+}
+
+/** @returns {boolean} Whether the effective account can use the Home Production route. */
+function canEnterHomeGrowerRoute() {
+    return Boolean(homeGrowerScope());
 }
 
 /** @returns {HTMLButtonElement|null} The Grower entry confirmed by the existing inspection permission read. */
@@ -97,7 +110,7 @@ async function openHomeGrowerInspections() {
     tile.disabled = true;
     try {
         await entry.onclick();
-        if (getCurrentVisibleViewId() !== 'home' || !getHomeGrowerEntry()) return;
+        if (getCurrentVisibleViewId() !== 'home' || getHomeGrowerEntry() !== entry) return;
         if (!root.dataset.growerOpen) return;
         switchView(HOME_GROWER_VIEW);
         if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) {
@@ -109,9 +122,38 @@ async function openHomeGrowerInspections() {
     }
 }
 
+function handleHomeGrowerHash() {
+    if (location.hash !== HOME_GROWER_HASH || !getNavigationVisibilityIdentity()) return;
+    if (!canEnterHomeGrowerRoute()) {
+        history.replaceState(history.state, '', '#view-home');
+        if (getCurrentVisibleViewId() !== 'home') switchView('home');
+        return;
+    }
+    const view = getCurrentVisibleViewId();
+    if (view === HOME_GROWER_VIEW) return;
+    if (view !== 'home') { switchView('home'); return; }
+    if (!getHomeGrowerEntry()) return;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    void openHomeGrowerInspections();
+}
+
+/** @param {HTMLElement} grid Home grid. @returns {void} Reconciles a change in the effective account. */
+function refreshHomeGrowerPreview(grid) {
+    if (!document.documentElement.hasAttribute('data-agmetric-shadow')) return;
+    const root = getViewElementById(HOME_GROWER_VIEW);
+    if (root && root.dataset.growerScope !== homeGrowerScope()) {
+        if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) switchView('home');
+        root.remove();
+    }
+    if (grid) prepareHomeGrowerAccess(grid);
+}
+
 /** @param {HTMLElement} grid Home grid. @returns {void} Mounts the current account’s Grower entry. */
 function prepareHomeGrowerAccess(grid) {
-    if (getCurrentVisibleViewId() !== 'home' || !grid.querySelector('#home-tile-grower-inspections')) return;
+    if (!document.documentElement.hasAttribute('data-agmetric-shadow') || getCurrentVisibleViewId() !== 'home'
+        || !grid.querySelector('#home-tile-grower-inspections')) return;
+    window.addEventListener('hashchange', handleHomeGrowerHash);
+    handleHomeGrowerHash();
     const scope = homeGrowerScope();
     const existing = getViewElementById(HOME_GROWER_VIEW);
     if (existing && (existing.dataset.growerScope !== scope || existing.dataset.growerOpen)) existing.remove();
@@ -131,6 +173,7 @@ function prepareHomeGrowerAccess(grid) {
     }).then(() => {
         if (!active()) return;
         syncBloomscapesHomeTileVisibility(grid);
+        handleHomeGrowerHash();
     }).catch(() => {
         if (!active()) return;
         root.remove();

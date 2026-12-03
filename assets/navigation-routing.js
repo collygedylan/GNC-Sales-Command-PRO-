@@ -51,9 +51,7 @@ function mountPrimaryNavigation(context) {
         updateFooterNavState(nextViewId);
         if (nextViewId === 'docks' && !isBloomscapesDriveTour()) mountDocksFilterDisclosure(targetView);
     }
-    if (window.__gncOpsPilot && typeof window.__gncOpsPilot.setActiveView === 'function') {
-        window.__gncOpsPilot.setActiveView(nextViewId);
-    }
+    if (typeof window.__gncOpsPilot?.setActiveView === 'function') window.__gncOpsPilot.setActiveView(nextViewId);
     if (nextViewId === 'home') scheduleHomeDashboardFitSettle('view-switch-home');
     if (currentViewId && currentViewId !== nextViewId) {
         cancelScheduledViewRenderWork(currentViewId);

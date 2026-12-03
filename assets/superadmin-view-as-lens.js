@@ -328,6 +328,7 @@ function applySuperAdminLens(state,profile) {
     if (salesRepOperationalRouteDenied(view) || view === 'detail' && isBloomscapesDriveTour()) switchView('home');
     const shippingTransition = routeSuperAdminShippingLens(state,previous,view);
     const grid = document.getElementById('home-dashboard-grid');
+    refreshHomeGrowerPreview(grid);
     if (!shippingTransition) {
         syncBloomscapesHomeTileVisibility(grid);
         updateFooterNavState();
