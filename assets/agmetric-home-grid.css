@@ -1,0 +1,32 @@
+html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home:not(.hidden) {
+  padding: 0 !important;
+}
+
+html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #main-scroll-area {
+  padding: 0 !important;
+}
+
+html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
+  box-sizing: border-box;
+  height: var(--home-stage-height, 100%) !important;
+  max-height: none !important;
+  flex: none !important;
+  overflow-y: auto !important;
+  grid-template-columns: repeat(var(--home-tracks, 2), minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(var(--home-rows, 1), minmax(0, 1fr)) !important;
+  padding: 0 !important;
+}
+
+html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] > .home-module-tile {
+  grid-column: span var(--home-span, 1) !important;
+  min-width: 0 !important;
+}
+
+@media (max-width: 899px) {
+  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
+    grid-template-rows: repeat(var(--home-rows, 1), minmax(68px, 1fr)) !important;
+  }
+}
