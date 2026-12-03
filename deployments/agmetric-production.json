@@ -2,11 +2,11 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "9dc0ce881f52974f728fdfeead9f088595a185bb",
-  "rollbackMainCommit": "365f7a0e027739e5f6bfb515fef1873dd33e23c3",
-  "liveBaseCommit": "775ee46db3645a08482f4faefb826ddb7327a3b2",
-  "version": "3.1.92",
-  "pagesTree": "7c700d7418e8b6d5288af3ef5bd77868d1541dfa",
-  "sealSha256": "049dabc3bd93c23edafc13440646a47e151953f956e5ad38f7049ed684ac4a5b",
-  "release": "AgMetric V1.01.005"
+  "engineSourceCommit": "e1759a4d51936f59ba7339517c7309bdb1f8165c",
+  "rollbackMainCommit": "e7e5a4b3462203ba697d1a0189e4bb44d06ee86e",
+  "liveBaseCommit": "71998c66c49c04c47618775fe4c447478275a3ec",
+  "version": "3.1.93",
+  "pagesTree": "645d352e4db16b957f79e461c0971947460a7d66",
+  "sealSha256": "cf61cbfb365389788cb445970821949d069555ff9119386940f819ab65cdc712",
+  "release": "AgMetric V1.01.006"
 }
