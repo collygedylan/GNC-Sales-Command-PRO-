@@ -1147,9 +1147,13 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
 
   // src/views/drive/drive-report-selection.js
   var customPrefix = "custom:";
+  var legacyCropRoll = /^\s*crop[\s_-]+roll(?:\b|_)/i;
   var rowId = (row) => String(row.UNIQUE_ID ?? row.unique_id ?? "").trim();
   function customReportKey(report) {
     return customPrefix + report.id;
+  }
+  function isVisibleSavedReport(report) {
+    return !legacyCropRoll.test(String(report.name ?? report.report_name ?? ""));
   }
   function driveReportChoices(catalog, reports) {
     return [...catalog.choices, ...reports.map((report) => ({ id: customReportKey(report), label: report.name }))];
@@ -1176,63 +1180,135 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
 
   // src/ui/drive-report-multiselect.js
   var allRows = "All Rows (None)";
-  function option(choice) {
+  var pickers = /* @__PURE__ */ new WeakMap();
+  var template = `
+    <header class="drive-report-modal-header">
+        <div>
+            <div class="drive-report-modal-eyebrow">Drive Mode Filter</div>
+            <h2 id="drive-report-modal-title" tabindex="-1" autofocus>Select Reports</h2>
+        </div>
+        <output data-drive-report-count aria-live="polite"></output>
+    </header>
+    <div class="drive-report-modal-search">
+        <input type="search" class="excel-filter-search" aria-label="Search reports" placeholder="Search reports...">
+    </div>
+    <div role="group" aria-label="Reports" data-drive-report-choices></div>
+    <p data-drive-report-empty hidden>No reports match your search.</p>
+    <footer class="drive-report-modal-footer">
+        <button type="button" data-drive-report-build>Build New</button>
+        <button type="button" data-drive-report-clear>Clear</button>
+        <button type="button" data-drive-report-cancel>Cancel</button>
+        <button type="button" data-drive-report-done>Done</button>
+    </footer>`;
+  function option(choice, checked) {
     const label = document.createElement("label");
     const input = document.createElement("input");
-    input.type = "checkbox";
-    input.value = choice.id;
+    Object.assign(input, { type: "checkbox", value: choice.id, checked });
     label.append(input, choice.label);
     return label;
   }
-  function closePicker(host) {
-    const menu = host.querySelector("[popover]");
-    if (menu.matches(":popover-open")) menu.hidePopover();
+  function searchWords(value2) {
+    return String(value2).toLowerCase().trim().split(/\s+/).filter(Boolean);
   }
-  function positionPicker(trigger, menu) {
-    const box = trigger.getBoundingClientRect();
-    const width = Math.min(Math.max(box.width, 256), innerWidth - 16);
-    menu.style.width = width + "px";
-    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 8)) + "px";
+  function filterChoices(picker) {
+    const words = searchWords(picker.search.value);
+    for (const label of picker.list.children) {
+      const text2 = label.textContent.toLowerCase();
+      label.hidden = !words.every((word) => text2.includes(word));
+    }
+    picker.empty.hidden = Array.from(picker.list.children).some((label) => !label.hidden);
+  }
+  function paintChecklist(picker) {
+    const choices = picker.model.choices;
+    const available = new Set(choices.map((choice) => choice.id));
+    for (const key of picker.draft) {
+      if (!available.has(key)) picker.draft.delete(key);
+    }
+    const signature = JSON.stringify(choices.map(({ id, label }) => [id, label]));
+    if (signature !== picker.list.dataset.signature) {
+      picker.list.replaceChildren(...choices.map((choice) => option(choice, picker.draft.has(choice.id))));
+      picker.list.dataset.signature = signature;
+    } else {
+      for (const { firstElementChild: input } of picker.list.children) input.checked = picker.draft.has(input.value);
+    }
+    filterChoices(picker);
+    picker.count.textContent = picker.draft.size + " selected";
+  }
+  function openPicker(picker) {
+    if (picker.dialog.open) return;
+    picker.draft = new Set(picker.model.selected);
+    picker.search.value = "";
+    paintChecklist(picker);
+    picker.list.scrollTop = 0;
+    picker.dialog.showModal();
+    picker.trigger.setAttribute("aria-expanded", "true");
+  }
+  function commit(picker, selection) {
+    picker.dialog.close();
+    picker.model.apply(selection);
+  }
+  function bindPicker(picker) {
+    const { dialog, trigger, list, count, search } = picker;
+    trigger.onclick = () => openPicker(picker);
+    search.oninput = () => {
+      list.scrollTop = 0;
+      filterChoices(picker);
+    };
+    list.onchange = ({ target }) => {
+      if (target.checked) picker.draft.add(target.value);
+      else picker.draft.delete(target.value);
+      count.textContent = picker.draft.size + " selected";
+    };
+    dialog.onclose = () => {
+      if (!dialog.open) trigger.setAttribute("aria-expanded", "false");
+    };
+    dialog.querySelector("[data-drive-report-done]").onclick = () => commit(picker, picker.draft);
+    dialog.querySelector("[data-drive-report-clear]").onclick = () => commit(picker, /* @__PURE__ */ new Set());
+    dialog.querySelector("[data-drive-report-cancel]").onclick = () => dialog.close();
+    picker.builder.onclick = () => {
+      dialog.close();
+      picker.model.build?.();
+    };
   }
   function mount(host) {
-    host.innerHTML = '<button type="button" data-drive-report-trigger popovertarget="drive-report-menu" aria-haspopup="dialog" aria-expanded="false"></button><div id="drive-report-menu" class="fixed" popover role="dialog" aria-label="Report filters"><button type="button" data-drive-report-clear>All Rows (None)</button><div role="group" aria-label="Reports" data-drive-report-choices></div><button type="button" data-drive-report-build>Build new report</button></div>';
-    const trigger = host.querySelector("[data-drive-report-trigger]");
-    const menu = host.querySelector("[popover]");
-    menu.addEventListener("toggle", (event) => {
-      const open = event.newState === "open";
-      trigger.setAttribute("aria-expanded", String(open));
-      if (open) positionPicker(trigger, menu);
-    });
-  }
-  function paintChoices(list, choices, selected) {
-    const signature = JSON.stringify(choices.map(({ id, label }) => [id, label]));
-    if (list.dataset.signature !== signature) {
-      list.replaceChildren(...choices.map(option));
-      list.dataset.signature = signature;
-    }
-    for (const input of list.querySelectorAll("input")) input.checked = selected.has(input.value);
-  }
-  function paintDriveReportPicker(host, { choices, selected, toggle, clear, build }) {
-    if (!host.querySelector("[data-drive-report-trigger]")) mount(host);
-    const trigger = host.querySelector("[data-drive-report-trigger]");
-    const labels = new Map(choices.map(({ id, label }) => [id, label]));
-    const active = [...selected].filter((id) => labels.has(id));
-    const suffix = active.length > 1 ? " + " + (active.length - 1) + " more" : "";
-    trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
-    const list = host.querySelector("[data-drive-report-choices]");
-    paintChoices(list, choices, selected);
-    list.onchange = (event) => toggle(event.target.value);
-    host.querySelector("[data-drive-report-clear]").onclick = () => {
-      closePicker(host);
-      clear();
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.driveReportTrigger = "";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.setAttribute("aria-controls", "drive-report-menu");
+    trigger.setAttribute("aria-expanded", "false");
+    const dialog = document.createElement("dialog");
+    dialog.id = "drive-report-menu";
+    dialog.setAttribute("aria-labelledby", "drive-report-modal-title");
+    dialog.innerHTML = template;
+    host.replaceChildren(trigger, dialog);
+    const picker = {
+      trigger,
+      dialog,
+      list: dialog.querySelector("[data-drive-report-choices]"),
+      search: dialog.querySelector("input"),
+      count: dialog.querySelector("[data-drive-report-count]"),
+      empty: dialog.querySelector("[data-drive-report-empty]"),
+      builder: dialog.querySelector("[data-drive-report-build]")
     };
-    const builder = host.querySelector("[data-drive-report-build]");
-    builder.hidden = !build;
-    builder.onclick = build && (() => {
-      closePicker(host);
-      build();
-    });
+    bindPicker(picker);
+    pickers.set(host, picker);
+    return picker;
+  }
+  function paintDriveReportPicker(host, model) {
+    const picker = pickers.get(host) || mount(host);
+    if (picker.dialog.open && picker.model?.owner !== model.owner) picker.dialog.close();
+    picker.model = model;
+    const labels = new Map(model.choices.map(({ id, label }) => [id, label]));
+    const active = [...model.selected].filter((id) => labels.has(id));
+    const suffix = active.length > 1 ? " + " + (active.length - 1) + " more" : "";
+    picker.trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
+    picker.builder.hidden = !model.build;
+    if (picker.dialog.open) paintChecklist(picker);
+  }
+  function closeDriveReportPicker(host) {
+    const dialog = pickers.get(host)?.dialog;
+    if (dialog?.open) dialog.close();
   }
 
   // src/views/drive/drive-report-workspace.js
@@ -1261,14 +1337,14 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       candidate.readAfter = Date.now() + 3e4;
       candidate.pending = this.transport.list().then((reports) => {
         if (!this.current(candidate) || candidate.revision !== revision) return;
-        candidate.reports = reports.filter((report) => validDriveReport(report, this.context.fields));
+        candidate.reports = reports.filter((report) => isVisibleSavedReport(report) && validDriveReport(report, this.context.fields));
         const authorized = new Set(candidate.reports.map(customReportKey));
         for (const key of candidate.selection) {
           if (key.startsWith("custom:") && !authorized.has(key)) candidate.selection.delete(key);
         }
         this.context.refresh();
       }).catch(() => {
-        if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen the Report dropdown to retry shortly.");
+        if (this.current(candidate)) this.context.notice("Saved reports could not be loaded. Reopen Select Reports to retry shortly.");
       }).finally(() => {
         candidate.pending = null;
       });
@@ -1285,7 +1361,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       try {
         const receipt = await this.transport.save(definition, this.context.username());
         if (!this.current(candidate) || !this.canWrite()) return false;
-        candidate.reports = [...candidate.reports.filter((row) => row.id !== receipt.id), receipt];
+        candidate.reports = [...candidate.reports.filter((row) => row.id !== receipt.id), receipt].filter(isVisibleSavedReport);
         if (this.context.isDrive()) this.selectReport(candidate, receipt.id);
         return true;
       } finally {
@@ -1360,11 +1436,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         return chips.length ? card.replace(details, () => details + "<div>" + chips.join("") + "</div>") : card;
       };
     }
-    updateSelection(candidate, key) {
+    updateSelection(candidate, keys = []) {
       if (!this.current(candidate) || !this.context.isDrive()) return;
-      if (!key) candidate.selection.clear();
-      else if (candidate.selection.has(key)) candidate.selection.delete(key);
-      else candidate.selection.add(key);
+      candidate.selection = new Set(keys);
       if (this.context.browse()) this.context.refresh();
       else this.context.openDrive();
     }
@@ -1374,7 +1448,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       const candidate = this.getState();
       const scope = getActiveEvalReportsAccess().scope;
       host.hidden = !candidate.key || activeDriveMode !== "ok" || isBloomscapesDriveTour();
-      if (host.hidden) return;
+      if (host.hidden) return closeDriveReportPicker(host);
       syncDriveBrowseEntry(candidate);
       this.readReports(candidate);
       const catalog = scope === "hidden" ? { choices: [] } : this.context.cropCatalog();
@@ -1384,12 +1458,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         if (!available.has(key) && (scope === "hidden" || key.startsWith("custom:"))) candidate.selection.delete(key);
       }
       host.hidden = !catalog.choices.length && !candidate.reports.length && !this.canWrite();
-      if (host.hidden) return;
+      if (host.hidden) return closeDriveReportPicker(host);
       paintDriveReportPicker(host, {
         choices,
+        owner: candidate,
         selected: candidate.selection,
-        toggle: (key) => this.updateSelection(candidate, key),
-        clear: () => this.updateSelection(candidate),
+        apply: (keys) => this.updateSelection(candidate, keys),
         build: this.canWrite() ? () => this.openEditor(candidate) : null
       });
       if (candidate.dialog?.open) candidate.dialog.refreshPreview();
