@@ -2,12 +2,20 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "375200787faeb10c15af6d377db2fb12122e5f1f",
-  "qualificationCommit": "0e95a3acae95f64aee12d7e1ed71c9c8c57e56eb",
-  "rollbackMainCommit": "c195974501cbc059f0d7e926e0e2fe9f2b19ca4d",
-  "liveBaseCommit": "9a15b82af9b686fb4e33bbfd20aba63a19f06501",
-  "version": "3.1.96",
-  "pagesTree": "2a1ce4dfd852a193d6bfe0ecef7a9c52a06f0a75",
-  "sealSha256": "bfc5a2d7e0a81f1a38bae12160342a0d0fda794d8a539bc8e77c6ef9dbf0b178",
-  "release": "AgMetric V1.01.009"
+  "engineSourceCommit": "d163c5a9db9132ee5b4e8de002fab39b7d5df331",
+  "rollbackMainCommit": "24296adaa3bbf46671c29b13f8375e45cc06f405",
+  "liveBaseCommit": "12117efc45ffe1bbe550fd9968b8d486e5cc4ced",
+  "version": "3.1.97",
+  "pagesTree": "b58c239b2f2d318857eca23ad5b0018014cab01a",
+  "sealSha256": "ed09a450cdedac56ef0b4d2dc9c5faf31058627d8d6cfea5d1dce45777137ed5",
+  "release": "AgMetric V1.01.010",
+  "qualificationCommit": "ed957b19f23b9a788130b12ac2a90f0f2adc16e9",
+  "shippingBaseline": {
+    "release": "AgMetric V1.01.009",
+    "pagesCommit": "12117efc45ffe1bbe550fd9968b8d486e5cc4ced",
+    "listHttp": 200,
+    "observedMs": 12128,
+    "state": "Loading WingDing loads…",
+    "disposition": "pre-existing timeout observed on both releases"
+  }
 }

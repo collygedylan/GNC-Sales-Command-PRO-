@@ -167,13 +167,13 @@ async function preparePagesProof(sourceRoot,pages,release) {
   const producer=await sealedProducerCheckout(engine,release);
   const identity=await pagesProofIdentity(engine,producer,binding,release);
   await verifySealFiles(pages,binding.tree,binding.seal);
-  const source=await run(process.execPath,['scripts/fast-regression-lock.mjs'],command(engine));
+  const source=await run(process.execPath,['scripts/fast-regression-lock.mjs'],command(producer));
   const artifact=await run(process.execPath,['scripts/fast-regression-lock.mjs','--pages-artifact-only',pages],command(producer));
   if(!source.stdout.includes('FAST REGRESSION LOCK PASS') || !artifact.stdout.includes('FAST REGRESSION LOCK PASS')) {
     throw Error('Producer regression locks did not confirm source and staged artifact');
   }
   const browser=command(engine);
-  browser.env.AGMETRIC_GEOMETRY_SITE=pages;
+  browser.env.AGMETRIC_GEOMETRY_SITE=await realpath(pages);
   delete browser.env.AGMETRIC_GEOMETRY_REVISION;
   if(!oid(release.rollbackMainCommit)) throw Error('Exact prior public release commit required');
   const rollback=await git(sourceRoot,'show',release.rollbackMainCommit+':'+releasePath);
@@ -197,9 +197,11 @@ async function runBlockingBrowserGate(options) {
     process.stdout.write(error.stdout || '');
     throw Error(error.killed ? 'Chromium release gate exceeded its time limit' : 'Chromium release gate failed: '+error.stderr);
   });
+  const elapsedMs=Math.round(performance.now()-started);
   process.stdout.write(output.stdout);
   const receipt=JSON.parse(output.stdout.trim().split('\n').at(-1)).chromiumBudget;
-  assertChromiumBudget(receipt,performance.now()-started);
+  assertChromiumBudget(receipt,elapsedMs);
+  process.stdout.write(JSON.stringify({blockingBrowserGate:{elapsedMs,peakBytes:receipt.peakBytes}})+'\n');
 }
 
 export function assertChromiumBudget(receipt,elapsed) {
