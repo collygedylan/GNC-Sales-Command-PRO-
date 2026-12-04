@@ -169,14 +169,30 @@ function openInventoryOfficeView() {
 }
 
 async function refreshInventoryOfficeDirectory(sequence) {
-    try {
-        await ensureAssignableAppUsers();
-        if (isCurrentNavigationTransition(sequence, 'moves')) scheduleMovesRender(true);
-    } catch (error) {
-        if (isCurrentNavigationTransition(sequence, 'moves')) {
-            globalThis.reportHandledRuntimeIssue?.('inventory-office-directory', error.code || 'DIRECTORY_READ_FAILED');
-        }
-    }
+    const owner = getSupabaseReadIdentityScope();
+    await Promise.all([
+        ensureAssignableAppUsers().catch(error => handleInventoryOfficeReadError(error, sequence, owner, true)),
+        refreshAgMetricReclassOfficeHistory().catch(error => handleInventoryOfficeReadError(error, sequence, owner, false))
+    ]);
+    if (isCurrentNavigationTransition(sequence, 'moves')) scheduleMovesRender(true);
+}
+
+function handleInventoryOfficeReadError(error, sequence, owner, directory) {
+    if (!isCurrentNavigationTransition(sequence, 'moves') || owner !== getSupabaseReadIdentityScope()) return;
+    const status = directory ? getProductionLiveSyncCoordinator()?.getStatus() : null;
+    if (isInventoryOfficeDirectoryRefreshPending(error, status, isSupabaseReadTerminalDenial(error))) return;
+    const component = directory ? 'inventory-office-directory' : 'inventory-office-reclass-history';
+    globalThis.reportHandledRuntimeIssue?.(component, error.code || 'READ_FAILED');
+}
+
+/** @param {Error} error Directory read failure.
+ * @param {object|null} status Current coordinator status.
+ * @param {boolean} denied Whether authorization denied the read.
+ * @returns {boolean} The coordinator retained data or is refreshing the directory.
+ */
+function isInventoryOfficeDirectoryRefreshPending(error, status, denied) {
+    return !denied && !status?.authorizationDenied && ['Syncing', 'Available data', 'Published data'].includes(status?.state)
+        && Boolean(status?.message) && error?.message === status.message;
 }
 
 /** @returns {boolean} Whether native navigation policy applies. */

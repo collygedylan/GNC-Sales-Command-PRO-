@@ -65,6 +65,51 @@ function dispatchConfirmedReclassDraft(state, identity, fingerprint, payload, mo
     }
 }
 
+function describeReclassProposal(proposal, sourceLot) {
+    const label = ARGOS_INVENTORY_TRANSACTION_REQUEST_LABELS[proposal.action]
+        || getReclassActionWorkflowV5Config(proposal.action)?.label || proposal.action;
+    if (proposal.splits) {
+        const lotPrefix = String(sourceLot || '').replace(/[.][^.]+$/, '');
+        return label + ': ' + proposal.splits
+            .map(split => split.quantity + ' → Lot ' + lotPrefix + '.' + split.destinationSeason
+                + (split.destinationFields ? describeReclassDestinationFields(split.destinationFields) : '')).join(', ');
+    }
+    if (proposal.action === 'priority_change') return 'Priority Change: PRI ' + (proposal.priority || 'clear');
+    if (proposal.action === 'sheared') return 'Sheared to #: ' + proposal.quantity;
+    return label;
+}
+
+function describeReclassFieldEdit(edit) {
+    const label = edit.field === 'locationnote' ? 'Location Note' : edit.field;
+    return label + ': ' + (edit.expected || 'blank') + ' → ' + (edit.value ?? edit.decision ?? 'blank');
+}
+
+function describeReclassRowChanges(row, holds) {
+    const proposals = row.proposals || [];
+    const changes = proposals.map(proposal => describeReclassProposal(proposal, row.expected.lotcode));
+    const moved = proposals.flatMap(proposal => proposal.splits || []).reduce((sum, split) => sum + Number(split.quantity), 0);
+    if (moved) changes.push('Remaining: ' + (Number(row.expected.ptronhand) - moved));
+    for (const hold of holds) {
+        if (hold.sourceUid !== row.unique_id) continue;
+        const rule = getReclassActionWorkflowV5Config(hold.action);
+        changes.push(rule.label + ': Code ' + rule.code + (hold.reason ? ' — ' + hold.reason : '') + ' (server-authorized scope)');
+    }
+    changes.push(...(row.fieldEdits || []).map(describeReclassFieldEdit));
+    if (row.resolution) changes.push('Review: ' + row.resolution);
+    return changes;
+}
+
+function buildArgosReclassSubmissionSummary(payload = {}) {
+    const holds = payload.transaction?.holdStopProposals || [];
+    return (payload.rowOverlays || []).map(row => {
+        const changes = describeReclassRowChanges(row, holds);
+        if (!changes.length) return '';
+        changes.push('Reclass Explanation: ' + (payload.reclassExplanations?.[row.unique_id] || '(Optional for Admin — not provided)'));
+        const identity = escapeHtml(row.expected.locationcode) + ' · Lot ' + escapeHtml(row.expected.lotcode);
+        return '<li><strong>' + identity + '</strong><br>' + changes.map(escapeHtml).join('<br>') + '</li>';
+    }).join('');
+}
+
 /** Confirms a new worksheet or recovers the exact previously confirmed move.
  * @param {Event|null} event The worksheet form event.
  * @param {string} mode Apply or send as review.

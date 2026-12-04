@@ -203,3 +203,45 @@ function canShowBloomscapesDetailItemInquiry(item,sourceView) {
     const row = findLinkedMasterRow(item) || (isArgosInventoryTransactionEligible(item) ? item : getQueueCardInventoryRow(item,'request'));
     return canShowBloomscapesReclassRow(row,access);
 }
+
+
+let reclassOfficeHistory = { owner:'', rows:[], pending:false };
+
+function reclassOfficeReadOwner(access) {
+    const account = getSupabaseReadIdentityScope();
+    return account && hasBloomscapesReclassScope(access) && !access.preview
+        ? JSON.stringify([account,access.scope,access.farm]) : '';
+}
+
+/** @returns {Promise<void>} Loads the current account's authorized movement receipts. */
+async function refreshAgMetricReclassOfficeHistory() {
+    const access = getBloomscapesReclassAccess();
+    const owner = reclassOfficeReadOwner(access);
+    if (!usesAgMetricReclassDestinationFields() || !owner) return;
+    if (reclassOfficeHistory.owner === owner && reclassOfficeHistory.pending) return;
+    const history = {owner, rows:reclassOfficeHistory.owner === owner ? reclassOfficeHistory.rows : [], pending:true};
+    reclassOfficeHistory = history;
+    try {
+        const receipt = await driveReclassApi('status',{idempotencyToken:'reclass-office-history-v1'},{timeoutMs:5000});
+        if (reclassOfficeReadOwner(getBloomscapesReclassAccess()) !== owner || reclassOfficeHistory !== history) return;
+        if (receipt?.ok !== true || !Array.isArray(receipt.movements)) throw new Error('RECLASS_OFFICE_RECEIPTS_INVALID');
+        history.rows = receipt.movements;
+        if (isViewVisible('moves')) scheduleMovesRender(true);
+    } finally {
+        history.pending = false;
+    }
+}
+
+/** @param {string} tab Selected Office tab. @returns {string} Read-only confirmed movement history. */
+function renderAgMetricReclassOfficeHistory(tab) {
+    if (!usesAgMetricReclassDestinationFields() || tab !== 'move-up'
+        || reclassOfficeHistory.owner !== reclassOfficeReadOwner(getBloomscapesReclassAccess()) || !reclassOfficeHistory.rows.length) return '';
+    const cards = reclassOfficeHistory.rows.map(record => {
+        const detail = record.quantity + ' → ' + record.destinationSeason + describeReclassDestinationFields(record.destinationFields);
+        const identity = [record.commonname || record.itemcode, record.sourceLot, record.sourceLocation, record.destinationLocation]
+            .filter(Boolean).map(escapeHtml).join(' · ');
+        return `<article class="rounded-xl border border-emerald-100 bg-white p-3">
+            <strong>${identity}</strong><p class="break-words">${escapeHtml(detail)}</p></article>`;
+    });
+    return `<section class="space-y-2" aria-label="Confirmed Reclass moves">${cards.join('')}</section>`;
+}

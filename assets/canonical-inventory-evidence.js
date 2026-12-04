@@ -345,14 +345,26 @@ function updateConfirmedDriveEvidenceState(master, masterUid, raw, scope) {
     const state = getManagerAssignedColumnState();
     if (state.photoReadScope === scope && state.photoReadRows?.has(masterUid)) state.photoReadRows.set(masterUid,master);
     if (state.sessionPhotoScope === scope) state.recentSessionPhotos?.delete('uid:' + masterUid);
+    cacheConfirmedDriveLocationNote(state,master,masterUid,raw,scope);
+    state.fullInventory = fullInventory;
+    state.photoGeneration = (state.photoGeneration || 0) + 1;
+    dirtyCanonicalInventoryRows([master]);
+}
+
+function cacheConfirmedDriveLocationNote(state, master, masterUid, raw, scope) {
     if (state.noteScope !== scope) state.locationSalesNotes = new Map();
     state.noteScope = scope;
     const code = getRequestItemCodeOptionItemCode(master);
     const notes = (state.locationSalesNotes ||= new Map()).get(code) || [];
     state.locationSalesNotes.set(code,notes.filter(note => note.unique_id !== masterUid).concat(raw));
-    state.fullInventory = fullInventory;
-    state.photoGeneration = (state.photoGeneration || 0) + 1;
-    dirtyCanonicalInventoryRows([master]);
+}
+
+/** @param {object} row Confirmed inventory receipt row. @param {string} scope Verified read scope. @returns {void} */
+function cacheConfirmedReclassLocationNote(row, scope) {
+    if (!scope || scope !== getSupabaseReadIdentityScope() || !Object.hasOwn(row,'locationnote')) return;
+    const master = getCanonicalMasterInventoryRowByUniqueId(row.unique_id);
+    if (!master || !isSameDriveEvidenceLocation(row,master,true)) return;
+    cacheConfirmedDriveLocationNote(getManagerAssignedColumnState(),master,row.unique_id,row,scope);
 }
 
 function preserveDriveEvidenceEditor(item, options) {
@@ -373,6 +385,7 @@ function restoreDriveEvidenceEditor(item, draft, master, prefix) {
     normalizeRowPhotoFields(activeItem);
 }
 
+/** @param {object} result Receipt. @param {object} item Target. @param {string} prefix Consumer. @param {object} options Publication scope. @returns {object} Confirmed inventory row. */
 function reconcileConfirmedDriveEvidence(result, item, prefix = '', options = {}) {
     const scope = getSupabaseReadIdentityScope();
     if (options.scope && options.scope !== scope) throw Object.assign(new Error('Photo session changed.'), {code:'DRIVE_SAVE_ABORTED'});

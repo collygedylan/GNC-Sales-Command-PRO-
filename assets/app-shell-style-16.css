@@ -27,13 +27,13 @@
     #argos-inventory-transaction-modal .argos-reclass-action-btn:disabled{opacity:.45}
     #argos-inventory-transaction-modal .argos-reclass-action-proposal-grid{grid-template-columns:minmax(0,1fr);gap:6px}
     #argos-inventory-transaction-modal .argos-reclass-action-proposal{min-width:0;padding:6px}
-    #argos-inventory-transaction-modal .argos-reclass-action-proposal>span{font-size:11px;white-space:nowrap;letter-spacing:0}
+    #argos-inventory-transaction-modal .argos-reclass-action-proposal>span{font-size:11px;white-space:normal;letter-spacing:0}
     #argos-inventory-transaction-modal .argos-reclass-move-editor{padding:6px;gap:6px}
     #argos-inventory-transaction-modal .argos-reclass-move-editor legend{font-size:12px}
     #argos-inventory-transaction-modal .argos-reclass-move-heading{display:flex;align-items:center;justify-content:space-between;gap:4px}
     #argos-inventory-transaction-modal .argos-reclass-move-heading p{font-size:11px;line-height:1.2;margin:0}
     #argos-inventory-transaction-modal .argos-reclass-move-heading button{min-height:28px;padding:4px 8px;font-size:.76rem;white-space:nowrap}
-    #argos-inventory-transaction-modal .argos-reclass-move-split{display:grid;grid-template-columns:88px minmax(0,1fr) 36px;gap:8px;align-items:end}
+    #argos-inventory-transaction-modal .argos-reclass-move-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px;align-items:end}
     #argos-inventory-transaction-modal .argos-reclass-move-split>label{padding:0;border:0;background:none}
     #argos-inventory-transaction-modal .argos-reclass-move-split .argos-reclass-row-input{width:100%;min-width:0;height:38px;min-height:38px;padding:4px 6px;font-size:.92rem;box-sizing:border-box}
     #argos-inventory-transaction-modal .argos-reclass-move-split>button{grid-column:auto;width:36px;min-width:36px;height:38px;min-height:38px;padding:4px;text-align:center}
@@ -69,7 +69,7 @@
     #argos-inventory-transaction-modal .argos-reclass-action-btn{min-height:42px;border:1px solid rgba(52,211,153,.34);border-radius:10px;background:#0e2c1d;color:#ecfdf5;font-size:.85rem;font-weight:700}
     #argos-inventory-transaction-modal .argos-reclass-action-btn[aria-pressed="true"],#argos-inventory-transaction-modal .argos-reclass-action-btn.is-active{border:1.5px solid #4ade80;background:linear-gradient(180deg,#22c55e 0%,#15803d 100%);color:#052e16}
     #argos-inventory-transaction-modal .argos-reclass-destination-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
-    #argos-inventory-transaction-modal .argos-reclass-destination-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:42px;padding:0 12px;border:1px solid rgba(52,211,153,.36);border-radius:10px;background:#091e13;color:#ecfdf5;font-weight:700;text-align:left}
+    #argos-inventory-transaction-modal .argos-reclass-destination-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:42px;padding:0 12px;border:1px solid rgba(52,211,153,.36);border-radius:10px;background:#091e13;color:#ecfdf5;font-weight:700;text-align:left;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
     #argos-inventory-transaction-modal .argos-reclass-destination-menu{position:relative;z-index:5;max-height:220px;overflow:auto;margin-top:5px;padding:6px;border:1.5px solid #22c55e;border-radius:12px;background:#0d2b1c;box-shadow:0 14px 32px rgba(0,0,0,.65)}
     #argos-inventory-transaction-modal .argos-reclass-destination-menu[hidden]{display:none!important}
     #argos-inventory-transaction-modal .argos-reclass-destination-menu button{display:block;width:100%;min-height:38px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:#ecfdf5;text-align:left}

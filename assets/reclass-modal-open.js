@@ -1,3 +1,4 @@
+
 function resolveArgosReclassOpenContext(uid, sourceView, options) {
     const safeUid = String(uid || '').trim();
     const displayedItem = options.inquiryRow || findItemByUniqueId(safeUid);
@@ -151,6 +152,7 @@ function refreshArgosReclassOpenInquiry(item, modal, inquiryEl) {
     });
 }
 
+/** @param {string} uid @param {string} action @param {string} sourceView @param {object} options @returns {false} */
 function openArgosInventoryTransactionModal(uid = '', action = 'reclass', sourceView = '', options = {}) {
     const context = resolveArgosReclassOpenContext(uid, sourceView, options);
     if (!context) return false;
@@ -162,6 +164,7 @@ function openArgosInventoryTransactionModal(uid = '', action = 'reclass', source
     return false;
 }
 
+/** @param {object|null} entry @returns {string} */
 function buildArgosReclassActionFieldsHtml(entry = null) {
     const safeEntry = entry && typeof entry === 'object' ? entry : { unique_id: '', values: {} };
     const uid = String(safeEntry.unique_id || '').trim();
@@ -183,12 +186,13 @@ function buildArgosReclassActionFieldsHtml(entry = null) {
     const scopeCopy = settings && settings.season && settings.salesYear != null ? `${settings.season} / sales year <= ${String(settings.salesYear).slice(-2)}` : 'settings unavailable';
     const locationOverlay = getArgosReclassTemporaryOverlay(uid, false);
     const hasLocationChanges = !!(locationOverlay && locationOverlay.temporaryChangedFields && locationOverlay.temporaryChangedFields.length);
-    const locationDetailsHtml = `<details class="argos-reclass-action-panel argos-reclass-location-panel" data-reclass-location-details ${isArgosReclassLocationDetailsOpen(safeEntry) ? 'open' : ''}><summary class="argos-reclass-action-panel-title"><span>Inventory fields (optional) <span class="argos-reclass-location-changed" data-reclass-location-changed ${hasLocationChanges ? '' : 'hidden'}>· Changes entered</span></span><i class="ph-bold ph-caret-down argos-reclass-location-caret" aria-hidden="true"></i></summary><div class="argos-reclass-location-content"><p>Changed fields update live inventory when you send the inquiry. The same changes are queued for keyers and protected until the legacy import matches.</p><div class="argos-reclass-action-proposal-grid">${renderArgosReclassInventoryFields(safeEntry)}</div><small>Pri By, Eval Date and Pri Update are stamped on submission. Note Date changes only with Loc Note.</small></div></details>`;
+    const locationNoteHtml = repOperations ? '' : renderArgosReclassInventoryFields(safeEntry, field => field.key === 'locationnote');
+    const locationDetailsHtml = `<details class="argos-reclass-action-panel argos-reclass-location-panel" data-reclass-location-details ${isArgosReclassLocationDetailsOpen(safeEntry) ? 'open' : ''}><summary class="argos-reclass-action-panel-title"><span>Inventory fields (optional) <span class="argos-reclass-location-changed" data-reclass-location-changed ${hasLocationChanges ? '' : 'hidden'}>· Changes entered</span></span><i class="ph-bold ph-caret-down argos-reclass-location-caret" aria-hidden="true"></i></summary><div class="argos-reclass-location-content"><p>Changed fields update live inventory when you send the inquiry. The same changes are queued for keyers and protected until the legacy import matches.</p><div class="argos-reclass-action-proposal-grid">${renderArgosReclassInventoryFields(safeEntry, field => field.key !== 'locationnote')}</div><small>Pri By, Eval Date and Pri Update are stamped on submission. Note Date changes only with Loc Note.</small></div></details>`;
     const resolution = getEvalWorkInquiryRowResolution(uid);
     const resolutionHtml = argosInventoryTransactionState && argosInventoryTransactionState.sourceView === 'eval-work'
         ? `<section class="eval-work-row-resolution"><div><strong>Finish this row</strong><small>Use Mark Done after choosing an action or changing a location detail, or No Action when nothing needs to change. The final row automatically sends the PDF.</small></div><div class="eval-work-row-resolution-actions"><button type="button" class="eval-work-row-resolution-btn" data-eval-row-resolution-action="done" aria-pressed="${resolution === 'done' ? 'true' : 'false'}" onclick="return setEvalWorkInquiryRowResolution(this,'done')"><i class="ph-bold ph-check-circle"></i> Mark Done</button><button type="button" class="eval-work-row-resolution-btn" data-eval-row-resolution-action="no_action" aria-pressed="${resolution === 'no_action' ? 'true' : 'false'}" onclick="return setEvalWorkInquiryRowResolution(this,'no_action')"><i class="ph-bold ph-minus-circle"></i> No Action</button></div></section>`
         : '';
-    return `<section class="argos-reclass-action-panel"><div class="argos-reclass-action-panel-title"><span>Actions for this row</span>${mobileEditor ? '' : `<small>Choose an action to show its request fields. Hold / Stop starts from the selected row; the server determines any authorized matching-row scope (${escapeHtml(scopeCopy)}).</small>`}</div><div class="argos-reclass-action-grid">${buttons}</div>${buildReclassExplanationField(uid)}${scopeHtml}${proposalsHtml ? `<div class="argos-reclass-action-proposal-grid">${proposalsHtml}</div>` : ''}</section>${repOperations ? '' : locationDetailsHtml}${resolutionHtml}`;
+    return `<section class="argos-reclass-action-panel"><div class="argos-reclass-action-panel-title"><span>Actions for this row</span>${mobileEditor ? '' : `<small>Choose an action to show its request fields. Hold / Stop starts from the selected row; the server determines any authorized matching-row scope (${escapeHtml(scopeCopy)}).</small>`}</div><div class="argos-reclass-action-grid">${buttons}</div>${buildReclassExplanationField(uid)}${scopeHtml}${proposalsHtml ? `<div class="argos-reclass-action-proposal-grid">${proposalsHtml}</div>` : ''}${locationNoteHtml}</section>${repOperations ? '' : locationDetailsHtml}${resolutionHtml}`;
 }
 
 function renderArgosReclassActionButton(action, uid, originalOh, globalHoldProposal) {
@@ -216,6 +220,7 @@ function getArgosReclassActionAvailability(action, rule, scopeEntries, originalO
     return { eligible: true, title };
 }
 
+/** @param {object|null} item @param {string} sourceView @param {string} pressAttrs @returns {string} */
 function buildArgosInventoryTransactionRailHtml(item = null, sourceView = '', pressAttrs = '') {
     const safeSourceView = String(sourceView || activeDetailSourceView || lastView || '').trim().toLowerCase();
     const access = getBloomscapesReclassAccess();
@@ -228,6 +233,7 @@ function buildArgosInventoryTransactionRailHtml(item = null, sourceView = '', pr
     return `<button type="button"${pressAttrs ? ` ${pressAttrs}` : ''} class="app-card-bottom-btn app-card-bottom-btn--argos-reclass" aria-label="Open reclass transaction" onclick="event.stopPropagation(); return openArgosInventoryTransactionModal('${safeUid}', 'reclass', '${safeSource}')"><i class="ph ph-arrows-clockwise text-base"></i><span>Reclass</span></button>`;
 }
 
+/** @param {object} item @returns {string} */
 function buildArgosInventoryTransactionRailPlaceholderHtml(item) {
     const access = getBloomscapesReclassAccess();
     if (access && (!canShowBloomscapesReclassRow(getQueueCardInventoryRow(item,'request'), access) || access.preview)) return '';

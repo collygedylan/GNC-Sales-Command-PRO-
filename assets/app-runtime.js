@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.98';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.99';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21902,7 +21902,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.98';
+        const APP_VERSION = '3.1.99';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -34047,7 +34047,7 @@ let searchRenderToken = {};
         const RECLASS_ACTION_WORKFLOW_V6_POLICY_VERSION = 'reclass-action-workflow-v6-smart-shield-20261009';
         const RECLASS_ACTION_WORKFLOW_V7_POLICY_VERSION = 'reclass-action-workflow-v7-editable-fields-20261009';
         const RECLASS_INVENTORY_EDIT_FIELDS = Object.freeze([
-            { key: 'locationnote', label: 'Loc Note', limit: 4000 },
+            { key: 'locationnote', label: 'Location Note', limit: 4000 },
             { key: 'locationptn1', label: 'Loc PTN1', limit: 2000 },
             { key: 'desigitem', label: 'Desig Item', limit: 4000 },
             { key: 'desigcust', label: 'Desig Cust', limit: 4000 },
@@ -34550,18 +34550,6 @@ let searchRenderToken = {};
             return window.GncDatabase.inquiryFieldEdits(edits);
         }
 
-        function renderArgosReclassInventoryFields(entry) {
-            return RECLASS_INVENTORY_EDIT_FIELDS.map((field) => {
-                const original = String(entry.values && entry.values[field.key] != null ? entry.values[field.key] : '');
-                const proposed = getArgosReclassTemporaryValue(entry, field.key);
-                const attrs = `class="argos-reclass-row-input" data-reclass-temporary-field="${field.key}" oninput="return handleArgosReclassTemporaryFieldInput(this)" onchange="return handleArgosReclassTemporaryFieldInput(this)"`;
-                const control = field.key === 'suspend'
-                    ? `<select ${attrs}><option value="no" ${proposed === 'no' ? 'selected' : ''}>No</option><option value="yes" ${proposed === 'yes' ? 'selected' : ''}>Yes</option></select><small>Current SUS: ${escapeHtml(original || 'Blank')}. Yes retains existing data or inserts your initials when blank.</small>`
-                    : `<textarea ${attrs} maxlength="${field.limit}">${escapeHtml(proposed)}</textarea>`;
-                return `<label class="argos-reclass-action-proposal"><span>${escapeHtml(field.label)}</span>${control}</label>`;
-            }).join('');
-        }
-
         function handleArgosReclassTemporaryFieldInput(input = null) {
             const card = input && input.closest ? input.closest('[data-reclass-row-card]') : null;
             const uid = String(card && card.getAttribute('data-reclass-row-card') || '').trim();
@@ -34840,7 +34828,8 @@ let searchRenderToken = {};
 
         function getArgosReclassMoveBalanceText(entry = null) {
             const balance = getArgosReclassMoveBalance(entry);
-            const cap = getArgosReclassV3Proposal(String(entry && entry.unique_id || ''), 'move_up') ? getArgosReclassMoveUpLotState(entry) : null;
+            const cap = !usesAgMetricReclassDestinationFields() && getArgosReclassV3Proposal(String(entry && entry.unique_id || ''), 'move_up')
+                ? getArgosReclassMoveUpLotState(entry) : null;
             return 'OH: ' + balance.onHand + ' · Moving: ' + balance.requested + ' · Rem: ' + balance.remaining + (cap ? ' · Max Up: ' + cap.remaining : '');
         }
 
@@ -34899,9 +34888,10 @@ let searchRenderToken = {};
                 if (destinationSeason === getArgosReclassRowCurrentSeason(entry)) throw new Error(`${rule.label} destination season must differ from the current season.`);
                 const location = String(split.destinationLocation || '').trim();
                 return { quantity, destinationSeason,
-                    ...(location ? { destinationLocation: normalizeReclassDestinationLocation(location) } : {}) };
+                    ...(location ? { destinationLocation: normalizeReclassDestinationLocation(location) } : {}),
+                    ...(usesAgMetricReclassDestinationFields() ? { destinationFields: collectReclassDestinationFields(split) } : {}) };
             });
-            if (draft.action === 'move_up') {
+            if (draft.action === 'move_up' && !usesAgMetricReclassDestinationFields()) {
                 const cap = getArgosReclassMoveUpLotState(entry);
                 const total = splits.reduce((sum, split) => sum + split.quantity, 0);
                 if (total > cap.rowMaximum) throw new Error(`Cannot Move Up more than Open Stock (${cap.openStock}) for lot ${cap.lotcode}.`);
@@ -35114,30 +35104,6 @@ let searchRenderToken = {};
 
 
 
-
-        function buildArgosReclassSubmissionSummary(payload = {}) {
-            const holds = payload.transaction?.holdStopProposals || [];
-            return (payload.rowOverlays || []).map(row => {
-                const changes = (row.proposals || []).map(proposal => {
-                    const label = ARGOS_INVENTORY_TRANSACTION_REQUEST_LABELS[proposal.action] || getReclassActionWorkflowV5Config(proposal.action)?.label || proposal.action;
-                    if (proposal.splits) return label + ': ' + proposal.splits.map(split => split.quantity + ' → Lot ' + String(row.expected.lotcode || '').replace(/[.][^.]+$/, '') + '.' + split.destinationSeason).join(', ');
-                    if (proposal.action === 'priority_change') return 'Priority Change: PRI ' + (proposal.priority || 'clear');
-                    if (proposal.action === 'sheared') return 'Sheared to #: ' + proposal.quantity;
-                    return label;
-                });
-                const moved = (row.proposals || []).flatMap(proposal => proposal.splits || []).reduce((sum,split) => sum + Number(split.quantity), 0);
-                if (moved) changes.push('Remaining: ' + (Number(row.expected.ptronhand) - moved));
-                holds.filter(hold => hold.sourceUid === row.unique_id).forEach(hold => {
-                    const rule = getReclassActionWorkflowV5Config(hold.action);
-                    changes.push(rule.label + ': Code ' + rule.code + (hold.reason ? ' — ' + hold.reason : '') + ' (server-authorized scope)');
-                });
-                (row.fieldEdits || []).forEach(edit => changes.push(edit.field + ': ' + (edit.expected || 'blank') + ' → ' + (edit.value ?? edit.decision ?? 'blank')));
-                if (row.resolution) changes.push('Review: ' + row.resolution);
-                if (!changes.length) return '';
-                changes.push('Reclass Explanation: ' + (payload.reclassExplanations?.[row.unique_id] || '(Optional for Admin — not provided)'));
-                return '<li><strong>' + escapeHtml(row.expected.locationcode) + ' · Lot ' + escapeHtml(row.expected.lotcode) + '</strong><br>' + changes.map(escapeHtml).join('<br>') + '</li>';
-            }).join('');
-        }
 
         /* @runtime-fragment assets/reclass-preflight.js */
 
@@ -37052,11 +37018,11 @@ let searchRenderToken = {};
             return true;
         }
 
-        function getInventoryReclassMovesService() {
+        function getInventoryReclassMovesService(request = postReclassCommand) {
             if (!window.GncDatabase || typeof window.GncDatabase.createInventoryReclassMovesService !== 'function') {
                 throw new Error('Inventory movement service is unavailable. Refresh the application and try again.');
             }
-            return window.GncDatabase.createInventoryReclassMovesService(postReclassCommand);
+            return window.GncDatabase.createInventoryReclassMovesService(request);
         }
 
         /* @runtime-fragment assets/reclass-move-command.js */
@@ -76128,7 +76094,8 @@ function syncDriveReturnedSelectionToolbar() {
             if (activeMovesTab === 'main' && movesViewLevel === 1) crumbText = `Location Move > ${normalizeMovesDrillValue(selectedMovesBlock)}`;
             if (activeMovesTab === 'main' && movesViewLevel >= 2) crumbText = `Location Move > ${normalizeMovesDrillValue(selectedMovesBlock)} > ${String(selectedMovesLocation || '').trim() || 'No Loc'}`;
             if (activeMovesTab === 'office') {
-                const officeEmptyHtml = getInventoryOfficeEmptyHtml(officeType);
+                const reclassHistory = renderAgMetricReclassOfficeHistory(officeType);
+                const officeEmptyHtml = reclassHistory || getInventoryOfficeEmptyHtml(officeType);
                 renderMarkupChunkedByKey('moves-office', container, crumb, records, crumbText, (record) => renderMovesOfficeRecordCard(record), {
                     prefixHtml: buildMovesOfficePrefixHtml(records),
                     approxCardHeight: 255,

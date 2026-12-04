@@ -1,3 +1,4 @@
+
 const activeReclassMoveCommands = new Map();
 const reclassMoveRecovery = { timer: null, identityKey: '', attempts: 0, state: null };
 
@@ -38,6 +39,8 @@ function publishArgosReclassMoveReceiptRows(pending, receipt) {
     const rollbackRows = publishOptimisticReclassRows(pending, null, { deferPublication: true });
     const restoredRows = Array.isArray(rollbackRows) ? rollbackRows : [];
     applyReclassSeasonStocks(receipt.seasonStocks || []);
+    const noteRows = new Set((receipt.movements || []).filter(move => Object.hasOwn(move.destinationFields || {},'locationnote'))
+        .map(move => move.destinationUniqueId));
     const published = new Map();
     for (const row of restoredRows) {
         const uid = String(row && (row.UNIQUE_ID ?? row.unique_id) || '');
@@ -49,6 +52,7 @@ function publishArgosReclassMoveReceiptRows(pending, receipt) {
             if (!applied) throw Object.assign(new Error('The inventory receipt needs reconciliation.'),
                 { code: 'INVENTORY_RECLASS_RECEIPT_APPLY_FAILED' });
             published.set(entry.row.unique_id, applied);
+            if (noteRows.has(entry.row.unique_id)) cacheConfirmedReclassLocationNote(entry.row,getSupabaseReadIdentityScope());
         }
     } finally {
         publishArgosInventoryTransactionReturnedRows(Array.from(published.values()));
@@ -104,14 +108,49 @@ function handleArgosReclassMoveFailure(error, state, pending, identityKey, serve
     throw error;
 }
 
+function assertReclassDestinationReceipt(receipt, command) {
+    const fields = command.moves.flatMap(move => move.lines.map(line => line.destinationFields));
+    const movements = receipt?.movements || [];
+    const matches = fields.length === movements.length && fields.every((entry,index) => {
+        const received = movements[index]?.destinationFields;
+        return received && Object.keys(entry).length === Object.keys(received).length
+            && Object.keys(entry).every(key => received[key] === entry[key]);
+    });
+    if (!matches) throw Object.assign(new Error('The destination changes could not be confirmed.'), {
+        code:'INVENTORY_RECLASS_RECEIPT_DESTINATION_FIELDS', outcomeUncertain:true
+    });
+}
+
+function serializeReclassDestinationMoves(request, command) {
+    return request.moves.map((move, index) => ({
+        ...move,
+        reclass_explanation: request.reclassExplanations?.[move.source.uniqueId] || '',
+        lines:move.lines.map((line, split) => ({...line,destinationFields:command.moves[index].lines[split].destinationFields}))
+    }));
+}
+
+async function transportReclassDestinationMove(request, options, command) {
+    const status = request.operation === 'status';
+    const body = { action:'drive_reclass_inquiry', operation:status ? 'status' : 'create', idempotencyToken:command.commandId };
+    if (!status) Object.assign(body, {workflowPolicyVersion:'agmetric-reclass-destination-v8',
+        transaction:{moves:serializeReclassDestinationMoves(request,command)}});
+    const response = await postReclassCommand(body, options);
+    if (!status || response.status === 'applied') assertReclassDestinationReceipt(status ? response.receipt : response, command);
+    return response;
+}
+
 async function requestArgosReclassMoveReceipt(pending) {
     const command = pending.command;
-    const service = getInventoryReclassMovesService();
+    const destination = command.commandId.startsWith('reclass-destination-v8-');
+    const service = destination
+        ? getInventoryReclassMovesService((request, options) => transportReclassDestinationMove(request, options, command))
+        : getInventoryReclassMovesService();
+    const base = destination ? stripReclassDestinationFields(command) : command;
     if (pending.uncertain) {
-        const status = await service.status(command.commandId, command);
+        const status = await service.status(base.commandId, base);
         if (status.status === 'applied' || status.status === 'acknowledged') return status.receipt;
     }
-    return await service.submit(command);
+    return await service.submit(base);
 }
 
 async function dispatchArgosInventoryReclassMove(state, pending, identityKey) {
@@ -137,6 +176,7 @@ async function dispatchArgosInventoryReclassMove(state, pending, identityKey) {
     }
 }
 
+/** @param {object|null} state Worksheet. @param {object|null} payload Draft. @param {string} identityKey Owner. @returns {Promise<object|null>} Confirmed movement. */
 async function applyArgosInventoryReclassMoveCommand(state = null, payload = null, identityKey = '') {
     const command = state?.pendingReclassMove?.command || buildInventoryReclassMoveCommand(payload, state);
     if (!command) return null;
@@ -164,6 +204,7 @@ function canRecoverArgosReclassMove() {
     return !document.hidden && navigator.onLine !== false && canUseProductionLiveSync();
 }
 
+/** @param {string} identityKey Owner. @param {object|null} state Active worksheet. @returns {void} */
 function queueArgosReclassMoveRecovery(identityKey = getArgosReclassLiveEditIdentityKey(), state = null) {
     const recovery = reclassMoveRecovery;
     if (identityKey !== recovery.identityKey) {
