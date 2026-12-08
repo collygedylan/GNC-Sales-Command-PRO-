@@ -1,8 +1,10 @@
+/** @param {string[]} codes Exact item codes. @returns {string} PostgREST item-code filter. */
 function suspendItemCodeFilter(codes) {
     if (!Array.isArray(codes) || !codes.length || codes.length>32) throw Error('Invalid item read batch.');
     return 'in.('+codes.map(code=>JSON.stringify(String(code))).join(',')+')';
 }
 
+/** @param {string|string[]} itemCode Exact inventory item codes. @param {object} options Read constraints. @returns {Promise<object[]>} Complete exact-item rows. */
 async function fetchDirectMasterInventoryItemRows(itemCode = '', options = {}) {
     const codes=Array.isArray(itemCode) ? itemCode : [String(itemCode || '').trim()].filter(Boolean);
     if (!codes.length) return [];
@@ -35,7 +37,11 @@ function verifyCompleteMasterItemRows(rows) {
 }
 
 async function readSuspendItemNotePages(codes,farm,signal) {
-    const query=new URLSearchParams({select:'*',warehouse_id:'eq.'+farm,itemcode:suspendItemCodeFilter(codes),
+    if (globalThis.window?.document?.documentElement?.hasAttribute('data-agmetric-shadow')) {
+        return readBoundedSuspendItemNotes(codes,farm,signal);
+    }
+    const fields='unique_id,warehouse_id,itemcode,locationcode,lotcode,spec,caliper,match,loc_match_qty,av_note,pick_note,comments,photo_link,photo_name,locationnote,last_updated,date_completed,photo_date,photos,photo_url';
+    const query=new URLSearchParams({select:fields,warehouse_id:'eq.'+farm,itemcode:suspendItemCodeFilter(codes),
         order:'unique_id.asc',limit:'500'});
     const requested=new Set(codes), rows=[];
     for (let page=0;page<100;page++) {
@@ -50,6 +56,21 @@ async function readSuspendItemNotePages(codes,farm,signal) {
     throw Error('Location evidence exceeded the safe page limit.');
 }
 
+async function readBoundedSuspendItemNotes(codes,farm,signal) {
+    const scoped = captureBloomscapesFarmPageOwner(farm,signal);
+    const current = () => { if (!scoped()) throw staleSupabaseReadScopeError(); };
+    const requested = new Set(codes);
+    const read = async (after, _offset, limit) => {
+        const rows = await readFarmLocationNotePage(farm,codes,after,limit,signal);
+        if (rows.some(row => row.warehouse_id !== farm || !requested.has(row.itemcode))) {
+            throw Error('Location evidence escaped the requested farm or items.');
+        }
+        return rows;
+    };
+    return readOperationalKeyset(read, {size:500, current});
+}
+
+/** @param {string[]} codes Exact item codes. @param {string} farm Active farm code. @returns {Promise<object>} Master rows and location evidence. */
 async function readSuspendItemBatch(codes,farm) {
     const hasLocalMaster=hasCompleteRequestOptionSnapshot();
     const local=code=>getRequestSharedInventoryOptionRows({ITEMCODE:code}).filter(row=>getRequestItemCodeOptionItemCode(row)===code);

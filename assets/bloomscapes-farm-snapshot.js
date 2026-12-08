@@ -3,7 +3,6 @@ const INTERACTIVE_SOC_READ_WIDTH = 3;
 const FARM_INVENTORY_PAGE_SIZE = 500;
 const FARM_INVENTORY_RETRY_SIZE = 250;
 const FARM_INVENTORY_READ_WIDTH = 3;
-const FARM_INVENTORY_PAGE_DEADLINE_MS = 10000;
 
 function bloomscapesFarmSnapshotSignal(background) {
     return background ? background.signal() : window.BloomscapesBatteryGovernor.viewSignal();
@@ -31,14 +30,15 @@ async function readBloomscapesFarmSnapshot(farm,assertCurrent,background,publish
     ]);
     assertCurrent();
     const [,table,column,order] = getErpFarmReadContracts(farm)[0];
-    const readInventory = () => readBloomscapesFarmTable(table,column,order,farm,assertCurrent,undefined,background);
-    const inventory = master ? await master.load({revision,lastSyncRevisionAt,readInventory,
-        readRevision:()=>readBloomscapesFarmRevision(farm,background)}) : await readInventory();
-    assertCurrent();
-    const [entries,owners] = await Promise.all([
-        readBloomscapesFarmSnapshotTables(farm,assertCurrent,background),
-        readVerifiedBloomscapesFarmOwners(farm,revision,assertCurrent,background,publishOwners)
-    ]);
+    const firstPage = background?.isSpeculative() ? null : rows=>previewFarmDrivePage(farm,rows,assertCurrent);
+    const readInventory = () => readBloomscapesFarmTable(table,column,order,farm,assertCurrent,undefined,background,firstPage);
+    const readMaster = () => master ? master.load({revision,lastSyncRevisionAt,readInventory,
+        readRevision:()=>readBloomscapesFarmRevision(farm,background)}) : readInventory();
+    const readSupporting = () => readBloomscapesFarmSnapshotTables(farm,assertCurrent,background);
+    const readOwners = () => readVerifiedBloomscapesFarmOwners(farm,revision,assertCurrent,background,publishOwners);
+    const [inventory,entries,owners] = background?.isSpeculative()
+        ? [await readMaster(),await readSupporting(),await readOwners()]
+        : await settleOperationalReads([readMaster,readSupporting,readOwners]);
     assertCurrent();
     const confirmedRevision = await readBloomscapesFarmRevision(farm,background);
     assertCurrent();
@@ -67,9 +67,11 @@ async function readBloomscapesFarmSnapshotTables(farm,assertCurrent,background) 
     const contracts = getErpFarmReadContracts(farm).filter(([key])=>!['inventory','assigned','defaults'].includes(key));
     const read = async ([key,table,column,order])=>[key,await readBloomscapesFarmTable(table,column,order,farm,assertCurrent,undefined,background)];
     const completed = [];
-    for (let index=0;index<contracts.length;index++) {
-        completed.push(await read(contracts[index]));
-        if (index + 1 < contracts.length) await new Promise(resolve=>setTimeout(resolve,150));
+    const width = background?.isSpeculative() ? 1 : 2;
+    for (let index=0;index<contracts.length;index+=width) {
+        assertCurrent();
+        completed.push(...await settleOperationalReads(contracts.slice(index,index+width).map(contract=>()=>read(contract))));
+        if (width===1 && index+1<contracts.length) await new Promise(resolve=>setTimeout(resolve,150));
     }
     return completed;
 }
@@ -102,10 +104,12 @@ async function fetchBloomscapesAssignedOwners(farm,signal) {
     return data;
 }
 
-async function readBloomscapesFarmTable(table,column,order,farm,assertCurrent,signal = window.BloomscapesBatteryGovernor.viewSignal(),background) {
+async function readBloomscapesFarmTable(table,column,order,farm,assertCurrent,signal = window.BloomscapesBatteryGovernor.viewSignal(),background,firstPage) {
     if (table==='ph_master_inventory' || table==='gnc_all_master_inventory') {
-        return readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background);
+        return readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background,firstPage);
     }
+    if (table === 'gnc_all_soc_master') return readBoundedFarmRows({table,column,order,farm,assertCurrent,signal,background},
+        {size:OPERATIONAL_BULK_PAGE_SIZE,width:INTERACTIVE_SOC_READ_WIDTH});
     const read = (offset,start=offset,after) => readBloomscapesFarmPage(table,
         erpFarmReadQuery(table,column,order,farm,start,FARM_SNAPSHOT_PAGE_SIZE,after),offset===0,signal,background,farm);
     assertCurrent();
@@ -117,23 +121,32 @@ async function readBloomscapesFarmTable(table,column,order,farm,assertCurrent,si
     }
     const rows = first.rows;
     for (let offset=FARM_SNAPSHOT_PAGE_SIZE;offset<total;) {
-        const width = table === 'gnc_all_soc_master' && !background?.isSpeculative() ? INTERACTIVE_SOC_READ_WIDTH : 1;
-        const count = Math.min(width,Math.ceil((total-offset)/FARM_SNAPSHOT_PAGE_SIZE));
-        const offsets = Array.from({length:count},(_,index)=>offset+index*FARM_SNAPSHOT_PAGE_SIZE);
         const after = order==='unique_id' && rows.at(-1)?.unique_id;
-        const pages = await Promise.all(offsets.map((next,index)=>read(next,after ? index*FARM_SNAPSHOT_PAGE_SIZE : next,after)));
+        const page = await read(offset,after ? 0 : offset,after);
         assertCurrent();
-        if (!pages.every((page,index)=>isCompleteFarmSnapshotPage(page,offsets[index],total))) {
+        if (!isCompleteFarmSnapshotPage(page,offset,total)) {
             throw new Error('Complete farm snapshot could not be verified; previous inventory retained.');
         }
-        for (const page of pages) rows.push(...page.rows);
-        offset += count * FARM_SNAPSHOT_PAGE_SIZE;
+        rows.push(...page.rows);
+        offset += FARM_SNAPSHOT_PAGE_SIZE;
     }
     return rows;
 }
 
-async function readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background) {
+function readBoundedFarmRows({table,column,order,farm,assertCurrent,signal,background}, options) {
+    const read = async (after, offset, limit) => {
+        const query = erpFarmReadQuery(table,column,order,farm,offset,limit,after);
+        return (await readBloomscapesFarmPage(table,query,false,signal,background,farm))?.rows;
+    };
+    return readOperationalKeyset(read, {...options,current:assertCurrent,width:background?.isSpeculative() ? 1 : options.width});
+}
+
+async function readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background,firstPage) {
     const scope = {table,column,order,farm,assertCurrent,signal,background};
+    if (table === 'ph_master_inventory' && globalThis.window?.document?.documentElement?.hasAttribute('data-agmetric-shadow')) {
+        return readBoundedFarmRows(scope,{size:FARM_INVENTORY_PAGE_SIZE,firstSize:OPERATIONAL_FIRST_PAGE_SIZE,
+            width:FARM_INVENTORY_READ_WIDTH,firstPage});
+    }
     const [first] = await readBloomscapesInventoryBatch(scope,[[0,FARM_INVENTORY_PAGE_SIZE,true]]);
     const total = first.page?.total;
     if (!Number.isSafeInteger(total) || total<0 || total>100000 || !isCompleteFarmSnapshotPage(first.page,0,total,first.limit)) {
@@ -144,9 +157,10 @@ async function readBloomscapesFarmInventory(table,column,order,farm,assertCurren
     while (rows.length<total) {
         const width = background?.isSpeculative() ? 1 : FARM_INVENTORY_READ_WIDTH;
         const count = Math.min(width,Math.ceil((total-rows.length)/size));
+        const after = rows.at(-1)?.unique_id;
         const ranges = Array.from({length:count},(_,index)=>{
             const offset = rows.length + index*size;
-            return [offset,Math.min(size,total-offset),false];
+            return [after ? index*size : offset,Math.min(size,total-offset),false,after];
         });
         const pages = await readBloomscapesInventoryBatch(scope,ranges);
         assertCurrent();
@@ -171,9 +185,12 @@ async function readBloomscapesInventoryBatch(scope,ranges) {
     }
 }
 
-async function readBloomscapesInventoryRange(scope,[offset,limit,count],signal,current) {
+async function readBloomscapesInventoryRange(scope,[offset,limit,count,after],signal,current) {
     const {table,column,order,farm,assertCurrent,background} = scope;
-    const read = (start,size)=>fetchBloomscapesInventoryPage(table,erpFarmReadQuery(table,column,order,farm,start,size),count,signal);
+    const read = (start,size)=>{
+        const query = erpFarmReadQuery(table,column,order,farm,start,size,after);
+        return readFarmSnapshotPage(table,query,count,farm,signal,background);
+    };
     try {
         const page = await read(offset,limit);
         if (!count) assertBloomscapesInventoryRange(page,limit);
@@ -194,31 +211,11 @@ async function readBloomscapesInventoryRange(scope,[offset,limit,count],signal,c
     }
 }
 
-async function fetchBloomscapesInventoryPage(table,query,count,signal) {
-    const deadline = AbortSignal.timeout(FARM_INVENTORY_PAGE_DEADLINE_MS);
-    const active = signal ? AbortSignal.any([signal,deadline]) : deadline;
-    try {
-        return await fetchDirectPostgrestReadPage(table,query,{count,signal:active},false);
-    } catch (error) {
-        signal?.throwIfAborted();
-        if (!deadline.aborted) throw error;
-        throw Object.assign(new Error('Farm inventory page timed out.'),{code:'TRANSPORT_TIMEOUT',cause:error});
-    }
-}
-
-function captureBloomscapesFarmPageOwner(farm,signal) {
-    const identity=getSupabaseReadIdentityScope(),epoch=nativeAuthRecoveryEpoch;
-    const permission=appAccessSnapshotState.snapshot?.dataPermissionVersion || '';
-    return ()=>!signal?.aborted && nativeAuthSessionActive && epoch===nativeAuthRecoveryEpoch
-        && identity===getSupabaseReadIdentityScope() && permission===(appAccessSnapshotState.snapshot?.dataPermissionVersion || '')
-        && farm===getBloomscapesFarm() && getBloomscapesAllowedFarms().includes(farm);
-}
-
 async function readBloomscapesFarmPage(table,query,count,signal,background,farm) {
     if (background) await background.checkpoint();
     const activeSignal = background ? background.signal() : signal;
     const current = captureBloomscapesFarmPageOwner(farm,activeSignal);
-    const read = () => fetchDirectPostgrestReadPage(table,query,{count,signal:background ? background.signal() : signal},false);
+    const read = () => readFarmSnapshotPage(table,query,count,farm,background?.signal() || signal,background);
     try { return await read(); }
     catch (error) {
         if (activeSignal?.aborted) {

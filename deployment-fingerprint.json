@@ -1,6 +1,6 @@
 {
   "schemaVersion": "gnc-deployment-fingerprint-v1",
-  "release": "AgData v3.1.123",
-  "commit": "177a9f32b14e7eb88abc23d7e3bfe42b7ab70869",
-  "generatedAt": "2026-12-08T19:10:00.113Z"
+  "release": "AgData v3.1.124",
+  "commit": "ce68b449d0cbe1580f69b5c89adc1de63049713f",
+  "generatedAt": "2026-12-08T21:49:12.696Z"
 }

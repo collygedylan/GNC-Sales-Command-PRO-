@@ -125,3 +125,75 @@ function publishEarlyBloomscapesInventory(raw,prepared) {
     return applyColdOperationalDisplay('master',{payload:prepared.payload,
         fieldCoverage:'full',rowCompleteness:'complete',rowCount:raw.inventory.length},context,true);
 }
+
+
+/** @param {string} farm Scoped farm. @param {object[]} rows First inventory page.
+ * @param {Function} assertCurrent Farm flight fence. @returns {Promise<void>} Preview publication.
+ */
+async function previewFarmDrivePage(farm,rows,assertCurrent) {
+    if (farm!==getBloomscapesFarm() || getCurrentVisibleViewId()!=='drive' || getDatasetRenderRowCount('master')) return;
+    const current = getProductionLiveSyncContext();
+    const prepared = await prepareBloomscapesFarmMaster({farm,inventory:rows},assertCurrent);
+    assertCurrent();
+    publishDriveFirstPage({rowCount:prepared.rowCount,fieldCoverage:'full',payload:prepared.payload},current);
+}
+
+/** @param {boolean} display Whether Drive is entering now. @returns {void} Initiates or joins the first farm page. */
+function warmColdDriveFirstPage(display = true) {
+    if (getDatasetRenderRowCount('master') || !nativeAuthSessionActive || !canAccessView('drive')
+        || !document.documentElement.hasAttribute('data-agmetric-shadow')) return;
+    const farm = getBloomscapesFarm();
+    if (farm !== '10-PH' || !bloomscapesFarmState.confirmed) return;
+    const cache = getBloomscapesFarmCache();
+    const entry = cache.masters.get(farm) || {};
+    const owner = JSON.stringify([getSupabaseReadIdentityScope(),getPassiveNativeReadPermissionVersion()]);
+    if (entry.viewport?.owner !== owner) {
+        const viewport = {owner,promise:readColdDriveFirstPage(farm)};
+        entry.viewport = viewport;
+        cache.masters.set(farm,entry);
+        void viewport.promise.catch(error=>handleDriveFirstPageFailure(cache,farm,viewport,error));
+    }
+    const viewport = entry.viewport;
+    if (!display || viewport.rendering) return;
+    viewport.rendering = true;
+    void viewport.promise.then(({rows,assertCurrent})=>previewFarmDrivePage(farm,rows,assertCurrent))
+        .catch(error=>handleDriveFirstPageFailure(cache,farm,viewport,error))
+        .finally(()=>{viewport.rendering = false;});
+}
+
+function handleDriveFirstPageFailure(cache,farm,viewport,error) {
+    const entry = cache.masters.get(farm);
+    if (entry?.viewport !== viewport) return;
+    delete entry.viewport;
+    if (error?.name !== 'AbortError' && error?.code !== 'DATASET_READ_SCOPE_CHANGED') {
+        reportHandledRuntimeIssue('drive-first-page',error.message);
+    }
+}
+
+function readColdDriveFirstPage(farm) {
+    const permission = getPassiveNativeReadPermissionVersion();
+    return runDedupeSupabaseRead('cold-drive-first:'+JSON.stringify([farm,permission]),async ({signal}) => {
+        const current = captureBloomscapesFarmPageOwner(farm,signal);
+        const assertCurrent = () => { if (!current()) throw staleSupabaseReadScopeError(); };
+        const [,table,column,order] = getErpFarmReadContracts(farm)[0];
+        const query = erpFarmReadQuery(table,column,order,farm,0,OPERATIONAL_FIRST_PAGE_SIZE);
+        const page = await readFarmSnapshotPage(table,query,false,farm,signal);
+        assertCurrent();
+        return {rows:page?.rows || [],assertCurrent};
+    },{retainOnGenerationChange:true,maxAttempts:1});
+}
+
+/** @param {object} value Prepared first Drive page. @param {object} context Verified visible scope. @returns {boolean} Whether it rendered. */
+function publishDriveFirstPage(value, context) {
+    if (context.view !== 'drive' || !context.visible || !context.authenticated || context.accessDenied
+        || context.readIdentity !== getSupabaseReadIdentityScope() || hasProductionLiveSyncDraft()
+        || !value.rowCount || getDatasetRenderRowCount('master') > 0) return false;
+    const state = getDatasetState('master');
+    if (state.fullLoaded || getCurrentVisibleViewId() !== 'drive') return false;
+    Object.assign(state, {initialLoaded:true, firstPagePreviewLoaded:true, rowCompleteness:'partial',
+        fieldCoverage:value.fieldCoverage});
+    processAndLoadData({...value.payload, _verifiedLiveSync:true, _fromCache:true});
+    invalidateResolvedViewStateCaches();
+    scheduleProductionLiveSyncRender(true, {cachedPreview:true});
+    return true;
+}

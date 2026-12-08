@@ -117,10 +117,11 @@
             return decoded;
         });
     }
+    const farmCsvTypes = Object.freeze({"photos":"json","photo_url":"text","pick_note":"text","photo_expires_at":"timestamp","pick":"text","default_owner":"text","effective_worker":"text","eval_user":"text","erp_on_hand":"number","erp_ptrreview":"number","erp_available":"number","erp_source_filename":"text","erp_source_present":"boolean"});
     function decodeCsvRows(text, expectedColumns) {
         if (typeof text !== 'string') throw invalid('expected CSV text');
         if (!Array.isArray(expectedColumns) || !expectedColumns.length
-            || expectedColumns.some((column) => typeof column !== 'string' || !readColumns.includes(column))
+            || expectedColumns.some((column) => typeof column !== 'string' || !readColumns.includes(column) && !hasOwn(farmCsvTypes, column))
             || new Set(expectedColumns).size !== expectedColumns.length) throw invalid('invalid expected CSV columns');
         const rows = [];
         let row = [], value = '', inQuotes = false, afterQuote = false, fieldQuoted = false;
@@ -170,7 +171,7 @@
         const timestamp = (column, field) => {
             const raw = field.value;
             if (!raw && !field.quoted) return null;
-            if (!csvTimestampColumns.has(column)) return raw;
+            if (!csvTimestampColumns.has(column) && farmCsvTypes[column] !== 'timestamp') return raw;
             const match = raw.match(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(\.\d+)?([+-]\d\d(?::?\d\d)?)$/);
             if (match) {
                 const zone = match[4].includes(':') ? match[4] : `${match[4]}:00`;
@@ -187,7 +188,13 @@
             expectedColumns.forEach((column, index) => {
                 const field = fields[index];
                 if (!field.value && !field.quoted) { decoded[column] = null; return; }
-                if (csvNumericColumns.has(column)) {
+                if (farmCsvTypes[column] === 'json') { decoded[column] = JSON.parse(field.value); return; }
+                if (farmCsvTypes[column] === 'boolean') {
+                    if (!['t', 'f', 'true', 'false'].includes(field.value)) throw invalid('invalid CSV boolean for ' + column);
+                    decoded[column] = field.value === 't' || field.value === 'true';
+                    return;
+                }
+                if (csvNumericColumns.has(column) || farmCsvTypes[column] === 'number') {
                     if (field.value === '') throw invalid(`invalid CSV number for ${column}`);
                     const value = Number(field.value);
                     if (!Number.isFinite(value)) throw invalid(`invalid CSV number for ${column}`);

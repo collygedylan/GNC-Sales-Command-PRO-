@@ -147,7 +147,6 @@ const warmAvInventoryOwners = new WeakMap();
 const NAVIGATION_REVISION_TTL_MS = 45000;
 const NAVIGATION_REVISION_RETRY_MS = 2000;
 let navigationRevisionCache = null;
-
 function getNavigationRevisionScope() {
     return JSON.stringify([getSupabaseReadIdentityScope(), appAccessSnapshotState.snapshot?.dataPermissionVersion || '']);
 }
@@ -231,6 +230,7 @@ function retainPendingRequestDisplayOnReadFailure(viewId) {
 }
 /** Start the selected view's read and report whether it can render immediately. @param {string} viewId @returns {boolean} */
 function ensureViewDataForRender(viewId) {
+    if (viewId === 'drive' && getCurrentVisibleViewId() === 'drive') warmColdDriveFirstPage();
     if (viewId === 'managers' && activeHomeTab === MANAGER_APPROVAL_HOME_VIEW && canAccessView('managers')) return false;
     const pagedSurface = getActiveManagerReportPageSurface(viewId);
     if (viewId === 'sales-inventory' || pagedSurface && useManagerReportPages(pagedSurface)) return false;
@@ -264,7 +264,7 @@ function ensureProductionViewDataForRender(viewId) {
     // this account's already-rendered snapshot. Retain its display
     // before a loading state can replace it; revalidation still runs.
     if (!hasProgressiveViewData(context)) getProductionLiveSyncCoordinator().retainDisplay();
-    const canDisplay = hasProgressiveViewData(context);
+    const canDisplay = hasProgressiveViewData(context) || canDisplayDriveFirstPage(viewId);
     if (productionLiveSyncViewLoad?.key === key && productionLiveSyncViewLoad.failed) {
         if (canDisplay) return false;
         if (viewId === 'av') {
@@ -300,7 +300,7 @@ function startProductionViewRead(viewId, key, canDisplay) {
         load.pending = false;
         if (!load.failed || productionLiveSyncViewLoad !== load || !isViewVisible(viewId) || productionVerifiedViewKey() !== key) return;
         if (viewId === 'drive' || viewId === 'av') void recoverColdInventoryView(viewId, load);
-        const currentHasDisplay = hasProgressiveViewData(getProductionLiveSyncContext());
+        const currentHasDisplay = hasProgressiveViewData(getProductionLiveSyncContext()) || canDisplayDriveFirstPage(viewId);
         if (load.failed && !currentHasDisplay) {
             if (viewId === 'av' || viewId === 'drive') showAvReadUnavailableState(load.error || new Error(productionLiveSyncCoordinator.getStatus().message || 'Available inventory could not be verified.'), false, viewId);
             else showViewErrorState(viewId, productionLiveSyncCoordinator.getStatus().message || 'Current data could not be verified. Please retry.', true, load.error);

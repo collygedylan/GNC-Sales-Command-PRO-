@@ -36,10 +36,11 @@ async function readPhSocShippingStops() {
 }
 
 async function readPhSocShippingPages(client, signal) {
+    const projection = 'tripnumber,dock,stopnumber,locationcode,node_code,x_m,y_m,dock_node,dock_x_m,dock_y_m,order_lines';
     const rows = [];
     for (let offset = 0; offset < 10000; offset += 500) {
         signal.throwIfAborted();
-        const page = bloomscapesData(await client.from('ph_shipping_soc_stops').select('*')
+        const page = bloomscapesData(await client.from('ph_shipping_soc_stops').select(projection)
             .order('tripnumber').order('dock').order('stopnumber').order('locationcode')
             .range(offset, offset + 499).abortSignal(signal));
         rows.push(...page);

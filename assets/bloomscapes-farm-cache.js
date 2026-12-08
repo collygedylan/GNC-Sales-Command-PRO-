@@ -12,6 +12,7 @@ function waitForBloomscapesFarmPrewarm(flight,delay) {
     });
 }
 
+/** @param {object} flight Farm snapshot flight. @param {Function} assertCurrent Owner assertion. @param {Function} prewarmDelay Prewarm pacing. @returns {object} Scoped read controls. */
 function bloomscapesFarmFlightContext(flight,assertCurrent,prewarmDelay) {
     const prewarm = flight.speculative ? bloomscapesFarmPrewarmContext(flight,assertCurrent,prewarmDelay) : null;
     const signal = flight.controller.signal;
@@ -19,6 +20,7 @@ function bloomscapesFarmFlightContext(flight,assertCurrent,prewarmDelay) {
     const speculative = prewarm ? AbortSignal.any([foreground,prewarm.signal()]) : foreground;
     return {
         isSpeculative:()=>flight.speculative,
+        canShare:()=>!flight.visit && !flight.speculative,
         signal:()=>flight.speculative ? speculative : foreground,
         checkpoint:async()=>{
             assertCurrent();
@@ -165,6 +167,7 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
         flight.visit?.throwIfAborted();
         if (cache.pending.get(farm)!==flight) throw new DOMException('Farm refresh superseded.','AbortError');
     };
+    if (!refresh && !flight.speculative && farm === getBloomscapesFarm()) warmColdDriveFirstPage(false);
     const background = bloomscapesFarmFlightContext(flight,assertCurrent,bloomscapesFarmPrewarmDelay);
     const existing = cache.snapshots.get(farm);
     if (refresh && existing?.lastSyncRevisionAt) {
