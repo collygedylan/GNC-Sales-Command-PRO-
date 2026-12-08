@@ -163,7 +163,9 @@ function buildRequestCreateEvidence(item, dataObj) {
     const requestNote = String(firstNonEmptyValue(dataObj.note, '') || '').trim();
     const requestSpec = reusable.spec || item.SPEC || item.spec || '';
     const requestCaliper = reusable.caliper || item.CALIPER || item.caliper || '';
-    const requestMatch = firstNonEmptyValue(reusable.match,item.MATCH,item.match,item.LOC_MATCH_PCT,'');
+    const matchText = firstNonEmptyValue(reusable.match, item.MATCH, item.match, item.LOC_MATCH_PCT, '');
+    const parsedMatch = parseAppNumber(String(matchText ?? '').trim().replace(/%$/, ''));
+    const requestMatch = parsedMatch != null && parsedMatch >= 0 && parsedMatch <= 100 ? parsedMatch : null;
     const requestPick = getRequestResolvedPickNoteValue(Object.assign({}, item, { REQ_PICK: reusable.pick, REQ_PIC_NOTE: reusable.pick, req_pic_note: reusable.pick, req_pick: reusable.pick }), item, { includeStandard: true });
     const requestPhotoLink = mergePhotoCsvList([reusable.photoLink,item.PHOTO_LINK,item.photo_link,item.SAVED_PHOTO_LINK]);
     const requestPhotoName = firstNonEmptyValue(reusable.photoName,item.PHOTO_NAME,item.photo_name,'');
@@ -173,7 +175,7 @@ function buildRequestCreateEvidence(item, dataObj) {
         desired_caliper: desiredCaliper,
         est_ship: dataObj.estShip||'',
         req_reserve: dataObj.reserve||'NO',
-        req_match: requestMatch!==''?requestMatch:null,
+        req_match: requestMatch,
         req_spec: requestSpec||null,
         req_caliper: requestCaliper||null,
         req_pic_note: requestPick||null,
@@ -186,7 +188,7 @@ function buildRequestCreateEvidence(item, dataObj) {
         photo_date: firstNonEmptyValue(item.PHOTO_DATE,item.photo_date,item.DATE_COMPLETED,item.date_completed,null),
         spec: requestSpec||null,
         caliper: requestCaliper||null,
-        loc_match_pct: requestMatch!==''?parseAppNumber(requestMatch):null,
+        loc_match_pct: requestMatch,
         baseline_on_hand: parseAppNumber(firstNonEmptyValue(item.BASELINE_ON_HAND,item.baseline_on_hand,item.INITIAL_PTR,item.initial_ptr,item.PTRONHAND,item.ptronhand,'')),
         initial_photo_match_qty: parseAppNumber(firstNonEmptyValue(item.INITIAL_PHOTO_MATCH_QTY,item.initial_photo_match_qty,'')),
         loc_photo_match: parseAppNumber(firstNonEmptyValue(item.LOC_PHOTO_MATCH,item.loc_photo_match,item.LOC_MATCH_QTY,item.loc_match_qty,'')),
@@ -261,9 +263,9 @@ function buildRequestCreateRow(entry, submission) {
         app_tab_assignment: sourceAppTabAssignment||null,
         master_app_tab_assignment: sourceAppTabAssignment||null,
         sales_rep: selectedRepName,
-        customer_name: firstNonEmptyValue(requestMappingPayload.customername,cust,'Unknown Customer'),
+        customer_name: firstNonEmptyValue(requestMappingPayload.customername,cust,'N/A'),
         consignee_name: firstNonEmptyValue(requestMappingPayload.consigneename,'N/A'),
-        customer_consignee_label: [firstNonEmptyValue(requestMappingPayload.customername,cust,'Unknown Customer'),firstNonEmptyValue(requestMappingPayload.consigneename,'N/A')].join(' / '),
+        customer_consignee_label: [firstNonEmptyValue(requestMappingPayload.customername,cust,'N/A'),firstNonEmptyValue(requestMappingPayload.consigneename,'N/A')].join(' / '),
         recipient_emails: requestRecipientEmails,
         status: requestStatus,
         ...buildRequestCreateMetrics(item, dataObj),
@@ -318,7 +320,7 @@ export async function submitRequestCreateBatch(existingFolderId, existingCust, i
     }
     if (!(await isRequestCreateSchemaReady())) return false;
     if (!ownerKey || ownerKey !== getRequestSubmissionOwnerKey() || generation !== requestSubmissionGeneration) return false;
-    const cust = existingCust || requestMappingPayload.customername;
+    const cust = String(existingCust ?? '').trim() || requestMappingPayload.customername || 'N/A';
     const folderId = existingFolder || createStandardRequestFolderName(cust, requestMappingPayload, selectedRepName);
     const requestRecipientEmails = emailChainRecipients.map(recipient => String(firstNonEmptyValue(recipient?.email, recipient?.address, '') || '').trim().toLowerCase()).filter(Boolean);
     const submission = { itemsDataObj, requestSource, requestedBy, folderId, cust, selectedRepName, requestMappingPayload, requestRecipientEmails, requestCreatorAudit };
