@@ -1,22 +1,24 @@
+/** @param {object} context Customer mapping. @returns {boolean} Whether both identities are present. */
 function hasRequestCreateMappingTuple(context) {
     return !!(context?.customeridentityid && context.customername && context.consigneeidentityid && context.consigneename);
 }
 
+function isOptionalRequestParty(value) {
+    return !String(value ?? '').trim() || isRequestNaCustomerValue(value);
+}
+
 /** @param {string} customer @param {string} folderId @param {string} selectedRep @returns {object|null} Exact customer/consignee tuple. */
 function resolveRequestCreateMapping(customer, folderId, selectedRep) {
-    const context = resolveRequestCustomerContext(customer, folderId);
-    const customerName = String(context?.customername || customer || '').trim();
-    if (!customerName || isRequestNaCustomerValue(customerName)) {
-        const pickedId = context?.request_selected_salesrep_id;
-        const salesrepId = pickedId && pickedId !== JD_EXECUTIVE_SALESREP_ID
-            ? pickedId : getRequestSelectedSalesrepId(selectedRep, false);
-        return window.AgMetricRequestSubmission.resolveCustomerMappingPayload({
-            customername: 'N/A', consigneename: 'N/A', request_selected_salesrep_id: salesrepId
-        }, [], false) || getRequestCustomerContext(buildRequestModalNaCustomerOption(salesrepId));
+    const context = getRequestCustomerContext(resolveRequestCustomerContext(customer, folderId));
+    if (isOptionalRequestParty(customer) || isOptionalRequestParty(context.customername)
+        || isOptionalRequestParty(context.consigneename)) {
+        const salesrepId = getRequestSelectedSalesrepId(selectedRep, false) || null;
+        const reserved = {customername: 'N/A', consigneename: 'N/A', request_selected_salesrep_id: salesrepId};
+        return window.AgMetricRequestSubmission.resolveCustomerMappingPayload(reserved, [], false)
+            || {...reserved, customeridentityid: 'N/A', consigneeidentityid: 'N/A'};
     }
-    const tuple = getRequestCustomerContext(context);
     // The server transaction verifies ownership of the tuple the user selected.
-    return hasRequestCreateMappingTuple(tuple) ? tuple : null;
+    return hasRequestCreateMappingTuple(context) ? context : null;
 }
 
 function buildRequestCreateEvidence(item, dataObj) {
@@ -33,11 +35,13 @@ function buildRequestCreateEvidence(item, dataObj) {
     const requestPhotoLink = mergePhotoCsvList([reusable.photoLink,item.PHOTO_LINK,item.photo_link,item.SAVED_PHOTO_LINK]);
     const requestPhotoName = firstNonEmptyValue(reusable.photoName,item.PHOTO_NAME,item.photo_name,'');
     const requestAvNote = firstNonEmptyValue(reusable.avNote,item.AV_NOTE,item.av_note,'');
+    const estimatedShip = String(dataObj.estShip ?? '').trim() || 'ASAP';
+    const reserve = String(dataObj.reserve ?? '').trim() || 'NO';
     return {
         desired_spec: desiredSpec,
         desired_caliper: desiredCaliper,
-        est_ship: String(dataObj.estShip ?? '').trim() || null,
-        req_reserve: dataObj.reserve||'NO',
+        est_ship: estimatedShip,
+        req_reserve: reserve,
         req_match: requestMatch,
         req_spec: requestSpec||null,
         req_caliper: requestCaliper||null,
@@ -56,8 +60,8 @@ function buildRequestCreateEvidence(item, dataObj) {
         photo_expires_at: String(firstNonEmptyValue(item.PHOTO_EXPIRES_AT,item.photo_expires_at,null) ?? '').trim() || null,
         request_spec: desiredSpec||null,
         request_caliper: desiredCaliper||null,
-        estimated_ship: String(dataObj.estShip ?? '').trim() || null,
-        reserve_flag: dataObj.reserve||'NO',
+        estimated_ship: estimatedShip,
+        reserve_flag: reserve,
         request_notes: requestNote||null,
         ...(requestNote ? { request_note: requestNote } : {})
     };
@@ -81,8 +85,8 @@ function buildRequestCreateMetrics(item, dataObj) {
     const requestEffectiveQty = Math.max(1, (requestQtyNumber || (available ?? onHand)) ?? 1);
     const requestUnitListPrice = Math.max(0,parseAppNumber(firstNonEmptyValue(item.LISTPRICE,item.listprice,item.UNIT_LIST_PRICE,item.unit_list_price,0))||0);
     return {
-        req_qty: requestEffectiveQty,
-        request_qty: requestEffectiveQty,
+        req_qty: requestQtyNumber > 0 ? requestQtyNumber : null,
+        request_qty: requestQtyNumber > 0 ? requestQtyNumber : null,
         effective_qty: requestEffectiveQty,
         is_default_qty: requestQtyNumber==null||requestQtyNumber<=0,
         unit_list_price: requestUnitListPrice,
@@ -192,14 +196,13 @@ function bindRequestNaRep(context) {
 
 /** @returns {boolean} False to retain wizard event ownership. */
 function processCustStep() {
-    const cust = document.getElementById('cust-search-input').value.trim();
-    const context = tempRequestCustomerSelectedContext;
-    const reserved = !!tempSelectedReqRep && isReservedRequestNaChoice(context);
-    if (cust !== tempRequestCustomerSelectedFinalLabel || !(reserved || hasRequestCreateMappingTuple(context))) {
+    const input = document.getElementById('cust-search-input').value.trim();
+    const customer = input === tempRequestCustomerSelectedFinalLabel ? input : 'N/A';
+    if (customer && !isRequestNaCustomerValue(customer) && !hasRequestCreateMappingTuple(tempRequestCustomerSelectedContext)) {
         showToast('Select Mapped Consignee', 'Choose an active customer and consignee mapped to this sales rep.', true);
         return false;
     }
-    return goToQtyStep(null, cust, 'step-2-cust', false);
+    return goToQtyStep(null, customer || 'N/A', 'step-2-cust', false);
 }
 
 /** @returns {void} Refreshes the open customer step. */
@@ -349,7 +352,7 @@ async function submitRequestCreateBatch(existingFolderId, existingCust, itemsDat
     }
     if (!(await isRequestCreateSchemaReady())) return false;
     if (!ownerKey || ownerKey !== getRequestSubmissionOwnerKey() || generation !== requestSubmissionGeneration) return false;
-    const cust = String(existingCust ?? '').trim() || requestMappingPayload.customername || 'N/A';
+    const cust = requestMappingPayload.customername === 'N/A' ? 'N/A' : String(existingCust ?? '').trim();
     const folderId = existingFolder || createStandardRequestFolderName(cust, requestMappingPayload, selectedRepName);
     const requestRecipientEmails = emailChainRecipients.map(recipient => String(firstNonEmptyValue(recipient?.email, recipient?.address, '') || '').trim().toLowerCase()).filter(Boolean);
     const submission = { itemsDataObj, requestSource, requestedBy, folderId, cust, selectedRepName, requestMappingPayload, requestRecipientEmails, requestCreatorAudit };
