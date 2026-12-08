@@ -132,10 +132,35 @@ function getRepBloomPickerActionVisibility(access, selection) {
     };
 }
 
+function getBloomPickerCardKey(row) {
+    if (typeof row !== 'object' || !row) return row;
+    if (!canUseCartInventoryActions([row])) return String(row.DOM_ID);
+    const part = key => normalizeCanonicalInventoryPart(canonicalInventoryValue(row, key));
+    const canonical = getCanonicalAvLotKey(row);
+    if (canonical) return canonical;
+    const item = part('ITEMCODE');
+    const location = normalizeCanonicalInventoryLocation(part('LOCATIONCODE'));
+    const lot = canonicalInventoryLot(row);
+    if (item && location && lot) return JSON.stringify([item, location, lot, bloomscapesRowFarm(row)]);
+    return String(getItemUniqueId(row) || row.DOM_ID);
+}
+
+/** @param {Array} [rows] Selected physical inventory rows. @returns {Array} One representative per card. */
+function getBloomPickerCardRows(rows = getCartSelectedItems()) {
+    const cards = new Map();
+    for (const row of rows) {
+        const key = getBloomPickerCardKey(row);
+        if (!cards.has(key)) cards.set(key, row);
+    }
+    return [...cards.values()];
+}
+
 /** @returns {void} Synchronizes the tray, header, and available actions. */
 function updateGlobalActionBar() {
     const items = getCartSelectedItems();
-    const hasItems = selectedItems.size > 0;
+    const cards = getBloomPickerCardRows(items);
+    const cardCount = cards.length;
+    const hasItems = cardCount > 0;
     const visibility = resolveBloomscapesPickerActions(items);
     const share = !!(visibility.showCopy || visibility.showEmail || visibility.showText);
     const anyAction = !!(share || visibility.showAssign || visibility.showEvalTask || visibility.showNcr
@@ -146,9 +171,9 @@ function updateGlobalActionBar() {
         bloomPickerActionsOpen = false;
         bloomShareMenuOpen = false;
     }
-    renderBloomPickerTrayRows(items);
+    renderBloomPickerTrayRows(cards);
     const count = document.getElementById('sel-count');
-    if (count) count.innerText = selectedItems.size;
+    if (count) count.innerText = cardCount;
     const button = document.getElementById('footer-cart-btn');
     if (button) {
         button.classList.toggle('hidden', !currentUser || !canAccessView('bloom'));
@@ -158,7 +183,7 @@ function updateGlobalActionBar() {
     }
     const badge = document.getElementById('footer-cart-badge');
     if (badge) {
-        badge.innerText = selectedItems.size > 99 ? '99+' : String(selectedItems.size);
+        badge.innerText = cardCount > 99 ? '99+' : String(cardCount);
         badge.classList.toggle('hidden', !hasItems);
     }
     syncBloomPickerActions(visibility, {hasItems, share, anyAction: canExport || anyAction});
@@ -191,6 +216,8 @@ function ensureBloomPickerReclassButton() {
 }
 
 function syncBloomPickerActions(visibility, {hasItems, share, anyAction}) {
+    const requestButton = document.getElementById('batch-btn-request');
+    if (requestButton) requestButton.onclick = () => openCurrentBloomRequest();
     if (visibility.showReclass) ensureBloomPickerReclassButton();
     const toggle = document.getElementById('bloom-picker-actions-toggle');
     if (toggle) {

@@ -92,8 +92,29 @@ function phSocTripMarkup(stops) {
         +' · Stop '+esc(stop.stopnumber)+' · '+esc(stop.order_lines)+' lines · Location needs confirmation</p>').join('')+'</details>';
 }
 
-/** @param {HTMLElement} root Shipping view. @param {Array|null} rows Authorized SOC stops. @returns {void} */
-function paintPhSocRoutes(root,rows) {
+/** @param {object} state Current Shipping state. @param {Function} repaint Repaint the active Shipping view. @returns {Promise<void>} */
+async function refreshPhShippingSoc(state,repaint) {
+    if (state.socPending || !state.manager || state.preview
+        || !document.documentElement.hasAttribute('data-agmetric-shadow')) return;
+    state.socPending = true;
+    state.socStatus = 'Refreshing SOC trips…';
+    try {
+        state.socStops = await readPhSocShippingStops();
+        state.socStatus = state.socStops.length ? '' : 'No current docked SOC trips.';
+    } catch {
+        state.socStatus = state.socStops?.length
+            ? 'SOC trips could not refresh. Showing the previous routes.'
+            : 'SOC trips could not refresh.';
+    } finally {
+        state.socPending = false;
+        repaint();
+    }
+}
+
+/** @param {HTMLElement} root Shipping view. @param {object} state Current Shipping state. @param {boolean} show Show SOC for the authorized load list. @returns {void} */
+function paintPhSocRoutes(root,state,show) {
+    const rows = show ? state.socStops : null;
+    root.querySelector('[data-shipping-soc-status]').textContent = show ? state.socStatus || '' : '';
     let panel=root.querySelector('[data-ph-soc-routes]');
     if (!Array.isArray(rows) || !rows.length) { panel?.remove(); return; }
     if (panel?.sourceRows===rows) return;

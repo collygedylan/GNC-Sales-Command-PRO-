@@ -26,6 +26,36 @@ async function fetchSmartHoldContextDirect(itemcodes) {
             return {ok:true,history:[],partial:reads.some(r=>r.status!=='fulfilled'),...Object.fromEntries(specs.map(([key],i)=>[key,reads[i].status==='fulfilled'?reads[i].value:[]]))};
         }
 
+async function readProductionHoldPage(client, table, filters, limit, signal) {
+    let read = client.from(table).select(filters.columns || '*');
+    if (filters.codes) read = read.in('itemcode', filters.codes);
+    else read = read.eq('station_key', 'park_hill_ok');
+    read = read.order(filters.order, {ascending:filters.ascending});
+    if (filters.order !== 'unique_id') read = read.order('unique_id');
+    const first = bloomscapesData(await read.range(0, Math.min(999, limit - 1)).abortSignal(signal));
+    if (limit <= 1000 || first.length < 1000) return first;
+    const second = bloomscapesData(await read.range(1000, limit - 1).abortSignal(signal));
+    return first.concat(second);
+}
+
+async function fetchProductionSmartHoldContext(codes) {
+    const {client,owner} = await requireBloomscapesSession();
+    const signal = AbortSignal.timeout(8000);
+    const identity = {codes,order:'unique_id',ascending:true};
+    const specs = [
+        ['summaries','ph_hold_stop_itemcode_summaries',identity,30],
+        ['cycles','ph_hold_stop_itemcode_cycles',{codes,order:'episode_start_date',ascending:false},1500],
+        ['profiles','ph_hold_learning_profiles',identity,1500],
+        ['observations','ph_drive_around_report_rows',{codes,order:'report_date',ascending:false,
+            columns:'unique_id,file_id,file_name,report_date,itemcode,locationcode,lotcode,holdstopcode,holdstopreason,hold_reason_category,holdstopbegindate,hsreasonbegin,itemspec,locationnote'},1500],
+        ['weather','ph_weather_daily',{order:'date',ascending:false,columns:'date,temperature_high_f,temperature_low_f'},90]
+    ];
+    const reads = await Promise.allSettled(specs.map(([,table,filters,limit]) => readProductionHoldPage(client,table,filters,limit,signal)));
+    await requireBloomscapesOwner(owner);
+    const result = Object.fromEntries(specs.map(([key],index) => [key,reads[index].value || []]));
+    return {...result,ok:true,partial:reads.some(read => read.status === 'rejected')};
+}
+
 /** @returns {object} */
 function getSmartHoldContext() {
             const owner = getSupabaseReadIdentityScope();
@@ -37,20 +67,23 @@ function getSmartHoldContext() {
 function warmSmartHoldContext(rows = []) {
             const context = getSmartHoldContext(), H = globalThis.AgDataHoldIntelligence;
             if (!H || !currentUser || document.hidden) return;
-            if (globalThis.GncBloomscapesEnvironment?.projectRef==='kzrnyjsosryejjejliii'
+            const production = document.documentElement.hasAttribute('data-agmetric-shadow') && nativeAuthSessionActive;
+            if (!production && globalThis.GncBloomscapesEnvironment?.projectRef==='kzrnyjsosryejjejliii'
                 && typeof nativeAuthSessionActive!=='undefined' && nativeAuthSessionActive) {
                 context.partial=true;
                 return;
             }
             const repaint = () => { if (context !== getSmartHoldContext()) return; if (isViewVisible('smart-moves')) renderSmartMovesIntelligence(); if (isViewVisible('shear-list')) renderShearList(); if (isViewVisible('weather-hold')) renderWeatherHold(); };
-            if (Date.now() - context.weatherAt > 3600000) { context.weatherAt = Date.now(); H.refreshWeather().then(repaint); }
+            if (!production && Date.now() - context.weatherAt > 3600000) { context.weatherAt = Date.now(); H.refreshWeather().then(repaint); }
             context.loadedCodes ||= new Set();
             const wanted = [...new Set(rows.map(row => getSalesIntelligenceItemCode(row)).filter(Boolean))].sort();
             const itemcodes = wanted.filter(code => !context.loadedCodes.has(code)).slice(0,30);
             if (!itemcodes.length || context.pending || Date.now() < (context.retryAfter || 0)) return;
             const owner = context.owner;
-            context.pending = postAppFunctionJson(APP_API_FUNCTION_URL, { action:'smart_hold_context',itemcodes }, {timeoutMs:12000,label:'Hold history'})
-                .then(async result => { if(result?.ok && result.enabled!==false && result.partial) { const direct=await fetchSmartHoldContextDirect(itemcodes); return {...direct,history:result.history||[]}; } return result; },()=>fetchSmartHoldContextDirect(itemcodes))
+            const request = production ? fetchProductionSmartHoldContext(itemcodes)
+                : postAppFunctionJson(APP_API_FUNCTION_URL, { action:'smart_hold_context',itemcodes }, {timeoutMs:12000,label:'Hold history'})
+                    .then(async result => { if(result?.ok && result.enabled!==false && result.partial) { const direct=await fetchSmartHoldContextDirect(itemcodes); return {...direct,history:result.history||[]}; } return result; },()=>fetchSmartHoldContextDirect(itemcodes));
+            context.pending = request
                 .then(result => {
                     if (context !== getSmartHoldContext() || owner !== context.owner || !result?.ok || result.enabled === false) return;
                     if (result.partial) { context.partial=true; context.retryAfter=Date.now()+30000; }

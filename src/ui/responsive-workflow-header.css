@@ -123,18 +123,30 @@ html body.current-view-request #app-wrapper #global-header-search-row > #request
   overflow-y: hidden !important;
 }
 
-#view-av #av-kiosk-toggle {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding-inline: 10px;
-  border: 1px solid var(--border-subtle, #6ee7b7);
-  border-radius: 10px;
-  white-space: nowrap;
+#view-av #av-toolbar-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
 }
-#view-av #av-kiosk-toggle[aria-pressed="true"] {
-  background: #047857;
-  color: #ecfdf5;
-  border-color: #34d399;
+#view-av #av-toolbar-primary > [data-av-filter-shell="source"] {
+  min-width: 112px;
+}
+body #view-wrapper #view-av #av-toolbar-primary #av-valid-photos {
+  flex: 0 0 auto;
+  min-height: 44px !important;
+  padding-inline: 12px !important;
+  border: 1px solid #397b51;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  font-weight: 800 !important;
+  background: linear-gradient(#103220, #081c12) !important;
+  color: #d1fae5 !important;
+}
+body #view-wrapper #view-av #av-toolbar-primary #av-valid-photos[aria-pressed="true"] {
+  background: #b9f7cc !important;
+  color: #081c12 !important;
+  border-color: #6ee7b7;
 }
 html body.current-view-docks #app-wrapper #view-docks > .freeze-panel:has(> .docks-filter-disclosure) {
   position: static !important;
@@ -333,4 +345,11 @@ html body #app-wrapper #view-request #request-filter-toolbar .request-category-c
   min-height: 36px !important;
   width: max-content;
   white-space: nowrap;
+}
+@media (max-width: 640px) {
+  html[data-agmetric-shadow] body.agdata-pinned-results #app-wrapper #smart-moves-intelligence-panel.agdata-results-scroll > .sales-intelligence-shell {
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
 }

@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.99';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.122';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21902,7 +21902,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.99';
+        const APP_VERSION = '3.1.122';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -27036,13 +27036,6 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
             });
         }
 
-        function getAuthorizedRequestCategories() {
-            if (!canAccessView('request')) return [];
-            const tabs = Object.keys(REQUEST_TAB_LABELS).filter(tab => (tab !== 'suspend-tag' || isSuspendTabAvailable())
-                && (isFullAppAdministrator() || hasExplicitViewPermission(tab === 'suspend-tag' ? 'queue-suspend' : 'queue-pending')));
-            return [...tabs, ...bloomscapesWorkQueueCategories(), ...(typeof canOpenProjectQueue === 'function' && canOpenProjectQueue() ? ['projects'] : [])];
-        }
-
         const requestCategoryToolbarMarkupByNode = new WeakMap();
         
 
@@ -27186,18 +27179,6 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
                 if (button) button.disabled = false;
             }
             return false;
-        }
-
-        function normalizeRequestTabValue(tab = activeReqTab) {
-            const requested = String(tab || '').trim().toLowerCase();
-            if (requested === 'suspend-tag' && typeof isSuspendTabAvailable === 'function' && !isSuspendTabAvailable()) return 'pending';
-            if (requested === 'reps' && requestSalesRepsManagerMode && getRequestCapabilities()?.canViewQueue
-                && canSeeRegularRequestTabs() && !isRestrictedEvalUser()) return 'reps';
-            // Queue entry owns navigation. Each subview retains its own data and command authorization.
-            const authorized = typeof canAccessView === 'function' ? canAccessView('request') : getRequestCapabilities()?.canViewQueue;
-            if (authorized && bloomscapesWorkQueueCategories().includes(requested)) return requested;
-            return authorized && ['pending','suspend-tag','projects','moves','recount','shear-list','eval-work','bunch-notes','bunch-count-review'].includes(requested)
-                ? requested : 'pending';
         }
 
         let requestTabQueueCountsSnapshot = null;
@@ -63534,9 +63515,10 @@ function syncDriveReturnedSelectionToolbar() {
         function renderRequestAndWorkspaceView(viewId, state, forceReset) {
             if (viewId === 'request') {
                 if (forceReset || !state.initialized) resetRequestView(false);
-                renderRequest();
+                if (!window.AgMetricProductionQueue?.renderTaList()) renderRequest();
                 return true;
             }
+            window.AgMetricProductionQueue?.closeTaList();
             if (viewId === 'managers') {
                 renderManagersWithRecovery();
                 return true;
@@ -64999,9 +64981,9 @@ function syncDriveReturnedSelectionToolbar() {
 
         function setReqTab(tab) {
             const areaRoute = tab === 'suspend-tag' ? 'suspend' : tab === 'pending' ? 'requests' : 'studio';
-            if (tab !== 'projects' && typeof allowsBloomscapesAreaSubview === 'function' && !allowsBloomscapesAreaSubview(areaRoute)) return false;
+            if (!['projects', 'ta-list'].includes(tab) && typeof allowsBloomscapesAreaSubview === 'function' && !allowsBloomscapesAreaSubview(areaRoute)) return false;
             const nextTab = normalizeRequestTabValue(tab);
-            if (!['archived', 'reps'].includes(tab) && !getAuthorizedRequestCategories().includes(nextTab)) {
+            if (!['archived', 'reps'].includes(tab) && !getAuthorizedRequestCategories().includes(window.AgMetricProductionQueue ? tab : nextTab)) {
                 showToast('Access unavailable', 'You do not have permission to open this queue.', true);
                 return false;
             }
@@ -77021,31 +77003,6 @@ function syncDriveReturnedSelectionToolbar() {
                 rows.push(`<div class="app-card-bottom-rail-row app-card-bottom-rail-row--split" data-button-count="${Math.min(buttonCount, 6)}">${extraHtml}</div>`);
             }
             return `<div class="app-card-bottom-rail app-card-bottom-rail--stacked" data-cart-rail="${esc(safeDomId)}" onclick="event.stopPropagation();">${rows.join('')}</div>`;
-        }
-
-        function handleInventoryCardBottomCartAction(event, domId, sourceView = '') {
-            if (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
-            }
-            const safeDomId = String(domId || '').trim();
-            const safeSourceView = String(sourceView || '').trim().toLowerCase();
-            if (!safeDomId) return false;
-            const item = findItemByDomId(safeDomId);
-            if (!item) return false;
-            if (!canAddItemToBloomPicker(item, safeSourceView)) {
-                showToast('Restricted', getRoleAccessState().isForeman ? 'Foreman users can add priority Drive Mode rows to Take Back.' : 'That row cannot be added to Bloom Picker.', true);
-                return false;
-            }
-            if (selectedItems.has(safeDomId)) {
-                showToast('In Bloom Picker', 'Tap Bloom in the task bar to review selected rows.');
-                return false;
-            }
-            const access = getRoleAccessState();
-            const selectionSource = safeSourceView === 'drive' && access.isRep && !access.isCsr ? 'drive-bloom' : safeSourceView;
-            toggleGlobalItem(safeDomId, true, selectionSource);
-            return false;
         }
 
         function scheduleCartUiRefresh() {

@@ -275,7 +275,6 @@ html body #app-wrapper #av-filter-options {display:flex !important;flex-wrap:now
 html body #app-wrapper #av-filter-options > .av-filter-shell {flex:0 0 112px !important;min-width:112px !important;max-width:112px !important;}
 html body #app-wrapper #av-filter-options :is(.inventory-excel-bar,.inventory-excel-fields) {display:contents !important;}
 html body #app-wrapper #av-filter-options .inventory-excel-chips {display:none;}
-[data-av-more] > summary {cursor:pointer;padding:.35rem;color:#b9f7cc;}
 
 .bloomscapes-farm-dialog button {touch-action:manipulation;position:relative;z-index:2147483647;pointer-events:auto;min-height:44px}
 .bloomscapes-farm-pills {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

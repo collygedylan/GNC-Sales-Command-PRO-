@@ -36,7 +36,11 @@
         // Leave the deployed permission map intact until a Manager explicitly changes a view.
         return typeof value.override === 'boolean' ? value.allowed === true : !!baseline;
     }
+    function isProductionReportsShortcut(view) {
+        return root.document?.documentElement?.hasAttribute('data-agmetric-shadow') && ['reports','eval_reports_2','manager-eval-reports'].includes(view);
+    }
     function permitted(view) {
+        if (isProductionReportsShortcut(view)) return false;
         if (root.isBloomscapesNavigationPreview?.() || root.isBloomscapesDriveTour?.()) return hooks.canDisplay?.(view) === true;
         const value = entry(view);
         if (fullVisibility()) return typeof hooks.canDisplay === 'function' ? hooks.canDisplay(view) === true : true;
@@ -49,7 +53,7 @@
         return typeof hooks.canAccess === 'function' ? hooks.canAccess(view) === true : !!value?.allowed;
     }
     function shortcuts() {
-        if (fullVisibility()) return DEFAULT_SHORTCUTS.slice();
+        if (fullVisibility()) return DEFAULT_SHORTCUTS.filter(view => !isProductionReportsShortcut(view));
         const saved = currentState() ? currentState().shortcuts : confirmedFooter?.user === username() ? confirmedFooter.shortcuts : undefined;
         const staleAdminShortcuts = usesAdminShortcuts() && Array.isArray(saved) && saved.length === 1 && text(saved[0]).trim() === 'tasks';
         const fallbackShortcuts = usesAdminShortcuts() ? ADMIN_SHORTCUTS : saved;

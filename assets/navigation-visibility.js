@@ -82,7 +82,7 @@ function resolveNavigationViewFlag(view, flags = {}) {
         return isNavigationFlagEnabled(flags.view_que_request) || isNavigationFlagEnabled(flags.view_que_suspend) ? 'Y' : 'N';
     }
     const keys = {
-        'push-to-talk':'walkie', drive:'drive_mode', communication:nativeAuthSessionActive?'walkie':'comm', chat:nativeAuthSessionActive?'messages':'comm', 'department-calendar':'comm',
+        'push-to-talk':'walkie', drive:'drive_mode', bloom:'bloom_picker', communication:nativeAuthSessionActive?'walkie':'comm', chat:nativeAuthSessionActive?'messages':'comm', 'department-calendar':'comm',
         'sales-inventory':'inventory', 'inventory-suggestion':'inventory', 'inv-consolidation':'inventory',
         'hl-order':'hl_order', 'sales-office':'sales_office', 'historical-requests':'historical_requests',
         'request-history':'historical_requests', tasks:'flyers', flyer:'flyers',
@@ -93,7 +93,7 @@ function resolveNavigationViewFlag(view, flags = {}) {
     };
     const key = 'view_' + (keys[view] || String(view).replaceAll('-', '_'));
     if (Object.hasOwn(flags, key)) return isNavigationFlagEnabled(flags[key]) ? 'Y' : 'N';
-    if (view === 'drive' && flags.view_drive != null) return isNavigationFlagEnabled(flags.view_drive) ? 'Y' : 'N';
+    if ((view === 'drive' || view === 'bloom') && flags['view_' + view] != null) return resolveNavigationFlagValue(flags, 'view_' + view);
     const nested = QUICK_ACCESS_NESTED_ROUTES[view];
     return nested && nested.parent !== view ? resolveNavigationViewFlag(nested.parent, flags) : null;
 }
@@ -283,7 +283,7 @@ function refreshCanonicalAccessNavigation(identity,detail) {
     updateFooterNavState();
     promoteNavigationDisplayAfterAccess();
     if (shouldRedirectForConfirmedViewDenial(getCurrentVisibleViewId())) switchView('home');
-    if (detail?.self?.verified && isBloomscapesDriveTour()) updateGlobalActionBar();
+    if (detail?.self?.verified && (isBloomscapesDriveTour() || getApplicationDisplayName() === 'AgMetric')) updateGlobalActionBar();
 }
 
 const bloomscapesDormantBodies = new WeakMap();

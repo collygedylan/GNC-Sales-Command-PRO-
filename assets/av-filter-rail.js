@@ -9,7 +9,6 @@ function renderAvTopControls(items = [], preparedState = null) {
     const { photoSummary, columnSummary, showSalesRepFilter, showRepCustomerFilter, salesRepSummary, repCustomerSummary } = filterState;
     const didMountShell = ensureAvTopControlsShell(container);
     syncAvValidPhotosButton(container);
-    syncAvToolbarKioskButton(container.querySelector('#av-kiosk-toggle'));
     if (didMountShell) mountInventoryExcelFilters('av');
     ensureAvControlsVisible(container);
     const chips = document.getElementById('av-filter-chips');
@@ -95,14 +94,15 @@ function resolveAvRailState(container, state) {
 
 function syncAvViewFilterPanels(container,sourceSummary) {
     const controlButtonClass = (isActive = false) => `task-top-control-button inline-flex w-full items-center gap-2 rounded-full border px-3 py-2.5 text-left text-[10px] font-black uppercase tracking-[0.11em] sm:px-3.5 sm:text-[10px] ${isActive ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-white border-emerald-200 text-emerald-700 shadow-sm'}`;
-    const sourceChoices = getAvViewChoices();
-    const sourceOptionsHtml = buildAvSingleChoiceOptionsHtml(sourceChoices, getAvViewModeKey(), 'setAvSourceFilter');
+    const report = window.GncCustomDriveReports?.av?.stockMenu();
+    const sourceChoices = report?.choices ?? getAvViewChoices();
+    const sourceOptionsHtml = buildAvSingleChoiceOptionsHtml(sourceChoices, report?.selected ?? getAvViewModeKey(), report ? 'setAvStockFilter' : 'setAvSourceFilter');
     syncAvTopControlShell(container, 'source', {
         buttonClass: controlButtonClass(avSourceDropdownOpen),
-        summary: sourceSummary,
+        summary: report?.label || sourceSummary,
         open: avSourceDropdownOpen,
         bodyHtml: avSourceDropdownOpen ? `${buildAvFilterOptionsScrollHtml(sourceOptionsHtml)}${buildAvFilterDoneFooterHtml('closeAvSourceDropdown')}` : '',
-        bodySignature: `av-source:${getAvViewModeKey()}:${sourceChoices.map((option) => option.value).join('|')}:${avSourceDropdownOpen ? 'open' : 'closed'}`
+        bodySignature: `av-source:${report?.selected ?? getAvViewModeKey()}:${sourceChoices.map((option) => option.value).join('|')}:${avSourceDropdownOpen ? 'open' : 'closed'}`
     });
     syncAvTopControlShell(container,'season');
 }

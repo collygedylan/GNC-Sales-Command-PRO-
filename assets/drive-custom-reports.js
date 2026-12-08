@@ -474,12 +474,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
-      return mounted === mount3 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
+      return mounted === mount2 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
     }
     function dispose() {
       observer.disconnect();
       top.host.remove();
-      if (mounted === mount3) {
+      if (mounted === mount2) {
         root.removeAttribute("data-drive-grower-open");
         mounted = null;
       }
@@ -487,7 +487,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const observer = new MutationObserver(() => {
       if (root.hidden || root.classList.contains("hidden") || !active()) dispose();
     });
-    const mount3 = { key, store, dispose, ready, active };
+    const mount2 = { key, store, dispose, ready, active };
     async function ready() {
       const flags = await store.permissions();
       if (!active()) return;
@@ -498,7 +498,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       }
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
-    return mount3;
+    return mount2;
   }
   function detail(source, row) {
     const store = source === "drive" && row ? driveStore() : null;
@@ -507,9 +507,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     mounted?.dispose();
     const root = document.getElementById("view-detail");
     if (!crop || !root) return;
-    const mount3 = createMount(root, crop, store);
-    mounted = mount3;
-    void mount3.ready().catch(() => mount3.dispose());
+    const mount2 = createMount(root, crop, store);
+    mounted = mount2;
+    void mount2.ready().catch(() => mount2.dispose());
   }
   if (globalThis.window && globalThis.customElements) {
     registerDriveBadge();
@@ -617,6 +617,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/reports/av-shft-report.js
+  var stockOption = { value: "shifted-inventory", label: "Shifted Inventory" };
   var selectedOwner = "";
   function eligibleOwner() {
     if (!nativeAuthSessionActive || window.__agdataSessionBoundary || activeAVTab !== "open" || isBloomscapesDriveTour() || !canAccessView("av")) return "";
@@ -634,34 +635,32 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const term = getAvSearchTerm();
     let items = term ? filterBySearch(base, term, "av_open") : base;
     if (typeof applyInventoryExcelFilters === "function") items = applyInventoryExcelFilters("av", items);
-    return { items, term, reportLabel: shftReportLabel, isPartial: isAvLiveCatalogIncomplete() };
+    return { items, term, reportLabel: stockOption.label, isPartial: isAvLiveCatalogIncomplete() };
   }
-  function toggle() {
+  function stockMenu() {
     const owner = eligibleOwner();
-    if (!owner) return;
-    selectedOwner = selectedOwner === owner ? "" : owner;
+    if (!owner) return null;
+    const active = selectedOwner === owner;
+    return {
+      choices: [...getAvViewChoices(), stockOption],
+      selected: active ? stockOption.value : getAvViewModeKey(),
+      label: active ? stockOption.label : ""
+    };
+  }
+  function setAvStockFilter(value2) {
+    const owner = eligibleOwner();
+    if (!owner || value2 !== stockOption.value) {
+      selectedOwner = "";
+      return setAvSourceFilter(value2);
+    }
+    selectedOwner = owner;
+    closeAvSourceDropdown();
     invalidateResolvedViewStateCaches();
     scheduleAVRender(0, 16, true);
+    return false;
   }
-  function mount(active) {
-    const filters = document.getElementById("av-top-filters");
-    if (!filters) return;
-    const visible = Boolean(eligibleOwner());
-    let button3 = filters.previousElementSibling;
-    if (!button3?.hasAttribute("data-av-shft-report")) {
-      if (!visible) return;
-      button3 = document.createElement("button");
-      button3.type = "button";
-      button3.className = "crop-report-pill";
-      button3.dataset.avShftReport = "";
-      button3.textContent = shftReportLabel;
-      button3.onclick = toggle;
-      filters.before(button3);
-    }
-    button3.hidden = !visible;
-    button3.setAttribute("aria-pressed", String(active));
-  }
-  var avShftReport = { mount, projection };
+  if (globalThis.window) window.setAvStockFilter = setAvStockFilter;
+  var avShftReport = { stockMenu, projection };
 
   // src/views/drive/drive-browse-entry.js
   function staleDriveEntry(saved, tab, display, level) {
@@ -1500,7 +1499,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       picker.model.build?.();
     };
   }
-  function mount2(host) {
+  function mount(host) {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.dataset.driveReportTrigger = "";
@@ -1528,7 +1527,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return picker;
   }
   function paintDriveReportPicker(host, model) {
-    const picker = pickers.get(host) || mount2(host);
+    const picker = pickers.get(host) || mount(host);
     if (picker.dialog.open && picker.model?.owner !== model.owner) picker.dialog.close();
     picker.model = model;
     const labels = new Map(model.choices.map(({ id, label }) => [id, label]));

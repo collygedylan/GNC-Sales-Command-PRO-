@@ -128,6 +128,15 @@ function phShippingUnloadMarkup(state) {
             +' <button type="button" data-pull-action="drop_off" data-pull-key="'+i+'"'
             +(active || groups[i-1]?.dock === group.dock ? ' disabled' : '')+'>Drop Off</button></div>').join('')+'</section>';
 }
+/** @param {object} state Current Shipping state. @param {boolean} hasRows Whether the active filter matched stops. @returns {string} Load status. */
+function phShippingStatus(state,hasRows) {
+    if (state.error) return state.error;
+    if (!state.receipt && state.pending) return 'Loading WingDing loads…';
+    if (hasRows) return '';
+    if (state.filter) return 'No matching loads or stops.';
+    return state.teamOnly && !state.receipt?.buggy
+        ? 'Standby — No Active WingDing Load Assigned Yet' : 'No active WingDing stops.';
+}
 
 let phShippingState;
 
@@ -224,15 +233,6 @@ function paintPhShippingBoard(root,state,loads) {
     return Boolean(matches.length);
 }
 
-function phShippingStatus(state,hasRows) {
-    if (state.error) return state.error;
-    if (!state.receipt && state.pending) return 'Loading WingDing loads…';
-    if (hasRows) return '';
-    if (state.filter) return 'No matching loads or stops.';
-    return state.teamOnly && !state.receipt?.buggy
-        ? 'Standby — No Active WingDing Load Assigned Yet' : 'No active WingDing stops.';
-}
-
 /**
  * @returns {void}
  */
@@ -251,7 +251,7 @@ function redrawPhShippingView() {
     wet.textContent = water ? phShippingWetSummary(state.receipt?.rows || [],water) : '';
     header.replaceChildren();
     const hasRows = selected ? paintPhShippingStops(root,state,selected) : paintPhShippingBoard(root,state,loads);
-    paintPhSocRoutes(root,state.manager && !state.preview && !selected ? state.receipt?.soc_stops : null);
+    paintPhSocRoutes(root,state,state.manager && !state.preview && !selected);
     root.querySelector('[data-shipping-status]').textContent = phShippingStatus(state,hasRows);
     if (state.receipt && !state.receipt.buggy && state.teamOnly) {
         header.innerHTML = renderCompactToolbarButton('data-shipping-action','deal','🔄 Get Next Buggy');
@@ -270,16 +270,24 @@ async function runPhShippingCommand(state,action,input = {}) {
     if (state.pending || !phShippingIsCurrent(state) || action !== 'list' && !state.edit) return;
     state.error = '';
     try {
-        state.pending = state.preview ? requestPhShippingPreview(state.preview) : requestOrderPull(action,input,state.manager);
+        state.pending = state.preview ? requestPhShippingPreview(state.preview) : requestOrderPull(action,input);
         if (!state.receipt) redrawPhShippingView();
         const receipt = await state.pending;
-        if (currentPhShippingState() === state) state.receipt = phShippingScopedReceipt(receipt,state.username,state.manager);
+        applyPhShippingReceipt(state,action,receipt);
     } catch (error) {
         if (currentPhShippingState() === state) state.error = error.message || 'Shipping could not refresh.';
     } finally {
         state.pending = null;
         if (phShippingIsCurrent(state)) redrawPhShippingView();
         else if (getCurrentVisibleViewId() === 'home' && currentPhShippingState() === state) renderPhPullerHome();
+    }
+}
+
+function applyPhShippingReceipt(state,action,receipt) {
+    if (currentPhShippingState() !== state) return;
+    state.receipt = phShippingScopedReceipt(receipt,state.username,state.manager);
+    if (action === 'list' && phShippingIsCurrent(state)) {
+        void refreshPhShippingSoc(state, () => phShippingIsCurrent(state) && redrawPhShippingView());
     }
 }
 
@@ -336,7 +344,7 @@ function mountPhShippingShell(root,state) {
     root.innerHTML = '<nav data-shipping-tools aria-label="Shipping views"></nav><div data-shipping-filters hidden>'
         +'<label>Filter loads and stops <input type="search" data-shipping-filter placeholder="Unit, crew, plant, location or dock"></label></div>'
         +'<div data-shipping-scroll><section data-shipping-board><div data-shipping-header></div><div data-suspend-pull-preview hidden></div>'
-        +'<output data-ph-shipping-wet></output><p data-shipping-status role="status"></p><div data-shipping-list></div></section><section data-shipping-panel></section></div>';
+        +'<output data-ph-shipping-wet></output><p data-shipping-status role="status"></p><p data-shipping-soc-status role="status"></p><div data-shipping-list></div></section><section data-shipping-panel></section></div>';
     root.onclick = event=>handlePhShippingClick(root,state,event);
     root.querySelector('[data-shipping-filter]').oninput = event=>{
         if (!phShippingIsCurrent(state)) return;

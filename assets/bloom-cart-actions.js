@@ -1,3 +1,4 @@
+/** @param {object} [options] Whether to also clear persisted Bloom rows. @returns {void} */
 function clearSelection({ clearBloom = false } = {}) {
     isMultiSelectMode = false;
     document.body.classList.remove('multi-select-mode');
@@ -16,12 +17,15 @@ function clearSelection({ clearBloom = false } = {}) {
     syncDriveReturnedSelectionToolbar();
 }
 
+/** @returns {boolean} Click-handler result after clearing Bloom and the Request form. */
 function clearBloomPickerSelection() {
+    resetBloomRequestDraft();
     clearPersistedBloomCart();
     clearSelection({ clearBloom: true });
     return false;
 }
 
+/** @param {string} owner Account scope for the sent email. @param {Array} rows Sent rows. @returns {void} */
 function confirmBloomCartClearAfterEmail(owner, rows) {
     if (owner !== getSupabaseReadIdentityScope()) return;
     const selection = getPersistedBloomCartIds();
@@ -48,6 +52,7 @@ function prepareDriveCardOptionsReader(access,userOverride,displayOverride) {
         || (!access.isEval && isWarehouseAssignedDriveCardForCurrentUser(row,userOverride,displayOverride));
 }
 
+/** @param {object|null} [item] Inventory row. @param {string} [sourceView] Origin view. @param {string} [roleOverride] Role. @param {string} [userOverride] Username. @param {string} [displayOverride] Display name. @returns {boolean} */
 function canCurrentUserUseDriveCardOptions(item=null,sourceView='drive',roleOverride='',userOverride='',displayOverride='') {
     if (String(sourceView || '').trim().toLowerCase() !== 'drive') return true;
     if (isBloomscapesDriveTour()) return false;
@@ -62,12 +67,14 @@ function prepareDriveWorkflowSelection(access,userOverride='',displayOverride=''
     return prepareDriveCardOptionsReader(access,userOverride,displayOverride);
 }
 
+/** @param {object|null} [item] Inventory row. @param {string} [sourceView] Origin view. @param {string} [roleOverride] Role. @param {string} [userOverride] Username. @param {string} [displayOverride] Display name. @returns {boolean} */
 function canCurrentUserSelectDriveWorkflowRow(item=null,sourceView='drive',roleOverride='',userOverride='',displayOverride='') {
     if (String(sourceView || '').trim().toLowerCase() !== 'drive') return true;
     const access = getRoleAccessState(roleOverride,userOverride);
     return prepareDriveWorkflowSelection(access,userOverride,displayOverride)(item);
 }
 
+/** @param {string} [sourceView] Origin view. @returns {object} Access checks for Bloom selection. */
 function prepareBloomPickerEligibility(sourceView='') {
     const access=getRoleAccessState();
     const view=String(sourceView || '').trim().toLowerCase();
@@ -76,6 +83,7 @@ function prepareBloomPickerEligibility(sourceView='') {
         foremanDrive:!access.isForeman || canAccessView('drive')};
 }
 
+/** @param {object|null} [item] Inventory row. @param {string} [sourceView] Origin view. @param {object|null} [eligibility] Prepared access checks. @returns {boolean} */
 function canAddItemToBloomPicker(item=null,sourceView='',eligibility=null) {
     if (!item || !canUseCartInventoryActions([item])) return false;
     const {access,driveSelect,foremanDrive}=eligibility || prepareBloomPickerEligibility(sourceView);
@@ -100,6 +108,35 @@ function canToggleBloomSelectionOn(domId, sourceView) {
     return false;
 }
 
+function getBloomPickerCardIds(id, row) {
+    const ids = new Set([id]);
+    if (!row) return ids;
+    const key = getBloomPickerCardKey(row);
+    const candidates = [...selectedItems, ...getPersistedBloomCartIds()];
+    for (const candidate of candidates) {
+        const item = findItemByDomId(candidate);
+        if (item && getBloomPickerCardKey(item) === key) ids.add(candidate);
+    }
+    return ids;
+}
+
+function removeBloomPickerCardRows(ids) {
+    for (const id of ids) {
+        selectedItems.delete(id);
+        selectedItemSources.delete(id);
+        requestSelectionTokens.delete(id);
+    }
+    persistBloomCartSelection(ids, true);
+}
+
+function addBloomPickerCardRow(id, source) {
+    selectedItems.add(id);
+    selectedItemSources.set(id, source);
+    requestSelectionTokens.set(id, createStableClientBatchId());
+    persistBloomCartSelection([id]);
+}
+
+/** @param {string} domId Row to toggle. @param {boolean|null} [isChecked] Selection intent. @param {string} [sourceView] Origin view. @returns {void} */
 function toggleGlobalItem(domId, isChecked = null, sourceView = '') {
     const id = String(domId || '').trim();
     if (!id) return;
@@ -109,50 +146,53 @@ function toggleGlobalItem(domId, isChecked = null, sourceView = '') {
     }
     restoreBloomCartSelection();
     const source = String(sourceView || '').trim().toLowerCase();
-    const hadItem = selectedItems.has(id);
+    const ids = getBloomPickerCardIds(id, findItemByDomId(id));
+    const hadItem = [...ids].some(candidate => selectedItems.has(candidate));
     const wantsAdd = isChecked === null ? !hadItem : !!isChecked;
-    if (wantsAdd && !canToggleBloomSelectionOn(id, source)) return;
-    if (wantsAdd) {
-        selectedItems.add(id);
-        selectedItemSources.set(id, source);
-    } else {
-        selectedItems.delete(id);
-        selectedItemSources.delete(id);
+    if (hadItem === wantsAdd) {
+        if (wantsAdd && !selectedItems.has(id)) refreshCartButtons(id);
+        return;
     }
-    if (hadItem === wantsAdd) return;
-    if (wantsAdd) requestSelectionTokens.set(id, createStableClientBatchId());
-    else requestSelectionTokens.delete(id);
-    persistBloomCartSelection([id], !wantsAdd);
+    if (wantsAdd && !canToggleBloomSelectionOn(id, source)) return;
+    if (wantsAdd) addBloomPickerCardRow(id, source);
+    else {
+        resetBloomRequestDraft();
+        removeBloomPickerCardRows(ids);
+    }
     if (!selectedItems.size) {
         cartPanelOpen = false;
         bloomPickerActionsOpen = false;
         bloomShareMenuOpen = false;
     }
     updateGlobalActionBar();
-    refreshCartButtons(id);
+    refreshCartButtons(ids);
     syncDriveReturnedSelectionToolbar();
-    const count = selectedItems.size;
+    const count = getBloomPickerCardRows().length;
     const rows = `${count} row${count === 1 ? '' : 's'}`;
     if (wantsAdd) showToast('Added To Bloom Picker', `${rows} in Bloom Picker.`);
     else showToast('Removed', `${rows} left in Bloom Picker.`);
 }
 
+/** @returns {void} Initializes Bloom selection and purges obsolete Request form drafts. */
 function initializeCartUi() {
     if (cartUiObserver) {
         cartUiObserver.disconnect();
         cartUiObserver = null;
     }
+    purgeLegacyBloomRequestDraft(window);
     bindBloomCartLifecycle();
     restoreBloomCartSelection();
     scheduleCartUiRefresh();
 }
 
+/** @param {Array} items Selected physical rows. @returns {boolean} Whether the selection can be reclassed. */
 function canReclassBloomSelection(items) {
     const access = getBloomscapesReclassAccess();
     return hasBloomscapesReclassScope(access) && Boolean(items.length) && items.length === selectedItems.size
         && items.every(row => canShowBloomscapesReclassRow(row,access));
 }
 
+/** @returns {boolean} Click-handler result for the Reclass action. */
 function openBloomSelectionReclass() {
     const items = getCartSelectedItems();
     if (!canReclassBloomSelection(items)) return false;
@@ -185,4 +225,31 @@ function showBloomReclassChoices(items) {
     }
     document.body.append(dialog);
     dialog.showModal();
+}
+
+/** @param {Event|null} event Stock-card click. @param {string} domId Physical row. @param {string} sourceView Origin view. @returns {boolean} Prevents native click behavior. */
+function handleInventoryCardBottomCartAction(event, domId, sourceView = '') {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    }
+    const safeDomId = String(domId || '').trim();
+    const safeSourceView = String(sourceView || '').trim().toLowerCase();
+    if (!safeDomId) return false;
+    const item = findItemByDomId(safeDomId);
+    if (!item) return false;
+    restoreBloomCartSelection();
+    if ([...getBloomPickerCardIds(safeDomId, item)].some(id => selectedItems.has(id))) {
+        toggleGlobalItem(safeDomId, false, safeSourceView);
+        return false;
+    }
+    if (!canAddItemToBloomPicker(item, safeSourceView)) {
+        showToast('Restricted', getRoleAccessState().isForeman ? 'Foreman users can add priority Drive Mode rows to Take Back.' : 'That row cannot be added to Bloom Picker.', true);
+        return false;
+    }
+    const access = getRoleAccessState();
+    const selectionSource = safeSourceView === 'drive' && access.isRep && !access.isCsr ? 'drive-bloom' : safeSourceView;
+    toggleGlobalItem(safeDomId, true, selectionSource);
+    return false;
 }

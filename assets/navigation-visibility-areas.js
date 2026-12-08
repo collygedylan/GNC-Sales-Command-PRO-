@@ -285,7 +285,7 @@ function resolveBloomscapesAreaNavigation(view) {
     }
     const profile = bloomscapesAreaProfile();
     const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();
-    const restricted = bloomscapesRestrictedViewGrant(view, preview);
+    const restricted = resolveProductionAreaRouteGrant(view, preview);
     if (restricted !== null) return restricted;
     if (view === 'reports' && !preview) {
         const {scope} = getActiveEvalReportsAccess();

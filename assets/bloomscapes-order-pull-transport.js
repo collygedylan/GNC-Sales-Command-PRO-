@@ -5,14 +5,11 @@ function publishPhPullDockStatus(farm,identity,change = null) {
     if (farm === '10-PH') phPullDockStatusEvents.dispatchEvent(new CustomEvent('commit',{detail:{identity,change}}));
 }
 
-/** @param {string} action @param {object} input @param {boolean} includeSocTrips Include permitted SOC stops in the supervisor list. @returns {Promise<object>} The verified pull command receipt. */
-async function requestOrderPull(action, input = {}, includeSocTrips = false) {
+/** @param {string} action @param {object} input @returns {Promise<object>} The verified pull command receipt. */
+async function requestOrderPull(action, input = {}) {
     const {client,owner} = await requireBloomscapesSession();
     if (getBloomscapesFarm() !== '10-PH') throw new Error('Order Pulling is available at Park Hill.');
     const receipt = bloomscapesData(await client.rpc('gnc_order_pull',{p_action:action,p_input:{...input,warehouse:'10-PH'}}));
-    if (includeSocTrips && action === 'list' && receipt?.ok && document.documentElement.hasAttribute('data-agmetric-shadow')) {
-        receipt.soc_stops = await readPhSocShippingStops(client);
-    }
     await requireBloomscapesOwner(owner);
     const identityMatches = Object.entries(input).every(([key,value]) => receipt?.input?.[key] === value);
     if (getBloomscapesFarm() !== '10-PH' || !identityMatches || receipt?.ok !== true || receipt.warehouse !== '10-PH' || receipt.action !== action
@@ -22,13 +19,31 @@ async function requestOrderPull(action, input = {}, includeSocTrips = false) {
     return receipt;
 }
 
-async function readPhSocShippingStops(client) {
+/** @returns {Promise<object[]>} Current authorized Park Hill SOC route stops. */
+async function readPhSocShippingStops() {
+    const {client,owner} = await requireBloomscapesSession();
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 3200);
+    try {
+        const rows = await readPhSocShippingPages(client, controller.signal);
+        await requireBloomscapesOwner(owner);
+        controller.signal.throwIfAborted();
+        if (getBloomscapesFarm() !== '10-PH') throw new Error('The Park Hill farm changed.');
+        return rows;
+    } finally {
+        clearTimeout(deadline);
+    }
+}
+
+async function readPhSocShippingPages(client, signal) {
     const rows = [];
-    for (let offset=0; offset<10000; offset+=500) {
+    for (let offset = 0; offset < 10000; offset += 500) {
+        signal.throwIfAborted();
         const page = bloomscapesData(await client.from('ph_shipping_soc_stops').select('*')
-            .order('tripnumber').order('dock').order('stopnumber').order('locationcode').range(offset,offset+499));
+            .order('tripnumber').order('dock').order('stopnumber').order('locationcode')
+            .range(offset, offset + 499).abortSignal(signal));
         rows.push(...page);
-        if (page.length<500) return rows;
+        if (page.length < 500) return rows;
     }
     throw new Error('Park Hill SOC routes exceed the display limit.');
 }

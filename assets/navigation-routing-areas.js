@@ -172,3 +172,14 @@ function resolvePrimaryShellRoute(viewId, options) {
             || viewId==='production-workflow' && productionWorkflowActive==='can-filling')
             ? 'production' : viewId==='chat' && nativeAuthSessionActive ? 'messages' : viewId || 'home')).trim();
 }
+
+/** @param {string} view Requested route. @param {object|null} preview Active access lens. @returns {boolean|null} Scoped area grant. */
+function resolveProductionAreaRouteGrant(view, preview) {
+    const restricted = bloomscapesRestrictedViewGrant(view, preview);
+    if (view === 'bloom' && !preview && getApplicationDisplayName() === 'AgMetric') {
+        const matrix = resolveUserAccessMatrix(currentUser);
+        const flag = matrix?.verified && matrix.view_permissions?.view_bloom_picker;
+        if (flag === 'N' || flag === 'Y') return flag === 'Y' && restricted !== false;
+    }
+    return restricted;
+}

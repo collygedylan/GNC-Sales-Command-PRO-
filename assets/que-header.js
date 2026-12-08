@@ -22,6 +22,25 @@ function refreshMountedSuspendPullQueue(owner) {
     else refresh();
 }
 
+function getAuthorizedRequestCategories() {
+    if (!canAccessView('request')) return [];
+    const tabs = Object.keys(REQUEST_TAB_LABELS).filter(tab => (tab !== 'suspend-tag' || isSuspendTabAvailable())
+        && (isFullAppAdministrator() || hasExplicitViewPermission(tab === 'suspend-tag' ? 'queue-suspend' : 'queue-pending')));
+    return window.AgMetricProductionQueue?.authorizeCategories(tabs, bloomscapesWorkQueueCategories()) || [...tabs, ...bloomscapesWorkQueueCategories(), ...(typeof canOpenProjectQueue === 'function' && canOpenProjectQueue() ? ['projects'] : [])];
+}
+
+function normalizeRequestTabValue(tab = activeReqTab) {
+    const requested = String(tab || '').trim().toLowerCase();
+    if (requested === 'suspend-tag' && typeof isSuspendTabAvailable === 'function' && !isSuspendTabAvailable()) return 'pending';
+    if (requested === 'reps' && requestSalesRepsManagerMode && getRequestCapabilities()?.canViewQueue
+        && canSeeRegularRequestTabs() && !isRestrictedEvalUser()) return 'reps';
+    // Queue entry owns navigation. Each subview retains its own data and command authorization.
+    const authorized = typeof canAccessView === 'function' ? canAccessView('request') : getRequestCapabilities()?.canViewQueue;
+    if (authorized && (window.AgMetricProductionQueue ? getAuthorizedRequestCategories() : bloomscapesWorkQueueCategories()).includes(requested)) return requested;
+    return authorized && ['pending','suspend-tag','projects','moves','recount','shear-list','eval-work','bunch-notes','bunch-count-review'].includes(requested)
+        ? requested : 'pending';
+}
+
 /** @returns {string} Active category or drill level used by the search control. */
 function getRequestHeaderSearchMode() {
     if (activeReqTab === 'suspend-tag') return 'suspend-tag';
@@ -155,6 +174,7 @@ function setQueHeaderSearch(value) {
     const input = document.getElementById('request-search');
     if (input) input.value = value;
     document.getElementById('request-search-clear')?.classList.toggle('hidden', !value);
+    if (window.AgMetricProductionQueue?.searchTaList(value)) return false;
     if (activeReqTab === 'projects' && canOpenProjectQueue()) return renderCurrentInventoryProjectQueue();
     const native = document.querySelector('#request-content input[type="search"], #request-content input[placeholder*="Search" i]');
     if (activeReqTab !== 'pending' && native) {
@@ -177,6 +197,11 @@ function syncQueHeaderLayout() {
 }
 
 function syncQueCategoryControl(toolbar, counts) {
+    const group = toolbar.querySelector('.request-category-options');
+    if (group && window.AgMetricProductionQueue && getAuthorizedRequestCategories().length) {
+        window.AgMetricProductionQueue.mountCategories(group, counts, syncQueCategoryButtons);
+        return;
+    }
     const permitted = bloomscapesJobBoardCategories().filter(([tab]) => ['pending','suspend-tag','eval-work'].includes(tab));
     const projects = typeof canOpenProjectQueue === 'function' && canOpenProjectQueue();
     if (!permitted.length && !projects && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) return;
@@ -188,7 +213,7 @@ function syncQueCategoryControl(toolbar, counts) {
         count: bloomscapesWorkKind(category) ? bloomscapesWorkQueueCount(category) : Math.max(0, Number(counts[category]) || 0)
     }));
     if (projects) categories.push({ key:'projects', label:'PROJECTS', count:getQueueInventoryProjectActiveCount() });
-    syncQueCategoryButtons(toolbar.querySelector('.request-category-options'), categories);
+    syncQueCategoryButtons(group, categories);
 }
 
 /** @returns {void} Mounts the category dropdown when needed. */

@@ -104,7 +104,10 @@ function mountDocksFilterDisclosure(view) {
 
 /** @param {object[]} base @param {object} smartMoves @returns {object[]} The Home registry for the current shell. */
 function getNavigationHomeModuleRegistry(base, smartMoves) {
-    if (nativeAuthSessionActive) return BLOOMSCAPES_HOME_MODULES;
+    if (nativeAuthSessionActive) {
+        const agMetric = globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow');
+        return agMetric ? BLOOMSCAPES_HOME_MODULES.filter(({view}) => view !== 'reports') : BLOOMSCAPES_HOME_MODULES;
+    }
     const retired = new Set(['sales-office', 'office', 'qc', 'production', 'sales-inventory']);
     const modules = base.filter(module => !retired.has(module.view)).map(module =>
         module.view === 'sales' ? { ...module, label:'Sales & Marketing Studio' } : module);

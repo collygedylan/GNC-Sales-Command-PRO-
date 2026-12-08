@@ -2,59 +2,24 @@
 function ensureAvTopControlsShell(container) {
     if (!container) return false;
     ensureAvControlsVisible(container);
-    const restricted = isBloomscapesDriveTour();
-    const shellSignature = 'av-top-controls-shell:v21:' + restricted;
+    const shellSignature = 'av-top-controls-shell:v22';
     if (container.dataset.avTopControlsShell === shellSignature) {
         ensureAvControlsVisible(container);
         return false;
     }
     container.dataset.avTopControlsShell = shellSignature;
-    setContainerHtml(container, buildAvRailMarkup(restricted));
+    setContainerHtml(container, buildAvRailMarkup());
     ensureAvControlsVisible(container);
     return true;
 }
 
-/** @param {boolean} [manualValue] Requested manual mode. @returns {boolean} Effective kiosk state. */
-function syncAvKioskMode(manualValue) {
-    let state = window.__agdataAvKioskState;
-    if (!state) {
-        const queries = typeof window.matchMedia === 'function'
-            ? ['(display-mode: standalone)','(display-mode: fullscreen)'].map(query => window.matchMedia(query)) : [];
-        state = window.__agdataAvKioskState = { queries, manual: null };
-        const onDisplayModeChange = () => { state.manual = null; syncAvKioskMode(); if (getCurrentVisibleViewId() === 'av') renderAV(); };
-        queries.forEach(query => {
-            if (query.addEventListener) query.addEventListener('change', onDisplayModeChange);
-            else query.addListener?.(onDisplayModeChange);
-        });
-    }
-    const restricted = isBloomscapesDriveTour();
-    if (restricted) state.manual = null;
-    else if (typeof manualValue === 'boolean') state.manual = manualValue;
-    const detected = state.queries.some(query => query.matches) || window.navigator?.standalone === true;
-    const active = !restricted && (state.manual === null ? detected : state.manual);
-    state.active = active;
-    const view = document.getElementById('view-av');
-    if (view) {
-        const changed = view.classList.contains('kiosk-mode-active') !== active;
-        view.classList.toggle('kiosk-mode-active', active);
-        view.classList.toggle('av-kiosk-mode', active);
-        if (changed) {
-            const cards = document.getElementById('av-content');
-            if (cards?.__gncCardWindow) cards.__gncCardWindow.signature = '';
-            if (cards) { delete cards.__avPendingChunk; clearContainerRenderSignature(cards); }
-            window.GncCardWindow?.refreshAll();
-        }
-    }
-    return active;
-}
-
-function buildAvRailMarkup(restricted) {
-    return `<div id="av-filter-options" class="av-top-controls-row">${buildAvRailStockField()}${buildAvRailViewFields()}
-        <section class="inventory-excel-bar" data-inventory-excel-scope="av"></section></div>
-        <details data-av-more><summary>More</summary><div id="av-toolbar-primary">
-            <button type="button" id="av-valid-photos" aria-pressed="false" onclick="return toggleAvValidPhotos()">📸 Valid Photos</button>
-            ${restricted ? '' : '<button type="button" id="av-kiosk-toggle" class="ui-action" aria-pressed="false" onclick="return toggleAvToolbarKioskMode(this)">Kiosk Mode</button>'}
-        </div></details>`;
+function buildAvRailMarkup() {
+    return `<div id="av-toolbar-primary">${buildAvRailStockField()}
+            <button type="button" id="av-valid-photos" aria-pressed="false" onclick="return toggleAvValidPhotos()">📷 Valid Photos</button>
+        </div>
+        <div id="av-filter-options" class="av-top-controls-row">${buildAvRailViewFields()}
+            <section class="inventory-excel-bar" data-inventory-excel-scope="av"></section>
+        </div>`;
 }
 
 function buildAvRailStockField() {
@@ -63,28 +28,12 @@ function buildAvRailStockField() {
                     <i class="ph-bold ph-calendar-blank text-sm"></i>
                     <span class="flex min-w-0 flex-1 flex-col leading-none">
                         <span class="task-top-control-title truncate">Stock</span>
-                        <span class="task-top-control-summary truncate" data-role="summary">Season</span>
+                        <span class="task-top-control-summary truncate" data-role="summary">Current Season</span>
                     </span>
                     <i class="ph-bold ph-caret-down text-xs opacity-70 transition-transform" data-role="caret"></i>
                 </button>
                 <div class="task-top-control-panel excel-filter-panel excel-filter-panel--viewport-safe av-excel-filter-panel mt-2 hidden overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm" data-role="panel"><div data-role="body"></div></div>
             </div>`;
-}
-
-/** @param {HTMLButtonElement} button Toolbar button. @returns {void} Updates the button caption and pressed state. */
-function syncAvToolbarKioskButton(button) {
-    if (!button) return;
-    const active = window.__agdataAvKioskState?.active === true;
-    button.setAttribute('aria-pressed', String(active));
-    button.textContent = active ? '✓ Kiosk Mode ON · Exit Kiosk Mode' : 'Kiosk Mode';
-}
-
-/** @param {HTMLButtonElement} button Toolbar button. @returns {boolean} The click handler result. */
-function toggleAvToolbarKioskMode(button) {
-    syncAvKioskMode(window.__agdataAvKioskState?.active !== true);
-    syncAvToolbarKioskButton(button);
-    renderAV();
-    return false;
 }
 
 function buildAvRailViewFields() {

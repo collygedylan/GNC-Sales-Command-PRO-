@@ -14,7 +14,6 @@ function syncAvValidPhotosButton(container) {
     const button = container.querySelector('#av-valid-photos');
     if (!button) return;
     button.setAttribute('aria-pressed', String(avValidPhotosOnly));
-    button.style.cssText = `white-space:nowrap;min-height:36px;padding:6px 10px;border-radius:10px;font-weight:800;color:${avValidPhotosOnly ? '#064e3b' : '#FACC15'};background:${avValidPhotosOnly ? '#FACC15' : '#064e3b'}`;
 }
 
 function getAvLotGroupSources(row) {
@@ -90,10 +89,15 @@ function getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSal
     ].join('::');
 }
 
+function applyAvShiftedReportFilter(report) {
+    const validPhotosOnly = avValidPhotosOnly || getAvPhotoMode() === 'valid_photos';
+    return validPhotosOnly ? {...report, items:report.items.filter(hasValidRowPhoto)} : report;
+}
+
 /** @param {object} [options] AV projection options including prepared sales rows. @returns {object} Current scoped AV rows, filter metadata and completeness. */
 function buildResolvedAVBaseState(options = {}) {
     const report = globalThis.GncCustomDriveReports?.av?.projection();
-    if (report) return report;
+    if (report) return applyAvShiftedReportFilter(report);
     const term = getAvSearchTerm();
     const safeTab = String(activeAVTab || 'open').trim();
     const photoMode = getAvPhotoMode();
@@ -259,7 +263,6 @@ function hasPreparedWarmAvRows() {
 
 /** @returns {void} Paints the currently authorized AV view and its active filters. */
 function renderAV() {
-    syncAvKioskMode();
     const container = document.getElementById('av-content');
     const crumb = document.getElementById('av-crumb');
     const prior = container?.__avPendingChunk;
@@ -272,12 +275,13 @@ function renderAV() {
         syncAvSecondaryTabs();
         ensureAvDefaultSeasonSelection();
         queueAvViewReads();
-        const avState = getCurrentAVBaseItems({ usePreparedSalesRows: activeAVTab === 'open' && (!warm || hasPreparedWarmAvRows()) });
-        window.GncCustomDriveReports?.av?.mount(Boolean(avState.reportLabel));
-        if (avState.reportLabel) document.getElementById('av-top-filters')?.classList.add('hidden');
-        else renderAvTopControls(avState.filterBaseItems || [],avState.avFilterState);
-        const { items, term } = avState;
-        if (!items.length) return renderEmptyAvInventory(container, crumb, avState, warm);
+        const usePreparedSalesRows = activeAVTab === 'open' && (!warm || hasPreparedWarmAvRows());
+        const avState = getCurrentAVBaseItems({ usePreparedSalesRows });
+        const { items, term, filterBaseItems, avFilterState } = avState;
+        renderAvTopControls(filterBaseItems ?? [], avFilterState);
+        if (!items.length) {
+            return renderEmptyAvInventory(container, crumb, avState, warm);
+        }
         updateAVExportButton(avState.isPartial ? 0 : getAVVisibleExportCount(items));
         if (activeAVTab === 'open') return renderOpenAvInventory(container, crumb, items, term, avState);
         renderReserveAvInventory(container, crumb, items, term);

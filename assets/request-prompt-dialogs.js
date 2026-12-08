@@ -74,3 +74,72 @@ function closeSalesOfficeAvNoteModal() {
     if (saveBtn) saveBtn.innerText = 'Save AV Note';
     if (typeof detachBloomscapesStaticBody === 'function') detachBloomscapesStaticBody('sales-office-av-modal');
 }
+
+function purgeLegacyRequestStorage(storage) {
+    const requestDraftKey = /^(?:.*[.:_-])?(?:createRequest|bloomRequest)(?:Draft)?(?:[.:_-].*)?$/i;
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+    for (const key of keys) {
+        if (requestDraftKey.test(key || '')) storage.removeItem(key);
+    }
+}
+
+/** @param {Window} browser Storage host. @returns {void} Purges legacy Create Request form keys from both stores. */
+function purgeLegacyBloomRequestDraft(browser) {
+    for (const name of ['localStorage', 'sessionStorage']) {
+        try {
+            purgeLegacyRequestStorage(browser[name]);
+        } catch {
+            // A blocked storage mirror must not block boot or closing the form.
+        }
+    }
+}
+
+/** @returns {void} Clears the unsubmitted Request form through its existing close command. */
+function resetBloomRequestDraft() {
+    const modal = document.getElementById('request-rep-modal');
+    if (modal && !modal.classList.contains('hidden') && !requestSubmitInFlight) closeRequestModal();
+    else purgeLegacyBloomRequestDraft(window);
+}
+
+/** @returns {boolean} Opens a fresh Create Request form for the selected Bloom cards. */
+function openCurrentBloomRequest() {
+    if (requestSubmitInFlight || !canAccessView('bloom') || !getRequestSubmissionOwnerKey()) return false;
+    restoreBloomCartSelection();
+    const rows = getBloomPickerCardRows();
+    if (!rows.length || !canUseCartInventoryActions(rows)) return false;
+    const capabilities = getRequestEntryCapabilities();
+    const canCreate = getCurrentVisibleViewId() === 'av' ? capabilities?.canCreateAv : capabilities?.canCreateGeneral;
+    if (!canCreate || resolveUserAccessMatrix()?.make_request === 'N' || getRoleAccessState().isForeman) return false;
+    resetBloomRequestDraft();
+    resetQuickDriveRequestState();
+    detailRequestSourceDomIds = rows.map(row => row.DOM_ID);
+    activeRequestSubmissionBatchId = '';
+    setRequestSubmissionFormLocked(false);
+    toggleCartPanel(false);
+    // Start with an empty form. Durable submissions keep their existing retry path.
+    showRequestModalBase({ restoringSubmission: true });
+    return false;
+}
+
+/** @param {object} entry Owned Request command. @returns {Promise<boolean>} Whether the durable submission was acknowledged. */
+async function submitRequestCreateWithBloomCleanup(entry) {
+    const cartIds = new Map();
+    if (!entry.formSnapshot?.quickMode) {
+        for (const source of entry.selectionSnapshot || []) {
+            if (!selectedItems.has(source.domId)) continue;
+            for (const id of getBloomPickerCardIds(source.domId, source.item)) {
+                cartIds.set(id, requestSelectionTokens.get(id));
+            }
+        }
+    }
+    const acknowledged = await performRequestSubmission(entry, { navigate: true });
+    if (!acknowledged || entry.ownerKey !== getRequestSubmissionOwnerKey()) return acknowledged;
+    const submitted = [...cartIds.keys()].filter(id => !selectedItems.has(id)
+        || requestSelectionTokens.get(id) === cartIds.get(id));
+    if (submitted.length) {
+        removeBloomPickerCardRows(submitted);
+        updateGlobalActionBar();
+        refreshCartButtons(submitted);
+    }
+    return true;
+}
