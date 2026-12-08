@@ -34,3 +34,23 @@ test('Request creation emits numeric photo match evidence and preserves a valid 
     assert.equal(requestEvidence(65, '24 inches').desired_spec, '24 inches');
 });
 
+function verifyRequestNaMapping() {
+    const context = vm.createContext({
+        resolveRequestCustomerContext: customer => customer ? {customername:customer} : null,
+        isRequestNaCustomerValue: value => /^N\/?A$/i.test(value),
+        getRequestSelectedSalesrepId: () => 'assigned-rep',
+        getRequestCustomerContext: value => value
+    });
+    context.window = context;
+    const submission = readFileSync(new URL('../assets/request-submission.js', import.meta.url), 'utf8');
+    vm.runInContext(submission, context);
+    vm.runInContext(source.replace(/^export /gm, ''), context);
+    const mapping = context.resolveRequestCreateMapping('', '', 'Assigned Rep');
+    assert.deepEqual({...mapping}, {
+        customeridentityid:'N/A', customername:'N/A', consigneeidentityid:'N/A',
+        consigneename:'N/A', request_selected_salesrep_id:'assigned-rep'
+    });
+    assert.equal(context.resolveRequestCreateMapping('Unmapped customer', '', 'Assigned Rep'), null);
+}
+
+test('Invariant 700: Drive Request supplies the complete reserved tuple and preserves the selected rep', verifyRequestNaMapping);
