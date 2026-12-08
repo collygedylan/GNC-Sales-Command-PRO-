@@ -1,3 +1,11 @@
+2026-12-08 — PROMPT 29F-3. AgMetric v3.1.122 exact source 0be5537f5cbf13a4b77569b049ee4acddd95a62a, Pages tree 552913d28416246e97afd97319d5a1b772c87142, seal 5e04f1b1380f4caf2d7872a2475a9a9c73ab18a5163a8778b9e7380dc24042d1.
+
+Shipping caps the secondary SOC page reads at 3.2 seconds with AbortController. The transport discards incomplete results and the Shipping view retains confirmed loads and the last complete routes. The parallel three-width proof preserves isolated signed browser sessions and every existing assertion. Mandatory signing passed in 52.950 s. Chromium reported 52.539 s, zero page errors and zero Watchdog events at 360, 390 and 1440 px. The largest per-browser-tree working set was 481,169,408 bytes.
+
+The normal producer commit hook passed in 702 ms. The signing proof rechecked source in 664 ms and the staged artifact in 493 ms. The 32 focused Node checks passed in 1.454 s. Drive geometry passed 40/40. The sealed production package contains 785 files, uses agmetricapp.com and the production project, and retains the existing release root controls. Prod APP @13 and the 58-file source fingerprint matched.
+
+Scope covers Shipping SOC transport, the release proof runner and timeout regression cases, and the artifact binding. The verified previous main and Pages refs remain the rollback pair. As of pre-publication, production Watchdog returned 48 open events with #567–#569 open. The signed v3.1.99 baseline reproduced #569 with the same active actor and a withheld farm directory: an eligible Request rep resolved to an empty selection.
+
 2026-12-08 — PROMPT 29F-2 candidate re-sealed at AgMetric 3.1.122. Producer 80bbdc975b917c916dc8109c440a7496492d4e98, Pages tree 94837646ae441a2b19f121fd636efa614fd3e8c4, seal dbbd70e62a52400003a28b46539d5134e8fa9f4462e19204b35aa6f7bd39a917.
 
 The 30 focused Node tests passed in 1.415 s. Drive geometry passed all 40 source and sealed-artifact measurements. The artifact lock passed in 516 ms. The package has the production CNAME, root .nojekyll, no /test/ root and zero staging project references. Producer source and test commits passed normal pre-commit locks in 1,333 ms and 672 ms.
