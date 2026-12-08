@@ -157,4 +157,3 @@ test('the shifted report is a Stock choice and ordinary Stock selections still d
     assert.equal(window.GncCustomDriveReports.av.selection().active, false);
     assert.equal(selections.at(-1), stock.value);
 });
-
