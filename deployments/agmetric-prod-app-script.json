@@ -1,0 +1,8 @@
+{
+  "name": "Prod APP",
+  "version": 13,
+  "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
+  "sourceFiles": 58,
+  "sourceManifestSha256": "f828dad56ec838f8b6d7f521536a870243d7ff4d1c9dbdfa99e94b58278fe97b",
+  "sourceManifestFormat": "SHA-256 of compact JSON array of {name,sha256}, sorted by filename, with raw file-byte digests"
+}
