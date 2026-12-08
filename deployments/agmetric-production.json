@@ -2,16 +2,20 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "0be5537f5cbf13a4b77569b049ee4acddd95a62a",
-  "rollbackMainCommit": "43040ea9782b5cbccca9a13150eb181f001245b1",
-  "liveBaseCommit": "8db13e3692494d45db5d06f69884e35d214a1f78",
-  "version": "3.1.122",
-  "pagesTree": "552913d28416246e97afd97319d5a1b772c87142",
-  "sealSha256": "5e04f1b1380f4caf2d7872a2475a9a9c73ab18a5163a8778b9e7380dc24042d1",
-  "release": "AgMetric v3.1.122",
+  "engineSourceCommit": "177a9f32b14e7eb88abc23d7e3bfe42b7ab70869",
+  "rollbackMainCommit": "06de0823781401d756eebb9ac200bcf91b7088d6",
+  "liveBaseCommit": "c235fc8c642efb2a457a51f91eb769c5af491bfb",
+  "version": "3.1.123",
+  "pagesTree": "4441e67e53460d2648aeca0770467d6803859b8e",
+  "sealSha256": "e13f33219f34a1a80cba59ce96c19dea1ffde7542eb2008f4d7118ad071d7fc5",
+  "release": "AgMetric v3.1.123",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "prod_reclass_destination_fields",
     "version": "20261203235332"
+  },
+  "requestHotfix": {
+    "source": "deployments/agmetric-request-optional-fields.sql",
+    "sha256": "db82dfedab1d78a0f90bbce1093af08266f4c2c306f92329a6dd310f638dc42a"
   }
 }

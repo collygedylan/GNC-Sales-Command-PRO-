@@ -1,3 +1,9 @@
+2026-12-08 — PROMPT 29G. AgMetric v3.1.123 producer 177a9f32b14e7eb88abc23d7e3bfe42b7ab70869, Pages tree 4441e67e53460d2648aeca0770467d6803859b8e, seal e13f33219f34a1a80cba59ce96c19dea1ffde7542eb2008f4d7118ad071d7fc5.
+
+The published predecessor rejected the reserved N/A pair when an eligible selected rep lacked an ERP customer-directory row. The hotfix uses the verified active user for the reserved pair when the ERP lookup is absent, keeps specific pairs bound to their existing identity checks, and persists zero when no quantity is entered. The existing effective quantity, exact-row authorization, durable receipts, pending Que refresh and Apps Script wake remain in their established paths.
+
+The rollback proof exercised Adagio inventory at C.16.000, blank and explicit N/A cases, the real mapped pair with quantity 25, mismatched replay, an invalid pair and a denied rep. It left zero fixture requests and outbox rows. Thirty-nine focused Node checks passed in 1.388 s, eight checks passed against the sealed package, and 40 geometry measurements passed. The producer pre-commit lock passed in 782 ms. Historical Watchdog events #567 and #568 lack the rejected payload and database response.
+
 2026-12-08 — PROMPT 29F-3. AgMetric v3.1.122 exact source 0be5537f5cbf13a4b77569b049ee4acddd95a62a, Pages tree 552913d28416246e97afd97319d5a1b772c87142, seal 5e04f1b1380f4caf2d7872a2475a9a9c73ab18a5163a8778b9e7380dc24042d1.
 
 Shipping caps the secondary SOC page reads at 3.2 seconds with AbortController. The transport discards incomplete results and the Shipping view retains confirmed loads and the last complete routes. The parallel three-width proof preserves isolated signed browser sessions and every existing assertion. Mandatory signing passed in 52.950 s. Chromium reported 52.539 s, zero page errors and zero Watchdog events at 360, 390 and 1440 px. The largest per-browser-tree working set was 481,169,408 bytes.
