@@ -30,7 +30,6 @@ export function handleAvCardPhotoError(image) {
 
 export function createAvInventoryCardModel(context) {
     let { sourceView, parseCardPriceNumber, item, formatCardPriceValue, canonicalCardPhotoUrls, holdReleaseOverrideActive, normalizeOptionalHoldValue } = context;
-    const kiosk = ['av', 'av-photo'].includes(sourceView) && window.__agdataAvKioskState?.active === true;
     const listPriceNumber = parseCardPriceNumber(firstNonEmptyValue(item.LISTPRICE, item.LISTPRI, ''));
     const listPriceText = listPriceNumber === null ? formatCardPriceValue(firstNonEmptyValue(item.LISTPRICE, item.LISTPRI, '')) : `$${listPriceNumber.toFixed(2)}`;
     const liveEvidenceRow = getLiveDriveNoteRow(item) || item;
@@ -44,7 +43,7 @@ export function createAvInventoryCardModel(context) {
     const priceLabel = 'List price';
     const photoCaption = escJsAttrValue(`${item.COMMONNAME || 'AV Item'} - ${item.CONTSIZE || '-'}`);
     const heroHtml = renderInventoryCardAvHero({ ...context, hasValidAvPhotos, validAvPhotoUrls, resolvedAvPhotoLink, photoCaption });
-    return { kiosk, liveEvidenceRow, avNoteText, validAvPhotoUrls, resolvedAvPhotoLink, hasValidAvPhotos, pickNoteText, holdReasonValue, activePriceText, priceLabel, photoCaption, heroHtml };
+    return { liveEvidenceRow, avNoteText, validAvPhotoUrls, resolvedAvPhotoLink, hasValidAvPhotos, pickNoteText, holdReasonValue, activePriceText, priceLabel, photoCaption, heroHtml };
 }
 
 function buildAvCardSelection(context, commonNameText) {
@@ -53,9 +52,9 @@ function buildAvCardSelection(context, commonNameText) {
 }
 
 function buildAvCardActions(context) {
-    const { item, kiosk, sourceView, safeCardSourceViewKey } = context;
+    const { item, sourceView, safeCardSourceViewKey } = context;
     const domIdText = String(firstNonEmptyValue(item.DOM_ID, '') || '').trim();
-    if (kiosk || !domIdText) return '';
+    if (!domIdText) return '';
     const safeDomId = escJsAttrValue(domIdText);
     const inBloomPicker = selectedItems.has(domIdText);
     const bloomButtonHtml = `<button type="button" class="app-av-primary-action ${inBloomPicker ? 'is-selected' : ''}" data-cart-dom-id="${escapeHtml(domIdText)}" aria-pressed="${inBloomPicker ? 'true' : 'false'}" onclick="return handleInventoryCardBottomCartAction(event, '${safeDomId}', '${safeCardSourceViewKey}')"><i class="ph-bold ${inBloomPicker ? 'ph-check-circle' : 'ph-handbag'}"></i><span>${inBloomPicker ? 'In Bloom Picker' : 'Add To Bloom Picker'}</span></button>`;
@@ -65,7 +64,7 @@ function buildAvCardActions(context) {
 }
 
 function renderAvCardHeading(context, commonNameText) {
-    const { item, kiosk, activePriceText, priceLabel } = context;
+    const { item, activePriceText, priceLabel } = context;
     const itemCodeText = String(firstNonEmptyValue(item.ITEMCODE, '-') || '-').trim() || '-';
     const locationCodeText = firstNonEmptyValue(item.LOCATIONCODE, item.locationcode, item.LOCATION_CODE, item.location_code, '—');
     const contSizeText = String(firstNonEmptyValue(item.CONTSIZE, '-') || '-').trim() || '-';
@@ -74,13 +73,12 @@ function renderAvCardHeading(context, commonNameText) {
         ? `<div class="app-av-catalog-price"><span class="app-av-catalog-price-label">${escapeHtml(priceLabel)}</span><span class="app-av-catalog-price-value">${escapeHtml(activePriceText)}</span></div>`
         : '';
     const priorityHtml = `<span class="app-av-priority-badge">PRI ${escapeHtml(firstNonEmptyValue(item.PRIORITY, item.priority, '—'))}</span>`;
-    const metaHtml = kiosk ? '' : `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
+    const metaHtml = `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
     return `<div class="app-av-catalog-heading"><div class="app-av-catalog-identity"><div class="app-av-catalog-title-row"><h3 class="app-av-catalog-title">${escapeHtml(commonNameText)}<span class="app-av-catalog-size">${escapeHtml(contSizeText)}</span></h3>${priceHtml}</div><div class="app-av-catalog-code">${escapeHtml(itemCodeText)}</div>${metaHtml}</div></div>`;
 }
 
 function renderAvCardQuantities(context) {
-    const { item, sourceView, kiosk } = context;
-    if (kiosk) return '';
+    const { item, sourceView } = context;
     const chips = buildInventoryQuantityChipsHtml(item, { layout: 'row', compact: true, locationMetricItem: item, sourceView,
         preserveUnknown: true, missingValue: 'N/A', knownLocationPhotoMatch: getCanonicalCardMatchDisplay(item, sourceView) });
     const seasonOhHtml = rowSourceContainsHl(item)
@@ -93,8 +91,7 @@ function renderAvCardNote(label, value) {
 }
 
 function renderAvCardHold(context) {
-    const { item, kiosk, holdReleaseOverrideActive, cleanHoldCode, holdReasonValue } = context;
-    if (kiosk) return '';
+    const { item, holdReleaseOverrideActive, cleanHoldCode, holdReasonValue } = context;
     const holdBeginDateValue = holdReleaseOverrideActive ? '' : formatInventoryHoldSince(getHoldStopBeginDateValueFromItem(item));
     return cleanHoldCode || holdReasonValue || holdBeginDateValue
         ? `<section class="app-av-catalog-note app-av-catalog-note--hold app-av-catalog-hold-data app-inventory-card-hold-data"><span data-inventory-card-field="holdstopcode"><b>Code</b><strong>${cleanHoldCode ? escapeHtml(cleanHoldCode) : '—'}</strong></span><span data-inventory-card-field="holdstopreason"><b>Reason</b><strong>${holdReasonValue ? escapeHtml(holdReasonValue) : '—'}</strong></span><span data-inventory-card-field="holdstopbegindate"><b>Since</b><strong>${holdBeginDateValue ? escapeHtml(holdBeginDateValue) : '—'}</strong></span></section>`
@@ -102,20 +99,19 @@ function renderAvCardHold(context) {
 }
 
 export function renderAvInventoryCardMarkup(context) {
-    const { item, kiosk, sourceView, liveEvidenceRow, avNoteText, pickNoteText, hasValidAvPhotos, holdBorderClass, heroHtml, photoDateHtml } = context;
+    const { item, sourceView, liveEvidenceRow, avNoteText, pickNoteText, hasValidAvPhotos, holdBorderClass, heroHtml, photoDateHtml } = context;
     const commonNameText = String(firstNonEmptyValue(item.COMMONNAME, 'Unknown') || 'Unknown').trim() || 'Unknown';
-    const cardActivationAttrs = kiosk ? buildAvCardPhotoActivationAttrs(hasValidAvPhotos)
-        : buildAuthorizedAvCardActivationAttrs(item, sourceView, hasValidAvPhotos);
-    const contextMenu = kiosk ? '' : `oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"`;
+    const cardActivationAttrs = buildAuthorizedAvCardActivationAttrs(item, sourceView, hasValidAvPhotos);
+    const contextMenu = `oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"`;
     const specText = String(firstNonEmptyValue(liveEvidenceRow.SPEC, liveEvidenceRow.spec, item.SPEC, item.spec, item.SPECIFICATION, item.AV_SPEC, item.SPECS, '') || '').trim();
     const caliperText = String(firstNonEmptyValue(item.CALIPER, item.caliper, item.AV_CALIPER, '') || '').trim();
     const avNoteDisplay = avNoteText || String(firstNonEmptyValue(item.AVNOTE, item.AV_NOTES, '') || '').trim();
-    return `<div class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-smart-card--av app-av-catalog-card app-inventory-card-overhaul ${hasValidAvPhotos ? '' : 'app-av-catalog-card--no-photo'} relative rounded-xl border shadow-sm ${cardActivationAttrs ? 'cursor-pointer' : ''} overflow-hidden ${kiosk ? '' : holdBorderClass}" data-dom-id="${escapeHtml(item.DOM_ID)}" ${contextMenu} ${cardActivationAttrs}>
-        ${kiosk ? '' : buildAvCardSelection(context, commonNameText)}
+    return `<div class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-smart-card--av app-av-catalog-card app-inventory-card-overhaul ${hasValidAvPhotos ? '' : 'app-av-catalog-card--no-photo'} relative rounded-xl border shadow-sm ${cardActivationAttrs ? 'cursor-pointer' : ''} overflow-hidden ${holdBorderClass}" data-dom-id="${escapeHtml(item.DOM_ID)}" ${contextMenu} ${cardActivationAttrs}>
+        ${buildAvCardSelection(context, commonNameText)}
         <div class="app-av-catalog-frame">
             ${renderAvCardHeading(context, commonNameText)}
             <div class="app-av-catalog-media app-inline-thumb-column"><div class="app-av-catalog-photo-wrap">${heroHtml}</div>${photoDateHtml}</div>
-            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote('Spec', specText)}${renderAvCardNote('Caliper', caliperText)}${renderAvCardNote('AV Note', avNoteDisplay)}${kiosk ? '' : renderAvCardNote('Pick note', pickNoteText)}${buildAvCardActions(context)}${renderAvCardHold(context)}</div>
+            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote('Spec', specText)}${renderAvCardNote('Caliper', caliperText)}${renderAvCardNote('AV Note', avNoteDisplay)}${renderAvCardNote('Pick note', pickNoteText)}${buildAvCardActions(context)}${renderAvCardHold(context)}</div>
         </div>
     </div>`;
 }

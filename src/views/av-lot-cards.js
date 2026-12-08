@@ -14,7 +14,6 @@ export function syncAvValidPhotosButton(container) {
     const button = container.querySelector('#av-valid-photos');
     if (!button) return;
     button.setAttribute('aria-pressed', String(avValidPhotosOnly));
-    button.style.cssText = `white-space:nowrap;min-height:36px;padding:6px 10px;border-radius:10px;font-weight:800;color:${avValidPhotosOnly ? '#064e3b' : '#FACC15'};background:${avValidPhotosOnly ? '#FACC15' : '#064e3b'}`;
 }
 
 function getAvLotGroupSources(row) {
@@ -205,7 +204,6 @@ function renderReserveAvInventory(container, crumb, items, term) {
 }
 
 export function renderAV() {
-    syncAvKioskMode();
     const container = document.getElementById('av-content');
     const crumb = document.getElementById('av-crumb');
     const prior = container?.__avPendingChunk;

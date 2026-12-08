@@ -208,18 +208,21 @@ html body.current-view-request #app-wrapper #global-header-search-row > #request
   overflow-y: hidden !important;
 }
 
-#view-av #av-kiosk-toggle {
+body #view-wrapper #view-av #av-toolbar-primary #av-valid-photos {
   flex: 0 0 auto;
   min-height: 44px;
-  padding-inline: 10px;
-  border: 1px solid var(--border-subtle, #6ee7b7);
-  border-radius: 10px;
+  padding-inline: 12px;
+  border: 1px solid #397b51;
+  border-radius: 999px;
   white-space: nowrap;
+  font-weight: 800;
+  background: linear-gradient(#103220, #081c12);
+  color: #d1fae5;
 }
-#view-av #av-kiosk-toggle[aria-pressed="true"] {
-  background: #047857;
-  color: #ecfdf5;
-  border-color: #34d399;
+body #view-wrapper #view-av #av-toolbar-primary #av-valid-photos[aria-pressed="true"] {
+  background: #b9f7cc;
+  color: #081c12;
+  border-color: #6ee7b7;
 }
 html body.current-view-docks #app-wrapper #view-docks > .freeze-panel:has(> .docks-filter-disclosure) {
   position: static !important;
