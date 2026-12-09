@@ -119,6 +119,22 @@ function describeWatchdogRequest(input, init = {}) {
     return watchdogOperationMetadata({ rpcName, tableName, action });
 }
 
+/** @param {Response} response HTTP response. @returns {boolean} Whether the server denied access. */
+function isSupabaseAccessFailure(response) {
+    return response.status === 401 || response.status === 403;
+}
+
+/** @param {Request|string} url Endpoint. @param {RequestInit} options Request metadata. @param {Response} response HTTP response. @param {boolean} operational Whether the endpoint belongs to the app. @returns {Response} Original response. */
+function reportSupabaseAccessFailure(url, options, response, operational) {
+    if (!operational || !isSupabaseAccessFailure(response)) return response;
+    const operation = describeWatchdogRequest(url, options);
+    const endpoint = operation.rpcName || operation.tableName || operation.action;
+    if (!endpoint || /watchdog/i.test(endpoint)) return response;
+    window.GncRuntimeWatchdog?.capture?.(Object.assign(new Error('Endpoint failed'),
+        {status:response.status, code:'HTTP_' + response.status}), operation);
+    return response;
+}
+
 function watchdogFailureCode(value, shown) {
     const sql = value.match(/(?:^|[^a-z0-9])(55P03|42501|P0001)(?![a-z0-9])/i);
     const http = value.match(/\b(?:http|status|returned|rpc)[\s:_(]*([45]\d{2})\b/i);

@@ -43,6 +43,7 @@ async function fetchTimedTransport(url, options, timeoutMs, photoTimeout, consum
         const response = await (isDirectOperationalTransport(url)
             ? fetch(url, request)
             : window.GncLoginTrace?.fetch(url, request) ?? fetch(url, request));
+        reportSupabaseAccessFailure(url, options, response, isDirectOperationalTransport(url));
         if (consumeResponse) return consumeResponse(response, deadline.signal);
         const result = await consumeOperationalPageResponse(url, options, response, deadline.signal);
         retainBodyDeadline = isDirectOperationalTransport(url) && !result.complete;
@@ -53,6 +54,23 @@ async function fetchTimedTransport(url, options, timeoutMs, photoTimeout, consum
     } finally {
         if (!retainBodyDeadline) deadline.stop();
     }
+}
+
+function operationalFetchFailure(error, url, options, label, timeoutMs) {
+    const cancelled = options.signal?.aborted && options.signal.reason?.name !== 'TimeoutError';
+    if (cancelled || error?.name === 'AbortError') {
+        return Object.assign(new Error(`${label} cancelled.`), {name:'AbortError',code:'REQUEST_ABORTED'});
+    }
+    const operation = describeWatchdogRequest(url, options);
+    if (error?.name !== 'TimeoutError') {
+        return error && typeof error === 'object' ? Object.assign(error, operation) : error;
+    }
+    const readPage = isRecoverableRequestRead(url, options);
+    if (!readPage && !options.recoverableRpcAttempt && !/watchdog|Suspend Tag/i.test(label)) {
+        window.GncRuntimeWatchdog?.observeError?.(operation, 'TIMEOUT', false, 'RPC_FAILURE');
+    }
+    return Object.assign(new Error(`${label} timed out after ${Math.ceil(timeoutMs / 1000)}s`),
+        operation, {code:'TRANSPORT_TIMEOUT'});
 }
 async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TIMEOUT_MS, label = 'Request', consumeResponse) {
     options = options && typeof options === 'object' ? options : {};
@@ -70,8 +88,11 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TI
         options = { ...options, headers: Object.fromEntries(Object.entries(options.headers || {}).filter(([name]) => name.toLowerCase() !== 'prefer')), body: JSON.stringify({ ...JSON.parse(options.body), action: 'assigned_owner_save' }) };
     }
     const secureSupabaseResponse = await fetchSupabaseRestViaAppApiIfNeeded(url, options, timeoutMs, label);
-    if (secureSupabaseResponse) return secureSupabaseResponse;
-    if (options.detachedReclass) return fetchDetachedReclassResponse(url, options, timeoutMs, label);
+    if (secureSupabaseResponse) return reportSupabaseAccessFailure(url, options, secureSupabaseResponse, isDirectOperationalTransport(url));
+    if (options.detachedReclass) {
+        const response = await fetchDetachedReclassResponse(url, options, timeoutMs, label);
+        return reportSupabaseAccessFailure(url, options, response, isDirectOperationalTransport(url));
+    }
     // Preparation can outlive the document; never dispatch an already-cancelled request.
     if (options.signal?.aborted) throw Object.assign(new Error(`${label} cancelled.`), { code: 'REQUEST_ABORTED' });
     const photoTimeout = typeof document !== 'undefined' && /photo|upload/i.test(label);
@@ -79,19 +100,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TI
         const send = () => fetchTimedTransport(url, options, timeoutMs, photoTimeout && !options.photoUploadAttempt, consumeResponse);
         return await recoverDirectOperationalRead(url, options, send, consumeResponse);
     } catch (error) {
-        if (error && typeof error === 'object') Object.assign(error, describeWatchdogRequest(url, options));
-        if (error && error.name === 'AbortError') {
-            const leftView = !photoTimeout && startedView && startedView !== document.body?.dataset?.currentView;
-            if (options.signal?.aborted || leftView || (!photoTimeout && typeof document !== 'undefined' && document.hidden)) {
-                const aborted = new Error(`${label} cancelled.`);
-                aborted.code = 'REQUEST_ABORTED';
-                throw aborted;
-            }
-            const readPage = isRecoverableRequestRead(url, options);
-            if (!readPage && !options.recoverableRpcAttempt && !/watchdog|Suspend Tag/i.test(label)) window.GncRuntimeWatchdog?.observeError?.(describeWatchdogRequest(url, options),'TIMEOUT',false,'RPC_FAILURE');
-            throw Object.assign(new Error(`${label} timed out after ${Math.ceil(timeoutMs / 1000)}s`), {code:'TRANSPORT_TIMEOUT'});
-        }
-        throw error;
+        throw operationalFetchFailure(error, url, options, label, timeoutMs);
     }
 }
 function createSupabaseTransportClient(sdk, url, key, readAccessToken) {
@@ -128,10 +137,13 @@ async function fetchObservedSupabaseRequest(input, init) {
         const headers = new Headers(init?.headers || input?.headers);
         if (!session || headers.get('Authorization') !== 'Bearer ' + session.access_token) throw nativeAuthReadRetryError();
     }
+    if (/^(?:prod_)?gnc_(?:get_sync_revision_pulse|read_farm_snapshot_revision)$/.test(operation.rpcName)) {
+        init = await authorizeFarmRevisionFetch(input, init);
+    }
     const label = operation.rpcName || operation.tableName || operation.action || 'Supabase SDK';
     try {
         const response = await fetchWithTimeout(input, init, SUPABASE_WRITE_TIMEOUT_MS, label);
-        if (!response.ok && !/watchdog/i.test(label)) {
+        if (!response.ok && !isSupabaseAccessFailure(response) && !/watchdog/i.test(label)) {
             window.GncRuntimeWatchdog?.capture(Object.assign(new Error('Endpoint failed'),
                 operation, { status: response.status, code: 'HTTP_' + response.status }), operation);
         }

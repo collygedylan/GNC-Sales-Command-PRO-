@@ -1,3 +1,4 @@
+/** @param {string} name RPC name. @param {object} body RPC arguments. @returns {boolean} Whether replay is safe. */
 function operationalRpcIsReplaySafe(name, body = {}) {
     if (/^(get_|read_|list_)/.test(name) || name === 'gnc_pull_board') return true;
     if (name === 'gnc_dock_pipeline') return ['meta','list'].includes(body.p_action);
@@ -12,6 +13,7 @@ function assertOperationalRequestCurrent(current, signal) {
     if (!current()) throw Object.assign(new Error('RPC account changed.'), {code:'REQUEST_SCOPE_CHANGED'});
 }
 
+/** @param {number} timeoutMs Deadline. @param {object} options Caller signal and interruption hooks. @returns {object} Scoped signal and cleanup. */
 function createOperationalFetchDeadline(timeoutMs, {signal, visibleTimeout, onInterrupt}) {
     const controller = new AbortController();
     let timer, nativeDeadline, cancelVisibleTimeout;
@@ -22,7 +24,9 @@ function createOperationalFetchDeadline(timeoutMs, {signal, visibleTimeout, onIn
         nativeDeadline?.removeEventListener('abort', interrupt);
     };
     const interrupt = () => {
-        const error = Object.assign(new Error('Transport interrupted.'), {name:'AbortError'});
+        const reason = signal?.aborted ? signal.reason : nativeDeadline?.reason;
+        const name = signal?.aborted && reason?.name !== 'TimeoutError' ? 'AbortError' : 'TimeoutError';
+        const error = Object.assign(new Error('Transport interrupted.'), {name});
         onInterrupt(error);
         controller.abort(signal?.aborted ? signal.reason : error);
         stop();
@@ -40,6 +44,7 @@ function createOperationalFetchDeadline(timeoutMs, {signal, visibleTimeout, onIn
     return {signal:controller.signal, stop};
 }
 
+/** @param {Function} read Prerequisite reader. @param {object} options Ownership and deadline. @returns {Promise<unknown>} Current prerequisite. */
 async function waitForOperationalPrerequisite(read, {signal, current, timeoutMs}) {
     assertOperationalRequestCurrent(current, signal);
     let timer, cancel;
@@ -76,6 +81,7 @@ async function readOperationalFailure(response, signal) {
     }
 }
 
+/** @param {Function} send RPC request. @param {object} options Replay policy and timing. @returns {Promise<Response>} Final response. */
 async function runOperationalRpcRetry(send, {safe, current, signal, wait, random = Math.random, isTransient}) {
     const delays = [150,400,900];
     for (let attempt = 0; ; attempt++) {

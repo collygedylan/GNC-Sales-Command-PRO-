@@ -13,13 +13,16 @@ async function readBloomscapesFarmRevision(farm,background) {
     if (background) await background.checkpoint();
     const signal = bloomscapesFarmSnapshotSignal(background);
     const revisionRead = getSupabaseBrowserClient().rpc('gnc_read_farm_snapshot_revision',{p_farm:farm}).abortSignal(signal);
-    const statusRead = readBloomscapesFarmPage('gnc_00_core_erp_sync_status',
+    const readStatus = () => readBloomscapesFarmPage('gnc_00_core_erp_sync_status',
         'select=target_key,last_synced_at&farm_code=eq.'+farm+'&order=target_key.asc',false,signal,background,farm);
-    const [{data,error},status] = await Promise.all([revisionRead,statusRead]);
+    const [{data,error},status] = await Promise.all([revisionRead,readStatus()]);
+    signal?.throwIfAborted();
     if (error) throw error;
     if (data?.farm_code!==farm || typeof data.revision!=='string') throw new Error('Farm revision scope was not confirmed.');
-    if (!status) throw new Error('ERP snapshot revision was not confirmed.');
-    return JSON.stringify([data.revision,status.rows]);
+    const confirmedStatus = status ?? await readStatus();
+    signal?.throwIfAborted();
+    if (!Array.isArray(confirmedStatus?.rows)) throw new Error('ERP snapshot revision was not confirmed.');
+    return JSON.stringify([data.revision,confirmedStatus.rows]);
 }
 
 /** @param {string} farm Farm code. @param {Function} assertCurrent Scope assertion. @param {object} [background] Farm flight. @param {Function} [publishOwners] Verified owner receipt publisher. @param {object} [master] Verified master checkpoint. @returns {Promise<object>} Complete farm snapshot. */
