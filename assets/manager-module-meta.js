@@ -1,3 +1,32 @@
+function openDirectManagerUserDirectory() {
+    managerTableManagementSelection='';
+    managerTableManagementDirectOpen=true;
+    try {return setHomeTab(MANAGER_ACCESS_CONTROL_VIEW);}
+    finally {managerTableManagementDirectOpen=false;}
+}
+
+const retiredAgMetricReports = new Set([
+    'reports', 'eval_reports', 'eval_reports_2', 'manager_eval_reports', 'eval2',
+    'view_reports', 'view_eval_reports', 'view_eval_reports_2', 'can_access_eval_reports_2', 'legacy:can_access_eval_reports_2'
+]);
+
+/** @returns {boolean} Whether this session is running the AgMetric Pages build. */
+function isAgMetricManagerWorkspace() {
+    return !!globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow');
+}
+
+/** @param {string} key Route or permission key. @returns {boolean} Whether AgMetric retires this Reports entry. */
+function isAgMetricStandaloneReport(key) {
+    return isAgMetricManagerWorkspace() && retiredAgMetricReports.has(key.replaceAll('-', '_'));
+}
+
+/** @param {Array} tabs Authorized Manager routes. @returns {Array} Visible Manager menu entries. */
+function agMetricManagerMenuTabs(tabs) {
+    if (!isAgMetricManagerWorkspace()) return tabs;
+    return tabs.filter(({id}) => !isAgMetricStandaloneReport(id) && id !== MANAGER_ACCESS_CONTROL_VIEW);
+}
+
+/** @returns {boolean} Whether the current actor may open Codex Operations. */
 function canViewCodexOperations() {
     if (nativeAuthSessionActive || getCodexOpsCurrentUserKey() !== 'dylan_collyge') return false;
     if (!codexOpsState.capabilitiesLoaded && !codexOpsState.capabilitiesLoading) loadCodexOpsCapabilities(false).catch(() => {});
@@ -5,6 +34,7 @@ function canViewCodexOperations() {
     return !!(capabilities && capabilities.canView === true && capabilities.submissionEnabled === true);
 }
 
+/** @param {string} tab Manager route. @returns {object} Manager module display metadata. */
 function getManagerModuleMeta(tab = activeHomeTab) {
     const safeTab = String(tab || '').trim().toLowerCase();
     const workflow = bloomscapesWorkflowTab(safeTab);

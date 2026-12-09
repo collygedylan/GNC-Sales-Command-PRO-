@@ -574,9 +574,10 @@ function isReusableBloomscapesFarmSnapshot(saved,scope,farm,now = Date.now()) {
 /** @returns {boolean} Whether the selected farm flight owns the current master read. */
 function hasPendingBloomscapesFarmMaster() {
     const state = bloomscapesFarmState;
-    return nativeAuthSessionActive && (!!state.pending
-        || state.confirmed && (state.busy || state.loaded && state.selectionToken===undefined));
-
+    if (!nativeAuthSessionActive) return false;
+    // The production farm selection starts the single bulk read after confirmation.
+    if (usesScopedProductionSoc() && !state.confirmed) return true;
+    return !!state.pending || state.confirmed && (state.busy || state.loaded && state.selectionToken===undefined);
 }
 
 /** @returns {Promise<void>} Starts the verified farm owner before legacy cold hydration. */

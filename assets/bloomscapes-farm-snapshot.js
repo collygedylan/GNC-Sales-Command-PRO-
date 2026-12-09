@@ -1,8 +1,6 @@
 const FARM_SNAPSHOT_PAGE_SIZE = 1000;
-const INTERACTIVE_SOC_READ_WIDTH = 3;
-const FARM_INVENTORY_PAGE_SIZE = 500;
 const FARM_INVENTORY_RETRY_SIZE = 250;
-const FARM_INVENTORY_READ_WIDTH = 3;
+const FARM_INVENTORY_READ_WIDTH = 2;
 
 function bloomscapesFarmSnapshotSignal(background) {
     return background ? background.signal() : window.BloomscapesBatteryGovernor.viewSignal();
@@ -28,9 +26,8 @@ async function readBloomscapesFarmRevision(farm,background) {
 /** @param {string} farm Farm code. @param {Function} assertCurrent Scope assertion. @param {object} [background] Farm flight. @param {Function} [publishOwners] Verified owner receipt publisher. @param {object} [master] Verified master checkpoint. @returns {Promise<object>} Complete farm snapshot. */
 async function readBloomscapesFarmSnapshot(farm,assertCurrent,background,publishOwners,master) {
     if (background) await background.checkpoint();
-    const [lastSyncRevisionAt,revision] = await Promise.all([
-        readBatteryRevisionPulse(farm,bloomscapesFarmSnapshotSignal(background)),readBloomscapesFarmRevision(farm,background)
-    ]);
+    const revision = await readBloomscapesFarmRevision(farm,background);
+    const lastSyncRevisionAt = await readBatteryRevisionPulse(farm,bloomscapesFarmSnapshotSignal(background));
     assertCurrent();
     const [,table,column,order] = getErpFarmReadContracts(farm)[0];
     const firstPage = background?.isSpeculative() ? null : rows=>previewFarmDrivePage(farm,rows,assertCurrent);
@@ -39,7 +36,7 @@ async function readBloomscapesFarmSnapshot(farm,assertCurrent,background,publish
         readRevision:()=>readBloomscapesFarmRevision(farm,background)}) : readInventory();
     const readSupporting = () => readBloomscapesFarmSnapshotTables(farm,assertCurrent,background);
     const readOwners = () => readVerifiedBloomscapesFarmOwners(farm,revision,assertCurrent,background,publishOwners);
-    const [inventory,entries,owners] = background?.isSpeculative()
+    const [inventory,entries,owners] = usesScopedProductionSoc() || background?.isSpeculative()
         ? [await readMaster(),await readSupporting(),await readOwners()]
         : await settleOperationalReads([readMaster,readSupporting,readOwners]);
     assertCurrent();
@@ -67,7 +64,9 @@ async function readVerifiedBloomscapesFarmOwners(farm,revision,assertCurrent,bac
 }
 
 async function readBloomscapesFarmSnapshotTables(farm,assertCurrent,background) {
-    const contracts = getErpFarmReadContracts(farm).filter(([key])=>!['inventory','assigned','defaults'].includes(key));
+    const deferred = usesScopedProductionSoc() ? ['reserves','soc'] : [];
+    const excluded = new Set(['inventory','assigned','defaults',...deferred]);
+    const contracts = getErpFarmReadContracts(farm).filter(([key])=>!excluded.has(key));
     const read = async ([key,table,column,order])=>[key,await readBloomscapesFarmTable(table,column,order,farm,assertCurrent,undefined,background)];
     const completed = [];
     const width = background?.isSpeculative() ? 1 : 2;
@@ -111,8 +110,8 @@ async function readBloomscapesFarmTable(table,column,order,farm,assertCurrent,si
     if (table==='ph_master_inventory' || table==='gnc_all_master_inventory') {
         return readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background,firstPage);
     }
-    if (table === 'gnc_all_soc_master') return readBoundedFarmRows({table,column,order,farm,assertCurrent,signal,background},
-        {size:OPERATIONAL_BULK_PAGE_SIZE,width:INTERACTIVE_SOC_READ_WIDTH});
+    if (['gnc_all_soc_master','gnc_all_reserves'].includes(table)) return readBoundedFarmRows({table,column,order,farm,assertCurrent,signal,background},
+        {size:OPERATIONAL_BULK_PAGE_SIZE,width:3});
     const read = (offset,start=offset,after) => readBloomscapesFarmPage(table,
         erpFarmReadQuery(table,column,order,farm,start,FARM_SNAPSHOT_PAGE_SIZE,after),offset===0,signal,background,farm);
     assertCurrent();
@@ -146,11 +145,11 @@ function readBoundedFarmRows({table,column,order,farm,assertCurrent,signal,backg
 
 async function readBloomscapesFarmInventory(table,column,order,farm,assertCurrent,signal,background,firstPage) {
     const scope = {table,column,order,farm,assertCurrent,signal,background};
-    if (table === 'ph_master_inventory' && globalThis.window?.document?.documentElement?.hasAttribute('data-agmetric-shadow')) {
-        return readBoundedFarmRows(scope,{size:FARM_INVENTORY_PAGE_SIZE,firstSize:OPERATIONAL_FIRST_PAGE_SIZE,
+    if (usesScopedProductionSoc()) {
+        return readBoundedFarmRows(scope,{size:OPERATIONAL_BULK_PAGE_SIZE,firstSize:OPERATIONAL_FIRST_PAGE_SIZE,
             width:FARM_INVENTORY_READ_WIDTH,firstPage});
     }
-    const [first] = await readBloomscapesInventoryBatch(scope,[[0,FARM_INVENTORY_PAGE_SIZE,true]]);
+    const [first] = await readBloomscapesInventoryBatch(scope,[[0,OPERATIONAL_BULK_PAGE_SIZE,true]]);
     const total = first.page?.total;
     if (!Number.isSafeInteger(total) || total<0 || total>100000 || !isCompleteFarmSnapshotPage(first.page,0,total,first.limit)) {
         throw new Error('Farm snapshot count was not confirmed.');
@@ -237,12 +236,6 @@ async function readBloomscapesFarmPage(table,query,count,signal,background,farm)
         if (!current()) throw staleSupabaseReadScopeError();
         return page;
     }
-}
-
-/** @param {object} error Read error. @returns {boolean} Whether the read failed transiently. */
-function isRetryableFarmReadTransport(error) {
-    if (error?.name === 'AbortError' || [401,403].includes(Number(error?.status))) return false;
-    return error?.code === 'TRANSPORT_TIMEOUT' || (!Number(error?.status) && /failed to fetch|networkerror|load failed/i.test(error?.message || ''));
 }
 
 const bloomscapesReferenceColumns = {

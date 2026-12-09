@@ -125,7 +125,7 @@ function resolveManagerRenderTabs() {
         activeHomeTab = 'dashboard';
         selectedProductivityUser = '';
     }
-    return { access, managerApprovalTabs, managerToolTabs, canViewRuntimeWatchdog };
+    return { access, managerApprovalTabs, managerToolTabs: agMetricManagerMenuTabs(managerToolTabs), canViewRuntimeWatchdog };
 }
 
 function keepManagerModuleSurface(container) {

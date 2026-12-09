@@ -140,6 +140,15 @@ function keepBloomscapesFarmWorkspace(container) {
         && root.dataset.selected===bloomscapesFarmWorkspaceSelection();
 }
 
+/** @param {HTMLDialogElement} dialog User Controls dialog. @returns {void} */
+function openAgMetricPermissionMatrix(dialog) {
+    dialog.innerHTML = '<header><h2>Grower and Pest Control</h2>' +
+        '<button type="button" data-user-directory-command="close-dialog" aria-label="Close">×</button></header>' +
+        '<section data-grower-permission-matrix></section>';
+    mountGrowerPermissionMatrix(dialog.querySelector('[data-grower-permission-matrix]'));
+    dialog.showModal();
+}
+
 function paintGrowerPermissions(state) {
     const byRole=state.mode==='role';
     const entries=byRole?state.data.roles.map(row=>({...row,username:row.role,display_name:row.role})):state.data.users;
@@ -147,6 +156,7 @@ function paintGrowerPermissions(state) {
     const columns=state.data.pestReady?globalThis.GncGrowerMatrix.columns():growerMatrixColumns();
     renderPermissionMatrixTable(state.host,{mode:state.mode,entries,columns,
         value:(entry,key)=>entry[key],disabled:(entry,key)=>state.busy || entry.active===false ||
+            entry.username==='dylan_collyge' || entry.role==='super-admin' ||
             key==='edit_grower_inspections' && !['grower','grower_admin','super-admin'].includes(entry.role),
         change:(entry,key,value)=>refreshGrowerPermissions(state,{p_scope:state.mode,p_target:entry.username,p_key:key,p_value:value})});
 }
@@ -157,7 +167,10 @@ async function refreshGrowerPermissions(state,command) {
     if(state.data)paintGrowerPermissions(state);
     try {
         const receipt=await requestProductionPermissionMatrix(command);
-        if(state.current()) {state.data=receipt;state.status.textContent='';}
+        if(state.current()) {
+            state.data=receipt;
+            state.status.textContent=command.p_key ? directorySaveMessage() : '';
+        }
     } catch(error) {if(state.current())state.status.textContent=error.message;}
     finally {state.busy=false;if(state.current() && state.data)paintGrowerPermissions(state);}
 }

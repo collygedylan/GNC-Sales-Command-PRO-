@@ -2,7 +2,8 @@
 function prepareBloomscapesFarmMaster(raw,assertCurrent,checkpoint) {
     const identity = JSON.parse(getSupabaseReadIdentityScope());
     identity[identity.length-1] = raw.farm;
-    return prepareProductionMasterSnapshot(raw.inventory,{identity:JSON.stringify(identity),assertCurrent,checkpoint,includeRawRows:false});
+    return prepareProductionMasterSnapshot(raw.inventory,{identity:JSON.stringify(identity),assertCurrent,checkpoint,
+        includeRawRows:false,isolatedRows:typeof usesScopedProductionSoc === 'function' && usesScopedProductionSoc()});
 }
 
 /** @param {object} raw @param {string} owner @param {Function} assertCurrent @param {Function} checkpoint @param {boolean} publishEarly @param {object} [masterCheckpoint] @returns {Promise<object>} Prepared snapshot. */
@@ -20,7 +21,8 @@ async function prepareBloomscapesFarmPublication(raw,owner,assertCurrent,checkpo
     const resolveMaster = row=>resolveCanonicalInventoryTarget(row,indexes.byId,indexes.byItemCode);
     const socRaw = [], reservesRaw = [];
     const soc = Array.isArray(raw.soc) ? await prepareBloomscapesSupportRows(raw.soc,'soc',resolveMaster,assertCurrent,checkpoint,socRaw) : null;
-    const reserves = await prepareBloomscapesSupportRows(raw.reserves,'reserves',resolveMaster,assertCurrent,checkpoint,reservesRaw);
+    const reserves = Array.isArray(raw.reserves)
+        ? await prepareBloomscapesSupportRows(raw.reserves,'reserves',resolveMaster,assertCurrent,checkpoint,reservesRaw) : null;
     if (checkpoint) await checkpoint();
     const {assigned,assignedMap,defaultOwnersByCode} = prepareBloomscapesFarmOwners(raw);
     const driveProjection = prepareBloomscapesDriveProjection(inventory);
@@ -28,7 +30,7 @@ async function prepareBloomscapesFarmPublication(raw,owner,assertCurrent,checkpo
     assertCurrent();
     return {owner,farm:raw.farm,revision:raw.revision,lastSyncRevisionAt:raw.lastSyncRevisionAt,inventory,soc,reserves,assigned,assignedMap,defaultOwnersByCode,
         cav:raw.cav,purchaseOrders:raw.purchaseOrders || [],owners:raw.owners,indexes,av:master.avOpenRows,
-        socRaw,reservesRaw,driveProjection,reportTabs,loadedAt:Date.now()};
+        socRaw,reservesRaw:reserves ? reservesRaw : null,driveProjection,reportTabs,loadedAt:Date.now()};
 }
 
 function prepareBloomscapesFarmOwners(raw) {

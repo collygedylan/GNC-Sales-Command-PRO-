@@ -204,9 +204,10 @@ function buildProductionLiveBackgroundAdapters(context,view,adapters,foregroundC
     const foregroundIds = new Set(adapters.map(adapter => adapter.id));
     const backgroundContext = { ...context, surfaces: context.surfaces.filter(id => id.startsWith('badge:')) };
     const backgroundAdapters = context.pagedReportSurface ? [] : describeProductionLiveAdapters(window.AgMetricLiveSyncRegistry,'home',backgroundContext)
-        .filter(adapter => !foregroundIds.has(adapter.id) && !(usesScopedProductionSoc() && adapter.id === 'core:soc'));
+        .filter(adapter => !foregroundIds.has(adapter.id) && (!usesScopedProductionSoc()
+            || !['core:soc','core:reserves'].includes(adapter.id)));
     if (!context.pagedReportSurface && canViewDashboardSyncStatus()) {
-        for (const key of usesScopedProductionSoc() ? ['reserves','cav'] : ['soc','reserves','cav']) {
+        for (const key of usesScopedProductionSoc() ? ['cav'] : ['soc','reserves','cav']) {
             const id = `core:${key}`;
             if (missingBackgroundLiveAdapter(backgroundAdapters,foregroundIds,id)) {
                 backgroundAdapters.push(createProductionCoreLiveAdapter(key, 'browse', { pageConcurrency: 1 }));
@@ -267,7 +268,8 @@ function createProductionCoreLiveAdapter(key, requestedMode = 'browse', stageOpt
                 : Math.min(2, Math.max(1, Math.floor(Number(stageOptions.pageConcurrency) || 1)))
             : stageOptions.pageConcurrency;
     const querySource = projection === 'full' ? definition.fullQuery || definition.initialQuery || 'select=*' : definition.initialQuery || 'select=*';
-    const query = typeof querySource === 'function' ? querySource(projection, {}) : querySource;
+    const requested = typeof querySource === 'function' ? querySource(projection, {}) : querySource;
+    const query = usesScopedProductionSoc() ? scopedProductionOrderQuery(definition.table,requested) : requested;
     const season = key === 'master' ? getCurrentAppSeasonSettings() : null;
     return {
         // An off-screen settings refresh may not have a master revision

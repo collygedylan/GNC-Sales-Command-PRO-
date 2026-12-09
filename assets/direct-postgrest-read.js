@@ -1,3 +1,4 @@
+/** @param {object} plan Dataset read plan. @param {object} options View read options. @returns {Promise<object>} Staged row snapshot. */
 function stageProductionCoreRows(plan,options) {
     const signal = options.docksVisit ? docksReadSignal(options.docksVisit,options.signal) : options.signal;
     return withProductionLiveSyncSignal(signal,transport=>readProductionCoreRows(plan,options,transport));
@@ -21,9 +22,7 @@ async function readProductionCoreRows({key,definition,projection,query,pageConcu
             ...readOptions, requireComplete: true, limit: 1000,
             ...(options.preview && isAvOpenPreview ? { firstPageLimit: 200 } : {}), pageConcurrency
         })
-        : key === 'requests' ? await fetchActiveRequestLiveRows('*', readOptions)
-        : await fetchAllSupabaseRows(definition.table, query, { ...readOptions,
-            ...(key === 'suspendTag' ? { count: true, requireComplete: true } : {}) });
+        : await readProductionSupportRows(key,definition.table,query,readOptions);
     if (!Array.isArray(rows)) throw new Error(`${key} returned an invalid data snapshot.`);
     const fieldCoverage = key === 'master' ? String(rows.readMeta?.fieldCoverage || '') : 'full';
     const columns = key === 'master' ? (rows.readMeta?.columns || []) : [];
@@ -31,11 +30,85 @@ async function readProductionCoreRows({key,definition,projection,query,pageConcu
     const snapshot = key === 'master'
         ? await prepareProductionMasterSnapshot(rows, { signal, identity: preparationScope,
             permissionVersion: preparationPermission, seasonKey: preparationSeason })
-        : { rawRows: JSON.parse(JSON.stringify(rows)), payload: buildDatasetPayload(key, rows), rowCount: rows.length };
+        : prepareProductionSupportSnapshot(key,rows);
     return { key, rawRows: snapshot.rawRows, payload: snapshot.payload, rowCount: snapshot.rowCount, projection, fieldCoverage, columns,
         rowCompleteness: 'complete',
         hlOrderInventory: key === 'master' && canUseHlOrder()
             ? { rows, rowCompleteness: 'complete', owner: captureHlOrderOwnership() } : null };
+}
+
+function prepareProductionSupportSnapshot(key,rows) {
+    const ownedOrders = usesScopedProductionSoc() && ['reserves','soc'].includes(key);
+    // Formatting returns new display rows. Reuse this read's detached wire rows for IndexedDB.
+    const rawRows = ownedOrders ? rows : JSON.parse(JSON.stringify(rows));
+    return {rawRows,payload:buildDatasetPayload(key,rows),rowCount:rows.length};
+}
+
+const ORDER_FIELDS = [
+    'unique_id,concat,last_updated,assignedto,date_completed,dock_photo_link,dock_photo_name,dock_spec,dock_caliper,dock_note',
+    'contsize,warehouseid,warehousename,isreserve,salesrepid,salesrepname,nationalaccount,idgroup,customeridentityid,customername',
+    'consigneeidentityid,consigneename,consigneecity,consigneestate,consigneezip,tripnumber,stopnumber,zonecode,tagcode',
+    'transactionnumber,purchaseordernumber,extunitprice,ordertotal,requestdate,stagename,step,customersku,printedcontainercode',
+    'lotcode,locationcode,descriptorcode,itemcode,plantgroupcode,sortnamevariety,containersort,qualitycode,commonname',
+    'quantityordered,quantityshipped,listprice,unitprice,handlingchargeperitem,taggingchargeperitem,combinedprice,freightrateperitem',
+    'landed,retailprice,holdstopcode,holdstopreason,salesnote,fnsalesnote,picknote,planstart,generalloadinstr,invoicedate',
+    'consigneeaddress_1,consigneeaddress_2,shiptotelephone_1,okloadinstructions,dock,equiv_unit,equiv_uom,wingdingunits,dropweight',
+    'brand,requestdateweek,carrier,suspend,suspend_to,qa_code,grower,priority,ptronhand,ptrreviewed,ptravailable,season_supply',
+    's_lts,itemspec,season,mcstatus,hz,intercopo,insurancegroup,si_lts,a_lts,ai_lts,si_available,holdstopenddate,salesnote_1',
+    'spec,caliper,pic_note,sales_note,av_note,photo_link,photo_name,flyer_cat,flyer_title,flyer_inst,flyer_assigned,flyer_notes',
+    'flyer_photo_link,flyer_photo_name,flyer_completed,initial_ptr,loc_match_qty,end_cap_folder,end_cap_qty,end_cap_level,match',
+    'dock_num,source,desigitem,desigcust,desigloc,filename'
+].join(',');
+const SOC_FIELDS = [
+    'suspend_candidate_group,suspend_candidate_state,suspend_order_quantity,suspend_origin_uid,photo_url,pick_note,status,stop',
+    'drop_number,itemcode_canonical,common_name,location,saleyear,pri,qty,ordered_qty,plan_start,consignee,customer,salesrep,sales_rep',
+    'loc_photo_match,match_pct,eval_user,completed,suspend_completed,locationcodeshipchange,cancel_reason,orig_line_key,orig_itemcode',
+    'subbed_from_itemcode,master_unique_id'
+].join(',');
+const RESERVE_FIELDS = 'assigned_to,item,size,container,location,lot,nationalaccountidgroup,national_account_idgroup,sortname,landedretailprice';
+const productionOrderSelections = {ph_soc_master:ORDER_FIELDS+','+SOC_FIELDS,ph_reserves:ORDER_FIELDS+','+RESERVE_FIELDS};
+
+/** @param {string} table Logical source. @param {string} query Existing selection and role filters. @returns {string} Bounded selection. */
+function scopedProductionOrderQuery(table,query) {
+    if (!Object.hasOwn(productionOrderSelections,table)) return query;
+    const select = productionOrderSelections[table];
+    const params = new URLSearchParams(query);
+    if (!params.has('select') || params.get('select') === '*') params.set('select',select);
+    return params.toString();
+}
+
+function readProductionSupportRows(key,table,query,options) {
+    if (key === 'requests') return fetchActiveRequestLiveRows('*',options);
+    if (['reserves','soc'].includes(key) && usesScopedProductionSoc()) {
+        return readScopedProductionOrderRows(table,query,options.signal);
+    }
+    return fetchAllSupabaseRows(table,query,{...options,...(key === 'suspendTag' ? {count:true,requireComplete:true} : {})});
+}
+
+/** @param {string} table Authorized order relation. @param {string} query Role filters. @param {AbortSignal} signal View lifetime. @returns {Promise<object[]>} Complete farm-scoped snapshot. */
+function readScopedProductionOrderRows(table,query,signal) {
+    const farm = getBloomscapesFarm();
+    const owner = getSupabaseReadIdentityScope();
+    const permission = getPassiveNativeReadPermissionVersion();
+    const current = () => {
+        signal?.throwIfAborted();
+        if (owner !== getSupabaseReadIdentityScope() || permission !== getPassiveNativeReadPermissionVersion()) {
+            throw staleSupabaseReadScopeError();
+        }
+    };
+    const relation = table === 'ph_reserves' ? 'gnc_all_reserves' : 'gnc_all_soc_master';
+    const scopedQuery = scopedProductionOrderQuery(table,query);
+    const read = async (after,_offset,limit) => {
+        if (_offset) throw new RangeError('Order reads require a unique-ID cursor.');
+        const params = new URLSearchParams(scopedQuery);
+        params.set('warehouseid','eq.'+farm.slice(0,2));
+        params.set('order','unique_id.asc');
+        params.set('limit',String(limit));
+        if (after) params.set('unique_id','gt.'+after);
+        const page = await fetchDirectPostgrestReadPage(relation,params.toString(),{signal,count:false},false);
+        return page?.rows;
+    };
+    return readOperationalKeyset(read,{size:OPERATIONAL_BULK_PAGE_SIZE,current});
 }
 
 async function previewProductionCoreRows(rows,meta,{key,signal,isAvOpenPreview,preparationScope,preparationPermission,preparationSeason,preview}) {
@@ -47,6 +120,35 @@ async function previewProductionCoreRows(rows,meta,{key,signal,isAvOpenPreview,p
     return preview({ key, payload: previewSnapshot.payload, rowCount: previewSnapshot.rowCount,
         partial: true, rowCompleteness: 'partial', projection: meta.projection,
         fieldCoverage: meta.fieldCoverage, columns: meta.columns });
+}
+
+/** @param {object} plan Legacy dataset read plan. @returns {Promise<object[]>} Authorized rows. */
+async function fetchLegacyDatasetRows(plan) {
+    const {key,definition,wantsFull,options,query,limit,fetchAll,firstPage} = plan;
+    if (key === 'master' || key === 'avOpen') {
+        const params = {dataset:key,projection:wantsFull ? 'full' : 'browse'};
+        if (wantsFull || fetchAll) return fetchAllInventoryReadRows('master_page',params,{...firstPage,limit:5000,pageConcurrency:8,requireComplete:true});
+        const page = await fetchInventoryReadPage('master_page',params,Math.min(limit,500),0,{...firstPage,label:'Inventory rows'});
+        Object.defineProperty(page.rows,'readMeta',{value:{projection:page.projection,fieldCoverage:page.fieldCoverage,columns:page.columns},enumerable:false});
+        return page.rows;
+    }
+    if (key === 'requests') return fetchActiveRequestLiveRows('*',options);
+    if ((wantsFull || fetchAll) && ['reserves','soc'].includes(key) && usesScopedProductionSoc()) {
+        return readScopedProductionOrderRows(definition.table,query,firstPage.signal);
+    }
+    if (wantsFull || fetchAll) return fetchAllSupabaseRows(definition.table,query,{
+        ...firstPage,...(options.retainOnGenerationChange === true ? {retainOnGenerationChange:true} : {})
+    });
+    return fetchSupabasePage(definition.table,query,limit,0,firstPage);
+}
+
+/** @param {object} error Read error. @returns {boolean} Whether the read failed transiently. */
+function isRetryableFarmReadTransport(error) {
+    if (error?.name === 'AbortError' || [401,403].includes(Number(error?.status))
+        || ['REQUEST_ABORTED','DATASET_READ_SCOPE_CHANGED','FARM_SNAPSHOT_SCOPE_CHANGED'].includes(error?.code)) return false;
+    return ['TRANSPORT_TIMEOUT','57014'].includes(error?.code)
+        || [500,502,503,504,546].includes(Number(error?.status))
+        || (!Number(error?.status) && /failed to fetch|networkerror|load failed/i.test(error?.message || ''));
 }
 
 async function readWholeSupabaseTable(table,query,options) {
@@ -210,8 +312,15 @@ async function fetchDirectPostgrestReadPage(table, queryString = '', options = {
     const response = nativeHeaders ? await sendPassiveNativeRead(send,nativeHeaders,opts.signal) : await send();
     if (!response.ok) throw Object.assign(await createSupabaseReadResponseError(response, 'Supabase direct read failed'),
         {tableName:safeTable,status:response.status});
-    const rows = Array.isArray(response.__gncValidatedData) ? response.__gncValidatedData
-        : decodeDirectReadBody(await response.text(), response.headers, inventoryCsvColumns);
+    const validated = response.__gncValidatedData;
+    if (Array.isArray(validated) && response.body && !response.bodyUsed && !response.body.locked) {
+        // The validation clone has already read the stream. Release the unused original branch.
+        await response.body.cancel();
+    }
+    const rows = Array.isArray(validated) ? validated
+        : inventoryCsvColumns || response.status === 204
+            ? decodeDirectReadBody(await response.text(), response.headers, inventoryCsvColumns)
+            : await response.json();
     if (!Array.isArray(rows)) throw new Error(`${safeTable} returned an invalid row response; previous verified data was retained.`);
     return { rows, total: parseSupabaseContentRangeTotal(response), authSource: nativeHeaders ? 'native' : 'anon' };
 }

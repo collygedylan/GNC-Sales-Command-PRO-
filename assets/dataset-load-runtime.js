@@ -3,6 +3,12 @@ async function ensureDatasetLoaded(key, mode = 'initial', options = {}) {
     if (key==='master' && typeof hasPendingBloomscapesFarmMaster==='function' && hasPendingBloomscapesFarmMaster()) {
         return bloomscapesFarmState.selection?.then(Boolean,()=>false) ?? false;
     }
+    if (options.retryForceLoadedRefresh && typeof clearExplicitFarmReadCooldown === 'function') {
+        clearExplicitFarmReadCooldown(getBloomscapesFarm());
+        if (['reserves','soc'].includes(key) && usesScopedProductionSoc() && !activeViewRequiresOrderDataset(key)) return true;
+    }
+    // Que uses the verified active Suspend projection, which has the exact tag rows.
+    if (key === 'soc' && usesScopedProductionSoc() && getBloomscapesFarm() === '10-PH' && getCurrentVisibleViewId() === 'request') return true;
     if (RETIRED_DATASET_KEYS.has(String(key || '').trim())) return false;
     const definition = DATASET_DEFINITIONS[key];
     if (!definition) return false;
@@ -17,6 +23,11 @@ async function ensureDatasetLoaded(key, mode = 'initial', options = {}) {
     if (options.force && !wantsFull && state.fullLoaded && !options.preserveRequestedMode) return ensureDatasetLoaded(key,'full',options);
     if (!options.force && datasetLoadAlreadyComplete(key,state,wantsFull)) return true;
     return loadOwnedDataset(key, definition, state, wantsFull, options);
+}
+
+function activeViewRequiresOrderDataset(key) {
+    const config = getViewLoadingConfig(getCurrentVisibleViewId());
+    return [...(config?.required || []),...(config?.background || [])].some(target=>target.key === key);
 }
 
 function loadOwnedDataset(key, definition, state, wantsFull, options) {
@@ -55,7 +66,10 @@ async function ensureCoordinatedDataset(key, mode, options) {
     // A browse preview joins the foreground full snapshot already paging.
     const adapter = mode !== 'full' && foreground?.projection === 'full'
         ? foreground : createProductionCoreLiveAdapter(key,mode === 'full' ? 'full' : 'browse');
-    const loaded = await getProductionLiveSyncCoordinator().ensure(adapter,!!options.force);
+    const coordinator = getProductionLiveSyncCoordinator();
+    const revisionOnly = options.retryForceLoadedRefresh === true && usesScopedProductionSoc();
+    if (revisionOnly) await coordinator.check('force-data-sync');
+    const loaded = await coordinator.ensure(adapter,!!options.force && !revisionOnly);
     if (loaded || getDatasetRenderRowCount(key) > 0) return loaded;
     return ensureDatasetLoaded(key,mode,{...options,bypassLiveSyncCoordinator:true});
 }
@@ -87,22 +101,6 @@ function createDatasetReadPlan(key, definition, wantsFull, options, isCurrent) {
     const owner = getSupabaseReadIdentityScope();
     const firstPage = options.docksVisit ? { docksVisit:options.docksVisit, signal:options.docksVisit } : {};
     return {key,definition,wantsFull,options,modeLabel,query,limit,fetchAll,owner,firstPage,isCurrent};
-}
-
-async function fetchLegacyDatasetRows(plan) {
-    const {key,definition,wantsFull,options,query,limit,fetchAll,firstPage} = plan;
-    if (key === 'master' || key === 'avOpen') {
-        const params = {dataset:key,projection:wantsFull ? 'full' : 'browse'};
-        if (wantsFull || fetchAll) return fetchAllInventoryReadRows('master_page',params,{...firstPage,limit:5000,pageConcurrency:8,requireComplete:true});
-        const page = await fetchInventoryReadPage('master_page',params,Math.min(limit,500),0,{...firstPage,label:'Inventory rows'});
-        Object.defineProperty(page.rows,'readMeta',{value:{projection:page.projection,fieldCoverage:page.fieldCoverage,columns:page.columns},enumerable:false});
-        return page.rows;
-    }
-    if (key === 'requests') return fetchActiveRequestLiveRows('*',options);
-    if (wantsFull || fetchAll) return fetchAllSupabaseRows(definition.table,query,{
-        ...firstPage,...(options.retainOnGenerationChange === true ? {retainOnGenerationChange:true} : {})
-    });
-    return fetchSupabasePage(definition.table,query,limit,0,firstPage);
 }
 
 async function retryFullLegacyMasterRead(plan, error) {

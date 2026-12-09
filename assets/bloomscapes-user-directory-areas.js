@@ -3,11 +3,13 @@ const directoryAreaRoles = [
     ['eval','Eval'], ['rep','Sales Rep'], ['csr','CSR'], ['crew','Crew']
 ];
 
+/** @param {Element} host User editor. @param {object} row Directory row. @param {Function} current Identity fence. @returns {void} */
 function mountDirectoryUserAreaPolicy(host, row, current = () => true) {
     if (!row.id || row.preview) return;
     mountDirectoryAreaPolicy(host, {id:row.id}, !row.editable, current);
 }
 
+/** @param {Element} host Role editor. @param {string} role Selected role. @returns {void} */
 function mountDirectoryRoleAreaPolicy(host, role) {
     if (!['manager','supervisor'].includes(role)) return;
     mountDirectoryAreaPolicy(host, {role}, false, () => host.isConnected);
@@ -87,7 +89,10 @@ function renderDirectoryAreaPills(legend,name,options,selected,locked,type='chec
 function renderDirectoryAreaOverrides(overrides,locked,userPolicy) {
     const groups = BLOOMSCAPES_BUSINESS_AREAS.map(area => {
         const views = area.id === 'PRODUCTION' ? [...area.views,...BLOOMSCAPES_STUDIO_PHASES.map(([key,label])=>[bloomscapesStudioPermission(key),label])] : area.views;
-        return '<fieldset><legend>'+area.id+'</legend>'+views.map(([key,label])=>renderDirectoryAreaOverride(key,label,overrides[key],locked || userPolicy && key==='inventory-office')).join('')+'</fieldset>';
+        const visible = views.filter(([key]) => !isAgMetricStandaloneReport(key));
+        if (!visible.length) return '';
+        return '<fieldset><legend>'+area.id+'</legend>'+visible.map(([key,label])=>
+            renderDirectoryAreaOverride(key,label,overrides[key],locked || userPolicy && key==='inventory-office')).join('')+'</fieldset>';
     });
     return '<details><summary>Per-view access</summary>'+groups.join('')+'</details>';
 }

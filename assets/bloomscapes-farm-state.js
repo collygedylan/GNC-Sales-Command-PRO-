@@ -143,15 +143,20 @@ function commitFarmFrame(publish) {
 /** @param {string} farm Destination farm. @param {object} state Active account state. @returns {Promise<string|boolean>} Committed selection. */
 function switchFarmAtomic(farm,state) {
     if (state.loaded && !state.allowed.includes(farm)) return Promise.reject(new Error('Choose one of your permitted farms.'));
+    clearExplicitFarmReadCooldown(farm);
+    return startAtomicFarmSwitch(farm,state);
+}
+
+function startAtomicFarmSwitch(farm,state,retry = false) {
     if (state.pendingFarm === farm && state.selection) return state.selection;
     if (state.pendingFarm && state.pendingFarm !== farm) cancelBloomscapesFarmRead(state.pendingFarm);
     const sequence = ++warehouseSwitchSeq;
     Object.assign(state,{selectionToken:sequence,pendingFarm:farm,busy:true});
-    state.selection = hydrateAtomicFarmSwitch(state,farm,sequence);
+    state.selection = hydrateAtomicFarmSwitch(state,farm,sequence,retry);
     return state.selection;
 }
 
-async function hydrateAtomicFarmSwitch(state,farm,sequence) {
+async function hydrateAtomicFarmSwitch(state,farm,sequence,retry) {
     const current = () => isBloomscapesWarehouseSwitchCurrent(state,sequence);
     try {
         if (!state.loaded) await ensureBloomscapesFarmAccess();
@@ -166,9 +171,37 @@ async function hydrateAtomicFarmSwitch(state,farm,sequence) {
         const obsolete = error.name === 'AbortError' || ['REQUEST_ABORTED','FARM_SNAPSHOT_SCOPE_CHANGED',
             'DATASET_READ_SCOPE_CHANGED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code);
         if (!current() || document.hidden || obsolete || globalThis.navigator?.onLine === false) return false;
+        if (error.code === 'SUPABASE_READ_COOLDOWN' || isRetryableFarmReadTransport(error)) {
+            if (!retry) retryAtomicFarmSwitch(state,farm,sequence,error);
+            return false;
+        }
         throw error;
     } finally {
         if (current()) Object.assign(state,{pendingFarm:'',busy:false,selection:null});
+    }
+}
+
+function retryAtomicFarmSwitch(state,farm,sequence,error) {
+    const scope = window.AgMetricLifecycle.createScope({lifetime:'session',foreground:true});
+    const delay = Math.min(5 * 60 * 1000,Math.max(1500,Number(error.retryAfterMs) || 1500));
+    scope.timeout(() => {
+        scope.dispose();
+        if (document.hidden || navigator.onLine === false || !state.allowed.includes(farm)
+            || !isBloomscapesWarehouseSwitchCurrent(state,sequence)) return;
+        void startAtomicFarmSwitch(farm,state,true).catch(failure => {
+            globalThis.reportHandledRuntimeIssue?.('farm_refresh',failure.code || 'FARM_REFRESH_FAILED');
+        });
+    },delay);
+}
+
+/** @param {string} farm Explicit destination. @returns {void} Clears transport backoff for the authorized farm. */
+function clearExplicitFarmReadCooldown(farm) {
+    if (typeof supabaseReadFailureCooldowns === 'undefined') return;
+    const parts = JSON.parse(getSupabaseReadIdentityScope());
+    parts[parts.length-1] = farm;
+    const prefix = '['+JSON.stringify(JSON.stringify(parts))+',';
+    for (const key of supabaseReadFailureCooldowns.keys()) {
+        if (key.startsWith(prefix)) supabaseReadFailureCooldowns.delete(key);
     }
 }
 

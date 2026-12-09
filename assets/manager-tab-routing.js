@@ -1,5 +1,12 @@
+/** @param {string} tab Manager route. @returns {boolean} Cancels the originating navigation event. */
 function setHomeTab(tab = 'dashboard') {
     const requestedTab = String(tab || 'dashboard').trim().toLowerCase();
+    // The product uses the existing Table Management authorization and selection.
+    // Restored sessions and nested routes enter through the same table command.
+    // The legacy directory stays available on its original product.
+    if (isAgMetricManagerWorkspace() && [MANAGER_ACCESS_CONTROL_VIEW, 'user-role-access', 'user-controls'].includes(requestedTab)) {
+        return openManagerTableManagement('user-controls');
+    }
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_TABLE_MANAGEMENT_VIEW) return openManagerTableManagement();
     if (requestedTab === 'action-discrepancy') return openManagerTableManagement(requestedTab);
     if (requestedTab === MANAGER_SALES_REPS_VIEW) return openManagerSalesRepsModule();
@@ -187,7 +194,7 @@ function addManagerAssignedColumnCandidates(index, fields, addGroup) {
         if (lookup) addGroup(allowed.map(value => lookup.get(value) || []));
     }
 }
-
+/** @param {Map} index Candidate index. @param {Array} fields Filters. @param {string} activeKey Active filter. @param {Array} terms Search terms. @param {Array} sourceRows Inventory rows. @returns {Array} Filtered rows. */
 function getManagerAssignedFilterCandidates(index, fields, activeKey, terms, sourceRows) {
     const groups = [];
     const addGroup = lists => appendManagerAssignedCandidateGroup(groups, lists, sourceRows.length);
@@ -201,7 +208,7 @@ function getManagerAssignedFilterCandidates(index, fields, activeKey, terms, sou
     const required = groups.map(group => new Set(group));
     return { candidates, required };
 }
-
+/** @param {Map} groups Location groups. @param {string} code Item code. @param {object} row Inventory row. @returns {void} */
 function groupManagerAssignedLocations(groups, code, row) {
     const key = JSON.stringify([code, row.ASSIGNEDTO, row.zone_override_active === true]);
     const prior = groups.get(key);
@@ -212,7 +219,7 @@ function groupManagerAssignedLocations(groups, code, row) {
     const locations = new Set([...getAssignedLocationTokens(prior), ...getAssignedLocationTokens(row)].filter(Boolean));
     groups.set(key, { ...row, LOCATIONCODE: [...locations].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ') });
 }
-
+/** @param {Array} defaults Confirmed item owners. @param {Array} assignments Confirmed row owners. @param {object} state Inventory state. @returns {void} */
 function applyManagerAssignedOwnerMirrors(defaults, assignments, state) {
     const owners = new Map(defaults.map(row => [buildManagerEvalAssignmentKey(row.itemcode || row.itemcode_normalized), row]));
     const update = row => {
@@ -238,11 +245,4 @@ function scheduleAssignedItemsChrome() {
             globalThis.renderHomeOrManagersNow(true);
         }
     }, 0));
-}
-
-function openDirectManagerUserDirectory() {
-    managerTableManagementSelection='';
-    managerTableManagementDirectOpen=true;
-    try {return setHomeTab(MANAGER_ACCESS_CONTROL_VIEW);}
-    finally {managerTableManagementDirectOpen=false;}
 }

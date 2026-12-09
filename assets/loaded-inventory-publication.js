@@ -143,12 +143,26 @@ function publishPreparedFarmSoc(snapshot) {
     publishedFarmSocScope = scope;
 }
 
+let publishedFarmReserveScope = '';
+
+function publishPreparedFarmReserves(snapshot) {
+    const scope = getSupabaseReadIdentityScope();
+    const state = getDatasetState('reserves');
+    if (Array.isArray(snapshot.reserves)) {
+        reservesInventory = snapshot.reserves;
+    } else if (publishedFarmReserveScope !== scope) {
+        reservesInventory = [];
+        Object.assign(state,{initialLoaded:false,fullLoaded:false,rowCompleteness:'none',expectedRowCount:null});
+    }
+    publishedFarmReserveScope = scope;
+}
+
 /** Publish a verified farm snapshot. @param {object} snapshot @returns {void} */
 function publishPreparedBloomscapesFarm(snapshot) {
     const state = getManagerAssignedColumnState();
     fullInventory = snapshot.inventory;
     publishPreparedFarmSoc(snapshot);
-    reservesInventory = snapshot.reserves;
+    publishPreparedFarmReserves(snapshot);
     if (Array.isArray(snapshot.cav)) {
         const rows = formatFetchedRows(snapshot.cav,'ph_cav_import');
         publishLoadedCustomerInventory({cavData:rows,cavAvBlankKeysData:rows});
@@ -169,7 +183,8 @@ function publishPreparedBloomscapesFarm(snapshot) {
     invalidateResolvedViewStateCaches();
     if (snapshot.owners) publishBloomscapesOwnerIndex(state,snapshot.owners,snapshot.assignedMap);
     else state.bloomscapesOwners = {farm:snapshot.farm,epoch:state.dataEpoch,owner:getSupabaseReadIdentityScope(),index:snapshot.assignedMap};
-    const datasets = [['master',fullInventory],['reserves',reservesInventory],['warehouseAssignedItems',warehouseAssignedItemsInventory]];
+    const datasets = [['master',fullInventory],['warehouseAssignedItems',warehouseAssignedItemsInventory]];
+    if (Array.isArray(snapshot.reserves)) datasets.push(['reserves',reservesInventory]);
     if (Array.isArray(snapshot.soc)) datasets.push(['soc',socInventory]);
     for (const [key,rows] of datasets) {
         Object.assign(getDatasetState(key),{initialLoaded:true,fullLoaded:true,rowCompleteness:'complete',fieldCoverage:'full',
@@ -188,8 +203,10 @@ function captureBloomscapesFarmPublication(snapshot,invalidateDrive=false) {
     const cached = state.bloomscapesOwners;
     if (invalidateDrive || snapshot.inventory!==fullInventory || snapshot.reportEpoch!==resolvedViewStateEpoch) snapshot.reportTabs=null;
     if (invalidateDrive || snapshot.inventory!==fullInventory) snapshot.driveProjection = null;
-    Object.assign(snapshot,{inventory:fullInventory,soc:socInventory,reserves:reservesInventory,
-        assigned:warehouseAssignedItemsInventory,av:avOpenInventory,socRaw:socRawSourceRows,
+    const completeSoc = getDatasetState('soc').fullLoaded && socRawSourceRowsReady;
+    Object.assign(snapshot,{inventory:fullInventory,soc:completeSoc ? socInventory : null,
+        reserves:getDatasetState('reserves').fullLoaded ? reservesInventory : null,
+        assigned:warehouseAssignedItemsInventory,av:avOpenInventory,socRaw:completeSoc ? socRawSourceRows : null,
         defaultOwnersByCode:state.defaultOwnersByCode,
         assignedMap:cached?.farm===snapshot.farm && cached.epoch===state.dataEpoch ? cached.index : null});
     snapshot.indexes = {byId:masterInventoryById,lookup:masterInventoryLookup,byItemCode:masterInventoryByItemCode,
