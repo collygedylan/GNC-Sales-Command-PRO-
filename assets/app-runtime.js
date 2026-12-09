@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.136';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.137';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -8040,27 +8040,6 @@ const FORCE_VISIBLE_VIEW_REFRESH_IDS = new Set(['drive', 'av', 'reserves', 'task
             lastUiActionAt = now;
             setTimeout(action, 0);
             return false;
-        }
-
-        function triggerLoginFromUI(event) {
-            if (!event?.isTrusted || !event.target?.closest?.('#login-button') || currentUser || window.hasAgDataRememberedSession?.()) return false;
-            if (event) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
-            hardenLoginCredentialInputs();
-            blurActiveField();
-            return runUiActionOnce(() => handleLogin(false));
-        }
-
-        function triggerPasswordChangeFromUI(event) {
-            if (event) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
-            hardenLoginCredentialInputs();
-            blurActiveField();
-            return runUiActionOnce(() => submitNewPassword());
         }
 
         function isElementVisiblyShown(element) {
@@ -21902,7 +21881,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.136';
+        const APP_VERSION = '3.1.137';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -44475,79 +44454,6 @@ function syncDriveReturnedSelectionToolbar() {
         }
 
 
-        function handleLogin(isBiometricLogin=false) {
-            if (currentUser || window.hasAgDataRememberedSession?.()) return false;
-            const rawUser=document.getElementById('username-input').value.trim();
-            const inputUser=normalizeNativeAuthAlias(rawUser).split('@')[0].replace(/^ben_harvison$/, 'ben_harveson');
-            const inputPass=document.getElementById('pin-code').value.trim();
-            if(!rawUser||!inputPass){ showToast("Error","Please enter username and password",true); return; }
-            const loginPushPermissionPromise = primePushPermissionFromLoginGesture({ allowBeforeUserScope: true });
-            if(fullInventory.length===0){
-                let skeletonHtml=`<div class="p-4 space-y-4 w-full max-w-md mx-auto"><div class="skeleton h-8 w-1/3 mb-6"></div>`;
-                for(let i=0;i<5;i++){ skeletonHtml+=`<div class="skeleton h-24 w-full rounded-xl mb-3"></div>`; }
-                skeletonHtml+=`</div>`;
-                document.getElementById('drive-content').innerHTML=skeletonHtml;
-            }
-            document.getElementById('login-inputs').classList.add('hidden');
-            document.getElementById('loading-spinner').classList.remove('hidden');
-            beginInitialAppLoad('Signing in...');
-            scheduleLoginStartupWatchdog('manual-login');
-                fetchLoginUser(rawUser, inputPass).then(result=>{
-                if(result && result.ok && result.user){
-                    const userRecord=result.user;
-                    currentUser=String(userRecord.username || userRecord.USERNAME || inputUser).trim().toLowerCase();
-                    currentUserDisplay=String(firstNonEmptyValue(userRecord.displayName, userRecord.username, userRecord.USERNAME, rawUser, currentUser)).trim();
-                    currentRole=userRecord.role||userRecord.ROLE||'User';
-                    currentUserDivision=String(firstNonEmptyValue(userRecord.division, userRecord.DIVISION, localStorage.getItem('gnc_division_v1'), '10') || '10').trim() || '10';
-                    currentUserLanguage=normalizeAppUserLanguage(firstNonEmptyValue(userRecord.language, userRecord.LANGUAGE, localStorage.getItem('gnc_language_v1'), 'English'));
-                    if (result.homeSyncMetadata) applyDashboardPublishedRevisionMetadata(result.homeSyncMetadata, getSupabaseReadIdentityScope());
-                    applyCurrentUserLanguagePreference();
-                    if (result.source === 'verified-cache') {
-                        if (result.warning) console.warn('Login remote fetch failed; using verified cache.', result.warning);
-                        showToast('Success', 'Signed in with saved verified login.');
-                    }
-                    safeRole=String(currentRole).toUpperCase().replace(/\s+/g,'');
-                    if(result.mustChangePassword || shouldRequirePasswordChangeForUser(currentUser,inputPass,isBiometricLogin,currentUserDisplay)){
-                        showForcedPasswordChangeGate(currentUser, inputPass, currentRole, currentUserDisplay);
-                    }
-                    else{
-                        finalizeLogin(currentUser,inputPass,isBiometricLogin).catch(err => {
-                            if (recoverShellAfterLoginRuntimeFailure(err, 'login-finalization-failure')) return;
-                            finishInitialAppLoad();
-                            setBootingSession(false);
-                            console.warn('Login crashed unexpectedly.', err);
-                            showToast('Error', getLoginFailureMessage(err), true);
-                            resetLoginUiState();
-                        });
-                        loginPushPermissionPromise.catch(() => false);
-                    }
-                } else if (result && result.reason === 'mismatch') {
-                    finishInitialAppLoad();
-                    setBootingSession(false);
-                    showAppAlert('Incorrect Username or Password.', {
-                        title: 'Sign-in unsuccessful',
-                        confirmLabel: 'OK',
-                        tone: 'danger'
-                    });
-                    document.getElementById('pin-code').value="";
-                    resetLoginUiState();
-                } else {
-                    finishInitialAppLoad();
-                    setBootingSession(false);
-                    if (result && result.error) console.warn('Login failed during remote validation.', result.error);
-                    showToast('Error', getLoginFailureMessage(result && result.error), true);
-                    resetLoginUiState();
-                }
-            }).catch(err=>{
-                if (recoverShellAfterLoginRuntimeFailure(err, 'login-request-runtime-failure')) return;
-                finishInitialAppLoad();
-                setBootingSession(false);
-                console.warn('Login crashed unexpectedly.', err);
-                showToast('Error', getLoginFailureMessage(err), true);
-                resetLoginUiState();
-            });
-        }
-
         function recoverShellAfterLoginRuntimeFailure(error, reason = 'login-runtime-failure') {
             const name = String(error?.name || '').trim();
             const code = String(error?.code || '').trim();
@@ -44560,51 +44466,6 @@ function syncDriveReturnedSelectionToolbar() {
                 return true;
             } catch (_) {
                 return false;
-            }
-        }
-
-        async function submitNewPassword() {
-            const newPass=document.getElementById('new-password').value.trim();
-            const confirmPass=document.getElementById('confirm-password').value.trim();
-            if(!newPass||newPass.length<6){ await showAppAlert('Password must be at least 6 characters.', { title: 'Password Required' }); return; }
-            if(newPass!==confirmPass){ await showAppAlert('Passwords do not match.', { title: 'Password Mismatch' }); return; }
-            document.getElementById('view-change-password').style.display='none';
-            document.getElementById('view-login').style.display='flex';
-            document.getElementById('login-inputs').classList.add('hidden');
-            document.getElementById('loading-spinner').classList.remove('hidden');
-            beginInitialAppLoad('Saving password...');
-            scheduleLoginStartupWatchdog('password-change');
-            try {
-                const payload = await requestBloomscapesPasswordChange(newPass, confirmPass);
-                if (!payload || payload.ok !== true || !payload.session || !payload.session.token) {
-                    throw new Error(String(payload && (payload.error || payload.message) || 'Password update failed.'));
-                }
-                persistAppSessionRecord({
-                    token: payload.session.token,
-                    expiresAt: Number(payload.session.expiresAt || 0),
-                    username: String(firstNonEmptyValue(payload.session.username, currentUser) || '').trim(),
-                    displayName: String(firstNonEmptyValue(payload.session.displayName, currentUserDisplay, currentUser) || '').trim(),
-                    role: String(firstNonEmptyValue(payload.session.role, currentRole) || '').trim(),
-                    mustChangePassword: false
-                });
-                localStorage.setItem('gnc_pw_changed_'+currentUser,'true');
-                document.getElementById('new-password').value="";
-                document.getElementById('confirm-password').value="";
-                await finalizeLogin(currentUser,newPass,false);
-            } catch (error) {
-                finishInitialAppLoad();
-                setBootingSession(false);
-                clearLoginStartupWatchdog();
-                document.getElementById('view-login').style.display='none';
-                document.getElementById('view-change-password').style.display='flex';
-                document.getElementById('login-inputs').classList.remove('hidden');
-                document.getElementById('loading-spinner').classList.add('hidden');
-                const retryRequired = error && error.payload && error.payload.code === 'PASSWORD_CHANGE_RETRY_REQUIRED';
-                // Preserve both fields and the forced-change screen until the
-                // server confirms Auth and the linked account are synchronized.
-                showToast('Password Save Failed', retryRequired
-                    ? 'Your password change has not been fully confirmed. Retry with the same new password.'
-                    : (error && error.message ? error.message : 'Could not update password.'), true);
             }
         }
 

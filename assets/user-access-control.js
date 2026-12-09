@@ -500,6 +500,9 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         try {
             const result = await config.lifecycleTransport(payload);
             if (!result || result.ok !== true) throw new Error(text(result?.error) || 'USER_LIFECYCLE_FAILED');
+            if (payload.setup_code_digest && (result.reset !== true || result.username !== payload.username)) {
+                throw new Error('USER_ACCESS_RESET_NOT_CONFIRMED');
+            }
             const currentIdentity = getIdentity();
             if (lifecycleGeneration !== generation || !actorIdentity || !currentIdentity
                 || actorIdentity.id !== currentIdentity.id || actorIdentity.username !== currentIdentity.username) {
@@ -727,12 +730,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         const query = text(options.query ?? container.dataset.query ?? remembered?.query ?? '');
         const roleFilter = normalizeRole(options.roleFilter ?? container.dataset.roleFilter ?? remembered?.roleFilter ?? '');
         const canManage = isVerifiedManager();
-        const activeUserCount = currentDirectory()?.users.filter(user => user.active === true).length || 0;
-        const statusText = directoryStatus === 'loading' ? 'Refreshing active user access…'
-            : directoryError ? (directoryStatus === 'stale' ? 'Showing cached access directory; refresh failed.' : 'Unable to load the access directory.')
-                : !self.verified ? 'Verify your active session to load permissions.'
-                    : !canManage ? 'Your account can view its permissions but cannot manage access.'
-                    : directoryStatus === 'ready' ? `${currentDirectory()?.users.length || 0} users · ${activeUserCount} active profiles loaded from the server.` : 'Loading the server access directory…';
+        const statusText = accessEditorStatus(directoryStatus,directoryError,self,canManage,directory);
         const current = directory || { role_baselines: [], users: [] };
         const baseline = current.role_baselines.find(row => row.role === selectedRole) || null;
         const filteredUsers = current.users.filter(user => (!roleFilter || user.canonical_role === roleFilter)
@@ -748,19 +746,23 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
         // Async self/directory refreshes can finish after a manager has changed
         // a selector. Read the rendered state at completion time so an older
         // render's captured defaults cannot reset the active selection.
-        const latestManagerOptions = () => ({
-            selectedRole: container.dataset.selectedRole || selectedRole,
-            selectedUsername: container.dataset.selectedUsername ?? selectedUsername,
-            query: container.dataset.query ?? query,
-            roleFilter: container.dataset.roleFilter ?? roleFilter,
-        });
+        const latestManagerOptions = () => readAccessEditorSelection(container,{selectedRole,selectedUsername,query,roleFilter});
+        renderManagerFields(container,{selectedRole,query,roleFilter,canManage,statusText,baseline,filteredUsers,chosenUser});
+        bindManagerFilters(container,{selectedRole,selectedUsername,query,roleFilter,chosenUser,latestManagerOptions});
+        bindManagerAccounts(container,chosenUser,latestManagerOptions);
+        refreshManagerSession(container,self,latestManagerOptions);
+        renderAccessWorkspace(container, current, filteredUsers);
+        return { self, directory: current, directoryStatus, manager: canManage };
+    }
+
+    function renderManagerFields(container,{selectedRole,query,roleFilter,canManage,statusText,baseline,filteredUsers,chosenUser}) {
         container.setAttribute('aria-busy', String(directoryStatus === 'loading'));
         container.innerHTML = `<div class="agdata-user-access__heading"><div><h2>User &amp; Role Access</h2><p>Role baselines are inherited by users unless a per-user override is saved.</p></div><button type="button" data-access-refresh>Refresh access</button></div>
             <p class="agdata-user-access__status" data-access-status role="${directoryError ? 'alert' : 'status'}">${escapeHtml(statusText)}</p>
             <div class="agdata-user-access__grid"><section class="agdata-user-access__panel" aria-label="Role baselines"><h3>Role baselines</h3><label>Role<select data-role-select>${ROLE_KEYS.map(role => `<option value="${escAttr(role)}"${role === selectedRole ? ' selected' : ''}>${escapeHtml(role.replaceAll('_', ' '))}</option>`).join('')}</select></label><div data-role-permissions></div><button type="button" data-role-save ${canManage && baseline && !!directoryRecord ? '' : 'disabled'}>Save &amp; Apply to Role</button></section>
             <section class="agdata-user-access__panel" aria-label="Users"><h3>Users <span data-user-count>${filteredUsers.length}</span></h3><label>Search users<input type="search" data-user-search value="${escAttr(query)}" autocomplete="off"></label><label>Filter by role<select data-user-role-filter><option value="">All roles</option>${ROLE_KEYS.map(role => `<option value="${escAttr(role)}"${role === roleFilter ? ' selected' : ''}>${escapeHtml(role.replaceAll('_', ' '))}</option>`).join('')}</select></label><label>User<select data-user-select><option value="">Select an active user</option>${filteredUsers.map(user => `<option value="${escAttr(user.username)}"${user.active !== true ? ' disabled' : ''}${user.username === chosenUser?.username ? ' selected' : ''}>${escapeHtml(user.display_name)} — ${escapeHtml(user.role)}${user.salesrep_id ? ` (${escapeHtml(user.salesrep_id)})` : ''}${user.active !== true ? ' — no active profile' : ''}</option>`).join('')}</select></label><div data-user-permissions></div><button type="button" data-user-save ${canManage && chosenUser && !!directoryRecord ? '' : 'disabled'}>Save user overrides</button>
             <details><summary>Add user</summary><label>Username<input data-new-username autocomplete="off" maxlength="80"></label><label>Display name<input data-new-display-name autocomplete="off" maxlength="120"></label><label>Role<select data-new-role>${ROLE_KEYS.map(role => `<option value="${escAttr(role)}">${escapeHtml(role.replaceAll('_', ' '))}</option>`).join('')}</select></label><label>Initial access code<input type="password" data-new-access-code autocomplete="new-password" minlength="8"></label><button type="button" data-user-create ${canManage && directoryStatus === 'ready' ? '' : 'disabled'}>Create user</button><p>Access codes are write-only and are never shown in user lists.</p></details>
-            ${chosenUser ? `<details><summary>Edit profile for ${escapeHtml(chosenUser.display_name)}</summary><label>Display name<input data-user-display-name value="${escAttr(chosenUser.display_name)}" maxlength="120"></label><label>Role<select data-user-profile-role>${ROLE_KEYS.map(role => `<option value="${escAttr(role)}"${role === chosenUser.canonical_role ? ' selected' : ''}>${escapeHtml(role.replaceAll('_', ' '))}</option>`).join('')}</select></label><button type="button" data-user-profile-save ${canManage ? '' : 'disabled'}>Save profile</button><p>Contact email is maintained in Company Directory. Account login email and access code are protected.</p></details><details><summary>Reset access code or deactivate ${escapeHtml(chosenUser.display_name)}</summary><label>New access code<input type="password" data-reset-access-code autocomplete="new-password" minlength="8"></label><button type="button" data-user-reset-code ${canManage ? '' : 'disabled'}>Reset access code</button><button type="button" data-user-deactivate ${canManage && chosenUser.username !== getIdentity()?.username ? '' : 'disabled'}>Deactivate account</button></details>` : ''}</section></div>`;
+            ${chosenUser ? `<details><summary>Edit profile for ${escapeHtml(chosenUser.display_name)}</summary><label>Display name<input data-user-display-name value="${escAttr(chosenUser.display_name)}" maxlength="120"></label><label>Role<select data-user-profile-role>${ROLE_KEYS.map(role => `<option value="${escAttr(role)}"${role === chosenUser.canonical_role ? ' selected' : ''}>${escapeHtml(role.replaceAll('_', ' '))}</option>`).join('')}</select></label><button type="button" data-user-profile-save ${canManage ? '' : 'disabled'}>Save profile</button><p>Contact email is maintained in Company Directory. Account login email and access code are protected.</p></details><details><summary>Reset access code or deactivate ${escapeHtml(chosenUser.display_name)}</summary>${individualSetupWorkspace() ? '' : '<label>New access code<input type="password" data-reset-access-code autocomplete="new-password" minlength="8"></label>'}<button type="button" data-user-reset-code ${canManage ? '' : 'disabled'}>${individualSetupWorkspace() ? 'Issue private setup code' : 'Reset access code'}</button><button type="button" data-user-deactivate ${canManage && chosenUser.username !== getIdentity()?.username ? '' : 'disabled'}>Deactivate account</button></details>` : ''}</section></div>`;
         const rolePermissions = container.querySelector('[data-role-permissions]');
         if (baseline) {
             rolePermissions.innerHTML = PERMISSION_KEYS.map(permission => `<label class="agdata-user-access__permission"><span>${escapeHtml(permission.replace(/^can_/, '').replaceAll('_', ' '))}</span><input type="checkbox" data-role-permission="${permission}"${baseline.permissions[permission] ? ' checked' : ''}${canManage && !!directoryRecord ? '' : ' disabled'}></label>`).join('');
@@ -771,9 +773,12 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
                 const override = chosenUser.permission_overrides[permission];
                 const inherited = override === null;
                 const effective = chosenUser.effective_permissions[permission];
-                return `<label class="agdata-user-access__permission"><span>${escapeHtml(permission.replace(/^can_/, '').replaceAll('_', ' '))}<small>${inherited ? `Inherited · ${effective ? 'Allowed' : 'Denied'}` : `Override · ${effective ? 'Allowed' : 'Denied'}`}</small></span><select data-user-permission="${permission}"${canManage && !!directoryRecord ? '' : ' disabled'}><option value="inherit"${inherited ? ' selected' : ''}>Inherit role baseline</option><option value="true"${override === true ? ' selected' : ''}>Allow</option><option value="false"${override === false ? ' selected' : ''}>Deny</option></select></label>`;
+                return `<label class="agdata-user-access__permission"><span>${escapeHtml(permission.replace(/^can_/, '').replaceAll('_', ' '))}<small>${inherited ? 'Inherited' : 'Override'} · ${effective ? 'Allowed' : 'Denied'}</small></span><select data-user-permission="${permission}"${canManage && !!directoryRecord ? '' : ' disabled'}><option value="inherit"${inherited ? ' selected' : ''}>Inherit role baseline</option><option value="true"${override === true ? ' selected' : ''}>Allow</option><option value="false"${override === false ? ' selected' : ''}>Deny</option></select></label>`;
             }).join('');
         } else userPermissions.innerHTML = '<p class="agdata-user-access__inherited">Choose an active user to inspect inherited access and overrides.</p>';
+    }
+
+    function bindManagerFilters(container,{selectedRole,selectedUsername,query,roleFilter,chosenUser,latestManagerOptions}) {
         container.querySelector('[data-access-refresh]').onclick = async () => {
             try {
                 if (!getSelfState().verified) await loadSelf({ force: true });
@@ -807,6 +812,9 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
             try { await saveUserOverrides(chosenUser.username, overrides); root.showToast?.('Saved user access', 'User overrides were saved.'); renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username }); }
             catch (error) { directoryError = text(error?.message); renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username }); }
         };
+    }
+
+    function bindManagerAccounts(container,chosenUser,latestManagerOptions) {
         container.querySelector('[data-user-create]')?.addEventListener('click', async () => {
             const ownerIdentity = getIdentity();
             const username = key(container.querySelector('[data-new-username]')?.value);
@@ -846,22 +854,11 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
                 directoryError = text(error?.message); renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username });
             }
         });
-        container.querySelector('[data-user-reset-code]')?.addEventListener('click', async () => {
-            const ownerIdentity = getIdentity();
-            const password = String(container.querySelector('[data-reset-access-code]')?.value || '');
-            if (password.length < 8 || !chosenUser) { root.showToast?.('Access code required', 'Enter a new access code of at least 8 characters.'); return; }
-            const button = container.querySelector('[data-user-reset-code]');
-            if (button) button.disabled = true;
-            try {
-                await runLifecycle({ action: 'reset_password', username: chosenUser.username, password });
-                if (!ownerIdentity || getIdentity()?.id !== ownerIdentity.id || getIdentity()?.username !== ownerIdentity.username) return;
-                root.showToast?.('Access code reset', `${chosenUser.username} must change the code after signing in.`);
-                renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username });
-            } catch (error) {
-                if (!ownerIdentity || getIdentity()?.id !== ownerIdentity.id || getIdentity()?.username !== ownerIdentity.username) return;
-                directoryError = text(error?.message); renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username });
-            }
-        });
+        bindAccessEmployeeReset(container,chosenUser,{getIdentity,runLifecycle});
+        bindManagerDeactivation(container,chosenUser,latestManagerOptions);
+    }
+
+    function bindManagerDeactivation(container,chosenUser,latestManagerOptions) {
         container.querySelector('[data-user-deactivate]')?.addEventListener('click', async () => {
             if (!chosenUser || chosenUser.username === getIdentity()?.username) return;
             const confirmed = await root.showAppConfirm?.(`Deactivate ${chosenUser.username}? They will no longer be able to sign in.`);
@@ -880,26 +877,26 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncUserAccessControl)
                 directoryError = text(error?.message); renderManager(container, { ...latestManagerOptions(), selectedUsername: chosenUser.username });
             }
         });
-        if (!self.verified && selfStatus === 'idle' && !selfInFlight) loadSelf().then(async () => {
-            if (isVerifiedManager() && directoryStatus !== 'ready') await loadDirectory().catch(error => { globalThis.GncRuntimeWatchdog?.capture?.(error, 'renderManager'); });
-            renderManager(container, latestManagerOptions());
-        });
-        else if (!self.verified && selfInFlight) selfInFlight.then(async () => {
-            if (isVerifiedManager() && directoryStatus !== 'ready' && !directoryInFlight) await loadDirectory().catch(error => { globalThis.GncRuntimeWatchdog?.capture?.(error, 'renderManager'); });
-            renderManager(container, latestManagerOptions());
-        });
-        else if (isVerifiedManager() && directoryStatus !== 'ready' && !directoryInFlight) loadDirectory().then(() => {
-            renderManager(container, latestManagerOptions());
-        }).catch(error => {
-            directoryError = text(error?.message); renderManager(container, latestManagerOptions());
-        });
-        else if (isVerifiedManager() && directoryInFlight) directoryInFlight.then(() => {
-            renderManager(container, latestManagerOptions());
-        }).catch(error => {
-            directoryError = text(error?.message); renderManager(container, latestManagerOptions());
-        });
-        renderAccessWorkspace(container, current, filteredUsers);
-        return { self, directory: current, directoryStatus, manager: canManage };
+    }
+
+    function refreshManagerSession(container,self,latestManagerOptions) {
+        const paint=()=>renderManager(container,latestManagerOptions());
+        const fail=error=>{directoryError=text(error?.message);paint();};
+        const verification=!self.verified && (selfInFlight || (selfStatus==='idle' && loadSelf()));
+        if (verification) {
+            verification.then(()=>refreshDirectoryAfterSelf(paint)).catch(fail);
+            return;
+        }
+        if (!isVerifiedManager()) return;
+        const pending=directoryInFlight || (directoryStatus!=='ready' && loadDirectory());
+        if (pending) pending.then(paint).catch(fail);
+    }
+
+    async function refreshDirectoryAfterSelf(paint) {
+        if (isVerifiedManager() && directoryStatus!=='ready' && !directoryInFlight) {
+            await loadDirectory().catch(error=>globalThis.GncRuntimeWatchdog?.capture?.(error,'renderManager'));
+        }
+        paint();
     }
 
     function mountManager(container, options = {}) {
