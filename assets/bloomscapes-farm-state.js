@@ -4,6 +4,9 @@ const bloomscapesIdleJobs = new Map();
 let bloomscapesIdleTimer;
 let bloomscapesIdleRunning = false;
 
+/** @param {string} key @param {Function} run @param {Function} current
+ * @param {number} [delay] @param {Function} [discard] @returns {void}
+ */
 function scheduleBloomscapesIdleTask(key, run, current, delay = 0, discard) {
     bloomscapesIdleJobs.get(key)?.discard?.();
     bloomscapesIdleJobs.set(key,{run,current,discard,expires:Date.now()+BLOOMSCAPES_IDLE_EXPIRY_MS,due:Date.now()+delay});
@@ -40,9 +43,36 @@ async function drainBloomscapesIdleTasks() {
     }
 }
 
+/** @param {object} cache Current account farm cache. @returns {void} */
 function queueBloomscapesFarmPrewarm(cache) {
     const current = () => cache===getBloomscapesFarmCache() && nativeAuthSessionActive;
     scheduleBloomscapesIdleTask('farm-prewarm',()=>runBloomscapesFarmPrewarm(cache),current);
+}
+
+async function runBloomscapesFarmPrewarm(cache) {
+    if (cache!==getBloomscapesFarmCache() || !nativeAuthSessionActive) return;
+    const activeFarm = getBloomscapesFarm();
+    const farms = getBloomscapesAllowedFarms().filter(farm=>farm!==activeFarm && !cache.snapshots.has(farm)
+        && (cache.prewarmFailures.get(farm)?.count || 0)<3);
+    if (!farms.length) { cache.cancelPrewarm?.(); cache.cancelPrewarm=null; return; }
+    if (!window.BloomscapesBatteryGovernor.canPrewarm() || bloomscapesFarmPrewarmDelay()>0) return;
+    const farm = farms.find(candidate=>Date.now()>=(cache.prewarmFailures.get(candidate)?.retryAt || 0));
+    if (!farm) return;
+    try {
+        await ensureBloomscapesWarmFarm(farm,false,0,true);
+        cache.prewarmFailures.delete(farm);
+    } catch(error) {
+        if (isObsoleteBloomscapesPreparation(cache,error) || error.name==='AbortError' || error.code==='REQUEST_ABORTED') return;
+        const count = (cache.prewarmFailures.get(farm)?.count || 0)+1;
+        cache.prewarmFailures.set(farm,{count,retryAt:Date.now()+BLOOMSCAPES_FARM_PREWARM_RETRY_MS*2**(count-1)});
+        globalThis.reportHandledRuntimeIssue?.('farm_prewarm',error.code || 'FARM_PREWARM_FAILED');
+    }
+}
+
+function bloomscapesFarmPrewarmDelay() {
+    const quietMs = Date.now()-lastUserInteractionAt;
+    if (quietMs<BLOOMSCAPES_FARM_PREWARM_IDLE_MS) return BLOOMSCAPES_FARM_PREWARM_IDLE_MS-quietMs;
+    return bloomscapesFarmState.busy || shouldDeferInteractiveBackgroundWork() ? BLOOMSCAPES_FARM_PREWARM_IDLE_MS : 0;
 }
 
 const SHORTCUT_WRITE_DEBOUNCE_MS = 800;
@@ -91,17 +121,87 @@ function retryBloomscapesShortcutWrite(state,job,error) {
     }
 }
 
+/** @returns {boolean} Whether the production farm transaction owns selection. */
+function preferAtomicFarmSwitch() {
+    return typeof usesScopedProductionSoc === 'function' && usesScopedProductionSoc();
+}
+
+/** @param {Function} publish Synchronous state and render commit. @returns {Promise<unknown>} The committed result. */
+function commitFarmFrame(publish) {
+    if (globalThis.document?.hidden) return Promise.resolve(false);
+    const frame = globalThis.requestAnimationFrame;
+    if (!frame) return Promise.resolve().then(publish);
+    return new Promise((resolve,reject) => {
+        frame(() => {
+            if (document.hidden) return resolve(false);
+            try { resolve(publish()); }
+            catch (error) { reject(error); }
+        });
+    });
+}
+
+/** @param {string} farm Destination farm. @param {object} state Active account state. @returns {Promise<string|boolean>} Committed selection. */
+function switchFarmAtomic(farm,state) {
+    if (state.loaded && !state.allowed.includes(farm)) return Promise.reject(new Error('Choose one of your permitted farms.'));
+    if (state.pendingFarm === farm && state.selection) return state.selection;
+    if (state.pendingFarm && state.pendingFarm !== farm) cancelBloomscapesFarmRead(state.pendingFarm);
+    const sequence = ++warehouseSwitchSeq;
+    Object.assign(state,{selectionToken:sequence,pendingFarm:farm,busy:true});
+    state.selection = hydrateAtomicFarmSwitch(state,farm,sequence);
+    return state.selection;
+}
+
+async function hydrateAtomicFarmSwitch(state,farm,sequence) {
+    const current = () => isBloomscapesWarehouseSwitchCurrent(state,sequence);
+    try {
+        if (!state.loaded) await ensureBloomscapesFarmAccess();
+        if (!current()) return false;
+        if (!state.allowed.includes(farm)) throw new Error('Choose one of your permitted farms.');
+        state.confirmed = true;
+        const snapshot = getBloomscapesWarmFarm(farm) || await ensureBloomscapesWarmFarm(farm);
+        if (!current()) return false;
+        const commit = () => current() && state.allowed.includes(farm) && commitAtomicFarmSwitch(state,farm,snapshot,sequence);
+        return await commitFarmFrame(commit);
+    } catch (error) {
+        const obsolete = error.name === 'AbortError' || ['REQUEST_ABORTED','FARM_SNAPSHOT_SCOPE_CHANGED',
+            'DATASET_READ_SCOPE_CHANGED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code);
+        if (!current() || document.hidden || obsolete || globalThis.navigator?.onLine === false) return false;
+        throw error;
+    } finally {
+        if (current()) Object.assign(state,{pendingFarm:'',busy:false,selection:null});
+    }
+}
+
+function commitAtomicFarmSwitch(state,farm,snapshot,sequence) {
+    if (state.readyFarm !== farm) {
+        rememberBloomscapesFarmPublication();
+        const previous = state.farm;
+        state.farm = farm;
+        try { activateBloomscapesWarmFarm(snapshot); }
+        catch (error) { state.farm = previous; throw error; }
+        if (previous !== farm) resetBloomscapesFarmNavigation();
+        state.readyFarm = farm;
+    }
+    persistBloomscapesSessionFarm(state);
+    const selector = document.getElementById('bloomscapes-farm-selector');
+    if (selector) selector.value = farm;
+    globalThis.dispatchEvent?.(new CustomEvent('bloomscapes-farm-ready'));
+    renderBloomscapesFarmNavigation();
+    scheduleBloomscapesFarmRevalidation(state,farm,null,sequence);
+    return farm;
+}
+
 let bloomscapesFarmState = {owner:'',farm:'10-PH',busy:false,allowed:['10-PH'],confirmed:false,loaded:false};
 let warehouseSwitchSeq = 0;
 const BLOOMSCAPES_FARM_SCOPES = ['10-PH','60-HL','20-TX','40-NC'];
 const BLOOMSCAPES_SESSION_FARM_KEY = 'gnc_bloomscapes_session_farm_v1';
-
 /** @returns {string} The active account's selected farm. */
 function getBloomscapesFarm() {
     const owner = String(typeof currentUser === 'undefined' ? '' : currentUser);
-    if (owner !== bloomscapesFarmState.owner) bloomscapesFarmState = {
-        owner,farm:'10-PH',busy:false,allowed:['10-PH'],confirmed:false,loaded:false
-    };
+    if (owner !== bloomscapesFarmState.owner) {
+        const savedFarm = owner ? readBloomscapesSessionFarm({owner,allowed:BLOOMSCAPES_FARM_SCOPES}) : '';
+        bloomscapesFarmState = {owner,savedFarm,farm:savedFarm || '10-PH',busy:false,allowed:['10-PH'],confirmed:false,loaded:false};
+    }
     return bloomscapesFarmState.farm;
 }
 /** @param {object} row Physical inventory row. @returns {boolean} Whether the row belongs to the selected farm. */
@@ -114,6 +214,7 @@ function bloomscapesFarmRowIsVisible(row) {
 function selectBloomscapesFarm(farm) {
     getBloomscapesFarm();
     const state = bloomscapesFarmState;
+    if (typeof preferAtomicFarmSwitch === 'function' && preferAtomicFarmSwitch()) return switchFarmAtomic(farm,state);
     if (state.loaded && !state.allowed.includes(farm)) return Promise.reject(new Error('Choose one of your permitted farms.'));
     if (state.busy && farm===state.farm) return state.selection;
     const sequence = ++warehouseSwitchSeq;
@@ -181,7 +282,6 @@ function scheduleBloomscapesFarmRevalidation(state,farm,visit,sequence) {
         scheduleBloomscapesIdleTask('field-work-queue',ensureBloomscapesFieldQueue,current);
     }
 }
-
 /** @returns {boolean} Whether the selected farm still needs hydration. */
 function bloomscapesFarmNeedsHydration() {
     return !bloomscapesFarmState.busy && bloomscapesFarmState.readyFarm!==getBloomscapesFarm();
@@ -223,7 +323,7 @@ async function readBloomscapesFarmAccess(state) {
     if (!Array.isArray(allowed) || !allowed.length
         || allowed.some(farm=>!BLOOMSCAPES_FARM_SCOPES.includes(farm))) throw new Error('Farm permissions could not load.');
     state.allowed = [...new Set(allowed)];
-    const savedFarm = readBloomscapesSessionFarm(state);
+    const savedFarm = state.allowed.includes(state.savedFarm) ? state.savedFarm : '';
     state.farm = savedFarm || (allowed.includes(data.default_farm) ? data.default_farm : allowed[0]);
     state.confirmed = allowed.length === 1 || Boolean(savedFarm);
     state.loaded = true;

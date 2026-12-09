@@ -146,7 +146,7 @@ function bloomscapesFarmFlightContext(flight,assertCurrent,prewarmDelay) {
     const speculative = prewarm ? AbortSignal.any([foreground,prewarm.signal()]) : foreground;
     return {
         isSpeculative:()=>flight.speculative,
-        canShare:()=>!flight.visit && !flight.speculative,
+        canShare:()=>!flight.visit && !flight.speculative && !flight.offscreen,
         signal:()=>flight.speculative ? speculative : foreground,
         checkpoint:async()=>{
             assertCurrent();
@@ -230,7 +230,7 @@ function cancelBloomscapesFarmRead(farm) {
 
 function canRetryBloomscapesFarmSnapshot(error,cache,farm,flight) {
     if (flight.speculative || !nativeAuthSessionActive || flight.epoch!==nativeAuthRecoveryEpoch) return false;
-    if (farm!==getBloomscapesFarm() || !getBloomscapesAllowedFarms().includes(farm)) return false;
+    if (!isBloomscapesFarmReadTarget(farm,flight) || !getBloomscapesAllowedFarms().includes(farm)) return false;
     const currentOwner = bloomscapesFarmCacheOwner();
     const identity = owner=>JSON.stringify(JSON.parse(owner).slice(0,2));
     if (identity(cache.owner)!==identity(currentOwner)) return false;
@@ -263,7 +263,8 @@ async function ensureBloomscapesWarmFarm(farm,refresh=false,attempt=0,speculativ
     pending?.controller.abort();
     pending?.resume?.();
     const flight = {visit,speculative,resume:null,promise:null,controller:new AbortController(),scope:getSupabaseReadIdentityScope(),
-        epoch:nativeAuthRecoveryEpoch,selection:bloomscapesFarmState.selectionToken,permission:appAccessSnapshotState.snapshot?.dataPermissionVersion || ''};
+        epoch:nativeAuthRecoveryEpoch,selection:bloomscapesFarmState.selectionToken,permission:appAccessSnapshotState.snapshot?.dataPermissionVersion || '',
+        offscreen:farm!==getBloomscapesFarm()};
     const read = ()=>loadBloomscapesWarmFarm(cache,farm,refresh,flight);
     flight.promise = Promise.resolve().then(()=>visit ? waitForDocksRead(visit,read) : read()).catch(async error=>{
         flight.controller.abort();
@@ -272,7 +273,7 @@ async function ensureBloomscapesWarmFarm(farm,refresh=false,attempt=0,speculativ
             cache.pending.delete(farm);
             const freshRead = error.code==='DATASET_READ_SCOPE_CHANGED' && !hasVerifiedBloomscapesFarmPermission();
             if (appAccessSnapshotLoadPromise) await appAccessSnapshotLoadPromise;
-            if (flight.selection !== bloomscapesFarmState.selectionToken || farm !== getBloomscapesFarm()) throw error;
+            if (flight.selection !== bloomscapesFarmState.selectionToken || !isBloomscapesFarmReadTarget(farm,flight)) throw error;
             return ensureBloomscapesWarmFarm(farm,refresh || freshRead,attempt+1,false,visit);
         }
         throw error;
@@ -314,12 +315,12 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
         : await openBloomscapesFarmMasterCheckpoint(cache,farm,assertCurrent);
     const raw = saved?.owners ? saved : saved
         ? {...saved,cacheScope:null,owners:await readBloomscapesAssignedOwnerSnapshot(farm,bloomscapesFarmSnapshotSignal(background),background)}
-        : await readBloomscapesFarmSnapshot(farm,assertCurrent,background,publishVerifiedBloomscapesOwners,master);
+        : await readBloomscapesFarmSnapshot(farm,assertCurrent,background,refresh ? undefined : publishVerifiedBloomscapesOwners,master);
     assertCurrent();
-    if (saved) restoreIndexedFarmNotes(saved);
     if (background) await background.checkpoint();
-    const snapshot = await prepareBloomscapesFarmPublication(raw,cache.owner,assertCurrent,background?.checkpoint,true,master?.prepared);
+    const snapshot = await prepareBloomscapesFarmPublication(raw,cache.owner,assertCurrent,background?.checkpoint,!refresh && !flight.offscreen,master?.prepared);
     assertCurrent();
+    snapshot.locationNotes = saved?.locationNotes;
     cache.snapshots.set(farm,snapshot);
     cache.masters.delete(farm);
     if (!saved) snapshot.verifiedAt = Date.now();
@@ -333,6 +334,7 @@ function activateBloomscapesWarmFarm(snapshot) {
     if (snapshot.owner!==cache.owner || cache.snapshots.get(snapshot.farm)!==snapshot) throw new Error('Stale farm snapshot rejected.');
     publishPreparedBloomscapesFarm(snapshot);
     snapshot.active = true;
+    restoreIndexedFarmNotes(snapshot);
     if (snapshot.farm===getBloomscapesFarm()) hydrateBloomscapesReferenceSnapshot();
 }
 
@@ -373,10 +375,15 @@ async function refreshBloomscapesWarmFarm(farm,visit=null,current=()=>farm===get
     const previous = cache.snapshots.get(farm);
     try {
         const snapshot = await ensureBloomscapesWarmFarm(farm,true,0,false,visit);
-        if (!isCurrent() || bloomscapesFarmState.busy || snapshot===previous || snapshot.active) return;
-        if (getBloomscapesFarmCache().snapshots.get(farm)!==snapshot) return;
-        activateBloomscapesWarmFarm(snapshot);
-        refreshAffectedViews(['master','soc','reserves','warehouseAssignedItems']);
+        const publish = () => {
+            if (!isCurrent() || bloomscapesFarmState.busy || snapshot===previous || snapshot.active
+                || getBloomscapesFarmCache().snapshots.get(farm)!==snapshot) return false;
+            activateBloomscapesWarmFarm(snapshot);
+            refreshAffectedViews(['master','soc','reserves','warehouseAssignedItems']);
+            return true;
+        };
+        if (typeof preferAtomicFarmSwitch === 'function' && preferAtomicFarmSwitch()) await commitFarmFrame(publish);
+        else publish();
     } catch(error) {
         if (isCurrent() && !isObsoleteBloomscapesPreparation(cache,error)) globalThis.reportHandledRuntimeIssue?.('farm_refresh',error.code || 'FARM_REFRESH_FAILED');
     }
@@ -390,36 +397,14 @@ function prewarmBloomscapesFarms() {
     cache.cancelPrewarm = governor.schedule('farm-prewarm',()=>queueBloomscapesFarmPrewarm(cache),BLOOMSCAPES_FARM_PREWARM_RETRY_MS);
 }
 
-async function runBloomscapesFarmPrewarm(cache) {
-    if (cache!==getBloomscapesFarmCache() || !nativeAuthSessionActive) return;
-    const activeFarm = getBloomscapesFarm();
-    const farms = getBloomscapesAllowedFarms().filter(farm=>farm!==activeFarm && !cache.snapshots.has(farm)
-        && (cache.prewarmFailures.get(farm)?.count || 0)<3);
-    if (!farms.length) { cache.cancelPrewarm?.(); cache.cancelPrewarm=null; return; }
-    if (!window.BloomscapesBatteryGovernor.canPrewarm() || bloomscapesFarmPrewarmDelay()>0) return;
-    const farm = farms.find(candidate=>Date.now()>=(cache.prewarmFailures.get(candidate)?.retryAt || 0));
-    if (!farm) return;
-    try {
-        await ensureBloomscapesWarmFarm(farm,false,0,true);
-        cache.prewarmFailures.delete(farm);
-    } catch(error) {
-        if (isObsoleteBloomscapesPreparation(cache,error) || error.name==='AbortError' || error.code==='REQUEST_ABORTED') return;
-        const count = (cache.prewarmFailures.get(farm)?.count || 0)+1;
-        cache.prewarmFailures.set(farm,{count,retryAt:Date.now()+BLOOMSCAPES_FARM_PREWARM_RETRY_MS*2**(count-1)});
-        globalThis.reportHandledRuntimeIssue?.('farm_prewarm',error.code || 'FARM_PREWARM_FAILED');
-    }
-}
-
-function bloomscapesFarmPrewarmDelay() {
-    const quietMs = Date.now()-lastUserInteractionAt;
-    if (quietMs<BLOOMSCAPES_FARM_PREWARM_IDLE_MS) return BLOOMSCAPES_FARM_PREWARM_IDLE_MS-quietMs;
-    return bloomscapesFarmState.busy || shouldDeferInteractiveBackgroundWork() ? BLOOMSCAPES_FARM_PREWARM_IDLE_MS : 0;
-}
-
 function isObsoleteBloomscapesPreparation(cache,error) {
     return error.name==='AbortError' || error.code==='REQUEST_ABORTED'
         || ['FARM_PREPARATION_PAUSED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code)
         || cache.owner!==bloomscapesFarmCacheOwner();
+}
+
+function isBloomscapesFarmReadTarget(farm,flight) {
+    return farm === getBloomscapesFarm() || flight.offscreen && farm === bloomscapesFarmState.pendingFarm;
 }
 
 function bloomscapesFarmStorageScope(owner) {
