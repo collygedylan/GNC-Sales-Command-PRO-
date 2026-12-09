@@ -152,7 +152,7 @@
         'request:av-check': data(['master'], ['avOptionEval']),
         'request:moves': data(['master', 'inventoryEditRequests'], ['locationWork']),
         'request:recount': data(['master', 'requests', 'salesOffice'], ['ncr']),
-        'request:shear-list': data(['master', 'reserves'], ['shear']),
+        'request:shear-list': data([], []),
         'request:shear-test': data(['master', 'reserves', 'inventoryEditRequests'], ['shear']),
         'request:delivery-recovery': data([], ['deliveryRecovery']),
         'sales-inventory:counting': data(['master'], ['spreadCounts', 'bunchCounts']),
@@ -201,7 +201,7 @@
         'dialog:request': data(['master', 'reserves', 'customerRepMap', 'requests']),
         'dialog:item-inquiry': data(['master', 'reserves', 'avNotes'], ['coverage']),
         'dialog:shear': data(['master', 'reserves'], ['shear']),
-        'badge:queue': data(['requests', 'salesCredits', 'inventoryEditRequests', 'suspendTag', 'salesOffice'], ['shear', 'evalWork', 'locationWork', 'bunchQueue']),
+        'badge:queue': data(['requests', 'salesCredits', 'inventoryEditRequests', 'suspendTag', 'salesOffice'], ['evalWork', 'locationWork', 'bunchQueue']),
         'badge:communications': data([], ['chat', 'calendar'])
     };
     const evalRowViews = new Set(['drive', 'av', 'docks', 'sales-inventory', 'weather-hold', 'reserves', 'sales-office', 'moves', 'tasks', 'low-stock', 'review', 'move-up']);

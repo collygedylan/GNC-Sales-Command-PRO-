@@ -1,0 +1,82 @@
+.agmetric-shear-list,
+.agmetric-shear-builder {
+    color: #e5f5ea;
+    background: #0b271c;
+}
+.agmetric-shear-list { display: grid; gap: .7rem; padding: .65rem; border-radius: .9rem; }
+.agmetric-shear-builder {
+    width: min(46rem, calc(100vw - 1rem));
+    max-height: 90dvh;
+    padding: .9rem;
+    border: 1px solid #477e5c;
+    border-radius: 1rem;
+    overflow: auto;
+}
+.agmetric-shear-builder::backdrop { background: rgb(0 13 8 / 75%); }
+.agmetric-shear-list [hidden],
+.agmetric-shear-builder [hidden],
+.agmetric-detail-shear[hidden] { display: none; }
+.shear-list-toolbar,
+.shear-list-actions,
+.agmetric-shear-builder header,
+.agmetric-shear-builder footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .5rem;
+}
+.agmetric-shear-builder header { align-items: center; justify-content: space-between; }
+.agmetric-shear-builder h2 { font-size: 1.2rem; font-weight: 800; }
+.agmetric-shear-builder footer { justify-content: end; padding-top: .6rem; }
+.agmetric-shear-list button,
+.agmetric-shear-builder button,
+.agmetric-detail-shear {
+    min-height: 40px;
+    padding: .35rem .65rem;
+    border: 1px solid #61a67a;
+    border-radius: .55rem;
+    background: #1f5537;
+    color: #ecfbf0;
+    font-weight: 750;
+}
+.agmetric-detail-shear { display: block; width: 100%; margin-top: .6rem; }
+.agmetric-shear-list button:disabled,
+.agmetric-shear-builder button:disabled { opacity: .5; }
+.agmetric-shear-list label,
+.agmetric-shear-builder label { display: grid; gap: .2rem; font-size: .8rem; }
+.agmetric-shear-list :is(select,input),
+.agmetric-shear-builder :is(select,input,textarea) {
+    min-width: 0;
+    min-height: 38px;
+    padding: .3rem .5rem;
+    border: 1px solid #538769;
+    border-radius: .45rem;
+    background: #102f22;
+    color: #ecfbf0;
+    color-scheme: dark;
+}
+.agmetric-shear-builder :is(input,select,textarea) { width: 100%; }
+.agmetric-shear-list form { display: flex; align-items: end; gap: .35rem; flex-wrap: wrap; }
+.agmetric-shear-list form input { width: 5.5rem; }
+.agmetric-shear-list details { margin-bottom: .45rem; border: 1px solid #417657; border-radius: .65rem; }
+.agmetric-shear-list summary {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    padding: .45rem .6rem;
+    background: #173d2a;
+    cursor: pointer;
+}
+.agmetric-shear-list summary span { margin-left: .5rem; color: #c2e1cc; font-size: .8rem; }
+.agmetric-shear-list article,
+.agmetric-shear-builder article { display: grid; gap: .4rem; border-top: 1px solid #39664a; padding: .6rem; }
+.shear-list-empty { display: grid; justify-items: center; padding: 1rem; gap: .5rem; }
+.shear-picker-facets,
+.shear-draft-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); align-items: end; gap: .5rem; }
+.agmetric-shear-builder [data-shear-choices] { display: grid; gap: .35rem; margin: .55rem 0; }
+.agmetric-shear-builder [data-shear-crop] { display: grid; text-align: start; }
+.agmetric-shear-builder [data-shear-crop] span { font-weight: 500; }
+.agmetric-shear-builder .shear-review { display: flex; align-items: center; }
+.agmetric-shear-builder .shear-review input { flex: 0 0 auto; width: 1rem; }
+.agmetric-shear-builder .shear-load-conflict,
+.agmetric-shear-list .shear-load-conflict { color: #ffbebe; font-weight: 800; }
