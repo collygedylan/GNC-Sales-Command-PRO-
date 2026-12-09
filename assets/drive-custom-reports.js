@@ -1,5 +1,18 @@
 "use strict";
 (() => {
+  // src/core/grower-detail-access.js
+  var growerRoles = /* @__PURE__ */ new Set(["super-admin", "admin", "manager", "grower", "grower-admin", "qc-supervisor"]);
+  function growerDetailAllowed(role, controls, permission) {
+    const normalized = String(role || "").trim().toLowerCase().replace(/[ _]+/g, "-");
+    if (!growerRoles.has(normalized)) return false;
+    return ![controls?.[permission], controls?.view_permissions?.[permission], controls?.permissions?.[permission]].includes("N");
+  }
+  function currentGrowerAccess(permission) {
+    if (typeof nativeAuthProfile === "undefined" || !nativeAuthProfile || !nativeAuthSessionActive || nativeAuthProfile.username !== currentUser || window.__agdataSessionBoundary || borrowedHelpPreview()) return false;
+    const controls = resolveUserAccessMatrix(currentUser);
+    return growerDetailAllowed(nativeAuthProfile.role, controls?.verified ? controls : null, permission);
+  }
+
   // src/views/grower/grower-inspection-receipts.js
   var receiptKey = /* @__PURE__ */ Symbol.for("gnc.growerInspectionReceipts");
   var receiptLifetime = 3e4;
@@ -235,8 +248,27 @@
     return card;
   }
 
+  // src/engine/ph-place-identifiers.js
+  function parseCanonicalBlockKey(locationcode, format = "water") {
+    const value2 = String(locationcode ?? "").trim().toUpperCase();
+    if (format === "water" && (value2 === "PROP" || value2 === "PROPAGATION")) {
+      return { block_alpha: "PROP", block_number: 0, block_code: "PROP" };
+    }
+    const forward = /^(PROP|[A-L])([.-]?)(\d{1,4})(?:\.(\d{1,3}))?$/.exec(value2);
+    const reverse = !forward && format !== "sign" && /^(\d{1,4})(PROP|[A-L])$/.exec(value2);
+    if (!forward && !reverse) return null;
+    const alpha = forward ? forward[1] : reverse[2];
+    const digits = forward ? forward[3] : reverse[1];
+    const number = Number(digits);
+    if (format === "sign" && (forward[2] !== "." || forward[4] && forward[4].length !== 3)) return null;
+    if (format === "route" && (digits.length > 2 || alpha === "PROP" || forward?.[2] === "-")) return null;
+    if (number > (format === "water" ? 34 : 99)) return null;
+    const key = format === "water" && alpha === "PROP" && number === 0 ? "PROP" : alpha + "." + String(number).padStart(2, "0");
+    return { block_alpha: alpha, block_number: number, block_code: key };
+  }
+
   // src/views/drive/drive-grower-data.js
-  var flagColumns = "view_grower_in_drive";
+  var flagColumns = "view_grower_tab,view_grower_in_drive";
   var activeColumns = "id,blockalpha,blocknumber,itemcode,category,expires_at";
   function unwrap(result) {
     if (result.error) throw new Error(result.error.message || "Grower data unavailable");
@@ -245,9 +277,19 @@
   function value(row, key) {
     return String(row[key] ?? row[key.toUpperCase()] ?? "").trim();
   }
+  function blockFromDetailLocation(row) {
+    const parsed = parseCanonicalBlockKey(value(row, "locationcode"), "route");
+    if (!parsed) return null;
+    const alpha = parsed.block_alpha;
+    const number = String(parsed.block_number).padStart(2, "0");
+    if (value(row, "blockalpha") && value(row, "blockalpha") !== alpha) return null;
+    if (value(row, "blocknumber") && value(row, "blocknumber") !== number) return null;
+    return { alpha, number };
+  }
   function driveCrop(source, farm) {
     if (!source || !farm) return null;
-    const block = blockOf(source), itemcode = value(source, "itemcode");
+    const block = blockOf(source) || blockFromDetailLocation(source);
+    const itemcode = value(source, "itemcode");
     if (!block || !itemcode || bloomscapesRowFarm(source, farm) !== farm) return null;
     return {
       warehouse_id: farm,
@@ -348,7 +390,13 @@
     const active = rows.filter((row) => Date.parse(row.expires_at) > Date.now());
     const categories = [...new Set(active.map((row) => row.category))];
     if (!categories.length) return;
-    const label = document.createElement("span");
+    const label = document.createElement("button");
+    label.type = "button";
+    label.onclick = (event) => {
+      event.stopPropagation();
+      const card = node.closest("[data-card-detail][data-dom-id]");
+      if (card && node.store?.current()) node.openCard(card);
+    };
     label.textContent = "Grower: " + categories.join(", ");
     label.style.cssText = "display:inline-block;background:#103220;color:#edfff1;border-radius:8px;padding:2px 7px;font:600 12px/1.5 system-ui";
     node.append(label);
@@ -359,6 +407,10 @@
   }
   async function refreshBadge(node) {
     clearTimeout(node.expiry);
+    if (!currentGrowerAccess("view_grower_in_drive")) {
+      node.replaceChildren();
+      return;
+    }
     const store = driveStore();
     const epoch = ++node.revision;
     node.store = store;
@@ -380,9 +432,10 @@
       if (current()) node.replaceChildren();
     }
   }
-  function registerDriveBadge() {
+  function registerDriveBadge(openCard) {
     customElements.define("agmetric-drive-grower-badge", class extends HTMLElement {
       revision = 0;
+      openCard = openCard;
       connectedCallback() {
         liveBadges.add(this);
         void refreshBadge(this);
@@ -409,7 +462,7 @@
 :host{display:block;color:#f0faf3;font:500 15px/1.45 system-ui;min-width:0}
 [hidden]{display:none!important}*{box-sizing:border-box}
 nav,section,form{background:linear-gradient(135deg,#103220,#081c12);border-radius:10px;padding:10px;margin:0 0 10px;overflow-wrap:anywhere}
-nav{display:flex;gap:6px}nav button{flex:1}button{border:1px solid #84ad91;border-radius:7px;background:#163a27;color:#effbf2;padding:7px 12px;min-height:38px;font:inherit;cursor:pointer}
+:host{width:100%;max-width:100%;box-sizing:border-box}nav{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}nav button{flex:1 1 7em;min-width:0}button{border:1px solid #84ad91;border-radius:7px;background:#163a27;color:#effbf2;padding:7px 12px;min-height:38px;font:inherit;cursor:pointer}
 button[aria-pressed=true],button[type=submit]{background:#c3ebcd;color:#103220}button:disabled{opacity:.7}
 h2,h3,h4,p,dl,figure{margin:4px 0}article{margin:8px 0;padding:10px;border:1px solid #5f856b;border-radius:9px}
 article p{white-space:pre-wrap}.badge{display:inline-block;margin:3px 6px 3px 0;background:#29583c;color:#f1fff4;border-radius:5px;padding:2px 6px}
@@ -418,6 +471,7 @@ label{display:grid;gap:3px;margin:6px 0}textarea,select{width:100%;max-width:100
 img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ffd680}
 `;
   var mounted;
+  var badgeRequest;
   function surface(attr) {
     const host = el("div", null, { [attr]: "" }), shadow = host.attachShadow({ mode: "open" });
     shadow.append(el("style", theme));
@@ -432,7 +486,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function showRecordError(area, retry) {
     area.replaceChildren("Inspections could not be loaded. ", button("Retry", retry));
   }
-  function tabPanel(ctx) {
+  function tabPanel(ctx, openGrower) {
     const nav = el("nav", null, { "aria-label": "Drive item detail" }), area = el("section");
     const details = button("Details", () => select2(false)), grower = button("Grower", () => select2(true));
     let revision = 0;
@@ -463,18 +517,18 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       }
     }
     nav.append(details, grower);
-    select2(false);
+    select2(openGrower);
     return [nav, area];
   }
   function identity(row) {
     return row && JSON.stringify([row.warehouse_id, row.itemcode, row.blockalpha, row.blocknumber, row.locationcode, row.lotcode]);
   }
-  function createMount(root, crop, store) {
+  function createMount(root, crop, store, source, permission) {
     const key = identity(crop);
     const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
-      return mounted === mount2 && store.current() && activeDetailSourceView === "drive" && identity(driveCrop(activeItem, store.farm)) === key;
+      return mounted === mount2 && store.current() && String(activeDetailSourceView || lastView || "").trim() === source && identity(driveCrop(activeItem, store.farm)) === key;
     }
     function dispose() {
       observer.disconnect();
@@ -488,31 +542,40 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       if (root.hidden || root.classList.contains("hidden") || !active()) dispose();
     });
     const mount2 = { key, store, dispose, ready, active };
-    async function ready() {
-      const flags = await store.permissions();
-      if (!active()) return;
-      if (flags?.view_grower_in_drive === "Y") {
-        top.host.append(el("style", "#view-detail[data-drive-grower-open] > :not([data-drive-grower-top]){display:none!important}"));
-        top.shadow.append(...tabPanel(ctx));
-        root.prepend(top.host);
-      }
+    function ready(openGrower) {
+      top.host.append(el("style", "#view-detail[data-drive-grower-open] > :not([data-drive-grower-top]){display:none!important}"));
+      root.prepend(top.host);
+      top.shadow.append(...tabPanel(ctx, openGrower));
+      void store.permissions().then((flags) => {
+        if (active() && flags?.[permission] !== "Y") dispose();
+      }).catch((error) => globalThis.GncRuntimeWatchdog?.capture?.(error, "grower-detail-permissions"));
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
     return mount2;
   }
   function detail(source, row) {
-    const store = source === "drive" && row ? driveStore() : null;
+    const permission = source === "drive" ? "view_grower_in_drive" : "view_grower_tab";
+    const store = row && currentGrowerAccess(permission) ? driveStore() : null;
     const crop = store && driveCrop(row, store.farm);
     if (crop && mounted?.store === store && mounted.key === identity(crop) && mounted.active()) return;
     mounted?.dispose();
     const root = document.getElementById("view-detail");
     if (!crop || !root) return;
-    const mount2 = createMount(root, crop, store);
+    const mount2 = createMount(root, crop, store, source, permission);
     mounted = mount2;
-    void mount2.ready().catch(() => mount2.dispose());
+    const openGrower = source === "drive" && badgeRequest?.store === store && badgeRequest.key === identity(crop) && performance.now() < badgeRequest.until;
+    badgeRequest = null;
+    mount2.ready(openGrower);
   }
   if (globalThis.window && globalThis.customElements) {
-    registerDriveBadge();
+    registerDriveBadge((card) => {
+      const row = findItemByDomId(card.dataset.domId);
+      const store = driveStore();
+      const crop = store && driveCrop(row, store.farm);
+      if (!crop || !currentGrowerAccess("view_grower_in_drive")) return;
+      badgeRequest = { key: identity(crop), store, until: performance.now() + 5e3 };
+      card.click();
+    });
     window.addEventListener("gnc:grower-inspection-confirmed", (event) => {
       const store = driveStore();
       if (store?.current() && store.user === event.detail.username && store.farm === event.detail.farm) {
