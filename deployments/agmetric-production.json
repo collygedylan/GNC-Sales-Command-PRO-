@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "2a1ebba30e0f8331aab66aa3a38edea4e0018574",
-  "rollbackMainCommit": "977fcd852ec5bfd8482d810cac5936dd3c6c6152",
-  "liveBaseCommit": "b05ef158ba7eafa5098958c2e29f540436216f05",
-  "version": "3.1.135",
-  "pagesTree": "11c807056731909bc75a9538df5d07f66cbf372c",
-  "sealSha256": "ba1e1a9ec9dfb8b7dc9ffbc918346452d050995209c56f7776a871e38c9ab064",
-  "release": "AgMetric v3.1.135",
+  "engineSourceCommit": "0cfe41c7ca5b06b31a63cc764f202cd69c96312f",
+  "rollbackMainCommit": "8019142ec8fc418c06db5e44b768a5dbea1011a9",
+  "liveBaseCommit": "8c2a5a93ee2951b1bf2151c695d361edd7f101ed",
+  "version": "3.1.136",
+  "pagesTree": "7df95e9ef704d71ce3455c9466980a15f2b43169",
+  "sealSha256": "09f9e63e8c40276deebb004fee58c384965203bc14b22d4dee0cf2b9170f36fb",
+  "release": "AgMetric v3.1.136",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "prod_reclass_destination_fields",
@@ -40,6 +40,5 @@
   "growerDirectoryMigration": {
     "name": "prod_directory_grower_detail",
     "version": "20261209181814"
-  },
-  "qualificationCommit": "d5394bb99e687caf6cba61c8762ca72cba4ef256"
+  }
 }
