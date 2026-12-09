@@ -125,3 +125,155 @@ html body #app-wrapper .bloomscapes-order-card {
 .bloomscapes-order-card [data-compact-order-strip], .bloomscapes-order-card-note {
   padding:3px 0; font-size:11px; overflow-wrap:anywhere; color:#d5efdf;
 }
+
+/* Docks browse cards share the same ink/surface pairs in each region. */
+#app-wrapper #docks-content {
+  --dock-surface: #10291e;
+  --dock-ink: #f2fff6;
+  --dock-panel: #1b4030;
+}
+body[data-ops-theme="light"] #app-wrapper #docks-content,
+body[data-ops-theme="outdoor"] #app-wrapper #docks-content {
+  --dock-surface: #f7fff9;
+  --dock-ink: #12291c;
+  --dock-panel: #deeee3;
+}
+html body #app-wrapper #docks-content :is(.bloomscapes-dock-card, [data-docks-stop-card]) {
+  padding: 6px 8px !important;
+  background: var(--dock-surface) !important;
+  color: var(--dock-ink) !important;
+}
+#app-wrapper #docks-content :is(.bloomscapes-dock-heading, .bloomscapes-dock-fact, .bloomscapes-dock-pill,
+  .bloomscapes-dock-trip, .bloomscapes-dock-edit, .bloomscapes-order-card-actions button) {
+  color: var(--dock-ink) !important;
+  background: var(--dock-panel) !important;
+}
+#app-wrapper #docks-content .bloomscapes-dock-card :is(.bloomscapes-dock-fact, .bloomscapes-dock-pill) {
+  padding: 2px 5px;
+  gap: 2px;
+  line-height: 1.15;
+}
+#app-wrapper #view-docks #docks-content :is(button.bloomscapes-dock-heading, .bloomscapes-dock-edit, [data-docks-stop-card] button) {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding-block: 1px !important;
+  line-height: 1.1;
+}
+#app-wrapper #docks-content .bloomscapes-dock-trip {
+  padding: 4px;
+}
+#app-wrapper #docks-content .bloomscapes-dock-pills > .bloomscapes-dock-pill {
+  display: block;
+}
+#app-wrapper #docks-content .bloomscapes-dock-pill > strong {
+  margin-inline-end: 3px;
+}
+#app-wrapper #docks-content .bloomscapes-dock-fact {
+  display: block;
+}
+#app-wrapper #docks-content .bloomscapes-dock-fact > strong {
+  margin-inline-end: 3px;
+}
+#app-wrapper #docks-content .bloomscapes-dock-card > * + *,
+#app-wrapper #docks-content .bloomscapes-dock-trip > * + * {
+  margin-top: 3px;
+}
+html body #app-wrapper #docks-content [data-docks-stop-card].bloomscapes-order-card .app-drive-card-grid {
+  grid-template-columns: 60px repeat(4,minmax(0,1fr)) !important;
+  grid-template-areas: "photo header header header header" "photo strip strip strip strip" "qty qty qty qty qty" !important;
+  align-items: start;
+  row-gap: 2px !important;
+}
+html body #app-wrapper #docks-content [data-docks-stop-card].bloomscapes-order-card .app-drive-card-main {
+  display: contents !important;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .app-drive-card-main > * {
+  grid-column: 1 / -1;
+}
+#app-wrapper #docks-content [data-docks-stop-card] [data-compact-order-strip] {
+  grid-area: strip;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .app-drive-card-photo {
+  --drive-card-photo-width: 60px;
+  width: 60px !important;
+  align-self: start;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .app-drive-card-photo :is(.app-inline-thumb-column, img, .app-inline-thumb-empty) {
+  width: 60px !important;
+  min-width: 0 !important;
+  max-width: 60px !important;
+  height: 60px !important;
+  min-height: 0 !important;
+  object-fit: cover;
+}
+#app-wrapper #docks-content [data-docks-stop-card] :is(.app-drive-card-title, .app-drive-card-title-size,
+  .app-drive-card-itemcode, [data-compact-order-strip], .bloomscapes-order-card-note) {
+  color: var(--dock-ink) !important;
+  background: var(--dock-surface) !important;
+  padding-block: 1px !important;
+  line-height: 1.15;
+}
+#app-wrapper #docks-content [data-docks-stop-card] :is([data-inventory-card-metric], [data-inventory-card-metric] *) {
+  color: var(--dock-ink) !important;
+  background: var(--dock-panel) !important;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .app-drive-card-main > .border-t {
+  margin-top: 1px !important;
+  padding-top: 1px !important;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .bloomscapes-order-card-actions:has(+ .border-t) {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 2px;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .bloomscapes-order-card-actions button {
+  min-width: 0 !important;
+  padding-inline: 2px !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] {
+  padding-block: 2px !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] button.border-red-200 {
+  color: #fff4f3 !important;
+  background: #761f25 !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] ph-location-bay > span {
+  color: var(--dock-ink) !important;
+  background: var(--dock-surface) !important;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .bloomscapes-order-card-actions + .border-t {
+  grid-column: 3 / -1;
+  border: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-drive-card-header {
+  grid-area: header;
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) auto;
+  column-gap: 3px;
+  align-items: center;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-drive-card-title {
+  grid-column: 1 / -1;
+  font-size: 15px !important;
+  line-height: 1.15 !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-drive-card-itemcode {
+  font-size: 11px !important;
+}
+#app-wrapper #docks-content [data-docks-stop-card] .app-drive-card-header > .card-eval-owner {
+  grid-column: 2;
+  grid-row: 2;
+  max-width: 84px;
+  white-space: normal;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-card-qty-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  padding-block: 1px !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-card-qty-chip {
+  min-inline-size: 0 !important;
+  white-space: normal !important;
+}

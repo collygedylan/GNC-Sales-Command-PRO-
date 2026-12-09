@@ -135,8 +135,7 @@ function compactDockOrderStrip(item) {
 function compactDockCardDetails(item,inventoryEditActionHtml,actionBtns) {
     const note = firstNonEmptyValue(item.DOCK_ISSUE_NOTE,item.DOCK_NOTE,'');
     const noteHtml = note ? `<p class="bloomscapes-order-card-note"><strong>Dock Note:</strong> ${escapeHtml(note)}</p>` : '';
-    return renderBloomscapesLoadMaximizer({kind:'order',id:getDockSuspendDcRequestSourceUid(item) || item.UNIQUE_ID})
-        + noteHtml + buildDocksCreditAction(item) + inventoryEditActionHtml + actionBtns;
+    return noteHtml + buildDocksCreditAction(item) + inventoryEditActionHtml + actionBtns;
 }
 
 /** @param {object} context @returns {string} */

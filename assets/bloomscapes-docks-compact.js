@@ -64,10 +64,11 @@ function renderBloomscapesCompactTrip(card, trip, canEdit, workflow) {
         </div>
         <div class="bloomscapes-dock-facts bloomscapes-dock-team">${team}</div>
         ${edit ? `<button type="button" class="bloomscapes-dock-edit" ${attrs}>✏️ Edit Trip Team &amp; Status</button>` : ''}
-        ${renderBloomscapesLoadMaximizer({kind:'trip',dock:card.dockNum,trip:tripNumber})}
     </section>`;
 }
 
+/** @param {object} card Dock summary and trips. @param {boolean} canEdit Team-edit permission.
+ * @param {Map} tripIndex Workflows keyed by dock and trip. @returns {string} Dock card markup. */
 function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) {
     const {summary} = card;
     const pills = [
@@ -90,19 +91,21 @@ function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) 
             ${dockCompactFact('📅 PLAN START:',card.planStartDates.join(', '))}
         </div>
         ${trips}
-        ${renderBloomscapesLoadMaximizer({kind:'dock',dock:card.dockNum})}
     </article>`;
 }
 
+/** @param {string} dock Dock key. @param {string} trip Trip number. @returns {string} Composite lookup key. */
 function pullTripIdentity(dock, trip) {
     return JSON.stringify([normalizeDockViewDockKey(dock),String(trip || '')]);
 }
 
+/** @param {object} row Dock order row. @returns {string} Live-driver badge when an urgent tag matches. */
 function renderBloomscapesDockUrgency(row) {
     const match = getBloomscapesUrgentSuspendTag(row);
     return match ? `<span class="rounded bg-red-800 px-2 py-1 text-xs font-bold text-white">🚨 LIVE DRIVER · STOPNUMBER ${pullHtml(match.drop)}</span>` : '';
 }
 
+/** @param {object[]} rows Suspend rows. @returns {object[]} Rows ordered by live-driver urgency and drop. */
 function sortBloomscapesUrgentSuspendTags(rows) {
     if (!currentBloomscapesDockBoard()?.suspend.length) return rows;
     const rank = new Map(rows.map(row => [row,getBloomscapesUrgentSuspendTag(row)]));
