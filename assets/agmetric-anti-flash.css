@@ -1,0 +1,14 @@
+html[data-agmetric-shadow],
+html[data-agmetric-shadow] body,
+html[data-agmetric-shadow] #app-wrapper,
+html[data-agmetric-shadow] #main-scroll-area,
+html[data-agmetric-shadow] #view-wrapper {
+    background-color: #081c12 !important;
+}
+
+html[data-agmetric-shadow] #view-wrapper > [data-hydrated="true"]:not(#view-detail),
+html[data-agmetric-shadow] #view-wrapper > [data-hydrated="true"]:not(#view-detail)
+    :is(.app-smart-card, .app-card-shell, .inv-card, .request-swipe-surface, .request-swipe-row,
+        .task-card, .dock-card, .manager-module-card, .home-module-tile, [id$="-grid"]) {
+    animation-name: none !important;
+}
