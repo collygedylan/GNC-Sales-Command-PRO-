@@ -4,7 +4,8 @@ const coldOperationalDisplayKeys = new Set(['master', 'requests', 'suspendTag', 
 /** @param {string} viewId @param {AbortSignal|null} docksVisit @returns {void} */
 function ensureColdOperationalHydration(viewId = '', docksVisit = null) {
     if (!canUseProductionLiveSync() || !['home', 'drive', 'av', 'docks', 'request', 'managers', 'detail'].includes(viewId)) return;
-    const keys = ['master', 'soc', 'requests', 'suspendTag', 'warehouseAssignedItems'];
+    const keys = ['master', 'requests', 'suspendTag', 'warehouseAssignedItems'];
+    if (!usesScopedProductionSoc()) keys.push('soc');
     keys.forEach(key => { void hydrateColdSource(key, docksVisit); });
 }
 
@@ -83,7 +84,8 @@ function publishFarmMasterDisplayCoverage(saved) {
 
 function warmColdOperationalDisplayAdapter(adapter, context) {
     const key = adapter.id.startsWith('core:') ? adapter.id.slice(5) : '';
-    if (!coldOperationalDisplayKeys.has(key) || !isColdOperationalDisplayCurrent(key, context)) return false;
+    if (!coldOperationalDisplayKeys.has(key) || key === 'soc' && usesScopedProductionSoc()
+        || !isColdOperationalDisplayCurrent(key, context)) return false;
     const owner = JSON.stringify([context.readIdentity, context.dataPermissionVersion]);
     const previous = coldOperationalDisplayReads.get(key);
     if (previous?.owner === owner) return previous.promise;

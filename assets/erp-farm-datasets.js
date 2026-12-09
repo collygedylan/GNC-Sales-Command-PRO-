@@ -1,15 +1,21 @@
 const ERP_PO_READ_COLUMNS = 'id,warehouse_id,record_kind,origin_farm,po_number,itemcode,contsize,ordered_qty,received_qty,remaining_po_qty,needed_on,payload';
 
+/** @returns {boolean} Whether this release uses scoped production order reads. */
+function usesScopedProductionSoc() {
+    return globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow') === true;
+}
+
 /**
  * @param {string} farm
+ * @param {boolean} [includeSoc] Whether SOC is explicitly requested.
  * @returns {Array} Source contract definitions for this farm.
  */
-function getErpFarmReadContracts(farm) {
+function getErpFarmReadContracts(farm,includeSoc=!usesScopedProductionSoc()) {
     if (!['10-PH','60-HL','20-TX','40-NC'].includes(farm)) throw new Error('Unknown ERP farm.');
     return [
         ['inventory',farm === '10-PH' ? 'ph_master_inventory' : 'gnc_all_master_inventory','warehousei','unique_id'],
         ...(farm === '10-PH' ? [['cav','ph_cav_import','warehouseid','unique_id']] : []),
-        ['soc','gnc_all_soc_master','warehouseid','unique_id'],
+        ...(includeSoc ? [['soc','gnc_all_soc_master','warehouseid','unique_id']] : []),
         ['reserves','gnc_all_reserves','warehouseid','unique_id'],
         ['purchaseOrders','gnc_fulfillment_work','warehouse_id','id'],
         ['assigned','ph_inventory_row_assignments','farm_code','master_unique_id'],
@@ -28,7 +34,7 @@ function getErpFarmReadContracts(farm) {
  * @returns {string} Scoped and ordered PostgREST query string.
  */
 function erpFarmReadQuery(table,column,order,farm,offset,limit=1000,after) {
-    const allowed=getErpFarmReadContracts(farm).some(row=>row[1]===table && row[2]===column && row[3]===order);
+    const allowed=getErpFarmReadContracts(farm,true).some(row=>row[1]===table && row[2]===column && row[3]===order);
     if (!allowed) throw new Error('Unknown farm dataset.');
     if (!Number.isInteger(limit) || limit<1 || limit>1000) throw new RangeError('Invalid farm page size.');
     const select=table==='gnc_fulfillment_work' ? ERP_PO_READ_COLUMNS : '*';

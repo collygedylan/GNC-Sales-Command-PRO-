@@ -112,7 +112,7 @@ function getProductionLiveSyncContext() {
     const foregroundContext = { ...context, surfaces: context.surfaces.filter(id => !id.startsWith('badge:')) };
     const describedAdapters = describeProductionLiveAdapters(registry,view,foregroundContext);
     const salesOfficeAdapters = partitionSalesOfficeLiveAdapters(describedAdapters, view, foregroundContext.surfaces);
-    const adapters = salesOfficeAdapters.foreground;
+    const adapters = scopeProductionSocAdapters(view,salesOfficeAdapters.foreground);
     if (!isFarmOwnedMasterKey('master') && view === 'home' && (canAccessView('drive') || canAccessView('av')) && !adapters.some(adapter => adapter.id === 'core:master')) {
         const projection = getProductionCoreLiveProjection('master', view, foregroundContext);
         adapters.unshift(createProductionCoreLiveAdapter('master', projection, {
@@ -136,6 +136,11 @@ function getProductionLiveSyncContext() {
     return observeHlOrderVerificationContext({ ...foregroundContext, progressive, previewAdapterIds, scope: context.scope, viewKey: JSON.stringify([view, foregroundContext.surfaces, productionLiveSyncNavigationGeneration, view === 'av' ? activeAVTab : null]), visible, online: navigator.onLine !== false,
         adapters:context.docksVisit ? bindDocksAdapterVisit(adapters,context.docksVisit) : adapters,
         backgroundAdapters:context.docksVisit ? bindDocksAdapterVisit(backgroundAdapters,context.docksVisit) : backgroundAdapters });
+}
+
+function scopeProductionSocAdapters(view,adapters) {
+    if (!usesScopedProductionSoc() || !['home','drive','av'].includes(view)) return adapters;
+    return adapters.filter(adapter => adapter.id !== 'core:soc');
 }
 
 function unconfiguredProductionLiveContext(visible) {
@@ -198,9 +203,10 @@ function describeProductionLiveAdapters(registry,targetView,targetContext) {
 function buildProductionLiveBackgroundAdapters(context,view,adapters,foregroundContext,salesOfficeBackground) {
     const foregroundIds = new Set(adapters.map(adapter => adapter.id));
     const backgroundContext = { ...context, surfaces: context.surfaces.filter(id => id.startsWith('badge:')) };
-    const backgroundAdapters = context.pagedReportSurface ? [] : describeProductionLiveAdapters(window.AgMetricLiveSyncRegistry,'home',backgroundContext).filter(adapter => !foregroundIds.has(adapter.id));
+    const backgroundAdapters = context.pagedReportSurface ? [] : describeProductionLiveAdapters(window.AgMetricLiveSyncRegistry,'home',backgroundContext)
+        .filter(adapter => !foregroundIds.has(adapter.id) && !(usesScopedProductionSoc() && adapter.id === 'core:soc'));
     if (!context.pagedReportSurface && canViewDashboardSyncStatus()) {
-        for (const key of ['soc', 'reserves', 'cav']) {
+        for (const key of usesScopedProductionSoc() ? ['reserves','cav'] : ['soc','reserves','cav']) {
             const id = `core:${key}`;
             if (missingBackgroundLiveAdapter(backgroundAdapters,foregroundIds,id)) {
                 backgroundAdapters.push(createProductionCoreLiveAdapter(key, 'browse', { pageConcurrency: 1 }));

@@ -242,7 +242,6 @@ function ensureViewDataForRender(viewId) {
     if (!config) return false;
     return canUseProductionLiveSync() ? ensureProductionViewDataForRender(viewId) : ensureLegacyViewDataForRender(viewId, config);
 }
-
 function ensureProductionViewDataForRender(viewId) {
     const context = getProductionLiveSyncContext();
     if (!context.adapters.length) return false;
@@ -254,7 +253,9 @@ function ensureProductionViewDataForRender(viewId) {
     }
     if (getCurrentVisibleViewId() !== viewId) return true;
     if (viewId === 'av' && canRenderWarmAvInventory()) {
-        void getProductionLiveSyncCoordinator().check('visible-view').catch(() => false);
+        const revalidate = () => void getProductionLiveSyncCoordinator().check('visible-view').catch(() => false);
+        if (usesScopedProductionSoc()) afterNavigationPaint(viewId,navTransitionSeq,revalidate);
+        else revalidate();
         return false;
     }
     const key = productionVerifiedViewKey(context);
@@ -310,7 +311,6 @@ function startProductionViewRead(viewId, key, canDisplay) {
         // Successful publication is rendered once by onStatus.
     });
 }
-
 function ensureLegacyViewDataForRender(viewId, config) {
     if (viewId === 'av' && canRenderWarmAvInventory()) {
         queueViewBackgroundDatasets([...config.required, ...config.background]);

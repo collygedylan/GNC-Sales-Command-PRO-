@@ -229,10 +229,7 @@ function paintWarmDriveSearch() {
 
 /** @param {object} row @param {string} cleanCommonName @param {string} sizeKey @returns {string} */
 function buildDriveSearchKey(row,cleanCommonName,sizeKey) {
-    const location = String(row.LOCATIONCODE ?? row.locationcode ?? '');
-    const block = location.split('.').slice(0,2).join('.');
-    return [cleanCommonName,row.ITEMCODE ?? row.itemcode,block,location,row.LOTCODE ?? row.lotcode,sizeKey]
-        .join('\t').toLowerCase();
+    return buildInventorySearchToken(row,cleanCommonName,sizeKey);
 }
 
 function filterDriveIndexedRows(rows,term,profile) {
@@ -240,7 +237,7 @@ function filterDriveIndexedRows(rows,term,profile) {
     if (!terms.length) return rows;
     return getCanonicalDriveProjection(rows,'drive-search:'+profile+':'+terms.join(' '),()=>{
         if (!rows[0]?._searchKey) return filterBySearch(rows,term,profile);
-        const matching = rows.filter(row=>terms.every(token=>row._searchKey?.includes(token)));
+        const matching = filterInventorySearchTokens(rows,terms);
         return matching.length ? matching : filterBySearch(rows,term,profile);
     });
 }

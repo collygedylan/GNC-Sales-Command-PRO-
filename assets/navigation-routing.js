@@ -27,10 +27,12 @@ function switchView(viewId, options = {}) {
     preparePrimaryNavigationTarget(context);
     if (!preparePrimaryNavigationOrigin(context)) return false;
     mountPrimaryNavigation(context);
+    const warmAv = context.nextViewId==='av' && usesScopedProductionSoc() && canRenderWarmAvInventory();
+    if (warmAv) renderPrimaryNavigation(context);
     afterNavigationPaint(context.nextViewId, navigationSeq, () => {
         if (context.nextViewId === 'home') scheduleCanonicalInventoryPrewarm();
         if (reusePrimaryNavigation(context)) return;
-        renderPrimaryNavigation(context);
+        if (!warmAv) renderPrimaryNavigation(context);
         restorePrimaryNavigationScroll(context);
         activatePrimaryNavigation(context);
     });
@@ -43,10 +45,8 @@ function mountPrimaryNavigation(context) {
         showOnlyPrimaryView(nextViewId);
         if (nextViewId === 'shipping') renderPhShipping(currentViewId !== nextViewId);
         if (nextViewId === 'home') renderPhPullerHome();
-        if (nextViewId === 'request') {
-            if (currentViewId === 'home') mountHomeQueueCategoryControl();
-            else mountQueCategoryControl();
-        }
+        if (nextViewId === 'request' && currentViewId === 'home') mountHomeQueueCategoryControl();
+        else if (nextViewId === 'request') mountQueCategoryControl();
         if (nextViewId === 'drive') mountInventoryExcelFilters('drive');
         updateFooterNavState(nextViewId);
         if (nextViewId === 'docks' && !isBloomscapesDriveTour()) mountDocksFilterDisclosure(targetView);

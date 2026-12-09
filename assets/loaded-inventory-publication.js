@@ -104,6 +104,7 @@ function finishLoadedInventoryPublication(res, hasMaster, changedDatasetKeys, cl
     updateDashboardSyncSummary();
 }
 
+/** Publish the canonical loaded dataset projection. @param {object} payload @returns {void} */
 function processAndLoadData(payload) {
     if (!payload) return;
     const {res, hasMaster, preparedMasterAtEntry, changedDatasetKeys} = prepareLoadedInventoryPublication(payload);
@@ -125,10 +126,28 @@ function processAndLoadData(payload) {
     rememberBloomscapesFarmPublication(true);
 }
 
+let publishedFarmSocScope = '';
+
+function publishPreparedFarmSoc(snapshot) {
+    const scope = getSupabaseReadIdentityScope();
+    if (Array.isArray(snapshot.soc)) {
+        socInventory = snapshot.soc;
+        socRawSourceRows = snapshot.socRaw;
+        socRawSourceRowsReady = true;
+    } else if (publishedFarmSocScope && publishedFarmSocScope !== scope) {
+        socInventory = [];
+        socRawSourceRows = [];
+        socRawSourceRowsReady = false;
+        Object.assign(getDatasetState('soc'),{initialLoaded:false,fullLoaded:false,rowCompleteness:'none',expectedRowCount:null});
+    }
+    publishedFarmSocScope = scope;
+}
+
+/** Publish a verified farm snapshot. @param {object} snapshot @returns {void} */
 function publishPreparedBloomscapesFarm(snapshot) {
     const state = getManagerAssignedColumnState();
     fullInventory = snapshot.inventory;
-    socInventory = snapshot.soc;
+    publishPreparedFarmSoc(snapshot);
     reservesInventory = snapshot.reserves;
     if (Array.isArray(snapshot.cav)) {
         const rows = formatFetchedRows(snapshot.cav,'ph_cav_import');
@@ -136,8 +155,6 @@ function publishPreparedBloomscapesFarm(snapshot) {
     }
     warehouseAssignedItemsInventory = snapshot.assigned;
     avOpenInventory = snapshot.av;
-    socRawSourceRows = snapshot.socRaw;
-    socRawSourceRowsReady = true;
     suspendSocDisplayIdentity = getSuspendSocDisplayIdentity();
     state.fullInventory = fullInventory;
     state.defaultOwnersByCode = snapshot.defaultOwnersByCode;
@@ -152,7 +169,9 @@ function publishPreparedBloomscapesFarm(snapshot) {
     invalidateResolvedViewStateCaches();
     if (snapshot.owners) publishBloomscapesOwnerIndex(state,snapshot.owners,snapshot.assignedMap);
     else state.bloomscapesOwners = {farm:snapshot.farm,epoch:state.dataEpoch,owner:getSupabaseReadIdentityScope(),index:snapshot.assignedMap};
-    for (const [key,rows] of [['master',fullInventory],['soc',socInventory],['reserves',reservesInventory],['warehouseAssignedItems',warehouseAssignedItemsInventory]]) {
+    const datasets = [['master',fullInventory],['reserves',reservesInventory],['warehouseAssignedItems',warehouseAssignedItemsInventory]];
+    if (Array.isArray(snapshot.soc)) datasets.push(['soc',socInventory]);
+    for (const [key,rows] of datasets) {
         Object.assign(getDatasetState(key),{initialLoaded:true,fullLoaded:true,rowCompleteness:'complete',fieldCoverage:'full',
             expectedRowCount:rows.length,lastLoadedAt:new Date(snapshot.loadedAt).toISOString()});
     }
@@ -163,6 +182,7 @@ function publishPreparedBloomscapesFarm(snapshot) {
     scheduleCanonicalInventoryPrewarm();
 }
 
+/** Retain the current scoped projection. @param {object} snapshot @param {boolean} [invalidateDrive] @returns {void} */
 function captureBloomscapesFarmPublication(snapshot,invalidateDrive=false) {
     const state = getManagerAssignedColumnState();
     const cached = state.bloomscapesOwners;

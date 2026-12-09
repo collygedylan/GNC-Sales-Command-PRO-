@@ -1,3 +1,129 @@
+const SNAPSHOT_DATABASE = 'agmetric_snapshot_v1';
+const SNAPSHOT_STORE = 'farms';
+const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SNAPSHOT_READ_DEADLINE_MS = 90;
+const SNAPSHOT_VIEWPORT_SIZE = 125;
+const SNAPSHOT_WRITE_SETTLE_MS = 900;
+const pendingSnapshotWrites = new Map();
+
+/** Open the single origin-local store for authorized farm snapshots. @param {IDBFactory} factory @returns {Promise<IDBDatabase|null>} */
+function openInventorySnapshotDatabase(factory) {
+    return new Promise(resolve => {
+        const request = factory.open(SNAPSHOT_DATABASE,1);
+        let expired = false;
+        const finish = database => {
+            clearTimeout(deadline);
+            resolve(database);
+        };
+        const deadline = setTimeout(() => {
+            expired = true;
+            finish(null);
+        }, SNAPSHOT_READ_DEADLINE_MS);
+        request.onupgradeneeded = () => request.result.createObjectStore(SNAPSHOT_STORE);
+        request.onerror = request.onblocked = () => { expired = true; finish(null); };
+        request.onsuccess = () => {
+            const database = request.result;
+            if (expired) return database.close();
+            database.onversionchange = () => database.close();
+            finish(database);
+        };
+    });
+}
+
+function inventorySnapshotKey(farm,scope,part) {
+    return [farm,scope,part];
+}
+
+function readInventorySnapshotEntry(database,key,deadlineMs) {
+    return new Promise(resolve => {
+        const request = database.transaction(SNAPSHOT_STORE).objectStore(SNAPSHOT_STORE).get(key);
+        const deadline = setTimeout(() => resolve(null), deadlineMs);
+        request.onsuccess = () => {
+            clearTimeout(deadline);
+            resolve(request.result || null);
+        };
+        request.onerror = () => {
+            clearTimeout(deadline);
+            resolve(null);
+        };
+    });
+}
+
+/** Read only a current, exact-scope snapshot or its first viewport. @param {string} farm @param {string} scope @param {boolean|string} [viewport] @param {IDBFactory} [factory] @returns {Promise<object|null>} */
+async function readIndexedFarmSnapshot(farm,scope,viewport=false,factory) {
+    let database;
+    try {
+        factory ??= globalThis.indexedDB;
+        if (!factory || !farm || !scope) return null;
+        database = await openInventorySnapshotDatabase(factory);
+        if (!database) return null;
+        const part = viewport === true ? 'viewport' : 'snapshot';
+        const key = inventorySnapshotKey(farm,scope,part);
+        const saved = await readInventorySnapshotEntry(database,key,part === 'viewport' ? SNAPSHOT_READ_DEADLINE_MS : 500);
+        if (viewport === false && saved?.masterOnly) return null;
+        const age = Date.now() - saved?.loadedAt;
+        if (saved?.farm !== farm || saved.cacheScope !== scope || !saved.revision || !saved.lastSyncRevisionAt
+            || !Array.isArray(saved.inventory) || saved.inventory.length !== saved.inventoryRowCount
+            || !(age >= 0 && age < SNAPSHOT_MAX_AGE_MS)) return null;
+        return saved;
+    } catch {
+        return null;
+    } finally {
+        database?.close();
+    }
+}
+
+/** Coalesce checkpoints into the latest settled snapshot for each farm and permission scope.
+ * @param {object} snapshot @param {Function} isCurrent @param {IDBFactory} [factory] @returns {void}
+ */
+function scheduleIndexedFarmSnapshot(snapshot,isCurrent,factory) {
+    const key = JSON.stringify([snapshot.farm,snapshot.cacheScope]);
+    const prior = pendingSnapshotWrites.get(key);
+    if (prior && prior.snapshot.revision === snapshot.revision && !prior.snapshot.masterOnly && snapshot.masterOnly) return;
+    clearTimeout(prior?.timer);
+    const pending = {snapshot};
+    const current = () => pendingSnapshotWrites.get(key) === pending && isCurrent();
+    pending.timer = setTimeout(async () => {
+        if (current()) await writeIndexedFarmSnapshot(snapshot,factory,current);
+        if (pendingSnapshotWrites.get(key) === pending) pendingSnapshotWrites.delete(key);
+    },SNAPSHOT_WRITE_SETTLE_MS);
+    pendingSnapshotWrites.set(key,pending);
+}
+
+function commitInventorySnapshot(database,snapshot,viewport) {
+    return new Promise(resolve => {
+        const transaction = database.transaction(SNAPSHOT_STORE,'readwrite');
+        transaction.oncomplete = () => resolve(true);
+        transaction.onabort = transaction.onerror = () => resolve(false);
+        const store = transaction.objectStore(SNAPSHOT_STORE);
+        store.put(snapshot,inventorySnapshotKey(snapshot.farm,snapshot.cacheScope,'snapshot'));
+        store.put(viewport,inventorySnapshotKey(snapshot.farm,snapshot.cacheScope,'viewport'));
+    });
+}
+
+/** Store the catalog and viewport in one transaction. @param {object} snapshot @param {IDBFactory} [factory]
+ * @param {Function} [isCurrent] @returns {Promise<boolean>}
+ */
+async function writeIndexedFarmSnapshot(snapshot,factory,isCurrent = () => true) {
+    let database;
+    try {
+        factory ??= globalThis.indexedDB;
+        if (!factory || !snapshot?.farm || !snapshot.cacheScope || !snapshot.revision || !snapshot.lastSyncRevisionAt
+            || !Array.isArray(snapshot.inventory) || snapshot.inventory.length !== snapshot.inventoryRowCount) return false;
+        database = await openInventorySnapshotDatabase(factory);
+        if (!database || !isCurrent()) return false;
+        const {farm,cacheScope,revision,lastSyncRevisionAt,loadedAt} = snapshot;
+        const inventory = snapshot.inventory.slice(0,SNAPSHOT_VIEWPORT_SIZE);
+        return await commitInventorySnapshot(database,snapshot,{
+            farm,cacheScope,revision,lastSyncRevisionAt,loadedAt,inventory,inventoryRowCount:inventory.length
+        });
+    } catch {
+        return false;
+    } finally {
+        database?.close();
+    }
+}
+
 const BLOOMSCAPES_FARM_PREWARM_RECHECK_LIMIT = 15;
 
 function bloomscapesFarmPrewarmPaused() {
@@ -57,7 +183,6 @@ const BLOOMSCAPES_FARM_PREWARM_RETRY_MS = 45000;
 function createBloomscapesFarmCache(owner='') {
     return {owner,snapshots:new Map(),masters:new Map(),pending:new Map(),prewarmFailures:new Map(),cancelPrewarm:null};
 }
-
 let bloomscapesFarmCache = createBloomscapesFarmCache();
 
 function bloomscapesFarmCacheOwner() {
@@ -135,8 +260,6 @@ async function ensureBloomscapesWarmFarm(farm,refresh=false,attempt=0,speculativ
     if (pending && (speculative || !pending.speculative) && !pending.visit?.aborted && (!pending.visit || pending.visit===visit)) {
         return visit && !pending.visit ? waitForDocksRead(visit,()=>pending.promise) : pending.promise;
     }
-    // A speculative HTTP read may already be bound to a paused governor signal.
-    // Start a foreground flight instead of adopting that transport.
     pending?.controller.abort();
     pending?.resume?.();
     const flight = {visit,speculative,resume:null,promise:null,controller:new AbortController(),scope:getSupabaseReadIdentityScope(),
@@ -167,7 +290,8 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
         flight.visit?.throwIfAborted();
         if (cache.pending.get(farm)!==flight) throw new DOMException('Farm refresh superseded.','AbortError');
     };
-    if (!refresh && !flight.speculative && farm === getBloomscapesFarm()) warmColdDriveFirstPage(false);
+    const activeBoot = !refresh && !flight.speculative && farm === getBloomscapesFarm();
+    if (activeBoot) warmColdDriveFirstPage(getCurrentVisibleViewId()==='drive');
     const background = bloomscapesFarmFlightContext(flight,assertCurrent,bloomscapesFarmPrewarmDelay);
     const existing = cache.snapshots.get(farm);
     if (refresh && existing?.lastSyncRevisionAt) {
@@ -179,10 +303,11 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
         }
     }
     if (!refresh && !flight.speculative) restoreRememberedBloomscapesMaster(cache,farm);
+    const viewport = activeBoot && await hasIndexedFarmBootViewport(farm,cache.owner);
     const saved = refresh ? null : await readBloomscapesPersistedFarm(farm,cache.owner);
     assertCurrent();
     if (!refresh && !saved && farm===getBloomscapesFarm() && bloomscapesFarmState.confirmed) {
-        await restoreBloomscapesBootMaster(true);
+        if (!viewport) await restoreBloomscapesBootMaster(true);
         assertCurrent();
     }
     const master = refresh || saved || flight.speculative ? null
@@ -191,16 +316,16 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
         ? {...saved,cacheScope:null,owners:await readBloomscapesAssignedOwnerSnapshot(farm,bloomscapesFarmSnapshotSignal(background),background)}
         : await readBloomscapesFarmSnapshot(farm,assertCurrent,background,publishVerifiedBloomscapesOwners,master);
     assertCurrent();
-    persistBloomscapesReadyFarm(raw,cache.owner);
+    if (saved) restoreIndexedFarmNotes(saved);
     if (background) await background.checkpoint();
     const snapshot = await prepareBloomscapesFarmPublication(raw,cache.owner,assertCurrent,background?.checkpoint,true,master?.prepared);
     assertCurrent();
     cache.snapshots.set(farm,snapshot);
     cache.masters.delete(farm);
     if (!saved) snapshot.verifiedAt = Date.now();
+    persistBloomscapesReadyFarm(raw,cache.owner);
     return snapshot;
 }
-
 /** @param {object} snapshot Verified snapshot. @returns {void} */
 function activateBloomscapesWarmFarm(snapshot) {
     const cache = getBloomscapesFarmCache();
@@ -313,7 +438,9 @@ function bloomscapesFarmStorageKey(farm,owner = bloomscapesFarmCacheOwner()) {
 /** @param {string} farm @param {string} owner @returns {Promise<object|null>} Verified inventory checkpoint. */
 async function readBloomscapesFarmMasterCheckpoint(farm,owner) {
     const scope = bloomscapesFarmStorageScope(owner);
-    const saved = await readFarmSnapshotCache(bloomscapesFarmStorageKey(farm,owner)+':master');
+    const saved = usesScopedProductionSoc()
+        ? await readIndexedFarmSnapshot(farm,scope,'master')
+        : await readFarmSnapshotCache(bloomscapesFarmStorageKey(farm,owner)+':master');
     return isReusableBloomscapesFarmSnapshot(saved,scope,farm) ? saved : null;
 }
 
@@ -321,8 +448,12 @@ async function readBloomscapesFarmMasterCheckpoint(farm,owner) {
 function persistBloomscapesFarmMasterCheckpoint(raw,owner) {
     const cacheScope = bloomscapesFarmStorageScope(owner);
     if (raw.cacheScope===cacheScope) return;
-    void writeFarmSnapshotCache(bloomscapesFarmStorageKey(raw.farm,owner)+':master',{...raw,cacheScope,
-        inventoryRowCount:raw.inventory.length,loadedAt:Date.now()});
+    const snapshot = {...raw,cacheScope,inventoryRowCount:raw.inventory.length,loadedAt:Date.now()};
+    if (usesScopedProductionSoc()) {
+        if (JSON.parse(owner)[4]) scheduleIndexedFarmSnapshot({...snapshot,masterOnly:true},() => bloomscapesFarmCacheOwner() === owner);
+        return;
+    }
+    void writeFarmSnapshotCache(bloomscapesFarmStorageKey(raw.farm,owner)+':master',snapshot);
 }
 
 /**
@@ -332,6 +463,7 @@ function persistBloomscapesFarmMasterCheckpoint(raw,owner) {
  */
 async function readBloomscapesPersistedFarm(farm,owner) {
     const scope = bloomscapesFarmStorageScope(owner);
+    if (usesScopedProductionSoc()) return JSON.parse(owner)[4] ? readIndexedFarmSnapshot(farm,scope) : null;
     const saved = await readFarmSnapshotCache(bloomscapesFarmStorageKey(farm,owner));
     if (isReusableBloomscapesFarmSnapshot(saved,scope,farm)) return saved;
     const legacyScope = JSON.stringify(JSON.parse(owner).filter((_,index)=>index!==3));
@@ -347,18 +479,61 @@ async function readBloomscapesPersistedFarm(farm,owner) {
 function persistBloomscapesReadyFarm(raw,owner) {
     const scope = bloomscapesFarmStorageScope(owner);
     if (raw.cacheScope === scope) return;
-    void writeFarmSnapshotCache(bloomscapesFarmStorageKey(raw.farm,owner),{...raw,cacheScope:scope,
-        inventoryRowCount:raw.inventory.length,loadedAt:raw.loadedAt || Date.now()});
+    const snapshot = {...raw,cacheScope:scope,inventoryRowCount:raw.inventory.length,loadedAt:Date.now()};
+    if (usesScopedProductionSoc()) {
+        if (!JSON.parse(owner)[4]) return;
+        delete snapshot.soc;
+        const state = getManagerAssignedColumnState();
+        if (raw.farm === getBloomscapesFarm() && state.noteScope === getSupabaseReadIdentityScope()) {
+            snapshot.locationNotes = state.locationSalesNotes;
+        }
+        scheduleIndexedFarmSnapshot(snapshot,() => bloomscapesFarmCacheOwner() === owner);
+        return;
+    }
+    void writeFarmSnapshotCache(bloomscapesFarmStorageKey(raw.farm,owner),snapshot);
+}
+
+/** @param {string} farm @param {string} owner @returns {Promise<object|null>} Scoped first viewport. */
+function readBloomscapesIndexedDriveViewport(farm,owner) {
+    if (!JSON.parse(owner)[4]) return Promise.resolve(null);
+    const scope = bloomscapesFarmStorageScope(owner);
+    const key = JSON.stringify([farm,scope]);
+    if (indexedDriveViewportRead?.key === key && performance.now() < indexedDriveViewportRead.expires) {
+        return indexedDriveViewportRead.promise;
+    }
+    const early = globalThis.AgMetricEarlyViewport;
+    early?.remember(farm,scope);
+    const local = () => readIndexedFarmSnapshot(farm,scope,true);
+    const promise = early?.join(farm,scope)?.then(saved=>saved || local()) || local();
+    const flight = {key,expires:performance.now()+1500,promise};
+    indexedDriveViewportRead = flight;
+    return flight.promise;
+}
+
+let indexedDriveViewportRead;
+
+/** @param {string} farm @param {string} owner @returns {Promise<boolean>} Whether the new preview owns startup display. */
+async function hasIndexedFarmBootViewport(farm,owner) {
+    return usesScopedProductionSoc() && !!(await readBloomscapesIndexedDriveViewport(farm,owner));
+}
+
+/** @param {object} snapshot @returns {void} Seed the canonical scoped notes map from verified evidence. */
+function restoreIndexedFarmNotes(snapshot) {
+    if (!(snapshot.locationNotes instanceof Map) || snapshot.farm !== getBloomscapesFarm()) return;
+    const state = getManagerAssignedColumnState();
+    const scope = getSupabaseReadIdentityScope();
+    const current = state.noteScope === scope ? state.locationSalesNotes : null;
+    state.locationSalesNotes = new Map([...snapshot.locationNotes,...(current || [])]);
+    state.noteScope = scope;
 }
 
 /** @param {object} cache @param {string} farm @param {Function} assertCurrent @returns {Promise<object>} Checkpoint reader. */
 async function openBloomscapesFarmMasterCheckpoint(cache,farm,assertCurrent) {
     const entry = cache.masters.get(farm);
-    const saved = entry?.raw || await readBloomscapesFarmMasterCheckpoint(farm,cache.owner);
-    assertCurrent();
     const checkpoint = {
         async load({revision,lastSyncRevisionAt,readInventory,readRevision}) {
-            let raw = saved;
+            let raw = entry?.raw || await readBloomscapesFarmMasterCheckpoint(farm,cache.owner);
+            assertCurrent();
             if (raw?.revision!==revision) {
                 const inventory = await readInventory();
                 const confirmed = await readRevision();
@@ -368,7 +543,8 @@ async function openBloomscapesFarmMasterCheckpoint(cache,farm,assertCurrent) {
             }
             assertCurrent();
             persistBloomscapesFarmMasterCheckpoint(raw,cache.owner);
-            const prepared = entry?.raw===raw ? entry.prepared : await prepareBloomscapesFarmMaster(raw,assertCurrent);
+            const active = cache.masters.get(farm);
+            const prepared = active?.raw===raw ? active.prepared : await prepareBloomscapesFarmMaster(raw,assertCurrent);
             assertCurrent();
             checkpoint.prepared = prepared;
             const current = cache.masters.get(farm);
@@ -420,8 +596,14 @@ function hasPendingBloomscapesFarmMaster() {
 
 /** @returns {Promise<void>} Starts the verified farm owner before legacy cold hydration. */
 async function restoreConfirmedBloomscapesBootFarm() {
+    if (usesScopedProductionSoc() && nativeAuthSessionActive && nativeAuthProfile?.id === nativeAuthSessionUserId) {
+        const owner = bloomscapesFarmCacheOwner();
+        const savedFarm = readBloomscapesSessionFarm({owner:currentUser,allowed:BLOOMSCAPES_FARM_SCOPES});
+        if (savedFarm) void readBloomscapesIndexedDriveViewport(savedFarm,owner);
+    }
     if (!bloomscapesFarmState.loaded) await ensureBloomscapesFarmAccess();
     if (!bloomscapesFarmState.confirmed) return;
+    if (usesScopedProductionSoc() && getCurrentVisibleViewId()==='drive') warmColdDriveFirstPage();
     hydrateBloomscapesReferenceSnapshot();
     if (bloomscapesFarmNeedsHydration()) {
         const farm = getBloomscapesFarm();
@@ -429,7 +611,8 @@ async function restoreConfirmedBloomscapesBootFarm() {
             if (farm===getBloomscapesFarm()) window.GncRuntimeWatchdog?.capture?.(error,'farm-boot');
         });
     }
-    await restoreBloomscapesBootMaster();
+    const farm = getBloomscapesFarm();
+    if (!await hasIndexedFarmBootViewport(farm,bloomscapesFarmCacheOwner())) await restoreBloomscapesBootMaster();
 }
 
 const bloomscapesReferenceFlights = new Map();

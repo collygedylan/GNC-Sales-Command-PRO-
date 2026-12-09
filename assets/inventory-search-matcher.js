@@ -1,3 +1,21 @@
+/** Build a searchable key from one authorized inventory row. @param {object} row @param {string} [name] @param {string} [size] @returns {string} */
+function buildInventorySearchToken(row,name=row.COMMONNAME ?? row.commonname,size=row.CONTSIZE ?? row.contsize) {
+    const location = row.LOCATIONCODE ?? row.locationcode;
+    return [name,row.ITEMCODE ?? row.itemcode,location,row.LOTCODE ?? row.lotcode,size,
+        row.SALES_NOTE ?? row.salesnote ?? row.sales_note,row.HOLDSTOPREASON ?? row.holdstopreason].join('\t').toLowerCase();
+}
+
+/** Scan precomputed tokens in canonical display order. @param {object[]} rows @param {string[]} terms @returns {object[]} */
+function filterInventorySearchTokens(rows,terms) {
+    if (!terms.length) return rows;
+    const matched = [];
+    for (const row of rows) {
+        const key = row._searchKey ??= buildInventorySearchToken(row);
+        if (terms.every(term => key.includes(term))) matched.push(row);
+    }
+    return matched;
+}
+
 function prepareInventorySearchTerms(terms) {
     const tokens = Array.isArray(terms) ? terms.filter(Boolean) : [];
     return {tokens, joined:tokens.join(' '), compact:tokens.map(term=>normalizeSearchValue(term).replace(/\s/g,''))};
@@ -57,6 +75,14 @@ function matchesItemSearch(item, rawTerm, profileName = '', options = {}) {
     return terms.every(term=>searchValues.some(value=>normalizedSearchTextHasWordStart(value,term)));
 }
 
+function filterInventoryProfile(items,term,profile,terms,searchPlan,normalizeField) {
+    const options = {prefixOnly:true,terms,searchPlan,normalizeField};
+    const prefix = items.filter(item=>matchesItemSearch(item,term,profile,options));
+    if (prefix.length) return prefix;
+    options.prefixOnly = false;
+    return items.filter(item=>matchesItemSearch(item,term,profile,options));
+}
+
 /** @param {Array<object>} items Scoped inventory rows. @param {string} rawTerm Search query. @param {string} [profileName] Visible search field profile. @returns {Array<object>} Matching rows in their existing order. */
 function filterBySearch(items, rawTerm, profileName = '') {
     if (!rawTerm) return items;
@@ -78,12 +104,9 @@ function filterBySearch(items, rawTerm, profileName = '') {
     const terms = tokenizeSearchValue(normalizedTerm);
     const searchPlan=prepareInventorySearchTerms(terms);
     const normalizeField=prepareInventorySearchFieldNormalizer();
-    const prefixOptions = { prefixOnly:true, terms, searchPlan, normalizeField };
-    const fallbackOptions = { terms, searchPlan, normalizeField };
-    const prefixItems = scopedItems.filter(item=>matchesItemSearch(item, normalizedTerm, profileName, prefixOptions));
-    const filteredItems = prefixItems.length
-        ? prefixItems
-        : scopedItems.filter(item=>matchesItemSearch(item, normalizedTerm, profileName, fallbackOptions));
+    const fast = profileName === 'av_open' && scopedItems[0]?._searchKey
+        ? filterInventorySearchTokens(scopedItems,terms) : [];
+    const filteredItems = fast.length ? fast : filterInventoryProfile(scopedItems,normalizedTerm,profileName,terms,searchPlan,normalizeField);
     recordInternalPerfDuration('searchRenderDurations', searchStartedAt, String(profileName || 'default').trim() || 'default');
     cacheBucket.set(cacheKey, filteredItems);
     trimInternalCacheMap(cacheBucket);

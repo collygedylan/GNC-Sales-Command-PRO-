@@ -124,6 +124,7 @@ class InventoryCardWindowLayout {
     }
 
     range(limit) {
+        if (this.options.readRange) return this.options.readRange(this,limit);
         const top = Math.max(0,this.scrollRoot.scrollTop-this.baseOffset);
         const viewport = Math.max(1,this.scrollRoot.clientHeight || window.innerHeight || 700);
         const margin = Math.min(1000,Math.max(360,viewport*0.75));

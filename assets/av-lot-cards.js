@@ -163,7 +163,6 @@ function getAvDisplayExportContext(items,term) {
     if (projection?.items!==items) return buildAVExportContext(items,term);
     return projection.exportContext ||= buildAVExportContext(items,term);
 }
-
 function queueAvViewReads() {
     if (activeAVTab === 'open') {
         const openStockDatasetKey = shouldUseRepAvOpenDataset() ? 'avOpen' : 'master';
@@ -243,7 +242,7 @@ function renderReserveAvInventory(container, crumb, items, term) {
 
 /** @param {string} farm Warm authorized farm code. @returns {void} Schedules the existing AV derivation for that farm. */
 function prepareBloomscapesFarmAvBrowse(farm) {
-    if (!window.AgMetricAvDerivedRows || !window.BloomscapesBatteryGovernor?.canPrewarm()) return;
+    if (usesScopedProductionSoc() || !window.AgMetricAvDerivedRows || !window.BloomscapesBatteryGovernor?.canPrewarm()) return;
     const owner=getSupabaseReadIdentityScope();
     const prepare=()=>{
         if (document.hidden || getCurrentVisibleViewId()==='av' || farm!==getBloomscapesFarm()
@@ -253,7 +252,6 @@ function prepareBloomscapesFarmAvBrowse(farm) {
     if (typeof requestIdleCallback==='function') requestIdleCallback(prepare,{timeout:3000});
     else setTimeout(prepare,250);
 }
-
 function hasPreparedWarmAvRows() {
     const service=window.AgMetricAvDerivedRows;
     if (!service) return false;
@@ -275,8 +273,8 @@ function renderAV() {
         syncAvSecondaryTabs();
         ensureAvDefaultSeasonSelection();
         queueAvViewReads();
-        const usePreparedSalesRows = activeAVTab === 'open' && (!warm || hasPreparedWarmAvRows());
-        const avState = getCurrentAVBaseItems({ usePreparedSalesRows });
+        const avState = getCurrentAVBaseItems({usePreparedSalesRows: activeAVTab === 'open'
+            && (!warm || usesScopedProductionSoc() || hasPreparedWarmAvRows())});
         const { items, term, filterBaseItems, avFilterState } = avState;
         renderAvTopControls(filterBaseItems ?? [], avFilterState);
         if (!items.length) {
@@ -322,7 +320,6 @@ function queueAvScrollBatch(context) {
 function isAvScrollBatchCurrent({container,edge,state}) {
     return container._avCardWindow===state && edge.isConnected && getCurrentVisibleViewId()==='av';
 }
-
 function paintAvScrollBatch(context,end,markup) {
     const {container,edge,rows,sourceView,state}=context;
     if (!isAvScrollBatchCurrent(context)) {

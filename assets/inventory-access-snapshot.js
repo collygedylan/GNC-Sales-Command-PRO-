@@ -1,3 +1,4 @@
+/** @param {object|Array|null} value Signed access payload. @param {string} expectedUsername @returns {object|null} Validated account grants. */
 function normalizeAppAccessSnapshot(value = null, expectedUsername = currentUser) {
     const source = Array.isArray(value) ? value.find((entry) => entry && typeof entry === 'object') : value;
     if (!source || typeof source !== 'object') return null;
@@ -36,6 +37,7 @@ function appAccessIndexedKey(username,profileId) {
     return 'bloomscapes-access-v1:'+profileId+':'+username;
 }
 
+/** @param {object|null} snapshot Verified grants. @param {number} loadedAt @returns {void} */
 function persistAppAccessSnapshot(snapshot = null, loadedAt = Date.now()) {
     const profileId = nativeAuthProfile?.id || '';
     if (!snapshot?.username) return;
@@ -45,8 +47,14 @@ function persistAppAccessSnapshot(snapshot = null, loadedAt = Date.now()) {
     } catch { globalThis.safeIgnoreProbeError?.('persistAppAccessSnapshot'); }
     if (snapshot.viewAsRoster && typeof mountSuperAdminViewAs === 'function') mountSuperAdminViewAs();
     if (profileId) void saveCacheValue(appAccessIndexedKey(snapshot.username,profileId),cached);
+    if (typeof usesScopedProductionSoc !== 'function' || !usesScopedProductionSoc() || getCurrentVisibleViewId() !== 'home') return;
+    scheduleUiRender('home-verified-access', () => {
+        if (profileId === nativeAuthProfile?.id && getAppAccessSnapshot() === snapshot
+            && getCurrentVisibleViewId() === 'home') syncRoleAccessUi();
+    });
 }
 
+/** @param {string} username @param {string} profileId @param {Function} isCurrentAccount @returns {Promise<void>} */
 async function hydrateIndexedAppAccess(username,profileId,isCurrentAccount) {
     if (!profileId || appAccessSnapshotState.snapshot) return;
     const cached = await loadCacheValue(appAccessIndexedKey(username,profileId));
@@ -60,6 +68,7 @@ async function hydrateIndexedAppAccess(username,profileId,isCurrentAccount) {
     if (typeof promoteNavigationDisplayAfterAccess === 'function') promoteNavigationDisplayAfterAccess();
 }
 
+/** @param {object|null} cached Account-bound grants. @returns {object|null} Grants safe to retain. */
 function retainCachedAppAccessAfterFailure(cached) {
     if (hasConfirmedCurrentAccountRevocation()) return null;
     return cached || (appAccessSnapshotState.snapshot ? appAccessSnapshotState : null);
@@ -71,6 +80,7 @@ function normalizeViewAsBootRoster(value) {
         && typeof profile.username === 'string' && typeof profile.label === 'string');
     return Object.freeze({users:Object.freeze(users),roles:value.roles});
 }
+/** @param {string} username @returns {object|null} Grants bound to the active account. */
 function readCachedAppAccessSnapshot(username = currentUser) {
     const usernameKey = getRequestCapabilityUsernameKey(username);
     if (!usernameKey) return null;
