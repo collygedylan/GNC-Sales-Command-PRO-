@@ -121,6 +121,23 @@ function openCurrentBloomRequest() {
     return false;
 }
 
+/** @param {string} chosenRep Selected label. @param {string} owner Current account. @param {number} generation Submission generation. @returns {Promise<string|null>} Authorized rep, an empty value, or retired form. */
+async function resolveHydratedAdminRequestRep(chosenRep,owner,generation) {
+    if (!chosenRep || !isFullAppAdministrator() || isRequestRepPickerLockedForCurrentUser()) return '';
+    const modalGeneration = requestModalAsyncGeneration;
+    await ensureRequestRepUserOptionsReady();
+    if (owner !== getRequestSubmissionOwnerKey() || generation !== requestSubmissionGeneration
+        || modalGeneration !== requestModalAsyncGeneration || String(tempSelectedReqRep || '').trim() !== chosenRep) return null;
+    return resolveRequestRepSelectionForCurrentUser(chosenRep);
+}
+
+/** @param {object} fields Verified Request command fields. @returns {object} New durable outbox entry. */
+function makeRequestCreateOutboxEntry({rejected,...fields}) {
+    const supersedesBatchId = rejected && ['review-required','mapping-review'].includes(rejected.status) ? rejected.clientBatchId : null;
+    return {...fields,clientBatchId:createStableClientBatchId(),supersedesBatchId,
+        createdAt:new Date().toISOString(),status:'pending',attempts:0};
+}
+
 /** @param {object} entry Owned Request command. @returns {Promise<boolean>} Whether the durable submission was acknowledged. */
 async function submitRequestCreateWithBloomCleanup(entry) {
     const cartIds = new Map();

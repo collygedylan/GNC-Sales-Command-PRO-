@@ -204,7 +204,10 @@ function syncQueCategoryControl(toolbar, counts) {
     }
     const permitted = bloomscapesJobBoardCategories().filter(([tab]) => ['pending','suspend-tag','eval-work'].includes(tab));
     const projects = typeof canOpenProjectQueue === 'function' && canOpenProjectQueue();
-    if (!permitted.length && !projects && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) return;
+    if (!permitted.length && !projects && typeof showLoanOnlyQueControl === 'function' && showLoanOnlyQueControl(toolbar)) {
+        delete toolbar.dataset.queTabsHydrating;
+        return;
+    }
     const categories = permitted.filter(([category]) =>
         typeof allowsBloomscapesAreaSubview !== 'function' || allowsBloomscapesAreaSubview(
             category === 'suspend-tag' ? 'suspend' : category === 'pending' ? 'requests' : 'studio')).map(([category,label]) => ({
@@ -249,7 +252,17 @@ function syncQueCategoryButtons(group, categories) {
     const choices = categories.map(({key,label,count}) => [key, label + ' (' + formatRequestTabCount(count) + ')']);
     const trigger = mountModuleSubviewDropdown(group, { choices, value:activeReqTab, select:setReqTab });
     trigger.classList.add('request-category-chip');
-    group.hidden = choices.length === 0;
+    paintQueCategoryLoading(group,trigger,choices.length === 0);
+}
+
+function paintQueCategoryLoading(group,trigger,loading) {
+    const toolbar = group.closest('#request-filter-toolbar');
+    if (toolbar) toolbar.dataset.queTabsHydrating = String(loading);
+    const status = group.querySelector('[data-que-category-loading]');
+    if (loading && !status) group.insertAdjacentHTML('beforeend','<span data-que-category-loading role="status">Loading Que…</span>');
+    if (!loading) status?.remove();
+    trigger.hidden = loading;
+    group.hidden = false;
 }
 
 /** @param {HTMLElement} [toolbar] @returns {void} */

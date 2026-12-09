@@ -24,6 +24,7 @@ function inspectWatchdogFooter(view, doc, report) {
  * @returns {string} Queue control issue code or an empty string.
  */
 function inspectWatchdogQueueControls(toolbar, visible) {
+    if (toolbar?.dataset?.queTabsHydrating === 'true') return '';
     const select = toolbar?.querySelector?.('#que-view-select');
     if (select?.offsetWidth > 0 && visible(select)) {
         const selectable = Array.from(select.options || []).some(option =>
@@ -134,7 +135,6 @@ function reportSupabaseAccessFailure(url, options, response, operational) {
         {status:response.status, code:'HTTP_' + response.status}), operation);
     return response;
 }
-
 function watchdogFailureCode(value, shown) {
     const sql = value.match(/(?:^|[^a-z0-9])(55P03|42501|P0001)(?![a-z0-9])/i);
     const http = value.match(/\b(?:http|status|returned|rpc)[\s:_(]*([45]\d{2})\b/i);

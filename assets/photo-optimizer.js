@@ -3,36 +3,51 @@ const PHOTO_JPEG_QUALITY = 0.80;
 const PHOTO_DISPLAY_MAX_BYTES = 220 * 1024;
 const PHOTO_THUMB_144_MAX_BYTES = 80 * 1024;
 const PHOTO_THUMB_320_MAX_BYTES = 160 * 1024;
-const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.24';
+const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.131';
+const PHOTO_WORKER_UNAVAILABLE = 'PHOTO_WORKER_UNAVAILABLE';
 let photoOptimizerWorker = null;
+let photoOptimizerWorkerUnavailable = false;
 let photoOptimizerRequestId = 0;
 const photoOptimizerPending = new Map();
 
+function finishPhotoOptimizerMessage(event) {
+    const payload = event?.data || {};
+    const id = Number(payload.id);
+    const pending = photoOptimizerPending.get(id);
+    if (!pending) return;
+    photoOptimizerPending.delete(id);
+    clearTimeout(pending.timeoutId);
+    if (payload.ok) pending.resolve(payload);
+    else pending.reject(new Error(String(payload.error || 'Image optimization failed.')));
+}
+
+function retirePhotoOptimizerWorker(worker,event) {
+    event.preventDefault();
+    if (photoOptimizerWorker !== worker) return;
+    photoOptimizerWorker = null;
+    photoOptimizerWorkerUnavailable = true;
+    worker.terminate();
+    const failure = Object.assign(new Error('Image optimization worker unavailable.'),{code:PHOTO_WORKER_UNAVAILABLE});
+    for (const pending of photoOptimizerPending.values()) {
+        clearTimeout(pending.timeoutId);
+        pending.reject(failure);
+    }
+    photoOptimizerPending.clear();
+}
+
 /** @returns {Worker|null} Photo encoding worker when supported. */
 function getPhotoOptimizerWorker() {
-    if (photoOptimizerWorker || typeof Worker !== 'function' || typeof OffscreenCanvas === 'undefined') return photoOptimizerWorker;
+    if (photoOptimizerWorker || photoOptimizerWorkerUnavailable || typeof Worker !== 'function'
+        || typeof OffscreenCanvas === 'undefined') return photoOptimizerWorker;
     try {
-        photoOptimizerWorker = new Worker(PHOTO_OPTIMIZER_WORKER_URL);
-        photoOptimizerWorker.onmessage = (event) => {
-            const payload = event && event.data ? event.data : {};
-            const pending = photoOptimizerPending.get(Number(payload.id));
-            if (!pending) return;
-            photoOptimizerPending.delete(Number(payload.id));
-            clearTimeout(pending.timeoutId);
-            if (payload.ok) pending.resolve(payload);
-            else pending.reject(new Error(String(payload.error || 'Image optimization failed.')));
-        };
-        photoOptimizerWorker.onerror = () => {
-            photoOptimizerPending.forEach((pending) => {
-                clearTimeout(pending.timeoutId);
-                pending.reject(new Error('Image optimization worker failed.'));
-            });
-            photoOptimizerPending.clear();
-            photoOptimizerWorker.terminate();
-            photoOptimizerWorker = null;
-        };
+        const worker = new Worker(PHOTO_OPTIMIZER_WORKER_URL);
+        const retire = event => retirePhotoOptimizerWorker(worker,event);
+        worker.onmessage = finishPhotoOptimizerMessage;
+        worker.onerror = retire;
+        worker.onmessageerror = retire;
+        photoOptimizerWorker = worker;
     } catch {
-        photoOptimizerWorker = null;
+        photoOptimizerWorkerUnavailable = true;
     }
     return photoOptimizerWorker;
 }
@@ -190,8 +205,8 @@ async function optimizePhotoBlobForUpload(blob, fileName = 'photo.jpg', options 
             && normalized.thumbnail144Blob.size <= PHOTO_THUMB_144_MAX_BYTES
             && normalized.thumbnail320Blob.size <= PHOTO_THUMB_320_MAX_BYTES))) return normalized;
         throw new Error('PHOTO_OPTIMIZER_CONTRACT_INVALID');
-    } catch {
-        globalThis.reportHandledRuntimeIssue?.('photo_optimizer','WORKER_FALLBACK');
+    } catch (error) {
+        if (error?.code !== PHOTO_WORKER_UNAVAILABLE) globalThis.reportHandledRuntimeIssue?.('photo_optimizer','WORKER_FALLBACK');
     }
     try {
         return normalizeOptimizedPhotoResult(await optimizePhotoBlobOnMainThread(blob));

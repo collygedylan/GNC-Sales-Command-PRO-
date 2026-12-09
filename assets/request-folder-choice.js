@@ -10,9 +10,10 @@ function isOptionalRequestParty(value) {
 /** @param {string} customer @param {string} folderId @param {string} selectedRep @returns {object|null} Exact customer/consignee tuple. */
 function resolveRequestCreateMapping(customer, folderId, selectedRep) {
     const context = getRequestCustomerContext(resolveRequestCustomerContext(customer, folderId));
-    if (isOptionalRequestParty(customer) || isOptionalRequestParty(context.customername)
-        || isOptionalRequestParty(context.consigneename)) {
-        const salesrepId = getRequestSelectedSalesrepId(selectedRep, false) || null;
+    if (isOptionalRequestParty(customer) || (isOptionalRequestParty(context.customername)
+        && isOptionalRequestParty(context.consigneename))) {
+        const mappedRep = context.customername === 'N/A' && context.consigneename === 'N/A' && context.request_selected_salesrep_id;
+        const salesrepId = getRequestSelectedSalesrepId(selectedRep, false) || mappedRep || null;
         const reserved = {customername: 'N/A', consigneename: 'N/A', request_selected_salesrep_id: salesrepId};
         return window.AgMetricRequestSubmission.resolveCustomerMappingPayload(reserved, [], false)
             || {...reserved, customeridentityid: 'N/A', consigneeidentityid: 'N/A'};
@@ -327,7 +328,10 @@ async function submitRequestCreateBatch(existingFolderId, existingCust, itemsDat
     const formSnapshot = captureRequestSubmissionForm();
     const rejected = getActiveRequestSubmissionEntry();
     const existingFolder = String(existingFolderId || '').trim();
-    const selectedRepName = resolveRequestRepSelectionForCurrentUser(String(tempSelectedReqRep || getDefaultRequestRepName() || '').trim(), { showToast: false });
+    const chosenRep = String(tempSelectedReqRep || getDefaultRequestRepName() || '').trim();
+    const selectedRepName = resolveRequestRepSelectionForCurrentUser(chosenRep)
+        || await resolveHydratedAdminRequestRep(chosenRep,ownerKey,generation);
+    if (selectedRepName === null) return false;
     if (!selectedRepName) {
         showToast('Required', 'Please choose a sales rep for this request.', true);
         return false;
@@ -357,13 +361,9 @@ async function submitRequestCreateBatch(existingFolderId, existingCust, itemsDat
     const requestRecipientEmails = emailChainRecipients.map(recipient => String(firstNonEmptyValue(recipient?.email, recipient?.address, '') || '').trim().toLowerCase()).filter(Boolean);
     const submission = { itemsDataObj, requestSource, requestedBy, folderId, cust, selectedRepName, requestMappingPayload, requestRecipientEmails, requestCreatorAudit };
     const requests = requestSourceEntries.map(entry => buildRequestCreateRow(entry, submission));
-    const outboxEntry = {
-        clientBatchId: createStableClientBatchId(), ownerKey, requestSource, requests,
-        supersedesBatchId: rejected && ['review-required', 'mapping-review'].includes(rejected.status) ? rejected.clientBatchId : null,
-        folderId, customer: cust, requestedBy, createdAt: new Date().toISOString(),
-        status: 'pending', attempts: 0, selectionSnapshot, formSnapshot, emailChainRecipients
-    };
-    return await submitRequestCreateWithBloomCleanup(outboxEntry);
+
+    return await submitRequestCreateWithBloomCleanup(makeRequestCreateOutboxEntry({ownerKey,requestSource,requests,
+        rejected,folderId,customer:cust,requestedBy,selectionSnapshot,formSnapshot,emailChainRecipients}));
 }
 
 let retainedRequestFolderSelection = null;
