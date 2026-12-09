@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "dc2b3a3fed090907b42f991f6245c04c78bf5bc9",
-  "release": "AgData v3.1.127",
+  "commit": "9b5145c9cc5c094b3fd61a89a4b7491b7af37f0f",
+  "release": "AgData v3.1.128",
   "files": [
     {
       "path": ".gitattributes",
@@ -230,13 +230,13 @@
     },
     {
       "path": "assets/agmetric-home-grid.css",
-      "bytes": 2427,
-      "sha256": "a8485a3c567477c6ef652a39ecb1fd6ca70b9692266fb3959456305c57e09594"
+      "bytes": 3366,
+      "sha256": "7137db1b9b1572e5b8ab5cc3b97513ecce85215b44054294098d4e3b7c16a1af"
     },
     {
       "path": "assets/agmetric-home-grid.js",
-      "bytes": 2786,
-      "sha256": "ca68cea321f2343f0c731e79a17e1bfa3d5cd664dc0f102c1bf89d3a08e2ac71"
+      "bytes": 4516,
+      "sha256": "b87ec05aa953c960b99c2dc53aaba33ee3210600092af9ed2fb07f3ee9ddc218"
     },
     {
       "path": "assets/agmetric-que-shell.js",
@@ -281,7 +281,7 @@
     {
       "path": "assets/app-runtime.js",
       "bytes": 8401409,
-      "sha256": "03b48e9d23599497c6d5ecf5a62994031f6fbe7ade9d697c4c27731ca5617534"
+      "sha256": "6bc3fb1b219deb8fd400a63eb6f9d6358a4da80a7f57903eb98597056f439789"
     },
     {
       "path": "assets/app-shell-prepaint.css",
@@ -885,8 +885,8 @@
     },
     {
       "path": "assets/bloomscapes-home.js",
-      "bytes": 11848,
-      "sha256": "b2b961d6857231f1ece18530795bf75d6ad541b8e6c4a7d843326ea6ed282240"
+      "bytes": 12138,
+      "sha256": "d822fea83b61b23145ff007270fcca8742dad611b915ad5a1294c94792016792"
     },
     {
       "path": "assets/bloomscapes-inventory-read.js",
@@ -2100,8 +2100,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9528344,
-      "sha256": "3051af497f851d9485371dc77c2cb5faadbe21a7c144faf96d3d9b0075968a1d"
+      "bytes": 9528713,
+      "sha256": "06c8a9c5e08b5e2689f10eb50ba126c6278c37c3be256d2a7deb277e06601277"
     },
     {
       "path": "assets/live-app-styles-authority-v2026090503.css",
@@ -2460,8 +2460,8 @@
     },
     {
       "path": "assets/navigation-routing-home.js",
-      "bytes": 14612,
-      "sha256": "f19821e834aebdf2cab936ea1a4ad9e61249ad4f7c8104adced1d2d34524373a"
+      "bytes": 14750,
+      "sha256": "55218fd4053bd12615200c730565b021e672672a4aa8d20133936d12e24b53de"
     },
     {
       "path": "assets/navigation-routing-promotion.js",
@@ -2526,7 +2526,7 @@
     {
       "path": "assets/ops-precision-pilot.js",
       "bytes": 50296,
-      "sha256": "6b29190fc1559f2497286ec4704cae894ef3ec53a1186315deac939df76097f5"
+      "sha256": "e9efdbcb6075277dd05f80ee5a4d7a79eba10f245b6ac737e91882a245b23233"
     },
     {
       "path": "assets/order-pulling-buggy-router.js",
@@ -2650,8 +2650,8 @@
     },
     {
       "path": "assets/preboot-recovery.js",
-      "bytes": 6241,
-      "sha256": "91de10dda16c4b79e1dab737a7f29a34dd5d73121a671a6ef983e041e65946a9"
+      "bytes": 6362,
+      "sha256": "485ca487adcdfb4fcc7392f6cf0ff1b982fd64b177aa8a0a4f4d418aaa68b1aa"
     },
     {
       "path": "assets/prod-shadow-transport.js",
@@ -3206,17 +3206,17 @@
     {
       "path": "components/common/auraVoiceWidget.js",
       "bytes": 12381,
-      "sha256": "c881b2863374c0155fe8e191eaa577abbd853a8b9890b83704e6c10ab80d5130"
+      "sha256": "dd7075db0f9a8ef3874564059d21e01b2b0d8cb9bfb710074c64c95b10b32b7e"
     },
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "49461ab5b410dfa8cf58f5fb4feb571ca2ea4df37e50529721fd73de86f42b59"
+      "sha256": "34b181654298866dd7a43f3d0b15363536303743f6e59b3737584c710c6ccfcc"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "49461ab5b410dfa8cf58f5fb4feb571ca2ea4df37e50529721fd73de86f42b59"
+      "sha256": "34b181654298866dd7a43f3d0b15363536303743f6e59b3737584c710c6ccfcc"
     },
     {
       "path": "deployments/06a98f3bf4d5ce86de8345fd28e05bd603d25c31.json",
@@ -3479,6 +3479,11 @@
       "sha256": "9dc3b5e1339b8ef6e9986f4dcd0a189d96a55540dd4a8e69d4164654bc892fc7"
     },
     {
+      "path": "deployments/9b5145c9cc5c094b3fd61a89a4b7491b7af37f0f.json",
+      "bytes": 188,
+      "sha256": "34b181654298866dd7a43f3d0b15363536303743f6e59b3737584c710c6ccfcc"
+    },
+    {
       "path": "deployments/9dc0ce881f52974f728fdfeead9f088595a185bb.json",
       "bytes": 187,
       "sha256": "4b2df3df033caa90cdbf8388a24dd030fa1862110eb4b8b429b4c78e26bb77af"
@@ -3517,6 +3522,11 @@
       "path": "deployments/b346cb2d26ad5acc57e410e492378ae024dca73d.json",
       "bytes": 187,
       "sha256": "a4dfeb14516c1a157ce50b2745f50df406d8f9dd9b4e2c717d27e87827f3ab4f"
+    },
+    {
+      "path": "deployments/b4696bdc69bd816ff85ed4e6d13b3579e1e90a97.json",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "deployments/b49ef128d5a714621dff0235e82baab3cfcd4931.json",
@@ -3650,23 +3660,23 @@
     },
     {
       "path": "index.html",
-      "bytes": 341839,
-      "sha256": "cab360fabbcf57725052c5ec74cd084340b6b20d728def36157650dd9945d8fd"
+      "bytes": 342579,
+      "sha256": "9f80b2bdea2efc252f7abe257a82839ddc98785662516fc9ecb96838ed2443ae"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "eb98ef3a094904d6bb20eca400de6b6301534bf5f0aa9460aa8f4877796d07c9"
+      "sha256": "50807dc011652f3cd63d6d23e88da2d4f7728b569a18c0de44dd6fe715da9784"
     },
     {
       "path": "package.json",
       "bytes": 68,
-      "sha256": "c2b0909a24f3d90bf616490f06dc821d30ec6fad53395188597b667008584c9b"
+      "sha256": "56ff0ca3f3198388b2cc0a9e6270342a080875c8230087b6a901b5a0f85bf302"
     },
     {
       "path": "services/auraConversation.js",
       "bytes": 3837,
-      "sha256": "f1f56d7893f1eb3bd463aa24967ddf2cbbfec08743f23bbc0a1716eb51c7b7c7"
+      "sha256": "d5694638242301eff5e8c3186b05130b2d77edef502ca7692b1bd2ca19cccef9"
     },
     {
       "path": "services/auraGeminiSpeech.js",
@@ -3761,47 +3771,47 @@
     {
       "path": "src/ui/aura-widget/command-budget.js",
       "bytes": 4748,
-      "sha256": "745749215502115221a8f5c35874648edb1eabf933ed1c26fdb78d3ba339ce2e"
+      "sha256": "2e6c6a96ded98242fc8770daf72b098a85f1e3a3e6d23c7e4ede3393bddae1da"
     },
     {
       "path": "src/ui/aura-widget/display.js",
       "bytes": 9408,
-      "sha256": "c84163528c58e1d77f3afe4fcf8f868f8b33ee46d0a97375c1bab981f2830c5c"
+      "sha256": "050e5ea8b80e4997e12c84a5a82c522b7e37b651f3d92113e0bf994850e1694d"
     },
     {
       "path": "src/ui/aura-widget/draft.js",
       "bytes": 11490,
-      "sha256": "3ed9d56fd45e89db46f60663565078c1d84f13f0d4f38c7c04a0a29424a239e1"
+      "sha256": "d9d9297ee5ce531ad248950264be7f4c1d1909a94ff363fe0654b6cd4e9069cf"
     },
     {
       "path": "src/ui/aura-widget/layout.js",
       "bytes": 4327,
-      "sha256": "c1974ddb08e0556fb697330084a555f1a83d8a4eee4c965c13a3f34cccfdfea2"
+      "sha256": "74b501cefa778754c2ccc9a12f3c2d1118a9bcb01d235cdc093046e10ddc0fab"
     },
     {
       "path": "src/ui/aura-widget/legacy-command.js",
       "bytes": 7469,
-      "sha256": "ebb225ea0086477b0b45981388ea8d3a227fc942508368c63cd805ef14e90be4"
+      "sha256": "2bf14f90ed6d2f38a41e7b946783c2bd72ba15eea8f14aca37012cd19e07a21c"
     },
     {
       "path": "src/ui/aura-widget/legacy-inventory.js",
       "bytes": 5551,
-      "sha256": "ececb38cb5b684034fdd844e145cf5fe98c63efdb96306b44f0b981a4b9a1c94"
+      "sha256": "555b5f58e6dd858220bce0e2409548b5ddb7628e855b8f09fccedb907e2f0e82"
     },
     {
       "path": "src/ui/aura-widget/legacy-party.js",
       "bytes": 5742,
-      "sha256": "ad104c5e87c6528c64e45e2cb622b91139b6a8b6fc1685a7c80e4d7ebb044828"
+      "sha256": "fd87f09cee1a7739c5bf31e26d550e29d11c45f1dbffc4198adf6a76bd25cf17"
     },
     {
       "path": "src/ui/aura-widget/legacy-row.js",
       "bytes": 3786,
-      "sha256": "05977546f3f1aed1d126ea0bcfe829879f4bc67f2a872094d38bb81aece1a793"
+      "sha256": "76e895f22c2cb67dfd10369773180420c14e61f8a2847953dbc2fa34eb84c8b5"
     },
     {
       "path": "src/ui/aura-widget/lifecycle.js",
       "bytes": 4653,
-      "sha256": "18fda60a55c0a4c17cd01c2b20ecbe66db5b5dbacb8d591f4743968bebda3ce1"
+      "sha256": "f49dc7647752dd2d1d51313408522316072640a385bbae0c3df5f179e0dad097"
     },
     {
       "path": "src/ui/aura-widget/primitives.js",
@@ -3811,22 +3821,22 @@
     {
       "path": "src/ui/aura-widget/recognition.js",
       "bytes": 7851,
-      "sha256": "e48d979b925f4630a3433eed744c7db5144569a6662e5bc8c8f68c7296088725"
+      "sha256": "fb109f34195b524f30a6c3dae661800bb3f09ffc432d036ca9ac7a282056453f"
     },
     {
       "path": "src/ui/aura-widget/router.js",
       "bytes": 13509,
-      "sha256": "1419a8bb5ba70f60cb81a1bee0eeae8b92b62a5d3653eb404be4d9593804d504"
+      "sha256": "5d20c8b6bda9ddda5a2b711994659f3d14c34b75effd4c00b71eaa720e9559bd"
     },
     {
       "path": "src/ui/aura-widget/speech.js",
       "bytes": 4848,
-      "sha256": "4b2b76d8eba871b1bd197f70c3f6b888d67c9dbb35dfbb5b391dd4fecc5247df"
+      "sha256": "c8e989a35bf8d647013a5ce2c93a506a6d9c32d066ba9ed1f300078543f251ed"
     },
     {
       "path": "src/ui/aura-widget/state.js",
       "bytes": 2346,
-      "sha256": "e1df74a37b21c3ec8ba7808ba1d708324c8b82fc443c9c5d89979c4a9cf0918c"
+      "sha256": "e15dd3e81b3cdb863458f73f3acbce5fa85d64db19b1f03709a8778119219826"
     },
     {
       "path": "src/ui/aura-widget/wake.js",
@@ -3906,12 +3916,12 @@
     {
       "path": "sw.js",
       "bytes": 38375,
-      "sha256": "e19a445e7b7b41eda4f3840d4aabfd419ab3df439195f38920236f7c2d06cdef"
+      "sha256": "1e06f6c4231430bf90d7163305c400380b7bdecfa770b28f6e322e6d4a076c20"
     },
     {
       "path": "utils/auraIntentParser.js",
       "bytes": 10810,
-      "sha256": "9415c4f007059f7ba8bed094c86e93c6c9f8dd9a6013e8b2306532c71a966855"
+      "sha256": "b441c327f3de3a687b6dabfa60b8317ad493eb07d78107615f76b39eea7d5083"
     },
     {
       "path": "utils/auraLingo.js",
@@ -3961,17 +3971,17 @@
     {
       "path": "v2/manifest.webmanifest",
       "bytes": 626,
-      "sha256": "d3e449ac4f0756617b6f22c42e3da921a6890fbeeefd1076cfd4e1514a2cf629"
+      "sha256": "b83e232ddd00078926de0fe2bb8b42832cdbd905caa4bafcf9ca0b7f8a1f2159"
     },
     {
       "path": "version-parity.json",
       "bytes": 133,
-      "sha256": "b8b97ed490a2372ab984724ea778a76fda04f6fd6a06083148c543dd1e59a263"
+      "sha256": "1af634a281eb687e3ec7794faa214bb624e80e7730cf38b63c73bebe4279a004"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "9aa75bed421ebd43315b263f8cdeaf3f23c7267498389a94c3937aa601f959c4"
+      "sha256": "2f1e527c0af036d843f9ff56bae51ce1af939601cb69df34272c7bfd0f470d20"
     }
   ],
   "sourceInputs": {

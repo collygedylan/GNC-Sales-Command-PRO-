@@ -35,6 +35,7 @@ function openBloomscapesHomeReports() {
 function mountBloomscapesFarmSelector() {
     void ensureBloomscapesFarmAccess().then(() => {
         syncBloomscapesFarmSelector();
+        if (document.documentElement?.hasAttribute?.('data-agmetric-shadow') && getCurrentVisibleViewId() === 'home') syncRoleAccessUi();
         return resumeRequestPhotoGalleryDeepLink();
     }).catch(error=>
         globalThis.reportHandledRuntimeIssue?.('farm_access',error?.code || 'FARM_ACCESS_UNAVAILABLE'));

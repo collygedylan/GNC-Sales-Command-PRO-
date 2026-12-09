@@ -176,6 +176,7 @@ function refreshBloomscapesHomeStatus() {
 function openAppShellAfterLogin() {
     window.__agdataSessionBoundary = false;
     document.documentElement.classList.remove('agdata-retained-prepaint','agdata-authenticated-boot');
+    if (document.documentElement.dataset) delete document.documentElement.dataset.bootMode;
     clearLoginStartupWatchdog();
     if (typeof resumeProductionRequestPhotoShare === 'function') queueMicrotask(() => { void resumeProductionRequestPhotoShare(); });
     const loginView=document.getElementById('view-login');
@@ -198,6 +199,10 @@ function openAppShellAfterLogin() {
     else runLoginInitializationStep('Home render',()=>renderHome(true));
     runLoginInitializationStep('Role controls',()=>synchronizeLoginRoleControls(getRoleAccessState(),!puller));
     document.body.classList.add('role-access-ready');
+    if (document.documentElement.hasAttribute?.('data-agmetric-shadow')) {
+        updateFooterNavState(puller ? 'shipping' : 'home');
+        document.body.dataset.agmetricNavReady = 'true';
+    }
     if (loginView) loginView.style.display='none';
     if (!puller) confirmBloomscapesHomeMount();
     finishInitialAppLoad();

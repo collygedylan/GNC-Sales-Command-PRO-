@@ -54,7 +54,8 @@ function revealPrebootLogin(state) {
   if (window.__agdataSuppressBootFailure()) { disarmPreboot(state); return; }
   try {
     if (typeof window.recoverAgDataPreboot === 'function' && window.recoverAgDataPreboot()) return;
-    document.documentElement.classList.remove('booting-session');
+    document.documentElement.classList.remove('booting-session', 'agdata-authenticated-boot');
+    if (document.documentElement.dataset) delete document.documentElement.dataset.bootMode;
     for (const id of ['app-boot-overlay', 'login-loading', 'loading-spinner']) {
       const node = document.getElementById(id);
       if (node) { node.hidden = true; node.style.display = 'none'; }

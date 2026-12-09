@@ -19,20 +19,19 @@
   }
   function layout(home, grid, nav) {
     if (!grid.getClientRects().length) return;
-    const tiles = [...grid.children].filter((tile) => tile.matches(".home-module-tile") && tile.getClientRects().length);
-    const columns = homeTileColumns(tiles.length, window.innerWidth, window.innerHeight);
-    const remainder = tiles.length % columns;
-    const tracks = columns * (remainder || 1);
-    const lastRow = tiles.length - remainder;
     const bottom = Math.min(document.documentElement.clientHeight, nav.getBoundingClientRect().top);
     const height = Math.max(0, bottom - home.getBoundingClientRect().top);
-    setDimension(grid, "--home-tracks", String(tracks));
-    setDimension(grid, "--home-rows", String(Math.max(1, Math.ceil(tiles.length / columns))));
     setDimension(home, "--home-stage-height", height + "px");
-    tiles.forEach((tile, index) => {
-      const span = index >= lastRow ? columns : tracks / columns;
-      setDimension(tile, "--home-span", String(span));
-    });
+    markVerifiedHomeGridReady(grid);
+  }
+  function markVerifiedHomeGridReady(grid) {
+    if (typeof nativeAuthProfile === "undefined" || typeof getAppAccessSnapshot !== "function" || grid.dataset.renderedModuleCount === void 0) return;
+    const profile = nativeAuthProfile?.id;
+    const owner = profile ? profile + ":" + getBloomscapesFarm() : "";
+    if (owner && grid.dataset.agmetricHomeReady === owner) return;
+    delete grid.dataset.agmetricHomeReady;
+    if (!owner || !nativeAuthSessionActive || !bloomscapesFarmState.loaded || appAccessSnapshotState.profileId !== profile) return;
+    if (getAppAccessSnapshot() || appAccessSnapshotState.status === "error") grid.dataset.agmetricHomeReady = owner;
   }
   function mountHomeGrid() {
     const grid = document.querySelector("#view-home #home-dashboard-grid");
@@ -46,8 +45,8 @@
         layout(home, grid, nav);
       });
     }
-    const observer = new MutationObserver(schedule);
-    observer.observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "style"] });
+    const visibility = new MutationObserver(schedule);
+    visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count"] });
     const resize = new ResizeObserver(schedule);
     for (const element of [grid, nav, document.getElementById("app-top-chrome")]) {
       if (element) resize.observe(element);
@@ -58,5 +57,28 @@
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountHomeGrid, { once: true });
     else mountHomeGrid();
+  }
+  function markAgMetricBootMode(env = globalThis) {
+    try {
+      const { document: document2, localStorage } = env;
+      if (localStorage.getItem("gnc_explicit_logout_v1") === "1") return;
+      const session = JSON.parse(localStorage.getItem("gnc_supabase_auth_v1") || "null");
+      if (!session?.user?.id || typeof session.access_token !== "string" || !session.access_token.trim() || !Number.isFinite(Number(session.expires_at)) || Number(session.expires_at) * 1e3 <= Date.now()) return;
+      document2.documentElement.dataset.bootMode = "authenticated";
+      document2.documentElement.classList.add("agdata-authenticated-boot");
+    } catch {
+      return;
+    }
+  }
+  function bindAgMetricBootCurtain(html) {
+    const marker = "<script data-agmetric-boot-curtain>guardRememberedSessionBeforePaint();<\/script>";
+    if (html.split(marker).length !== 2 || html.split("<head>").length !== 2) throw Error("AgMetric boot curtain marker missing.");
+    const style = [
+      "html[data-boot-mode=authenticated].agdata-authenticated-boot,html[data-boot-mode=authenticated].agdata-authenticated-boot body{background:#081c12!important}",
+      "html[data-boot-mode=authenticated].agdata-authenticated-boot #view-login{display:none!important}",
+      "html[data-agmetric-shadow] body:not([data-agmetric-nav-ready]) #bottom-nav,html[data-agmetric-shadow] #home-dashboard-grid:not([data-agmetric-home-ready]){visibility:hidden}"
+    ].join("\n");
+    const head = "<head>\n<script data-agmetric-boot-curtain>(" + markAgMetricBootMode.toString() + ")();<\/script>\n<style>" + style + "</style>";
+    return html.replace(marker, "<script>guardRememberedSessionBeforePaint();<\/script>").replace("<head>", head);
   }
 })();
