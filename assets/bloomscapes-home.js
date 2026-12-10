@@ -7,7 +7,7 @@ function mountBloomscapesHomeModules() {
     const grid = ensureHomeModuleRegistry();
     if (!grid) return;
     if (typeof prepareHomeGrowerAccess === 'function') prepareHomeGrowerAccess(grid);
-    grid.querySelector('#home-tile-production-schedule')?.remove();
+    if (!document.documentElement.hasAttribute('data-agmetric-shadow')) grid.querySelector('#home-tile-production-schedule')?.remove();
     grid.dataset.bloomscapesHome = 'tiles';
     grid.querySelector('#home-tile-field-work-consolidation')?.setAttribute('aria-description','Bed Space Advisor');
     mountBloomscapesAreaHubs(grid);

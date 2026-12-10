@@ -198,6 +198,7 @@ function filterBloomscapesAreaViews(area, profile, scoped, baseline) {
 }
 
 function allowedScopedAreaChoice(profile,key) {
+    if (key === 'production-schedule') return window.canViewProductionScheduleForCurrentRole?.() === true;
     if (key === 'reports') return allowsBloomscapesAreaSubview('eval2');
     if (key === 'queue') return ['suspend','requests','studio'].some(key=>bloomscapesAreaGrant(profile.area_access?.[key]));
     if (key === 'sales-av') return bloomscapesAreaGrant(profile.area_access?.av)
@@ -267,7 +268,7 @@ function canUseBloomscapesAreaView(key, view) {
     if (key === 'watchdog') return canAccessView(view) && ['dylan_collyge','jd_jones','megan_kelly'].includes(currentUser);
     if (key === 'tables') return canAccessView(view) && getManagersToolAccess().canViewTableManagement;
     if (key === 'hr') return canAccessView(view) && getManagersToolAccess().canViewHrCommand;
-    if (key === 'production-schedule') return canAccessView(view) && getManagersToolAccess().canViewProductionSchedule;
+    if (key === 'production-schedule') return window.canViewProductionScheduleForCurrentRole?.() === true;
     if (key === 'suspend' || key === 'requests') {
         const category = key === 'suspend' ? 'suspend-tag' : 'pending';
         return canAccessView(view) && bloomscapesJobBoardCategories().some(([tab]) => tab === category);
@@ -352,7 +353,7 @@ function canShowBloomscapesHomeTile(view) {
     const preview = typeof borrowedHelpPreview === 'function' && borrowedHelpPreview();
     if (view === 'field-work-consolidation') return canViewFieldWorkConsolidation();
     if (view === 'studio') return preview ? previewShowsAreaView(preview, 'studio') : canUseBloomscapesWorkStudio();
-    if (view === 'production-schedule') return false;
+    if (view === 'production-schedule') return document.documentElement.hasAttribute('data-agmetric-shadow') && window.canViewProductionScheduleForCurrentRole?.() === true;
     if (view === 'reports' && !preview && getActiveEvalReportsAccess().scope === 'legacy') {
         return bloomscapesRestrictedViewGrant(view) !== false && canViewManagerEvalReports2();
     }
@@ -365,8 +366,7 @@ function syncBloomscapesHomeTileVisibility(grid) {
     if (typeof syncFieldWorkConsolidationVisibility==='function') syncFieldWorkConsolidationVisibility();
     if (!nativeAuthSessionActive || !grid) return;
     const schedule = document.getElementById('studio-production-schedule');
-    if (schedule) schedule.hidden = !bloomscapesAreaChoices(BLOOMSCAPES_BUSINESS_AREAS[1])
-        .some(([key])=>key === 'production-schedule') || !canAccessView('managers');
+    if (schedule) schedule.hidden = window.canViewProductionScheduleForCurrentRole?.() !== true;
     grid.querySelector('[data-home-account-navigation]')?.remove();
     let visibleCount = 0;
     for (const tile of grid.querySelectorAll('[data-home-module-view]')) {
