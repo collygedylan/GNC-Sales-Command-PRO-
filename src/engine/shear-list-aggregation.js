@@ -46,6 +46,7 @@ export function aggregateShearDriveRows(rows, farmId, {scope = 'bay'} = {}) {
 
 function readMember(row, farmId) {
     if (!row || valueOf(row, 'is_drive_row') !== true || valueOf(row, 'present_in_drive') !== true) return null;
+    if (String(valueOf(row,'desigitem') ?? '').trim()==='#') return null;
     if (normalized(valueOf(row, 'warehouse_id') ?? row.farmId) !== farmId) return null;
     const id = String(valueOf(row, 'unique_id') ?? '').trim();
     const identity = {
@@ -92,7 +93,7 @@ export function shearQuantity(totalOnHand, percentToShear) {
 
 /** @param {object} left Shear crop. @param {object} right Shear crop. @returns {number} Queue order. */
 export function compareShearCrops(left, right) {
-    for (const key of ['blockAlpha', 'blockNumber', 'locationCode', 'commonName', 'itemCode', 'contSize']) {
+    for (const key of ['blockAlpha', 'blockNumber', 'locationCode', 'itemCode', 'contSize']) {
         const order = natural.compare(left[key] || '', right[key] || '');
         if (order !== 0) return order;
     }

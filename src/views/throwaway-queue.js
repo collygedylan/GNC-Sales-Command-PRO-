@@ -49,7 +49,7 @@ function addThrowawayControl(host, tag, label) {
 }
 
 function maximumThrowaway(row) {
-    const quantity = Number(throwawayField(row, 'PTRONHAND').replaceAll(',', ''));
+    const quantity = Number(throwawayField(row, 'PTRAVAILABLE').replaceAll(',', ''));
     return Number.isFinite(quantity) ? Math.min(999999999, Math.max(0, Math.floor(quantity))) : 0;
 }
 

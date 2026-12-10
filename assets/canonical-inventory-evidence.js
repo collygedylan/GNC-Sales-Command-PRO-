@@ -1,26 +1,14 @@
-function canonicalInventoryValue(row, key) {
-    return row?.[key] ?? row?.[key.toLowerCase()] ?? '';
-}
-
-function normalizeCanonicalInventoryPart(value) {
-    return String(value ?? '').trim().toUpperCase();
-}
-
+/** @param {object} row Inventory row. @returns {string} Physical row identity. */
 function canonicalInventoryRowUid(row) {
     return String(row?.UNIQUE_ID || row?.unique_id || '').trim();
 }
 
+/** @param {object} row Evidence row. @returns {string} Linked physical identity. */
 function canonicalInventoryLinkedUid(row) {
     return String(row?.MASTER_ID || row?.master_id || row?.MASTER_UNIQUE_ID || row?.master_unique_id || row?.master_uid || '').trim();
 }
 
-function canonicalInventoryLot(row) {
-    const val = canonicalInventoryValue;
-    const lot = normalizeCanonicalInventoryPart(val(row, 'LOTCODE')).replace(/[\s_-]+/g, '.').replace(/^20(\d{2})(?=\.)/, '$1');
-    const year = normalizeCanonicalInventoryPart(val(row, 'SALEYEAR')).replace(/^20(?=\d{2}$)/, '');
-    return /^[A-Z]\d+$/.test(lot) && /^\d{2}$/.test(year) ? `${year}.${lot}` : lot;
-}
-
+/** @param {object} row Inventory row. @returns {string} Valid AV lot and designation key. */
 function getCanonicalAvLotKey(row) {
     const part = key => normalizeCanonicalInventoryPart(canonicalInventoryValue(row, key));
     const item = part('ITEMCODE'), location = normalizeCanonicalInventoryLocation(part('LOCATIONCODE'));
@@ -32,26 +20,11 @@ function getCanonicalAvLotKey(row) {
     if ((year && year !== qualified[1]) || (season && season !== qualified[2])) return '';
     const key = [item, location, lot];
     if (bloomscapesRowFarm(row) === '60-HL') key.push('60-HL');
+    if (part('DESIGITEM')==='#') key.push('#');
     return JSON.stringify(key);
 }
 
-function normalizeCanonicalInventoryLocation(value) {
-    return normalizeCanonicalInventoryPart(value).replace(/\.+$/, '');
-}
-
-function canonicalInventorySameLocation(row, target) {
-    const part = (value, key) => normalizeCanonicalInventoryPart(canonicalInventoryValue(value, key));
-    const item = part(target, 'ITEMCODE'), location = normalizeCanonicalInventoryLocation(part(target, 'LOCATIONCODE'));
-    return !!item && !!location && part(row, 'ITEMCODE') === item && normalizeCanonicalInventoryLocation(part(row, 'LOCATIONCODE')) === location
-        && bloomscapesRowFarm(row) === bloomscapesRowFarm(target);
-}
-
-function canonicalInventorySameLot(row, target) {
-    if (!canonicalInventorySameLocation(row, target)) return false;
-    const left = canonicalInventoryLot(row), right = canonicalInventoryLot(target);
-    return !!left && left === right;
-}
-
+/** @param {object} target Exact inventory row. @param {object[]} notes Evidence candidates. @returns {object[]} Matching notes. */
 function rankCanonicalInventoryNotes(target, notes) {
     const uid = canonicalInventoryRowUid(target);
     const exact = [], location = [];

@@ -1,3 +1,5 @@
+import {publishShearCompletion} from '../views/que-shear-list-complete.js';
+
 const listRoute = 'prod_gnc_shear_list_read';
 const commandRoute = 'prod_gnc_shear_list_command';
 
@@ -30,6 +32,7 @@ export function createShearListTransport({session, verifyOwner, scope}) {
                 && (result.row?.id !== id || result.row?.farmId !== scope.farm))) {
                 throw new Error('The Shear List command receipt did not match.');
             }
+            if (operation==='complete' && result.status==='DONE' && result.inventoryRows) publishShearCompletion(result,scope.current);
             return result;
         }
     };

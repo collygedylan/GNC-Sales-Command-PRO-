@@ -73,11 +73,12 @@ function renderAvCardHeading(context, commonNameText) {
     const locationCodeText = firstNonEmptyValue(item.LOCATIONCODE, item.locationcode, item.LOCATION_CODE, item.location_code, '—');
     const contSizeText = String(firstNonEmptyValue(item.CONTSIZE, '-') || '-').trim() || '-';
     const lotText = firstNonEmptyValue(item.LOTCODE, item.lotcode, item.SEASON, item.season, '—');
+    const designation = String(firstNonEmptyValue(item.DESIGITEM,item.desigitem,'')).trim()==='#' ? ' · #' : '';
     const priceHtml = !isEvalSensitiveDataRestricted() && activePriceText && activePriceText !== '-'
         ? `<div class="app-av-catalog-price"><span class="app-av-catalog-price-label">${escapeHtml(priceLabel)}</span><span class="app-av-catalog-price-value">${escapeHtml(activePriceText)}</span></div>`
         : '';
     const priorityHtml = `<span class="app-av-priority-badge">PRI ${escapeHtml(firstNonEmptyValue(item.PRIORITY, item.priority, '—'))}</span>`;
-    const metaHtml = `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
+    const metaHtml = `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)}${designation} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
     return `<div class="app-av-catalog-heading"><div class="app-av-catalog-identity"><div class="app-av-catalog-title-row"><h3 class="app-av-catalog-title">${escapeHtml(commonNameText)}<span class="app-av-catalog-size">${escapeHtml(contSizeText)}</span></h3>${priceHtml}</div><div class="app-av-catalog-code">${escapeHtml(itemCodeText)}</div>${metaHtml}</div></div>`;
 }
 
@@ -123,6 +124,7 @@ function renderAvInventoryCardMarkup(context) {
 
 /** @param {object} context @returns {string} */
 function renderAvInventoryCard(context) {
+    if (context.frozenSnapshot) return context.renderFrozen(context.frozenSnapshot, 'av');
     return renderAvInventoryCardMarkup({ ...context, ...createAvInventoryCardModel(context) });
 }
 

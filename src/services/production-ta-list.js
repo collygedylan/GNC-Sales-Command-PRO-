@@ -1,4 +1,5 @@
 import {readDriveNurseryFlags} from './drive-nursery-flag-transport.js';
+import {publishTaCutInventory} from '../views/que-ta-list-submit.js';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -47,5 +48,6 @@ export async function confirmProductionTaList(scope, commandId, rows) {
         p_farm:scope.farm,p_command:command,p_rows:Array.from(expected.values())
     }, {timeoutMs:15000});
     assertTaArchiveReceipt(scope, receipt, command, expected);
+    if (receipt.inventory_rows) publishTaCutInventory(receipt,scope);
     return receipt;
 }

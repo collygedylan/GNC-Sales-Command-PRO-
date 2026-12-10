@@ -166,9 +166,9 @@
     for (const [key, value2] of Object.entries(attrs)) node.setAttribute(key, value2);
     return node;
   }
-  function button(text2, action) {
+  function button(text2, action2) {
     const node = el("button", text2, { type: "button" });
-    node.onclick = action;
+    node.onclick = action2;
     return node;
   }
   function metrics(item) {
@@ -585,6 +585,174 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     window.GncDriveGrower = { badgeMarkup, detail };
   }
 
+  // src/core/prod-shadow-transport-av.js
+  function avBookingScope() {
+    if (!nativeAuthSessionActive || !nativeAuthProfile?.id || window.__agdataSessionBoundary) return null;
+    const lens = borrowedHelpPreview();
+    const subject = lens?.username || nativeAuthProfile.username;
+    const role = lens?.role || nativeAuthProfile.role;
+    if (lens && !lens.username || !["rep", "sales_rep", "manager", "admin", "super-admin"].includes(role)) return null;
+    const farm = getBloomscapesFarm();
+    return {
+      owner: nativeAuthProfile.id,
+      farm,
+      subject,
+      preview: lens?.username || null,
+      key: JSON.stringify([getSupabaseReadIdentityScope(), subject, role])
+    };
+  }
+  async function readAvBookingPage(scope, kind, customer, consignee, after, signal) {
+    const { client, owner } = await requireBloomscapesSession();
+    if (scope.key !== avBookingScope()?.key || owner !== scope.owner) throw Error("AV account changed.");
+    const { data: data2, error } = await client.rpc("prod_av_booked_options_v1", {
+      p_farm: scope.farm,
+      p_kind: kind,
+      p_customer: customer || null,
+      p_consignee: consignee || null,
+      p_after: after,
+      p_preview_username: scope.preview
+    }).abortSignal(signal);
+    if (error) throw error;
+    if (scope.key !== avBookingScope()?.key || data2?.subject !== scope.subject || data2?.farm !== scope.farm || !Array.isArray(data2.rows) || data2.rows.length > 250 || typeof data2.more !== "boolean") throw Error("Invalid AV booking receipt.");
+    return data2;
+  }
+
+  // src/views/av-booked-customer-filter.js
+  function itemCode(row) {
+    return String(row.ITEMCODE || row.itemcode || "").trim().replace(/\.+$/, "").toUpperCase();
+  }
+  function picker(kind, rows, value2, choose) {
+    const control = document.createElement("select");
+    const label = kind === "customer" ? "Customer" : "Consignee";
+    control.setAttribute("aria-label", label);
+    control.style.cssText = "max-width:100%;min-width:0;width:100%;border:1px solid #438568;border-radius:1rem;padding:.3rem;color:#103c2b;background:white";
+    control.add(new Option("All " + label.toLowerCase() + "s", ""));
+    for (const row of rows) control.add(new Option(row.label, row.id));
+    control.value = value2;
+    control.onchange = () => choose(control.value);
+    return control;
+  }
+  function action(label, click) {
+    const button3 = document.createElement("button");
+    button3.type = "button";
+    button3.textContent = label;
+    button3.onclick = click;
+    return button3;
+  }
+  var AvBookedCustomerFilter = class {
+    constructor(scopeFor, read, refresh) {
+      this.scopeFor = scopeFor;
+      this.read = read;
+      this.refresh = refresh;
+      this.revision = 0;
+    }
+    current() {
+      const scope = this.scopeFor();
+      if (!this.state || this.state.scope?.key !== scope?.key) {
+        this.state?.request?.abort();
+        this.state = { scope, customer: "", consignee: "", customers: null, consignees: null, codes: /* @__PURE__ */ new Set() };
+        this.revision++;
+      }
+      return this.state;
+    }
+    select(kind, value2, owner) {
+      if (owner !== this.current()) return this.paint();
+      owner[kind] = value2;
+      if (kind === "customer") {
+        owner.consignee = "";
+        owner.consignees = null;
+      }
+      owner.request?.abort();
+      owner.request = null;
+      owner.codes = /* @__PURE__ */ new Set();
+      owner.error = false;
+      this.revision++;
+      if (owner.customer) this.start(owner);
+      else this.paint();
+      this.refresh();
+    }
+    async pages(owner, kind, signal) {
+      const rows = [];
+      let after = "";
+      do {
+        signal.throwIfAborted();
+        const receipt = await this.read(owner.scope, kind, owner.customer, owner.consignee, after, signal);
+        rows.push(...receipt.rows);
+        if (!receipt.more) return rows;
+        const last = receipt.rows.at(-1)?.id;
+        if (!last || last === after) throw Error("Invalid booking cursor.");
+        after = last;
+      } while (!signal.aborted);
+      signal.throwIfAborted();
+    }
+    async loadSelection(owner, request, signal) {
+      if (!owner.customers) {
+        owner.customers = await this.pages(owner, "customer", signal);
+        return;
+      }
+      const options = owner.consignees || this.pages(owner, "consignee", signal);
+      const [consignees, items] = await Promise.all([options, this.pages(owner, "item", signal)]);
+      if (owner.request !== request || owner !== this.current()) return;
+      owner.consignees = consignees;
+      owner.codes = new Set(items.map((row) => row.id));
+      this.revision++;
+    }
+    async start(owner) {
+      if (owner !== this.current() || owner.request || !owner.scope) return;
+      const request = new AbortController();
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(3e4)]);
+      owner.request = request;
+      owner.error = false;
+      this.paint();
+      try {
+        await this.loadSelection(owner, request, signal);
+      } catch {
+        if (owner.request === request) owner.error = true;
+      } finally {
+        if (owner.request === request && owner === this.current()) {
+          owner.request = null;
+          this.paint();
+          if (owner.customer) this.refresh();
+        }
+      }
+    }
+    paint() {
+      if (!this.host) return;
+      const owner = this.current();
+      this.paintedState = owner;
+      this.host.hidden = !owner.scope;
+      if (!owner.scope) return this.host.replaceChildren();
+      const controls = [];
+      if (owner.customers) controls.push(picker("customer", owner.customers, owner.customer, (v) => this.select("customer", v, owner)));
+      if (owner.customer && owner.consignees) controls.push(picker("consignee", owner.consignees, owner.consignee, (v) => this.select("consignee", v, owner)));
+      if (!owner.customers || owner.error || owner.request) {
+        const label = owner.error ? "Retry bookings" : owner.request ? "Loading bookings\u2026" : "Customer";
+        const trigger = action(label, () => this.start(owner));
+        trigger.disabled = Boolean(owner.request);
+        controls.push(trigger);
+      }
+      this.host.replaceChildren(...controls);
+    }
+    mount(container) {
+      const next = container.querySelector("[data-av-booked]");
+      if (this.host !== next || this.paintedState !== this.current()) {
+        this.host = next;
+        this.paint();
+      }
+    }
+    version() {
+      this.current();
+      return this.revision;
+    }
+    apply(items) {
+      const owner = this.current();
+      return owner.customer ? items.filter((row) => owner.codes.has(itemCode(row))) : items;
+    }
+  };
+  function createAvBookedCustomerFilter(scopeFor = avBookingScope, read = readAvBookingPage, refresh = () => setAvPhotoMode(getAvPhotoMode())) {
+    return new AvBookedCustomerFilter(scopeFor, read, refresh);
+  }
+
   // src/views/reports/crop-report-presets.js
   var shftReportId = "shft-season";
   var shftReportLabel = "SHFT Season F1, S1, X";
@@ -730,12 +898,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     return display === "name" && ["name", "card", "loc"].includes(tab) && saved?.activeDriveTab === tab && (tab !== "name" || level > 0 && Number(saved.driveViewLevel) === level);
   }
   function syncDriveBrowseEntry(state) {
-    const picker = document.getElementById("drive-mobile-mode");
-    if (!picker || !state.key || !isViewVisible("drive")) return;
+    const picker2 = document.getElementById("drive-mobile-mode");
+    if (!picker2 || !state.key || !isViewVisible("drive")) return;
     if (!state.browseEntered && appFilterStateRestoredUserKey === getAppFilterStateStorageKey()) {
       state.browseEntered = true;
       const saved = readAppFilterStateSnapshot()?.drive;
-      if (staleDriveEntry(saved, activeDriveTab, picker.value, driveViewLevel) && !readCommittedAppUpdateSnapshot()) {
+      if (staleDriveEntry(saved, activeDriveTab, picker2.value, driveViewLevel) && !readCommittedAppUpdateSnapshot()) {
         applyDriveTabColumnFilterScope(activeDriveTab, "name");
         activeDriveTab = "name";
         resetDriveDrillSelectionState();
@@ -746,8 +914,8 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         schedulePersistAppFilterState();
       }
     }
-    if (picker.value !== activeDriveTab && Array.from(picker.options).some((option2) => option2.value === activeDriveTab)) {
-      picker.value = activeDriveTab;
+    if (picker2.value !== activeDriveTab && Array.from(picker2.options).some((option2) => option2.value === activeDriveTab)) {
+      picker2.value = activeDriveTab;
     }
   }
 
@@ -1169,9 +1337,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/drive/drive-report-results.js
-  function toolbarButton(label, action) {
+  function toolbarButton(label, action2) {
     const button3 = document.createElement("button");
-    Object.assign(button3, { type: "button", textContent: label, onclick: action });
+    Object.assign(button3, { type: "button", textContent: label, onclick: action2 });
     return button3;
   }
   function mountReportToolbar(host, report, count, commands) {
@@ -1491,75 +1659,75 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function searchWords(value2) {
     return String(value2).toLowerCase().trim().split(/\s+/).filter(Boolean);
   }
-  function filterChoices(picker) {
-    const words = searchWords(picker.search.value);
-    for (const label of picker.list.children) {
+  function filterChoices(picker2) {
+    const words = searchWords(picker2.search.value);
+    for (const label of picker2.list.children) {
       const text2 = label.textContent.toLowerCase();
       label.hidden = !words.every((word) => text2.includes(word));
     }
-    picker.empty.hidden = Array.from(picker.list.children).some((label) => !label.hidden);
+    picker2.empty.hidden = Array.from(picker2.list.children).some((label) => !label.hidden);
   }
-  function paintChecklist(picker) {
-    const choices = picker.model.choices;
+  function paintChecklist(picker2) {
+    const choices = picker2.model.choices;
     const available = new Set(choices.map((choice) => choice.id));
-    for (const key of picker.draft) {
-      if (!available.has(key)) picker.draft.delete(key);
+    for (const key of picker2.draft) {
+      if (!available.has(key)) picker2.draft.delete(key);
     }
     const signature = JSON.stringify(choices.map(({ id, label }) => [id, label]));
-    if (signature !== picker.list.dataset.signature) {
-      picker.list.replaceChildren(...choices.map((choice) => option(choice, picker.draft.has(choice.id))));
-      picker.list.dataset.signature = signature;
+    if (signature !== picker2.list.dataset.signature) {
+      picker2.list.replaceChildren(...choices.map((choice) => option(choice, picker2.draft.has(choice.id))));
+      picker2.list.dataset.signature = signature;
     } else {
-      for (const { firstElementChild: input } of picker.list.children) input.checked = picker.draft.has(input.value);
+      for (const { firstElementChild: input } of picker2.list.children) input.checked = picker2.draft.has(input.value);
     }
-    filterChoices(picker);
-    picker.count.textContent = picker.draft.size + " selected";
+    filterChoices(picker2);
+    picker2.count.textContent = picker2.draft.size + " selected";
   }
-  function paintStatus(picker) {
-    const message = picker.model.error || "";
-    picker.status.hidden = !message;
-    picker.error.textContent = message;
+  function paintStatus(picker2) {
+    const message = picker2.model.error || "";
+    picker2.status.hidden = !message;
+    picker2.error.textContent = message;
   }
-  function openPicker(picker) {
-    if (picker.dialog.open) return;
-    picker.draft = new Set(picker.model.selected);
-    picker.search.value = "";
-    paintChecklist(picker);
-    picker.list.scrollTop = 0;
-    picker.dialog.showModal();
-    picker.trigger.setAttribute("aria-expanded", "true");
-    picker.model.open?.(true);
+  function openPicker(picker2) {
+    if (picker2.dialog.open) return;
+    picker2.draft = new Set(picker2.model.selected);
+    picker2.search.value = "";
+    paintChecklist(picker2);
+    picker2.list.scrollTop = 0;
+    picker2.dialog.showModal();
+    picker2.trigger.setAttribute("aria-expanded", "true");
+    picker2.model.open?.(true);
   }
-  function commit(picker, selection) {
-    picker.dialog.close();
-    picker.model.apply(selection);
+  function commit(picker2, selection) {
+    picker2.dialog.close();
+    picker2.model.apply(selection);
   }
-  function bindPicker(picker) {
-    const { dialog, trigger, list, count, search } = picker;
-    trigger.onclick = () => openPicker(picker);
+  function bindPicker(picker2) {
+    const { dialog, trigger, list, count, search } = picker2;
+    trigger.onclick = () => openPicker(picker2);
     search.oninput = () => {
       list.scrollTop = 0;
-      filterChoices(picker);
+      filterChoices(picker2);
     };
     list.onchange = ({ target }) => {
-      if (target.checked) picker.draft.add(target.value);
-      else picker.draft.delete(target.value);
-      count.textContent = picker.draft.size + " selected";
+      if (target.checked) picker2.draft.add(target.value);
+      else picker2.draft.delete(target.value);
+      count.textContent = picker2.draft.size + " selected";
     };
     dialog.onclose = () => {
       if (!dialog.open) {
         trigger.setAttribute("aria-expanded", "false");
-        picker.model.open?.(false);
-        paintStatus(picker);
+        picker2.model.open?.(false);
+        paintStatus(picker2);
       }
     };
-    dialog.querySelector("[data-drive-report-retry]").onclick = () => picker.model.retry?.();
-    dialog.querySelector("[data-drive-report-done]").onclick = () => commit(picker, picker.draft);
-    dialog.querySelector("[data-drive-report-clear]").onclick = () => commit(picker, /* @__PURE__ */ new Set());
+    dialog.querySelector("[data-drive-report-retry]").onclick = () => picker2.model.retry?.();
+    dialog.querySelector("[data-drive-report-done]").onclick = () => commit(picker2, picker2.draft);
+    dialog.querySelector("[data-drive-report-clear]").onclick = () => commit(picker2, /* @__PURE__ */ new Set());
     dialog.querySelector("[data-drive-report-cancel]").onclick = () => dialog.close();
-    picker.builder.onclick = () => {
+    picker2.builder.onclick = () => {
       dialog.close();
-      picker.model.build?.();
+      picker2.model.build?.();
     };
   }
   function mount(host) {
@@ -1574,7 +1742,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     dialog.setAttribute("aria-labelledby", "drive-report-modal-title");
     dialog.innerHTML = template;
     host.replaceChildren(trigger, dialog);
-    const picker = {
+    const picker2 = {
       trigger,
       dialog,
       list: dialog.querySelector("[data-drive-report-choices]"),
@@ -1585,21 +1753,21 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       status: dialog.querySelector("[data-drive-report-status]"),
       error: dialog.querySelector("[data-drive-report-error]")
     };
-    bindPicker(picker);
-    pickers.set(host, picker);
-    return picker;
+    bindPicker(picker2);
+    pickers.set(host, picker2);
+    return picker2;
   }
   function paintDriveReportPicker(host, model) {
-    const picker = pickers.get(host) || mount(host);
-    if (picker.dialog.open && picker.model?.owner !== model.owner) picker.dialog.close();
-    picker.model = model;
+    const picker2 = pickers.get(host) || mount(host);
+    if (picker2.dialog.open && picker2.model?.owner !== model.owner) picker2.dialog.close();
+    picker2.model = model;
     const labels = new Map(model.choices.map(({ id, label }) => [id, label]));
     const active = [...model.selected].filter((id) => labels.has(id));
     const suffix = active.length > 1 ? " + " + (active.length - 1) + " more" : "";
-    picker.trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
-    picker.builder.hidden = !model.build;
-    if (picker.dialog.open) paintChecklist(picker);
-    paintStatus(picker);
+    picker2.trigger.textContent = "Report: " + (labels.get(active[0]) || allRows) + suffix;
+    picker2.builder.hidden = !model.build;
+    if (picker2.dialog.open) paintChecklist(picker2);
+    paintStatus(picker2);
   }
   function closeDriveReportPicker(host) {
     const dialog = pickers.get(host)?.dialog;
@@ -1833,5 +2001,5 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
     return driveReportWorkspace;
   }
-  if (globalThis.window) window.GncCustomDriveReports = { get: currentWorkspace, av: avShftReport };
+  if (globalThis.window) window.GncCustomDriveReports = { get: currentWorkspace, av: avShftReport, booked: createAvBookedCustomerFilter() };
 })();

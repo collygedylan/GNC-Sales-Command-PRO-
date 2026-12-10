@@ -59,18 +59,15 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
   }
 }
 
-@media (min-width: 1024px) {
-  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
-  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
-    --agmetric-home-columns: 5;
-  }
-}
-
-@media (min-width: 1536px) {
-  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
-  #home-dashboard-modules #home-dashboard-grid[data-bloomscapes-home="tiles"] {
-    --agmetric-home-columns: 6;
-  }
-}
+#home-dashboard-grid .home-module-tile { touch-action:none; user-select:none; -webkit-touch-callout:none; }
+#home-dashboard-grid .home-tile-lifted { outline:2px solid currentColor; opacity:.72; }
+#home-dashboard-grid .home-tile-drop { box-shadow:inset 0 0 0 3px #059669; }
+#side-drawer #drawer-device-status { display:grid; gap:.35rem; padding:.75rem; margin:.5rem; border:1px solid currentColor; border-radius:.75rem; }
+#side-drawer #drawer-device-status h2 { font-size:.875rem; font-weight:700; margin:0; }
+#side-drawer #drawer-device-status :is(#sync-diagnostics-detail,#sync-diagnostics-badge) { position:static; max-width:none; text-align:start; }
+#side-drawer #drawer-quick-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+#side-drawer #drawer-scroll-area { flex:1; min-height:0; overflow-y:auto; }
+#side-drawer #drawer-footer { display:grid; flex:none; gap:.4rem; margin-top:auto; }
+#side-drawer #drawer-footer #side-drawer-logout-btn { display:block; width:100%; min-height:44px; }
 
 #bottom-nav,.bottom-nav,.quick-access-bar{position:fixed;bottom:0;left:0;right:0;transform:translateZ(0);-webkit-transform:translateZ(0);will-change:transform;contain:layout style paint;padding-bottom:max(12px,env(safe-area-inset-bottom,16px));z-index:9999;backface-visibility:hidden;-webkit-backface-visibility:hidden}#app-wrapper{height:100vh;height:100dvh;overscroll-behavior-y:none}

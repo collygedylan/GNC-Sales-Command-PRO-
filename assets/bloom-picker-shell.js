@@ -74,6 +74,7 @@ function resolveBloomscapesPickerActions(items) {
     if (['rep','sales_rep','csr'].includes(profile?.role)) {
         return {showRequest:visibility.showRequest,showFlyer:visibility.showFlyer};
     }
+    if (globalThis.GncTaList) return {...visibility,showProject:false,showReclass:false,showAssign:false};
     return {...visibility,showReclass:canReclassBloomSelection(items)};
 }
 

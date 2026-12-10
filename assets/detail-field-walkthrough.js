@@ -1,9 +1,11 @@
+/** @param {string} prefix Exact editor prefix. @returns {string} Shared preset and special choices. */
 function buildAvNoteSpecialOptions(prefix) {
     const spec=String(document.getElementById(prefix+'spec')?.value || '').trim();
     const button=(value,label)=>`<button type="button" class="av-note-dropdown-option" data-av-note-option="${value}" data-av-note-prefix="${escapeHtml(prefix)}" role="option" onpointerdown="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event,{fromPressStart:true})" ontouchstart="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event,{fromPressStart:true})" onmousedown="event.preventDefault()" onclick="return selectAvNote(this.dataset.avNoteOption,this.dataset.avNotePrefix,event)">${escapeHtml(label)}</button>`;
-    return button('__SPEC_ONLY__',`✓ SPEC ONLY (${spec ? 'SPEC - '+spec : 'No AV Note'})`)+button('__CLEAR_AV_NOTE__','✕ Clear AV Note (Blank)');
+    return detailAvQuickSelect(prefix,escapeHtml)+button('__SPEC_ONLY__',`✓ SPEC ONLY (${spec ? 'SPEC - '+spec : 'No AV Note'})`)+button('__CLEAR_AV_NOTE__','✕ Clear AV Note (Blank)');
 }
 
+/** @param {string} prefix Exact editor prefix. @param {object} options Picker presentation. @returns {boolean} Event result. */
 function openInlineAvNoteList(prefix, options = {}) {
     if (!AV_NOTE_DROPDOWN_PREFIXES.includes(prefix) || !canEditRowDetails(prefix)) return false;
     const input=document.getElementById(getAvNoteInputIdForPrefix(prefix)),list=document.getElementById(getAvNoteDropdownListIdForPrefix(prefix));
@@ -19,6 +21,7 @@ function openInlineAvNoteList(prefix, options = {}) {
     return false;
 }
 
+/** @param {string} prefix Exact editor prefix. @param {Event|null} event Activation. @returns {boolean} Event result. */
 function openAvNotePicker(prefix = '', event = null) {
     const safePrefix = String(prefix || '').trim();
     if (!AV_NOTE_DROPDOWN_PREFIXES.includes(safePrefix)) return false;
@@ -33,6 +36,7 @@ function openAvNotePicker(prefix = '', event = null) {
     return openInlineAvNoteList(safePrefix, {showAll:true});
 }
 
+/** @param {HTMLInputElement|null} input Current editor. @returns {boolean} Whether the next field opened. */
 function focusDetailMeasurementNextField(input = null) {
     const prefix = String(input?.id || '').replace(/match$/, '');
     if (input?.id.endsWith('-match') && AV_NOTE_DROPDOWN_PREFIXES.includes(prefix)) {
@@ -77,6 +81,8 @@ function scrollDetailAvNoteAndAction(input,action) {
     }
 }
 
+/** @param {string} note Selected or custom text. @param {string} prefix Exact editor prefix.
+ * @param {Event|null} event Activation. @param {object} options Selection mode. @returns {boolean} Event result. */
 function selectAvNote(note, prefix, event = null, options = {}) {
     event?.preventDefault?.();
     event?.stopPropagation?.();

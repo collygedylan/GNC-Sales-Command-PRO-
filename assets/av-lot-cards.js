@@ -91,7 +91,9 @@ function getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSal
 
 function applyAvShiftedReportFilter(report) {
     const validPhotosOnly = avValidPhotosOnly || getAvPhotoMode() === 'valid_photos';
-    return validPhotosOnly ? {...report, items:report.items.filter(hasValidRowPhoto)} : report;
+    const rows = validPhotosOnly ? report.items.filter(hasValidRowPhoto) : report.items;
+    const items = globalThis.GncCustomDriveReports?.booked?.apply(rows) || rows;
+    return items===report.items ? report : {...report,items};
 }
 
 /** @param {object} [options] AV projection options including prepared sales rows. @returns {object} Current scoped AV rows, filter metadata and completeness. */
@@ -108,7 +110,7 @@ function buildResolvedAVBaseState(options = {}) {
         && !!(options && options.usePreparedSalesRows);
     const preparedIdentity = usePreparedSalesRows ? getAvSalesDerivationIdentity(activeAvSalesBucket) : null;
     const projectionKey = getAvResolvedCardCacheKey({safeTab,liveCatalogIncomplete,usePreparedSalesRows,preparedIdentity});
-    const cacheKey = JSON.stringify([projectionKey,term]);
+    const cacheKey = JSON.stringify([projectionKey,term,globalThis.GncCustomDriveReports?.booked?.version()]);
     if (avResolvedBaseStateKey === cacheKey && avResolvedBaseStateCache) {
         incrementInternalPerfCounter('viewStateCacheHits');
         return avResolvedBaseStateCache;
@@ -134,6 +136,7 @@ function buildResolvedAVBaseState(options = {}) {
     }
     // The ordinary raw open tab already resolves each lot before filtering.
     if (safeTab === 'open' && needsLotCollapse) items = collapseCanonicalAvLotRows(items);
+    items = globalThis.GncCustomDriveReports?.booked?.apply(items) || items;
     avResolvedBaseStateKey = cacheKey;
     avResolvedBaseStateCache = { items, term, filterBaseItems, avFilterState, projectionKey,
         isPartial: liveCatalogIncomplete || !!preparedSalesRows?.partial };

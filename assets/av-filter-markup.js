@@ -2,7 +2,7 @@
 function ensureAvTopControlsShell(container) {
     if (!container) return false;
     ensureAvControlsVisible(container);
-    const shellSignature = 'av-top-controls-shell:v22';
+    const shellSignature = 'av-top-controls-shell:v23:' + Boolean(globalThis.GncCustomDriveReports?.booked);
     if (container.dataset.avTopControlsShell === shellSignature) {
         ensureAvControlsVisible(container);
         return false;
@@ -15,7 +15,9 @@ function ensureAvTopControlsShell(container) {
 
 function buildAvRailMarkup() {
     return `<div id="av-toolbar-primary">${buildAvRailStockField()}
-            <button type="button" id="av-valid-photos" aria-pressed="false" onclick="return toggleAvValidPhotos()">📷 Valid Photos</button>
+            ${globalThis.GncCustomDriveReports?.booked
+                ? '<span data-av-booked style="display:grid;flex:0 0 auto;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;min-width:76px;max-width:100%"></span>'
+                : '<button type="button" id="av-valid-photos" aria-pressed="false" onclick="return toggleAvValidPhotos()">📷 Valid Photos</button>'}
         </div>
         <div id="av-filter-options" class="av-top-controls-row">${buildAvRailViewFields()}
             <section class="inventory-excel-bar" data-inventory-excel-scope="av"></section>

@@ -8,9 +8,9 @@ function renderAvTopControls(items = [], preparedState = null) {
     const filterState = resolveAvRailState(container, state);
     const { photoSummary, columnSummary, showSalesRepFilter, showRepCustomerFilter, salesRepSummary, repCustomerSummary } = filterState;
     const didMountShell = ensureAvTopControlsShell(container);
+    globalThis.GncCustomDriveReports?.booked?.mount(container);
     syncAvValidPhotosButton(container);
     if (didMountShell) mountInventoryExcelFilters('av');
-    ensureAvControlsVisible(container);
     const chips = document.getElementById('av-filter-chips');
     if (chips) {
         const active = [

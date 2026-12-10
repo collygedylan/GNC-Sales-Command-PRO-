@@ -23,6 +23,7 @@ function renderDetailShellView() {
     }
     if (editPrefix) runDetailPanelRender(() => applyProtectedEditState(editPrefix));
     globalThis.GncDriveGrower?.detail(detailSourceView,activeItem);
+    mountDetailRoleNotes(activeItem,targetDetailTab);
     recordInternalPerfDuration('detailShellDurations', detailShellStartedAt, detailSourceView || 'detail');
     return targetDetailTab;
 }
