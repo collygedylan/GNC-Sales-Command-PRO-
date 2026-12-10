@@ -1,8 +1,9 @@
 {
   "name": "Prod APP",
-  "version": 13,
+  "version": 14,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
-  "sourceFiles": 58,
-  "sourceManifestSha256": "f828dad56ec838f8b6d7f521536a870243d7ff4d1c9dbdfa99e94b58278fe97b",
-  "sourceManifestFormat": "SHA-256 of compact JSON array of {name,sha256}, sorted by filename, with raw file-byte digests"
+  "sourceFiles": 59,
+  "sourceManifestSha256": "3024c5f5aed336318825669f5b21bd1e6e446cc1ef230a382f0205665100220a",
+  "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed API source UTF-8 strings",
+  "nativeSourceFilesDigest": "71d75b3a58205d0119c36fd1047ede9ab9bf18f19ca106246226096d9c98611b"
 }

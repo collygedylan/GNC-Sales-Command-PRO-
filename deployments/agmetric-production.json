@@ -2,17 +2,17 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "6609592726c71f731fb87453266b16ab8fbf4e51",
-  "rollbackMainCommit": "58eaae95ff73308a543425788777b9538d91b7ea",
-  "liveBaseCommit": "6872034a77cc6ab00f6101cf3f0f5afa6e4d02c8",
-  "version": "3.1.138",
-  "pagesTree": "1cf51a463b7b66324e689e87465458b709a36288",
-  "sealSha256": "fab2721ac7092015f0ad0750031480df6f214ac37339f8853dc99acf7e0a379c",
-  "release": "AgMetric v3.1.138",
+  "engineSourceCommit": "d058dedcc4402a39cb201544e160f18e7f3d0fe2",
+  "rollbackMainCommit": "cfcd155157ce6fac857ff0abee7257a4221de777",
+  "liveBaseCommit": "cb750ba8a33448076e785d719abeecc70c39dc1e",
+  "version": "3.1.139",
+  "pagesTree": "8a869f7ca928964415278a0d84eb31e7754799fe",
+  "sealSha256": "7fd48c7c826fd16a3bad45c5d2484f451611f370b0ce6d524ada4652f9b783e2",
+  "release": "AgMetric v3.1.139",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
-    "name": "production_schedule_page",
-    "version": "20261209230500"
+    "name": "agmetric_batch1_v31139_home_history_av_ta_shear_notes",
+    "version": "20261210151120"
   },
   "requestHotfix": {
     "source": "deployments/agmetric-request-optional-fields.sql",
@@ -40,5 +40,14 @@
   "growerDirectoryMigration": {
     "name": "prod_directory_grower_detail",
     "version": "20261209181814"
+  },
+  "avBookingAccessMigration": {
+    "name": "agmetric_av_booking_access_type_v31139",
+    "version": "20261210155600"
+  },
+  "batch1ProtectedReadback": {
+    "erpFunctions": 19,
+    "protectedTriggers": 16,
+    "unchanged": true
   }
 }
