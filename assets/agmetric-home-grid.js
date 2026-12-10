@@ -164,8 +164,324 @@
     };
   }
 
+  // src/core/prod-shadow-transport-dispatch.js
+  var dispatchId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  function dispatchCallScope() {
+    if (typeof nativeAuthProfile === "undefined" || typeof nativeAuthSessionActive === "undefined" || typeof borrowedHelpPreview !== "function" || typeof getAppAccessSnapshot !== "function" || typeof canAccessView !== "function" || typeof getSupabaseReadIdentityScope !== "function" || typeof getBloomscapesFarm !== "function" || !nativeAuthSessionActive || !nativeAuthProfile || window.__agdataSessionBoundary || borrowedHelpPreview() || getBloomscapesFarm() !== "10-PH" || !getAppAccessSnapshot() || !canAccessView("shipping")) return null;
+    const owner = nativeAuthProfile.id, username = nativeAuthProfile.username, farm = getBloomscapesFarm();
+    const key = JSON.stringify([getSupabaseReadIdentityScope(), owner, username, farm]);
+    return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
+  }
+  function validDispatchCall(row, scope) {
+    return row && dispatchId.test(row.id) && dispatchId.test(row.batchId) && row.farm === scope.farm && row.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row.status) && typeof row.briefing === "string" && row.briefing.length <= 2e3 && Array.isArray(row.route) && row.route.length <= 50 && row.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value) => value === null || typeof value === "string")) && Number.isSafeInteger(row.routeCount) && row.routeCount >= row.route.length && Number.isFinite(Date.parse(row.expiresAt));
+  }
+  async function dispatchRpc(scope, name, input, signal) {
+    const session = await requireBloomscapesSession();
+    if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
+    const result = await session.client.rpc(name, { p_farm: scope.farm, ...input }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
+    await requireBloomscapesOwner(session.owner);
+    if (!scope.current()) throw Error("Dispatch account changed.");
+    if (result.error) throw result.error;
+    return result.data;
+  }
+  async function readScopedDispatchCalls(scope, id, signal) {
+    if (id !== null && !dispatchId.test(id)) throw Error("Invalid dispatch call.");
+    const data = await dispatchRpc(scope, "prod_list_aura_dispatch_calls_v1", { p_call_id: id }, signal);
+    if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row) => !validDispatchCall(row, scope) || id && row.id !== id)) {
+      throw Error("Dispatch call receipt did not match this account.");
+    }
+    return data.calls;
+  }
+  async function readDispatchCalls(scope, id, signal) {
+    const rows = await readScopedDispatchCalls(scope, id, signal);
+    return id && !rows.some((row) => ["ringing", "answered"].includes(row.status)) ? readScopedDispatchCalls(scope, null, signal) : rows;
+  }
+  async function respondDispatchCall(scope, id, response, signal) {
+    if (!dispatchId.test(id) || !["answered", "declined"].includes(response)) throw Error("Invalid dispatch response.");
+    const row = await dispatchRpc(scope, "prod_respond_aura_dispatch_call_v1", { p_call_id: id, p_response: response }, signal);
+    if (!validDispatchCall(row, scope) || row.id !== id || row.status !== response) throw Error("Dispatch response was not confirmed.");
+    return row;
+  }
+  function watchDispatchCalls(changed) {
+    return subscribeBatteryRealtime("aura-dispatch", (events) => {
+      if (events.some((event) => ["connected", "aura_dispatch_calls"].includes(event.kind))) changed();
+    });
+  }
+  async function readDispatchPushConfiguration(scope) {
+    const session = await requireBloomscapesSession();
+    if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
+    const headers = getPassiveNativeAuthRequestHeaders();
+    if (!headers) throw Error("Sign in to enable dispatch alerts.");
+    const response = await fetch(APP_API_FUNCTION_URL.replace(/\/$/, "") + "/dispatch-push", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: '{"operation":"configuration"}',
+      signal: AbortSignal.timeout(8e3),
+      referrerPolicy: "no-referrer"
+    });
+    await requireBloomscapesOwner(session.owner);
+    if (!scope.current()) throw Error("Dispatch account changed.");
+    const value = await response.json();
+    if (!response.ok || value?.configured !== true || !/^[A-Za-z0-9_-]{87}$/.test(value.publicKey || "")) {
+      throw Error("Dispatch alerts are temporarily unavailable.");
+    }
+    return value;
+  }
+  async function writeDispatchPushSubscription(scope, subscription, revision, enabled) {
+    if (!Number.isSafeInteger(revision) || revision <= 0) throw Error("Invalid device intent.");
+    const input = {
+      p_endpoint: subscription.endpoint,
+      p_p256dh: subscription.keys?.p256dh,
+      p_auth: subscription.keys?.auth,
+      p_revision: revision,
+      p_expected_owner: scope.owner
+    };
+    const name = enabled ? "prod_upsert_web_push_subscription_v1" : "prod_remove_web_push_subscription_v1";
+    const value = await dispatchRpc(scope, name, input, new AbortController().signal);
+    if (value?.owner !== scope.owner || value.farm !== scope.farm || typeof value.enabled !== "boolean" || (value.superseded ? !Number.isSafeInteger(value.requiredRevision) || value.requiredRevision <= revision : value.revision !== revision || value.enabled !== enabled)) throw Error("Device intent was not confirmed.");
+    return value;
+  }
+
+  // src/services/aura-dispatch-push-client.js
+  var callId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  var revisionKey = "gnc_dispatch_device_revision_v1";
+  var wantedKey = (scope) => "gnc_dispatch_alerts_v1:" + scope.owner + ":" + scope.farm;
+  function bounded(promise, ms, env) {
+    let timer;
+    const deadline = new Promise((_resolve, reject) => {
+      timer = env.setTimeout(() => reject(Error("Dispatch alerts timed out. Please try again.")), ms);
+    });
+    return Promise.race([promise, deadline]).finally(() => env.clearTimeout(timer));
+  }
+  function ownerMessage(worker, owner, revision, env) {
+    if (!worker) return Promise.resolve(false);
+    const channel = new env.MessageChannel();
+    const response = new Promise((resolve) => {
+      channel.port1.onmessage = (event) => resolve(event.data?.ok === true && event.data.owner === owner && event.data.revision === revision);
+    });
+    try {
+      worker.postMessage({ type: "GNC_DISPATCH_OWNER", owner, revision }, [channel.port2]);
+    } catch (error) {
+      channel.port1.close();
+      return Promise.reject(error);
+    }
+    return bounded(response, 2e3, env).finally(() => channel.port1.close());
+  }
+  function keyBytes(value, env) {
+    const raw = env.atob(value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4));
+    return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+  }
+  var DispatchPushClient = class {
+    constructor(ports) {
+      this.env = ports.env || window;
+      this.scopeFor = ports.scopeFor || dispatchCallScope;
+      this.configuration = ports.configuration || readDispatchPushConfiguration;
+      this.write = ports.write || writeDispatchPushSubscription;
+      this.render = ports.render;
+      this.openCall = ports.openCall || ((id) => this.env.GncAuraDispatch?.open(id));
+      this.scope = null;
+      this.enabled = false;
+      this.flight = null;
+      this.message = "";
+      this.retryAt = 0;
+      this.pendingCall = new URL(this.env.location.href).searchParams.get("dispatchCall") || "";
+      this.sync = this.sync.bind(this);
+      this.receive = this.receive.bind(this);
+      this.dispose = this.dispose.bind(this);
+      for (const type of ["gnc-user-access-change", "bloomscapes-farm-ready", "online", "focus"]) this.env.addEventListener(type, this.sync);
+      this.env.document.addEventListener("visibilitychange", this.sync);
+      this.env.navigator.serviceWorker?.addEventListener("message", this.receive);
+      this.env.addEventListener("pagehide", this.dispose, { once: true });
+      this.releaseLifecycle = this.env.AgMetricLifecycle?.subscribe((event) => {
+        if (["session", "view"].includes(event.type)) this.sync();
+      });
+      this.sync();
+    }
+    supported() {
+      return this.env.isSecureContext && Boolean(this.env.Notification && this.env.PushManager && this.env.navigator.serviceWorker);
+    }
+    current(scope) {
+      return !this.disposed && this.scope?.key === scope.key && scope.current();
+    }
+    wanted(scope) {
+      return this.env.localStorage.getItem(wantedKey(scope)) === "true";
+    }
+    revision(minimum = 0) {
+      const previous = Number(this.env.localStorage.getItem(revisionKey)) || 0;
+      const next = Math.max(previous + 1, Date.now() * 1e3, minimum);
+      if (!Number.isSafeInteger(next)) throw Error("Device settings need attention.");
+      this.env.localStorage.setItem(revisionKey, String(next));
+      return next;
+    }
+    paint() {
+      const model = {
+        visible: Boolean(this.scope),
+        enabled: this.enabled,
+        busy: Boolean(this.flight),
+        message: this.message || "Receive dispatch calls when AgMetric is closed."
+      };
+      const key = JSON.stringify([this.scope?.key, model]);
+      if (key === this.renderKey) return;
+      const previous = this.renderKey;
+      this.renderKey = key;
+      try {
+        this.render(model);
+      } catch (error) {
+        if (this.renderKey === key) this.renderKey = previous;
+        throw error;
+      }
+    }
+    clearOwner() {
+      const worker = this.env.navigator.serviceWorker?.controller;
+      if (!worker) return;
+      try {
+        void ownerMessage(worker, "", this.revision(), this.env).catch(() => {
+          if (!this.disposed) {
+            this.message = "Dispatch alert privacy settings could not update. Please retry.";
+            this.paint();
+          }
+        });
+      } catch {
+        this.message = "Browser storage is unavailable for alerts.";
+      }
+    }
+    sync() {
+      if (this.disposed) return;
+      const next = this.scopeFor();
+      if (next?.key !== this.scope?.key) {
+        this.clearOwner();
+        this.scope = next;
+        this.enabled = false;
+        this.flight = null;
+        this.message = "";
+        this.retryAt = 0;
+      }
+      this.paint();
+      if (!next || this.env.document.hidden) return;
+      void this.resumeCall();
+      if (!this.supported()) {
+        this.message = "Dispatch alerts are unavailable in this browser.";
+        return this.paint();
+      }
+      try {
+        if (this.wanted(next) && this.env.Notification.permission === "granted" && !this.enabled && !this.flight && Date.now() >= this.retryAt) void this.run(next, true, false);
+      } catch {
+        this.message = "Browser storage is unavailable for alerts.";
+        this.paint();
+      }
+    }
+    toggle() {
+      const scope = this.scope;
+      if (!scope || !this.current(scope) || this.flight || !this.supported()) return;
+      return this.run(scope, !this.enabled, true);
+    }
+    run(scope, enabled, interactive) {
+      if (this.flight) return this.flight;
+      const permission = enabled && interactive && this.env.Notification.permission === "default" ? this.env.Notification.requestPermission() : Promise.resolve(this.env.Notification.permission);
+      const work = this.change(scope, enabled, permission).catch((error) => {
+        if (!this.current(scope)) return;
+        this.enabled = false;
+        this.message = error.message || "Dispatch alerts could not be changed.";
+        this.retryAt = Date.now() + 6e4;
+        this.clearOwner();
+      }).finally(() => {
+        if (this.flight === work) this.flight = null;
+        if (this.current(scope)) this.paint();
+      });
+      this.flight = work;
+      this.paint();
+      return work;
+    }
+    async subscription(registration, configuration) {
+      const expected = keyBytes(configuration.publicKey, this.env);
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        const actual = new Uint8Array(existing.options.applicationServerKey || []);
+        if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) {
+          throw Error("Existing browser alerts need to be updated before dispatch alerts can be enabled.");
+        }
+        return existing;
+      }
+      return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: expected });
+    }
+    async save(scope, subscription, enabled, worker) {
+      let revision = this.revision();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!this.current(scope)) return false;
+        if (enabled && !await ownerMessage(worker, scope.owner, revision, this.env)) throw Error("Finish updating AgMetric, then enable alerts again.");
+        const result = await this.write(scope, subscription.toJSON(), revision, enabled);
+        if (!this.current(scope)) return false;
+        if (!result.superseded) return result.enabled;
+        revision = this.revision(result.requiredRevision);
+      }
+      throw Error("Another sign-in changed this device. Please try again.");
+    }
+    async change(scope, enabled, permission) {
+      this.env.localStorage.setItem(wantedKey(scope), String(enabled));
+      if (!enabled) this.clearOwner();
+      if (enabled && await permission !== "granted") throw Error("Allow notifications in browser settings to enable dispatch alerts.");
+      if (!this.current(scope)) return;
+      const registration = await bounded(this.env.navigator.serviceWorker.ready, 6500, this.env);
+      if (!this.current(scope)) return;
+      const configuration = enabled ? await this.configuration(scope) : null;
+      if (!this.current(scope)) return;
+      const subscription = enabled ? await this.subscription(registration, configuration) : await registration.pushManager.getSubscription();
+      if (!this.current(scope)) return;
+      const confirmed = subscription ? await this.save(scope, subscription, enabled, registration.active) : false;
+      if (!this.current(scope)) return;
+      this.enabled = confirmed;
+      this.message = confirmed ? "Dispatch alerts enabled." : "Dispatch alerts disabled.";
+    }
+    receive(event) {
+      if (event.source && event.source !== this.env.navigator.serviceWorker.controller) return;
+      if (event.data?.type === "GNC_OPEN_DISPATCH_CALL" && callId.test(event.data.dispatchCall || "")) {
+        if (event.data.recipient && event.data.recipient !== this.scope?.owner) return;
+        this.pendingCall = event.data.dispatchCall;
+        void this.resumeCall();
+      }
+      if (event.data?.type === "GNC_DISPATCH_CAPTURE_RELEASED") void this.resumeCall();
+      if (event.data?.type === "GNC_RESUBSCRIBE_PUSH") {
+        this.enabled = false;
+        this.retryAt = 0;
+        this.sync();
+      }
+    }
+    async resumeCall() {
+      const scope = this.scope, id = this.pendingCall;
+      if (!scope || !this.current(scope) || !callId.test(id) || this.env.document.hidden || this.env.isCameraCaptureProtected?.()) return;
+      if (this.resuming?.id === id && this.resuming.key === scope.key) return;
+      const task = { id, key: scope.key };
+      this.resuming = task;
+      try {
+        const receipt = await this.openCall(id);
+        if (!receipt || !this.current(scope) || this.resuming !== task || this.pendingCall !== id || this.env.isCameraCaptureProtected?.()) return;
+        this.pendingCall = "";
+        const url = new URL(this.env.location.href);
+        if (url.searchParams.get("dispatchCall") === id) {
+          url.searchParams.delete("dispatchCall");
+          this.env.history.replaceState(this.env.history.state, "", url.href);
+        }
+      } catch {
+        if (this.current(scope)) this.message = "Your dispatch call could not open. Please try again.";
+      } finally {
+        if (this.resuming === task) this.resuming = null;
+      }
+    }
+    dispose() {
+      this.disposed = true;
+      for (const type of ["gnc-user-access-change", "bloomscapes-farm-ready", "online", "focus"]) this.env.removeEventListener(type, this.sync);
+      this.env.document.removeEventListener("visibilitychange", this.sync);
+      this.env.navigator.serviceWorker?.removeEventListener("message", this.receive);
+      this.releaseLifecycle?.();
+    }
+  };
+  function createDispatchPushClient(ports) {
+    return new DispatchPushClient(ports);
+  }
+
   // src/ui/menu-drawer-layout.js
   function mountMenuDrawerLayout(doc) {
+    mountDispatchAlertsToggle(doc);
     const status = doc.getElementById("drawer-device-status");
     const utilities = doc.getElementById("drawer-quick-actions");
     const details = doc.getElementById("dashboard-sync-accordion");
@@ -176,10 +492,375 @@
     status.append(details);
     utilities.before(status);
   }
+  function mountDispatchAlertsToggle(doc) {
+    const footer = doc.getElementById("drawer-footer");
+    if (!footer || doc.getElementById("menu-dispatch-alerts")) return;
+    const wrapper = doc.createElement("div"), button = doc.createElement("button"), status = doc.createElement("p");
+    button.id = "menu-dispatch-alerts";
+    button.type = "button";
+    button.setAttribute("role", "switch");
+    button.style.cssText = "width:100%;min-height:44px;border:1px solid #84ad91;border-radius:12px;padding:8px;background:var(--bg-surface-muted,#123526);color:var(--text-primary,#f1faf4)";
+    status.style.cssText = "font-size:.75rem;margin:3px 0 8px;line-height:1.2;overflow-wrap:anywhere";
+    status.setAttribute("role", "status");
+    wrapper.append(button, status);
+    footer.prepend(wrapper);
+    const client = createDispatchPushClient({ env: doc.defaultView, render: (model) => {
+      wrapper.hidden = !model.visible;
+      wrapper.style.display = model.visible ? "block" : "none";
+      button.textContent = model.enabled ? "Disable Dispatch Alerts" : "Enable Dispatch Alerts";
+      button.disabled = model.busy;
+      button.setAttribute("aria-checked", String(model.enabled));
+      status.textContent = model.message;
+    } });
+    button.onclick = () => {
+      void client.toggle();
+    };
+  }
+
+  // src/services/aura-dispatch-call-service.js
+  var DispatchCallService = class {
+    constructor(ports) {
+      Object.assign(this, ports);
+      this.visible = ports.visible || (() => !document.hidden);
+      this.scope = null;
+      this.release = null;
+      this.reading = null;
+      this.readAbort = null;
+      this.revision = 0;
+      this.intent = null;
+      this.identityKey = "";
+      this.error = "";
+      this.calls = [];
+      this.pending = null;
+      this.disposed = false;
+      this.answer = this.answer.bind(this);
+      this.close = this.close.bind(this);
+    }
+    current(owner) {
+      return !this.disposed && this.scope === owner && owner.current();
+    }
+    paint(announce = false) {
+      const call = this.visible() && this.scope ? this.calls.find((row) => row.id === this.intent) || this.calls.find((row) => row.status === "ringing") : null;
+      const idle = !call && !this.pending && !this.error;
+      if (idle && this.idlePainted) return;
+      const previous = this.idlePainted;
+      this.idlePainted = idle;
+      try {
+        this.render({ call: call || null, busy: Boolean(this.pending), error: this.error, announce, respond: this.answer, close: this.close });
+      } catch (error) {
+        this.idlePainted = previous;
+        throw error;
+      }
+    }
+    pause(clearIntent = false) {
+      this.release?.();
+      this.release = null;
+      this.readAbort?.abort();
+      this.readAbort = null;
+      this.reading = null;
+      this.scope = null;
+      this.calls = [];
+      this.error = "";
+      this.pending = null;
+      this.revision++;
+      if (clearIntent) this.intent = null;
+      this.paint();
+    }
+    async refresh() {
+      const owner = this.scope;
+      if (!owner || !this.current(owner) || !this.visible()) return;
+      if (this.reading) return this.reading;
+      const controller = new AbortController(), version = this.revision;
+      this.readAbort = controller;
+      const work = this.read(owner, this.intent, controller.signal).then((rows) => {
+        if (!this.current(owner) || this.revision !== version || controller.signal.aborted) return;
+        this.calls = rows;
+        if (this.intent && !rows.some((row) => row.id === this.intent)) this.intent = null;
+        this.error = "";
+        this.paint();
+      }).catch((failure) => {
+        if (!this.current(owner) || controller.signal.aborted || this.revision !== version) return;
+        this.error = failure.message || "Dispatch calls could not refresh.";
+        this.paint();
+      }).finally(() => {
+        if (this.reading === work) this.reading = null;
+        if (this.readAbort === controller) this.readAbort = null;
+      });
+      this.reading = work;
+      return work;
+    }
+    sync() {
+      if (this.disposed) return;
+      const next = this.scopeFor();
+      const changed = Boolean(this.identityKey && this.identityKey !== next?.key);
+      if (changed) this.intent = null;
+      this.identityKey = next?.key || "";
+      if (!next || !this.visible()) return this.pause(!next || changed);
+      if (this.scope?.key === next.key && this.release) return this.paint();
+      this.pause(changed);
+      this.scope = next;
+      this.release = this.watch(() => {
+        void this.refresh();
+      });
+      void this.refresh();
+    }
+    async answer(id, response) {
+      if (this.pending) return this.pending;
+      const owner = this.scope;
+      if (!owner || !this.current(owner) || !this.calls.some((row) => row.id === id)) return;
+      this.readAbort?.abort();
+      this.revision++;
+      this.error = "";
+      const work = this.respond(owner, id, response, new AbortController().signal).then((row) => {
+        if (!this.current(owner)) return;
+        this.calls = this.calls.filter((call) => call.id !== id);
+        if (row.status === "answered") {
+          this.calls.unshift(row);
+          this.intent = id;
+        } else if (this.intent === id) this.intent = null;
+        this.pending = null;
+        this.paint(row.status === "answered" && this.visible());
+      }).catch((failure) => {
+        if (!this.current(owner)) return;
+        this.error = failure.message || "Your response was not confirmed.";
+      }).finally(() => {
+        if (this.pending === work) this.pending = null;
+        if (this.current(owner)) this.paint();
+      });
+      this.pending = work;
+      this.paint();
+      return work;
+    }
+    close() {
+      if (this.pending) return;
+      const call = this.calls.find((row) => row.id === this.intent) || this.calls.find((row) => row.status === "ringing");
+      if (call?.status === "ringing") return this.answer(call.id, "declined");
+      this.calls = this.calls.filter((row) => row.id !== call?.id);
+      this.intent = null;
+      this.paint();
+      void this.refresh();
+    }
+    open(id) {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      const next = this.scopeFor();
+      if (this.identityKey && this.identityKey !== next?.key) this.pause(true);
+      this.identityKey = next?.key || "";
+      this.intent = id;
+      this.readAbort?.abort();
+      this.reading = null;
+      this.revision++;
+      if (this.scope) return this.refresh().then(() => this.calls.find((row) => row.id === id) || null);
+      this.sync();
+      return Promise.resolve(null);
+    }
+    dispose() {
+      this.pause(true);
+      this.disposed = true;
+    }
+  };
+  function createAuraDispatchCallService(ports) {
+    return new DispatchCallService(ports);
+  }
+
+  // src/ui/aura-dispatch-call-modal.js
+  function element(tag, text = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+  var DispatchCallModal = class {
+    constructor() {
+      this.root = element("dialog");
+      this.root.id = "aura-dispatch-call-modal";
+      this.root.setAttribute("aria-labelledby", "aura-dispatch-call-title");
+      this.root.style.cssText = "box-sizing:border-box;width:min(94vw,30rem);max-height:calc(100dvh - 48px);overflow:auto;border:1px solid #84ad91;border-radius:20px;padding:20px;background:#102b1d;color:#f1faf4;overflow-wrap:anywhere";
+      this.title = element("h2", "Incoming dispatch call");
+      this.title.id = "aura-dispatch-call-title";
+      this.briefing = element("p");
+      this.route = element("ol");
+      this.status = element("p");
+      this.status.setAttribute("role", "status");
+      this.answer = this.button("Answer", () => {
+        const call = this.model?.call;
+        if (call && !this.model.busy) return this.model.respond(call.id, "answered");
+      });
+      this.back = this.button("Decline", () => this.model.close());
+      this.back.dataset.secondaryBack = "";
+      this.play = this.button("Play briefing", () => this.speak());
+      this.link = element("a", "Open Order Pulling route");
+      this.link.href = "#view-shipping";
+      this.link.style.cssText = "display:block;margin-top:12px;color:#b9f8d2;text-decoration:underline";
+      this.link.onclick = (event) => this.openRoute(event);
+      this.root.append(this.title, this.briefing, this.route, this.answer, this.back, this.play, this.link, this.status);
+      this.root.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        this.model?.close();
+      });
+      document.body.append(this.root);
+    }
+    button(label, command) {
+      const node = element("button", label);
+      node.type = "button";
+      node.style.cssText = "min-height:44px;padding:10px 14px;margin:4px;border:1px solid #84ad91;border-radius:12px;background:#274c3e;color:#f1faf4";
+      node.onclick = () => {
+        void command();
+      };
+      return node;
+    }
+    update(model) {
+      const previous = this.model?.call;
+      this.model = model;
+      if (!model.call || globalThis.isCameraCaptureProtected?.()) return this.hide();
+      const call = model.call, ringing = call.status === "ringing";
+      if (!ringing && call.status !== "answered") return this.hide();
+      if (previous?.id !== call.id || previous?.status !== call.status) this.stopAudio();
+      this.title.textContent = ringing ? "Incoming dispatch call" : "Order Pulling briefing";
+      this.briefing.textContent = call.briefing;
+      this.route.replaceChildren(...call.route.map((stop) => element(
+        "li",
+        [stop.location, stop.dock && "Dock " + stop.dock, stop.quantity && "Qty " + stop.quantity].filter(Boolean).join(" \xB7 ")
+      )));
+      this.answer.hidden = !ringing;
+      this.answer.disabled = model.busy;
+      this.back.textContent = ringing ? "Decline" : "Close";
+      this.back.disabled = model.busy;
+      this.play.hidden = ringing;
+      this.play.disabled = model.busy;
+      this.link.hidden = ringing || model.busy;
+      this.status.textContent = model.error || (model.busy ? "Confirming your response\u2026" : "");
+      if (!this.root.open) this.root.showModal();
+      if (ringing && previous?.id !== call.id) this.ring();
+      if (model.announce) this.speak();
+      globalThis.updateGlobalBackButton?.();
+    }
+    claimAudio(interactive = false) {
+      if (interactive) globalThis.stopLeafVoiceActivity?.(true);
+      globalThis.syncLeafAuraAudioOwnership?.();
+      this.releaseAudio = window.GncAuraAudio?.claim("dispatch:" + this.model.call.id);
+    }
+    ring() {
+      if (/Listening|Speaking|Searching/.test(globalThis.getLeafAssistantStatusText?.() || "")) return;
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      this.claimAudio();
+      try {
+        const audio = new Audio(), oscillator = audio.createOscillator(), gain = audio.createGain();
+        this.audio = audio;
+        oscillator.frequency.value = 440;
+        gain.gain.value = 0;
+        for (let pulse = 0; pulse < 12; pulse++) {
+          const time = audio.currentTime + pulse * 0.8;
+          gain.gain.setValueAtTime(0, time);
+          gain.gain.linearRampToValueAtTime(0.045, time + 0.03);
+          gain.gain.setValueAtTime(0.045, time + 0.2);
+          gain.gain.linearRampToValueAtTime(0, time + 0.25);
+        }
+        oscillator.connect(gain).connect(audio.destination);
+        oscillator.onended = () => {
+          if (this.audio === audio) this.stopAudio();
+        };
+        oscillator.start();
+        oscillator.stop(audio.currentTime + 10);
+        this.ringTimer = setTimeout(() => {
+          if (this.audio === audio) this.stopAudio();
+        }, 1e4);
+        void audio.resume().catch(() => this.audioUnavailable());
+      } catch {
+        this.stopAudio();
+        this.audioUnavailable();
+      }
+    }
+    audioUnavailable() {
+      if (this.root.open) this.status.textContent = "Audio unavailable. You can still answer and read the route.";
+    }
+    speak() {
+      if (this.model?.call?.status !== "answered" || document.hidden) return;
+      this.stopAudio();
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return this.audioUnavailable();
+      this.claimAudio(true);
+      const speech = new SpeechSynthesisUtterance(this.model.call.briefing);
+      this.speech = speech;
+      speech.onend = () => {
+        if (this.speech === speech) this.stopAudio();
+      };
+      speech.onerror = () => {
+        if (this.speech === speech) {
+          this.stopAudio();
+          this.audioUnavailable();
+        }
+      };
+      this.speechTimer = setTimeout(() => {
+        if (this.speech === speech) this.stopAudio();
+      }, 12e4);
+      window.speechSynthesis.speak(speech);
+    }
+    stopAudio() {
+      clearTimeout(this.ringTimer);
+      clearTimeout(this.speechTimer);
+      const audio = this.audio;
+      this.audio = null;
+      if (audio && audio.state !== "closed") void audio.close().catch(() => this.audioUnavailable());
+      if (this.speech) {
+        this.speech = null;
+        window.speechSynthesis?.cancel();
+      }
+      this.releaseAudio?.();
+      this.releaseAudio = null;
+    }
+    hide() {
+      this.stopAudio();
+      this.briefing.textContent = "";
+      this.route.replaceChildren();
+      this.status.textContent = "";
+      if (this.root.open) this.root.close();
+      globalThis.updateGlobalBackButton?.();
+    }
+    openRoute(event) {
+      event.preventDefault();
+      if (this.model.busy || this.model.call?.status !== "answered" || !canAccessView("shipping")) return;
+      this.model.close();
+      switchView("shipping");
+    }
+    dispose() {
+      this.hide();
+      this.root.remove();
+    }
+  };
+  function createDispatchCallModal() {
+    return new DispatchCallModal();
+  }
+  function mountDispatchCalls() {
+    if (!document.documentElement.hasAttribute("data-agmetric-shadow") || window.GncAuraDispatch) return;
+    const modal = createDispatchCallModal();
+    const service = createAuraDispatchCallService({
+      scopeFor: dispatchCallScope,
+      read: readDispatchCalls,
+      respond: respondDispatchCall,
+      watch: watchDispatchCalls,
+      render: (model) => modal.update(model)
+    });
+    window.GncAuraDispatch = service;
+    const sync = () => service.sync();
+    for (const event of ["gnc-user-access-change", "bloomscapes-farm-ready", "online", "focus"]) window.addEventListener(event, sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("bloomscapes-farm-changing", () => service.pause(true));
+    window.AgMetricLifecycle?.subscribe((event) => {
+      if (event.type === "session") sync();
+    });
+    window.addEventListener("pagehide", () => {
+      service.dispose();
+      modal.dispose();
+    }, { once: true });
+    service.sync();
+  }
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountDispatchCalls, { once: true });
+    else mountDispatchCalls();
+  }
 
   // src/ui/agmetric-home-grid.js
-  function setDimension(element, name, value) {
-    if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+  function setDimension(element2, name, value) {
+    if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
   }
   function layout(home, grid, nav) {
     if (!grid.getClientRects().length) return;
@@ -217,8 +898,8 @@
     const visibility = new MutationObserver(schedule);
     visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count", "hidden"], childList: true, subtree: true });
     const resize = new ResizeObserver(schedule);
-    for (const element of [grid, nav, document.getElementById("app-top-chrome")]) {
-      if (element) resize.observe(element);
+    for (const element2 of [grid, nav, document.getElementById("app-top-chrome")]) {
+      if (element2) resize.observe(element2);
     }
     window.addEventListener("resize", schedule, { passive: true });
     schedule();
@@ -245,7 +926,7 @@
     const style = [
       "html[data-boot-mode=authenticated].agdata-authenticated-boot,html[data-boot-mode=authenticated].agdata-authenticated-boot body{background:#081c12!important}",
       "html[data-boot-mode=authenticated].agdata-authenticated-boot #view-login{display:none!important}",
-      "html[data-agmetric-shadow] body:not([data-agmetric-nav-ready]) #bottom-nav,html[data-agmetric-shadow] #home-dashboard-grid:not([data-agmetric-home-ready]){visibility:hidden}"
+      "html[data-agmetric-shadow] body:not([data-agmetric-nav-ready]) :is(#bottom-nav,#global-header-inline-back),html[data-agmetric-shadow] #home-dashboard-grid:not([data-agmetric-home-ready]){visibility:hidden}"
     ].join("\n");
     const head = "<head>\n<script data-agmetric-boot-curtain>(" + markAgMetricBootMode.toString() + ")();<\/script>\n<style>" + style + "</style>";
     return html.replace(marker, "<script>guardRememberedSessionBeforePaint();<\/script>").replace("<head>", head);

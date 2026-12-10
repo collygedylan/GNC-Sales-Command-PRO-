@@ -35,6 +35,10 @@ function handleBloomscapesShellPush(event) {
         try {data=event.data.json();}
         catch {data={title:'Ag Data Message',body:event.data.text()};}
     }
+    if(data.type==='aura_dispatch_call') {
+        event.waitUntil(showDispatchNotice(data));
+        return;
+    }
     const assigned=data.homeTab==='assigned-items-export';
     const title=data.type==='bloomscapes_radio' ? '📻 Walkie: '+String(data.sender || data.title || 'Team').replace(/^📻\s*/, '').split(' · ')[0]
         : assigned?'New Unassigned Item Code(s)':data.title || 'Ag Data Message';
@@ -54,6 +58,7 @@ function postShellNotice(client,payload,action) {
 }
 async function openShellNotice(event) {
     const payload=event.notification.data || {};
+    if(payload.type==='aura_dispatch_call')return openDispatchNotice(payload);
     await retainSuspendNoticeAction(event,payload);
     const windows=await clients.matchAll({type:'window',includeUncontrolled:true});
     const client=windows.find(candidate=>isProductionShellUrl(candidate.url) && 'focus' in candidate);
@@ -78,3 +83,85 @@ function handleBloomscapesShellNotificationClick(event) {
 }
 self.addEventListener('push',handleBloomscapesShellPush);
 self.addEventListener('notificationclick',handleBloomscapesShellNotificationClick);
+
+const dispatchUuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const dispatchOwnerCache='gnc-dispatch-owner-v1';
+const dispatchOwnerUrl=new URL('./__dispatch_owner',self.registration.scope).href;
+let dispatchOwnerWrites=Promise.resolve();
+
+async function readDispatchOwner() {
+    const cache=await caches.open(dispatchOwnerCache);
+    const response=await cache.match(dispatchOwnerUrl);
+    return response ? response.json() : {owner:'',revision:0};
+}
+
+async function writeDispatchOwner(event) {
+    const {owner,revision}=event.data;
+    const client=await clients.get(event.source.id);
+    if(!client || !isProductionShellUrl(client.url))return {ok:false};
+    const previous=await readDispatchOwner();
+    if(revision<previous.revision)return {ok:false};
+    if(revision===previous.revision)return {ok:owner===previous.owner,owner:previous.owner,revision};
+    const cache=await caches.open(dispatchOwnerCache);
+    await cache.put(dispatchOwnerUrl,new Response(JSON.stringify({owner,revision})));
+    return {ok:true,owner,revision};
+}
+
+function handleDispatchOwnerMessage(event) {
+    const data=event.data || {};
+    if(data.type!=='GNC_DISPATCH_OWNER' || !event.source?.id || !event.ports?.[0])return;
+    if((data.owner!=='' && !dispatchUuid.test(data.owner || '')) || !Number.isSafeInteger(data.revision) || data.revision<1)return;
+    const work=dispatchOwnerWrites.then(()=>writeDispatchOwner(event));
+    dispatchOwnerWrites=work.then(()=>undefined,()=>undefined);
+    event.waitUntil(work.then(result=>event.ports[0].postMessage(result),()=>event.ports[0].postMessage({ok:false})));
+}
+
+async function ownsDispatchNotice(data) {
+    if(!dispatchUuid.test(data.dispatchCall || '') || !dispatchUuid.test(data.recipient || '') || data.farm!=='10-PH')return false;
+    await dispatchOwnerWrites;
+    return (await readDispatchOwner()).owner===data.recipient;
+}
+
+async function showDispatchNotice(data) {
+    if(!await ownsDispatchNotice(data))return;
+    const icon=new URL('./assets/branding/ag-data-solutions-icon-v2026080925-192.png',self.registration.scope).href;
+    return self.registration.showNotification('New dispatch call',{
+        body:'Open AgMetric to review your dispatch call.',icon,badge:icon,tag:'dispatch-'+data.dispatchCall,
+        data:{type:'aura_dispatch_call',dispatchCall:data.dispatchCall,recipient:data.recipient,farm:'10-PH'},
+        requireInteraction:true,renotify:false
+    });
+}
+
+function postDispatchNotice(client,data) {
+    client.postMessage({type:'GNC_OPEN_DISPATCH_CALL',dispatchCall:data.dispatchCall,recipient:data.recipient});
+}
+
+async function openDispatchNotice(data) {
+    if(!await ownsDispatchNotice(data))return;
+    const windows=await clients.matchAll({type:'window',includeUncontrolled:true});
+    const roots=windows.filter(client=>isProductionShellUrl(client.url));
+    const client=roots.find(candidate=>!cameraCaptureBlocked(candidate.id));
+    if(client) {
+        postDispatchNotice(client,data);
+        return client.focus();
+    }
+    if(roots.length) {
+        for(const candidate of roots)postDispatchNotice(candidate,data);
+        return;
+    }
+    const target=new URL(APP_SHELL_URL,self.registration.scope);
+    target.searchParams.set('dispatchCall',data.dispatchCall);
+    return clients.openWindow?.(target.href);
+}
+
+async function releaseDispatchCapture(event) {
+    const client=await clients.get(event.source.id);
+    if(client && isProductionShellUrl(client.url))client.postMessage({type:'GNC_DISPATCH_CAPTURE_RELEASED'});
+}
+
+self.addEventListener('message',handleDispatchOwnerMessage);
+self.addEventListener('message',event=>{
+    if(event.data?.type==='CAMERA_CAPTURE_STATE' && event.data.active===false && event.source?.id) {
+        event.waitUntil(releaseDispatchCapture(event));
+    }
+});
