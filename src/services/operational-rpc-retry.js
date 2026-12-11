@@ -3,6 +3,9 @@ import {reportTerminalWatchdogFailure} from './watchdog-failure-correlation.js';
 /** @param {string} name RPC name. @param {object} body RPC arguments. @returns {boolean} Whether replay is safe. */
 export function operationalRpcIsReplaySafe(name, body = {}) {
     if (operationalRpcIsRead(name)) return true;
+    if (name === 'queue_plant_health_photo_v2') {
+        return ['p_farm','p_uid','p_url'].every(key => typeof body[key] === 'string' && body[key].trim());
+    }
     if (name === 'gnc_dock_pipeline') return ['meta','list'].includes(body.p_action);
     if (name === 'unlock_drive_evidence_v1') return !!body.p_master_uid;
     if (name === 'save_drive_evidence_v3') return !!body.p_idempotency_key;

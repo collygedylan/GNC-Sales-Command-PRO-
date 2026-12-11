@@ -86,21 +86,29 @@
     async function refresh(force = false) {
         if (!username() || root.document?.hidden === true) return null;
         if (inflight) return inflight;
-        if (!force && currentState() && Date.now() < retryNotBefore) return currentState();
+        if (!force && Date.now() < retryNotBefore) return currentState();
         const token = generation, user = username();
         retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS;
         inflight = call('get').then(value => {
             if (token === generation && user === username()) { adopt(value); refreshFailures = 0; }
             return value;
         }).catch(error => {
-            if (token === generation && user === username()) {
-                refreshFailures = Math.min(refreshFailures + 1, 3);
-                retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS * 2 ** (refreshFailures - 1);
-            }
+            if (token !== generation || user !== username()) return null;
+            refreshFailures = Math.min(refreshFailures + 1, 3);
+            retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS * 2 ** (refreshFailures - 1);
+            if (!force && transientNavigationRead(error)) return currentState();
             throw error;
         })
             .finally(() => { if (token === generation) inflight = null; });
         return inflight;
+    }
+    function transientNavigationRead(error) {
+        const status = Number(error?.status || 0);
+        return [500,502,503,504,546].includes(status) || status === 0 && (
+            ['TRANSPORT_TIMEOUT','NETWORK_ERROR'].includes(error?.code)
+            || /^(TimeoutError|NetworkError)$/.test(error?.name || '')
+            || /failed to fetch|networkerror|load failed/i.test(error?.message || '')
+        );
     }
     function reset() {
         generation++; state = null; inflight = null; confirmedFooter = null; refreshFailures = 0; retryNotBefore = 0;

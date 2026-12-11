@@ -190,7 +190,8 @@ function describeWatchdogRequest(input, init = {}) {
     const url = new URL(String(input?.url || input), globalThis.location?.href || 'https://agmetricapp.com/');
     const rpcName = url.pathname.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)$/i)?.[1] || '';
     const tableName = rpcName ? '' : url.pathname.match(/\/rest\/v1\/([a-z0-9_]+)$/i)?.[1] || '';
-    let action = '';
+    let action = url.pathname === '/auth/v1/token'
+        ? (url.searchParams.get('grant_type') === 'refresh_token' ? 'auth_token_refresh' : 'auth_token') : '';
     if (typeof init.body === 'string' && url.pathname.endsWith('/functions/v1/prod-app-api')) {
         try { action = JSON.parse(init.body)?.action || ''; }
         catch { action = 'invalid_json'; }

@@ -47,7 +47,12 @@ async function runPlantHealthPhotoJob(job) {
     const {client,owner} = await requireBloomscapesSession();
     await requireBloomscapesOwner(owner);
     if (!plantHealthScopeMatches(job)) return;
-    bloomscapesData(await client.rpc('queue_plant_health_photo_v2',{p_farm:job.farm,p_uid:job.uid,p_url:job.url}));
+    const args = {p_farm:job.farm,p_uid:job.uid,p_url:job.url};
+    if (getApplicationDisplayName() === 'AgMetric') {
+        await supabaseRpc('queue_plant_health_photo_v2',args,{timeoutMs:10000});
+        return;
+    }
+    bloomscapesData(await client.rpc('queue_plant_health_photo_v2',args));
 }
 
 /** Read a page of flagged diagnostics.

@@ -1,8 +1,10 @@
 /** @param {Function} array @returns {object} Account directory adapter. */
 function buildOperationalDirectorySideBinding(array) {
     return {
-    stage: async () => {
-        const rows = array(await supabaseFetch('ph_app_users', 'GET', null, 'select=*&order=username.asc'), 'App user directory');
+    enabled: (context) => typeof usesScopedProductionSoc !== 'function' || !usesScopedProductionSoc()
+        || (context.view || getCurrentVisibleViewId()) !== 'home',
+    stage: async ({signal} = {}) => {
+        const rows = array(await supabaseFetch('ph_app_users', 'GET', null, 'select=*&order=username.asc', {signal}), 'App user directory');
         const sort = (values) => values.sort((a, b) => String(a.display || a.username || a).localeCompare(String(b.display || b.username || b), undefined, { sensitivity: 'base' }));
         const evalLabels = new Map();
         rows.forEach((row) => {

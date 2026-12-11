@@ -1,3 +1,10 @@
+const watchdogOwnedSurfaces = '#runtime-watchdog-events,#runtime-watchdog-header-badge,[aria-label="Watchdog Monitor"],[data-watchdog-owned]';
+
+function isWatchdogOwnedSurface(node) {
+    const element = node?.nodeType === 3 ? node.parentElement : node;
+    return Boolean(element?.closest?.(watchdogOwnedSurfaces));
+}
+
 /**
  * @param {object} env
  * @param {Function} inspect
@@ -62,7 +69,7 @@ function createWatchdogBannerInspector(selector,visible,report,owner) {
             seen.delete(node);
             return;
         }
-        if (node.hasAttribute?.('data-watchdog-observed') || node.closest?.('#runtime-watchdog-events,#runtime-watchdog-header-badge')) return;
+        if (node.hasAttribute?.('data-watchdog-observed') || isWatchdogOwnedSurface(node)) return;
         const value=String(node.textContent || '').trim().slice(0,1024);
         if (!value || (node.getClientRects && !node.getClientRects().length)) return;
         const content=node.firstChild || node, account=owner(), previous=seen.get(node);
@@ -93,8 +100,9 @@ function installWatchdogSurfaceObserver(doc,Observer,view,enabled,selector,inspe
     const observer=new Observer(records=>{
         if (!enabled()) return;
         refresh(records.some(entry=>entry.type==='childList' && entry.target!==active && entry.target.contains?.(active)));
-        for (const entry of records) inspectWatchdogMutation(entry,selector,inspect);
-        schedule();
+        const operational = records.filter(entry => !isWatchdogOwnedSurface(entry.target));
+        for (const entry of operational) inspectWatchdogMutation(entry,selector,inspect);
+        if (operational.length) schedule();
     });
     if (doc.body) observer.observe(doc.body,{attributes:true,childList:true,attributeFilter:['data-current-view']});
     doc.addEventListener?.('DOMContentLoaded',refresh,{once:true});

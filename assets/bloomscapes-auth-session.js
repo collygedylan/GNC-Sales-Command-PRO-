@@ -130,10 +130,14 @@ function reuseNativeBridgeReceipt(record, token, subject) {
 async function recoverRejectedNativeAuthorization(rejected, current, readHeaders = getNativeAuthRequestHeaders,
     readPassive = getPassiveNativeAuthRequestHeaders) {
     if (!current()) return null;
+    const replacement = headers => headers?.Authorization && headers.Authorization !== rejected;
     const passive = readPassive();
-    const fresh = passive?.Authorization && passive.Authorization !== rejected
-        ? passive : await refreshRejectedAuthorization(rejected, () => current() ? readHeaders(true) : null);
-    return current() && fresh?.Authorization && fresh.Authorization !== rejected ? fresh : null;
+    if (replacement(passive)) return passive;
+    const fresh = await refreshRejectedAuthorization(rejected, () => current() ? readHeaders(true) : null);
+    if (!current()) return null;
+    if (replacement(fresh)) return fresh;
+    const rotated = readPassive();
+    return replacement(rotated) ? rotated : null;
 }
 
 let pendingEmployeeSetup = null;

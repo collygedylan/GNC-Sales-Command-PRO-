@@ -369,12 +369,13 @@ function scheduleBloomscapesWarmAssignments(snapshot) {
 /** @param {string} farm @param {AbortSignal|null} visit @param {Function} current @returns {Promise<void>} */
 async function refreshBloomscapesWarmFarm(farm,visit=null,current=()=>farm===getBloomscapesFarm()) {
     const selection = bloomscapesFarmState.selectionToken;
-    const isCurrent = () => !visit?.aborted && selection===bloomscapesFarmState.selectionToken && current();
+    const signal = visit ?? globalThis.BloomscapesBatteryGovernor?.signal();
+    const isCurrent = () => !signal?.aborted && !globalThis.document?.hidden && selection===bloomscapesFarmState.selectionToken && current();
     if (!isCurrent()) return;
     const cache = getBloomscapesFarmCache();
     const previous = cache.snapshots.get(farm);
     try {
-        const snapshot = await ensureBloomscapesWarmFarm(farm,true,0,false,visit);
+        const snapshot = await ensureBloomscapesWarmFarm(farm,true,0,false,signal);
         const publish = () => {
             if (!isCurrent() || bloomscapesFarmState.busy || snapshot===previous || snapshot.active
                 || getBloomscapesFarmCache().snapshots.get(farm)!==snapshot) return false;
@@ -385,7 +386,9 @@ async function refreshBloomscapesWarmFarm(farm,visit=null,current=()=>farm===get
         if (typeof preferAtomicFarmSwitch === 'function' && preferAtomicFarmSwitch()) await commitFarmFrame(publish);
         else publish();
     } catch(error) {
-        if (isCurrent() && !isObsoleteBloomscapesPreparation(cache,error)) globalThis.reportHandledRuntimeIssue?.('farm_refresh',error.code || 'FARM_REFRESH_FAILED');
+        if (isCurrent() && !isObsoleteBloomscapesPreparation(cache,error)) {
+            globalThis.reportHandledRuntimeIssue?.('farm_refresh',error.code || 'FARM_REFRESH_FAILED',{error});
+        }
     }
 }
 
