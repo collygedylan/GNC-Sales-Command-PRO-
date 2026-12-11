@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "1682465ed3bb3ca3103a34ac279f3b18df33ef3e",
-  "rollbackMainCommit": "8611e835da2b5ad86a234debef1d93eed956a978",
-  "liveBaseCommit": "afad8770d33cd84c68347964ffe1e223a4e34e1d",
-  "version": "3.1.147",
-  "pagesTree": "d65cde34427b43945cf828a56a634616bc99dffd",
-  "sealSha256": "e08c52f63fe2aa68a637d23022eb39e033e00804b304451030ab9adb56dfdc42",
-  "release": "AgMetric v3.1.147",
+  "engineSourceCommit": "ffd1f3e482c68d225e942792aeabb4b30c8c515e",
+  "rollbackMainCommit": "d9aeb46f16feebede4b3cf995c210b83634c6f5b",
+  "liveBaseCommit": "8c41f5b529259a33659e6b0d41abf5e557f23f82",
+  "version": "3.1.148",
+  "pagesTree": "59e24e3e0cd2aba8a990f58a3c571d3995832b12",
+  "sealSha256": "e440ee1d9386d54b3e43fcacc8ceff82b83af090f3708e7293c9a17d7d85bd62",
+  "release": "AgMetric v3.1.148",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -69,7 +69,7 @@
     "version": "20261210190618",
     "invariant": 1073
   },
-  "qualificationCommit": "1682465ed3bb3ca3103a34ac279f3b18df33ef3e",
+  "qualificationCommit": "ffd1f3e482c68d225e942792aeabb4b30c8c515e",
   "mondayCutover": {
     "name": "agmetric_v31141_tagging_block_walks_cutover",
     "version": "20261211014713",
@@ -83,5 +83,13 @@
     "name": "agmetric_v31145_identity_normalization_and_access_flags",
     "version": "20261211131935",
     "sourceCommit": "c97019b4378581e6237325fecc2e6696a867d9ad"
+  },
+  "watchdogReviewMigration": {
+    "name": "watchdog_review_receipts",
+    "version": "20261211201132"
+  },
+  "requestQueueRemovalMigration": {
+    "name": "production_request_queue_remove_and_watchdog_bulk",
+    "version": "20261211201133"
   }
 }
