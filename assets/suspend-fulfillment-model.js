@@ -1,23 +1,28 @@
 
+/** @param {object} row Canonical row or alias projection. @param {string} key Field name. @returns {string} Display value. */
 function suspendField(row,key) {
     return String(canonicalInventoryValue(row,key.toUpperCase()) ?? '').trim();
 }
 
+/** @param {object} row Suspend or order row. @returns {string} Original physical line key. */
 function suspendOrderOrigin(row) {
     return suspendField(row,'orig_line_key') || suspendField(row,'suspend_origin_uid') || getDockSuspendDcRequestSourceUid(row);
 }
 
+/** @param {object} row Suspend or order row. @returns {string} Exact allocation group key. */
 function suspendOrderGroup(row) {
     return JSON.stringify([suspendOrderOrigin(row), normalizeDockViewDockKey(suspendField(row,'dock_num') || suspendField(row,'dock')),
         normalizeDockViewStopKey(getDockStopOrDropValue(row)), suspendField(row,'customername').toUpperCase(),
         suspendField(row,'consigneename').toUpperCase(), suspendField(row,'salesrepname').toUpperCase()]);
 }
 
+/** @param {object} row Suspend or order row. @returns {number} Ordered whole quantity, or zero when unknown. */
 function suspendOrderQuantity(row) {
     const quantity = parseAppNumber(suspendField(row,'suspend_order_quantity') || getDockOrderedQtyDisplay(row));
     return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 0;
 }
 
+/** @param {object} row Inventory row or candidate. @returns {object} Physical item, location and lot. */
 function suspendPhysicalChoice(row) {
     return {itemcode:suspendField(row,'itemcode'),locationcode:suspendField(row,'locationcode'),lotcode:suspendField(row,'lotcode'),
         description:suspendField(row,'description') || suspendField(row,'commonname')};
@@ -28,7 +33,9 @@ function sameSuspendChoice(left,right) {
         suspendField(left,key).toUpperCase() === suspendField(right,key).toUpperCase());
 }
 
-function suspendAllocationValid(allocations, quantity, mode) {
+/** @param {object[]} allocations Exact physical quantities. @param {number} quantity Original order quantity.
+ * @param {string} mode Full or split selection. @param {boolean} allowShort Explicit short path. @returns {boolean} Valid allocation. */
+function suspendAllocationValid(allocations, quantity, mode, allowShort = false) {
     if (!quantity || !allocations.length || (mode==='full' ? allocations.length!==1 : allocations.length<2)) return false;
     const sources = new Set(), physical = new Set();
     for (const entry of allocations) {
@@ -38,9 +45,11 @@ function suspendAllocationValid(allocations, quantity, mode) {
         sources.add(entry.source_uid);
         physical.add(key);
     }
-    return allocations.reduce((total,row)=>total+row.qty,0)===quantity;
+    const total = allocations.reduce((sum,row)=>sum+row.qty,0);
+    return allowShort ? total<=quantity : total===quantity;
 }
 
+/** @param {object} command Issued exact command. @param {object} receipt Server response. @returns {boolean} Exact receipt match. */
 function matchesSuspendFulfillmentReceipt(command,receipt) {
     const {source,id,input} = command;
     if (receipt?.ok!==true || receipt.warehouse!=='10-PH' || receipt.command_id!==id || receipt.mode!==input.mode

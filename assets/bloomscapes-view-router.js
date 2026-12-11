@@ -185,5 +185,5 @@ function observeMobileFilterVisualViewport(schedule) {
 
 /** @returns {string[]} Primary route IDs. */
 function getPrimaryViewIds() {
-    return ['home', 'inventory', 'block-walks', ...TRACKED_VIEW_IDS, 'detail'];
+    return ['home', 'inventory', 'block-walks', 'tagging', ...TRACKED_VIEW_IDS, 'detail'];
 }

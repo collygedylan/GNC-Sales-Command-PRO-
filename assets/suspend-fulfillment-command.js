@@ -1,18 +1,32 @@
+/** @returns {string} Exact active account and farm scope. */
 function suspendWorkspaceScope() {
     return JSON.stringify([getSupabaseReadIdentityScope(),getBloomscapesFarm(),warehouseSwitchSeq,
         appAccessSnapshotState.snapshot?.dataPermissionVersion]);
 }
 
+/** @param {object} command Exact scoped command. @returns {Promise<object>} Verified durable receipt. */
 async function requestSuspendFulfillment(command) {
     const {client,owner} = await requireBloomscapesSession();
     if (getBloomscapesFarm()!=='10-PH' || suspendWorkspaceScope()!==command.scope) throw staleSupabaseReadScopeError();
-    const rpc = command.allocations ? 'gnc_10_ph_complete_suspend_tag_fulfillment' : 'gnc_10_ph_suspend_candidate';
-    const receipt = bloomscapesData(await client.rpc(rpc,{p_command_id:command.id,
-        p_source_uid:getDockSuspendDcRequestSourceUid(command.source),p_input:command.input}));
+    const shipping = Boolean(command.allocations && usesScopedProductionSoc());
+    const rpc = shipping ? 'complete_suspend_tag_splits_v1'
+        : command.allocations ? 'gnc_10_ph_complete_suspend_tag_fulfillment' : 'gnc_10_ph_suspend_candidate';
+    const body = {p_command_id:command.id,p_source_uid:getDockSuspendDcRequestSourceUid(command.source),p_input:command.input};
+    if (shipping) body.p_confirm_short = command.input.confirm_short===true;
+    const receipt = bloomscapesData(await client.rpc(rpc,body));
     await requireBloomscapesOwner(owner);
     if (suspendWorkspaceScope()!==command.scope) throw staleSupabaseReadScopeError();
-    if (!matchesSuspendFulfillmentReceipt(command,receipt)) throw new Error('The server did not confirm this exact order line and allocation.');
+    if (!matchesSuspendFulfillmentReceipt(command,receipt) || shipping && !matchesConfirmedShippingSplit(command,receipt)) throw new Error('The server did not confirm this exact order line and allocation.');
     return receipt;
+}
+
+function matchesConfirmedShippingSplit(command,receipt) {
+    const ordered = suspendOrderQuantity(command.source);
+    const total = command.allocations.reduce((sum,row)=>sum+row.qty,0);
+    const shortage = ordered-total;
+    return shortage>=0 && receipt.completed_for_pulling===true && receipt.ordered_qty===ordered
+        && receipt.short_qty===shortage && receipt.is_short===(shortage>0)
+        && (shortage===0 || command.input.confirm_short===true);
 }
 
 function suspendGroupMirrors(source) {
@@ -174,6 +188,8 @@ async function waitForSuspendEvidence(rows) {
     if (results.includes(false)) throw new Error('A pending photo or evaluation could not be saved. Retry after saving the tag.');
 }
 
+/** @param {object} source Exact tag. @param {object} target Physical choice. @param {string} mode Candidate action.
+ * @param {boolean} manual Whether the physical keys were entered. @returns {Promise<object>} Confirmed candidate. */
 function submitSuspendCandidate(source,target,mode,manual=false) {
     if (!canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations
         || !['add','replace'].includes(mode)) throw new Error('Access to change this location is required.');
@@ -185,7 +201,9 @@ function submitSuspendCandidate(source,target,mode,manual=false) {
     return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{target:choice}));
 }
 
-function submitSuspendAllocation(source,selected,mode) {
+/** @param {object} source Exact tag. @param {Map} selected Quantities by source ID. @param {string} mode Allocation mode.
+ * @param {boolean} confirmShort Explicit operator confirmation. @returns {Promise<object>} Confirmed fulfillment. */
+function submitSuspendAllocation(source,selected,mode,confirmShort=false) {
     const group = suspendGroupMirrors(source);
     const allocations = group.map(row=>{
         const uid = getDockSuspendDcRequestSourceUid(row);
@@ -193,10 +211,11 @@ function submitSuspendAllocation(source,selected,mode) {
     }).filter(entry=>entry.qty!==0);
     if (canonicalFeaturePermission('can_complete_suspend_tag')===false || !canCurrentUserWorkRequestItem(source,'close')
         || allocations[0]?.source_uid!==getDockSuspendDcRequestSourceUid(source)
-        || !suspendAllocationValid(allocations,suspendOrderQuantity(source),mode)) {
-        throw new Error('Choose whole quantities from the selected tag and its order options that total the order quantity.');
+        || !suspendAllocationValid(allocations,suspendOrderQuantity(source),mode,confirmShort && usesScopedProductionSoc())) {
+        throw new Error('Choose positive whole quantities for the exact tag and its order options.');
     }
     const input = {mode,allocations:allocations.map(({source_uid,qty,itemcode,locationcode,lotcode})=>
         ({source_uid,quantity:qty,itemcode,locationcode,lotcode}))};
+    if (confirmShort) input.confirm_short = true;
     return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{allocations,group}));
 }

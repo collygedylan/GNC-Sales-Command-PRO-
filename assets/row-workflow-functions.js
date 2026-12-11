@@ -444,6 +444,7 @@ function canViewNurseryCommandTables(user = currentUser) {
 
 function openManagerTableManagement(table = '') {
             const key = getManagerTableManagementKey(table) || String(table || '').trim().toLowerCase();
+            if (!canEnterManagerTableDestination(key)) return false;
             if (!key) managersSearchTerm = '';
             const available = new Set(managerTableItemsWithConsolidation(getManagerTableManagementItems()).map(item => item.id));
             const archive = managerTableArchiveRoute(key);
@@ -485,9 +486,6 @@ function getManagerTableManagementKey(tab = '') {
     const key = String(tab || '').trim().toLowerCase();
     const aliases = {'assigned-items':'assigned-items','assigned-items-export':'assigned-items','company-directory':'company-directory','inquiry-coverage':'inquiry-coverage','item-inquiry-coverage':'inquiry-coverage','customer-assignments':'customer-assignments','customer-rep-map':'customer-assignments','user-role-access':'user-role-access','access-control':'user-role-access','production-schedule':'production-schedule','av-note-users':'av-note-users','av-blanks-photo-bypass':'av-note-users','season':'season','season-settings':'season','app-season-settings':'season','season-priority':'season-priority'};
     return aliases[key] || (globalThis.GncNurseryModel?.TABLES?.some(item => item.id === key) ? key : '');
-}
-function getManagerTableManagementLegacyTab(key = '') {
-    return {'assigned-items':'assigned-items-export','customer-assignments':'customer-rep-map','user-role-access':'access-control','production-schedule':'production-schedule','av-note-users':'av-blanks-photo-bypass','season':'season-settings','season-priority':'season-priority'}[key] || '';
 }
 function renderManagerTableManagementWorkspace(content, selected = '') {
     const items = managerTableItemsWithConsolidation(getManagerTableManagementItems());

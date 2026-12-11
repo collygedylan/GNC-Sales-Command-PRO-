@@ -39,7 +39,7 @@ function printDockCheckerDocument(title,content) {
     popup.document.title = title;
     popup.document.body.innerHTML = `<style>
         body{font:12pt/1.45 system-ui,sans-serif;margin:24px;color:#111}
-        table{border-collapse:collapse;width:100%;text-align:left}
+        table{border-collapse:collapse;width:100%;text-align:left}.dock-split-short{background:#ffdbad;color:#572700}
         th,td{border:1px solid #aaa;padding:5px 8px;vertical-align:top}
         thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}
         </style><h1>${pullHtml(title)}</h1>${content}`;
@@ -55,23 +55,24 @@ function printDockBrowseCheckerCopy(button) {
 
 const checkerCopyColumns = ['Item','Container','Location','Lot','Qty','Pick note'];
 
-function renderDockCheckerRow(row) {
+function renderDockCheckerRow(row,splits) {
     const item = [row.ITEMCODE,row.COMMONNAME].filter(Boolean).join(' · ');
     const cells = [item,row.CONTSIZE,row.LOCATIONCODE,row.LOTCODE,getDockOrderedQtyDisplay(row),row.PICKNOTE];
+    const allocation = formatDockSplitQuantity(splits.get(getDockSuspendDcRequestSourceUid(row)));
     return '<tr>' + cells.map((value,index) =>
-        `<td data-label="${checkerCopyColumns[index]}">${pullHtml(value === '' ? '—' : value ?? '—')}</td>`).join('') + '</tr>';
+        `<td data-label="${checkerCopyColumns[index]}">${index===4 && allocation || pullHtml(value === '' ? '—' : value ?? '—')}</td>`).join('') + '</tr>';
 }
 
-function renderDockCheckerTrip(rows) {
+function renderDockCheckerTrip(rows,splits) {
     const first = rows[0];
     const route = [first.TRIPNUMBER && 'Trip '+first.TRIPNUMBER,first.CUSTOMERNAME,first.CONSIGNEENAME,first.SALESREPNAME];
     return `<section><h3>${pullHtml([...new Set(route.filter(Boolean))].join(' · ') || 'Order lines')}</h3>
         <table><thead><tr>${checkerCopyColumns.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map(renderDockCheckerRow).join('')}</tbody></table></section>`;
+        <tbody>${rows.map(row=>renderDockCheckerRow(row,splits)).join('')}</tbody></table></section>`;
 }
 
-/** @param {string} label Dock label. @param {string} drop Stop number. @param {object[]} rows Authorized order rows. @returns {string} Complete drop document. */
-function renderDockBrowseCheckerCopy(label,drop,rows) {
+/** @param {string} label Dock label. @param {string} drop Stop number. @param {object[]} rows Authorized order rows. @param {Map} splits Receipts by physical SOC ID. @returns {string} Complete drop document. */
+function renderDockBrowseCheckerCopy(label,drop,rows,splits=new Map()) {
     if (!rows.length) return '';
     const trips = new Map();
     for (const row of rows) {
@@ -83,7 +84,7 @@ function renderDockBrowseCheckerCopy(label,drop,rows) {
     return `<details data-dock-checker-copy><summary>Checker Copy</summary>
         <div data-dock-checker-document aria-label="${pullHtml(title)}">
         <p>${pullHtml(label)} · Drop ${pullHtml(drop)} · ${rows.length} order rows</p>
-        ${Array.from(trips.values(),renderDockCheckerTrip).join('')}</div>
+        ${Array.from(trips.values(),rows=>renderDockCheckerTrip(rows,splits)).join('')}</div>
         <button type="button" class="${pullWorkspacePill}" data-pull-click="print-browse">Print Checker Copy</button></details>`;
 }
 

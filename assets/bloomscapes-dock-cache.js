@@ -80,6 +80,248 @@ function isDockSuspendDcRequestMirrorRow(item = null) {
         || (text('SOURCE_TABLE', 'source_table') === 'ph_soc_master' && text('REQUEST_SOURCE', 'request_source') === 'docks');
 }
 
+const pullerTiers = Object.freeze(['NONE','SP','ESP']);
+const shippingKeys = Object.freeze({
+    ph_puller_profiles:'username',
+    ph_puller_units:'unit_number',
+    ph_puller_daily_shifts:'id',
+    ph_puller_shift_events:'id',
+    ph_puller_load_lines:'id'
+});
+
+function pullerTier(value) {
+    return pullerTiers.indexOf(String(value ?? '').trim().toUpperCase() || 'NONE');
+}
+
+/** @param {string} puller Logged-in puller tier. @param {string} required Required line tier. @returns {boolean} Whether it can be pulled. */
+function canPullerPullSpecialCode(puller,required) {
+    const tier = pullerTier(required);
+    return tier>=0 && pullerTier(puller)>=tier;
+}
+
+function weightNumber(value) {
+    if (value==null || String(value).trim()==='') return null;
+    const number = Number(String(value).replaceAll(',',''));
+    return Number.isFinite(number) && number>=0 ? number : null;
+}
+
+/** @param {object} line Canonical SOC or split line. @param {object} inventory Exact master inventory row. @returns {number|null} WingDing units. */
+function computeLineWingdingTotal(line,inventory) {
+    const quantity = weightNumber(line.allocated_qty ?? line.quantityordered ?? line.QUANTITYORDERED);
+    const factor = weightNumber(line.wingding_units_per_qty ?? line.wingding_units ?? line.wingdingunits ?? line.WINGDINGUNITS)
+        ?? weightNumber(inventory?.wingdingunits ?? inventory?.WINGDINGUNITS);
+    return quantity==null || factor==null || !Number.isFinite(quantity*factor) ? null : quantity*factor;
+}
+
+/** @returns {object} Verified transport context for the selected farm. */
+async function openShippingServiceScope() {
+    const key = getSupabaseReadIdentityScope(), farm = getBloomscapesFarm();
+    if (!usesScopedProductionSoc() || borrowedHelpPreview() || !farm) throw Error('Shipping access is unavailable.');
+    const session = await requireBloomscapesSession();
+    const scope = {client:session.client, owner:session.owner, key, farm};
+    await verifyShippingServiceScope(scope);
+    return scope;
+}
+
+/** @param {object} scope Existing transport context. @returns {Promise<void>} Confirms unchanged actor and farm. */
+async function verifyShippingServiceScope(scope) {
+    await requireBloomscapesOwner(scope.owner);
+    if (scope.key!==getSupabaseReadIdentityScope() || scope.farm!==getBloomscapesFarm() || borrowedHelpPreview()) {
+        throw staleSupabaseReadScopeError();
+    }
+}
+
+/** @param {object} scope Current account and farm. @param {object} request Relation, cursor and filters. @returns {Promise<Array>} Confirmed rows. */
+async function readShippingServicePage(scope,{table,key,after,filters={},signal}) {
+    await verifyShippingServiceScope(scope);
+    let page = scope.client.from(table).select('*').eq('farm_code',scope.farm).order(key).limit(100);
+    if (after!=null) page = page.gt(key,after);
+    for (const [column,value] of Object.entries(filters)) page = page.eq(column,value);
+    if (signal) page = page.abortSignal(signal);
+    const {data,error} = await page;
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    if (!Array.isArray(data) || data.some(row=>row.farm_code!==scope.farm)) throw Error('Shipping read returned the wrong farm.');
+    return data;
+}
+
+/** @param {object} scope Current account and farm. @param {string} table Roster or assignment relation.
+ * @param {object} options Cursor and request signal. @returns {Promise<Array>} Confirmed rows. */
+function readPullerPage(scope,table,{after,signal}={}) {
+    const key = Object.hasOwn(shippingKeys,table) && shippingKeys[table];
+    if (!key) throw Error('Unknown puller relation.');
+    return readShippingServicePage(scope,{table,key,after,signal});
+}
+
+async function runPullerCommand(scope,rpc,input) {
+    await verifyShippingServiceScope(scope);
+    const {data,error} = await scope.client.rpc(rpc,{...input,p_farm:scope.farm});
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    if (data?.farm_code!==scope.farm || data.shift_id!==input.p_shift || data.command_id!==input.p_command_id) {
+        throw Error('The server did not confirm this puller shift.');
+    }
+    return data;
+}
+
+/** @param {object} scope Current account and farm. @param {object} command Unit swap with its durable identity. @returns {Promise<object>} Confirmed swap. */
+async function swapPullerUnit(scope,{shift,oldUnit,newUnit,markDown,commandId}) {
+    const receipt = await runPullerCommand(scope,'swap_puller_unit_v1',{p_shift:shift,p_old_unit:oldUnit,
+        p_new_unit:newUnit,p_mark_down:markDown,p_command_id:commandId});
+    if (receipt.unit_number!==newUnit || !Number.isSafeInteger(receipt.moved_lines)) throw Error('The unit swap could not be confirmed.');
+    return receipt;
+}
+
+/** @param {object} scope Current account and farm. @param {object} command Helper change with its durable identity. @returns {Promise<object>} Confirmed assignment. */
+async function reassignPullerHelper(scope,{shift,oldHelper,newHelper,split,commandId}) {
+    const receipt = await runPullerCommand(scope,'reassign_puller_helper_v1',{p_shift:shift,p_old_helper:oldHelper,
+        p_new_helper:newHelper,p_helper_split_pct:split,p_command_id:commandId});
+    if (receipt.helper_username!==newHelper) throw Error('The helper assignment could not be confirmed.');
+    return receipt;
+}
+/** @param {object} scope Signed account and farm. @param {string} table Editable setup relation.
+ * @param {object} fields Exact setup fields. @param {string} identity Unique conflict key. @returns {Promise<object>} Confirmed saved row. */
+async function saveShippingSetup(scope,table,fields,identity) {
+    await verifyShippingServiceScope(scope);
+    const requested = Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined));
+    const {data,error} = await scope.client.from(table).upsert({...requested,farm_code:scope.farm},{onConflict:identity})
+        .select().single();
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    if (data?.farm_code!==scope.farm || Object.entries(requested).some(([key,value])=>data[key]!==value)) {
+        throw Error('The server did not confirm the requested shipping setup.');
+    }
+    return data;
+}
+
+/** @param {object} scope Signed account and farm. @param {object} profile Editable roster attributes. @returns {Promise<object>} Confirmed profile. */
+function savePullerProfile(scope,{username,puller_number,puller_code,is_dedicated_puller,active_today_override,default_helper_split_pct}) {
+    return saveShippingSetup(scope,'ph_puller_profiles',{username,puller_number,puller_code,is_dedicated_puller,
+        active_today_override,default_helper_split_pct},'farm_code,username');
+}
+
+/** @param {object} scope Signed account and farm. @param {object} unit Editable fleet attributes. @returns {Promise<object>} Confirmed unit. */
+function savePullerUnit(scope,{unit_number,max_wingding_units,status,notes}) {
+    return saveShippingSetup(scope,'ph_puller_units',{unit_number,max_wingding_units,status,notes},'farm_code,unit_number');
+}
+
+/** @param {object} scope Verified account and farm. @param {string} rpc Shipping or Tag Room command RPC.
+ * @param {string} operation Allowed command name. @param {object} input Exact target and values.
+ * @param {string} commandId Stable UUID for this command. @returns {Promise<object>} Durable receipt. */
+async function runShippingWorkflowCommand(scope,rpc,operation,input,commandId) {
+    await verifyShippingServiceScope(scope);
+    const {data,error} = await scope.client.rpc(rpc,{
+        p_farm:scope.farm,p_operation:operation,p_command_id:commandId,p_input:input
+    });
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    if (data?.farm_code!==scope.farm || data.command_id!==commandId || data.operation!==operation) {
+        throw Error('The server did not confirm this command.');
+    }
+    return data;
+}
+
+const pullerWorkflowTargets = Object.freeze({
+    'save-unit':['unit_number','unit_number'],
+    'save-profile':['username','username'],
+    'save-shift':['puller_username','puller_username'],
+    'assign-line':['soc_row_key','order_line_key'],
+    'claim-line':['soc_row_key','order_line_key'],
+    'advance-line':['id','line_id']
+});
+
+/** @param {object} scope Verified account and farm. @param {string} operation Setup, roster, assignment or progress command.
+ * @param {object} input Exact target and values. @param {string} commandId Stable command UUID.
+ * @returns {Promise<object>} Matching committed receipt. */
+async function runPullerWorkflowCommand(scope,operation,input,commandId) {
+    if (!Object.hasOwn(pullerWorkflowTargets,operation)) throw Error('Unknown shipping command.');
+    const [receiptKey,inputKey] = pullerWorkflowTargets[operation];
+    const receipt = await runShippingWorkflowCommand(scope,'prod_shipping_command_v1',operation,input,commandId);
+    if (receipt[receiptKey]!==input[inputKey]) throw Error('The server confirmed a different shipping target.');
+    return receipt;
+}
+
+/** @param {object} scope Verified account and farm. @param {string} view Pulling or Tagging.
+ * @param {object} options Keyset cursor, exact route and request lifetime. @returns {Promise<Array>} Active operational lines. */
+async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,stop=null,signal}={}) {
+    await verifyShippingServiceScope(scope);
+    let request = scope.client.rpc('prod_shipping_work_page_v1',{
+        p_farm:scope.farm,p_view:view,p_after:after,p_dock:dock,p_trip:trip,p_stop:stop
+    });
+    if (signal) request = request.abortSignal(signal);
+    const {data,error} = await request;
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    if (!Array.isArray(data) || data.some(row=>row.farm_code!==scope.farm || !row.order_line_key)) {
+        throw Error('The server returned an invalid workflow page.');
+    }
+    return data;
+}
+
+/** @param {object} scope Signed account and farm. @param {string} suspendKey Exact canonical tag key.
+ * @param {object} options Cursor and request signal. @returns {Promise<Array>} Receipted split child rows. */
+function readCompletedSuspendSplits(scope,suspendKey,{after,signal}={}) {
+    if (!suspendKey) throw Error('An exact Suspend Tag is required.');
+    const filters = {suspend_key:suspendKey,completed_for_pulling:true};
+    return readShippingServicePage(scope,{table:'ph_suspend_tag_splits',key:'id',after,filters,signal});
+}
+
+/** @param {object} scope Signed account and farm. @param {object} options Dock, cursor and request signal. @returns {Promise<Array>} Confirmed status rows. */
+function readTagRoomPage(scope,{dock,after,signal}={}) {
+    const filters = dock ? {dock_number:dock} : {};
+    return readShippingServicePage(scope,{table:'ph_tag_room_status',key:'order_line_key',after,filters,signal});
+}
+
+/** @param {object} scope Signed account and farm. @param {AbortSignal} signal Request cancellation. @returns {Promise<object>} Farm settings. */
+async function readTagRoomSettings(scope,signal) {
+    const [settings] = await readShippingServicePage(scope,{table:'ph_tag_room_settings',key:'farm_code',signal});
+    return settings ?? {farm_code:scope.farm,require_formatted_upc:false};
+}
+/** @param {object} scope Signed account and farm. @param {boolean} requireFormattedUpc Manager's requested setting. @returns {Promise<object>} Confirmed settings. */
+function saveTagRoomSettings(scope,requireFormattedUpc) {
+    return saveShippingSetup(scope,'ph_tag_room_settings',{require_formatted_upc:requireFormattedUpc},'farm_code');
+}
+
+/** @param {object} scope Verified account and farm. @param {string} operation Progress action or settings edit.
+ * @param {object} input Exact dock, trip, stop and optional line, or manager settings.
+ * @param {string} commandId Stable command UUID. @returns {Promise<object>} Matching committed receipt. */
+async function runTagRoomWorkflowCommand(scope,operation,input,commandId) {
+    const receipt = await runShippingWorkflowCommand(scope,'prod_tag_room_command_v1',operation,input,commandId);
+    if (operation==='save-settings' && receipt.require_formatted_upc===input.require_formatted_upc) return receipt;
+    const sameRoute = ['dock_number','trip_number','stop_number'].every(key=>receipt[key]===input[key]);
+    const keys = receipt.rows?.map(row=>row.order_line_key);
+    const sameLine = !input.order_line_key || (keys?.length===1 && keys[0]===input.order_line_key);
+    if (!sameRoute || !sameLine || !keys?.length) throw Error('The server confirmed a different Tag Room target.');
+    return receipt;
+}
+
+async function readDockSplitBatch(scope,ids,signal) {
+    let query = scope.client.from('ph_suspend_tag_splits').select('farm_code,soc_row_key,ordered_qty,allocated_qty,is_short,completed_for_pulling')
+        .eq('farm_code',scope.farm).eq('completed_for_pulling',true).in('soc_row_key',ids);
+    if (signal) query = query.abortSignal(signal);
+    const {data,error} = await query;
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    const valid = Array.isArray(data) && data.every(row=>row.farm_code===scope.farm && ids.includes(row.soc_row_key)
+        && row.completed_for_pulling===true);
+    if (!valid || new Set(data.map(row=>row.soc_row_key)).size!==data.length) {
+        throw Error('Dock split receipt selection could not be confirmed.');
+    }
+    return data;
+}
+
+/** @param {object} scope Signed account and farm. @param {string[]} ids Physical SOC line IDs.
+ * @param {AbortSignal} signal Read lifetime. @returns {Promise<object[]>} Confirmed split evidence. */
+async function readDockSplitReceipts(scope,ids,signal) {
+    await verifyShippingServiceScope(scope);
+    const rows = [];
+    for (let start=0;start<ids.length;start+=60) {
+        signal?.throwIfAborted();
+        rows.push(...await readDockSplitBatch(scope,ids.slice(start,start+60),signal));
+    }
+    return rows;
+}
+
 // Pending commands are scoped to the authenticated session. Only RPC receipts enter SOC history.
 const pendingDockFulfillments = new Map();
 
@@ -102,6 +344,7 @@ function dockFulfillmentPreviewRow(source, allocation, uid, origin) {
     return {...source,...fields,...aliases};
 }
 
+/** @param {object[]} rows Current SOC browse rows. @param {string} owner Signed scope. @returns {object[]} Rows for display. */
 function projectPendingDockFulfillments(rows, owner) {
     if (!pendingDockFulfillments.size) return rows;
     const scoped = [...pendingDockFulfillments.values()].filter(entry=>entry.owner === owner);
@@ -117,6 +360,8 @@ function invalidateDockFulfillmentPreview() {
     renderPendingSuspendPullAllocations();
 }
 
+/** @param {object} source Exact Suspend row. @param {object[]} allocations Ordered candidates. @param {string} requestId Command ID.
+ * @returns {object} Scoped preview and confirmation owner. */
 function beginSuspendFulfillmentDocksProjection(source, allocations, requestId) {
     const owner = getSupabaseReadIdentityScope();
     const origin = dockFulfillmentOrigin(source);
@@ -145,6 +390,47 @@ function beginSuspendFulfillmentDocksProjection(source, allocations, requestId) 
         },
         rollback:release
     };
+}
+
+const dockSplitFlights = new Set();
+
+async function loadDockSplitReceipts(key,dock,drop,ids) {
+    dockSplitFlights.add(key);
+    try {
+        const scope = await openShippingServiceScope();
+        const signal = productionLiveSyncNavigation.signal;
+        await readScopedSecondarySnapshot(key,()=>readDockSplitReceipts(scope,ids,signal));
+        if (!signal.aborted && isViewVisible('docks') && selectedDockNum===dock && selectedDockStop===drop
+            && scope.key===getSupabaseReadIdentityScope()) scheduleDocksRender(0);
+    } catch(error) {
+        if (!['AbortError','DATASET_READ_SCOPE_CHANGED','REQUEST_ABORTED'].includes(error.code || error.name)) {
+            globalThis.reportHandledRuntimeIssue?.('dockSplitReceipts',error.code || 'DOCK_SPLIT_READ_FAILED');
+        }
+    } finally {
+        dockSplitFlights.delete(key);
+    }
+}
+
+/** @param {object[]} rows Visible exact drop rows. @returns {Map} Confirmed quantity evidence by SOC line. */
+function getDockSplitReceiptIndex(rows) {
+    if (!usesScopedProductionSoc() || getBloomscapesFarm()!=='10-PH' || borrowedHelpPreview()) return new Map();
+    const exactRows = rows.filter(row=>(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state)==='fulfilled');
+    const ids = [...new Set(exactRows.map(row=>getDockSuspendDcRequestSourceUid(row)).filter(Boolean))].sort();
+    if (!ids.length) return new Map();
+    const dock = selectedDockNum, drop = selectedDockStop;
+    const key = 'dock-split-receipts:'+JSON.stringify([getSupabaseReadIdentityScope(),dock,drop,getDatasetLoadSignature('soc'),ids]);
+    const saved = peekScopedSecondarySnapshot(key);
+    if (saved) return new Map(saved.map(row=>[row.soc_row_key,row]));
+    if (!dockSplitFlights.has(key)) void loadDockSplitReceipts(key,dock,drop,ids);
+    return new Map();
+}
+
+/** @param {object|undefined} split Confirmed split receipt. @returns {string} Numeric quantity and optional shortage badge. */
+function formatDockSplitQuantity(split) {
+    if (split?.completed_for_pulling!==true || !Number.isSafeInteger(split.allocated_qty) || !Number.isSafeInteger(split.ordered_qty)
+        || split.allocated_qty<=0 || split.allocated_qty>split.ordered_qty) return '';
+    const badge = split.is_short === true ? ' <strong class="dock-split-short">SHORT</strong>' : '';
+    return split.allocated_qty+' / '+split.ordered_qty+badge;
 }
 
 const chicagoDate = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});

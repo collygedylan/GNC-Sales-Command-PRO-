@@ -1,11 +1,8 @@
 /** @param {string} tab Manager route. @returns {boolean} Cancels the originating navigation event. */
 function setHomeTab(tab = 'dashboard') {
     const requestedTab = String(tab || 'dashboard').trim().toLowerCase();
-    // The product uses the existing Table Management authorization and selection.
-    // Restored sessions and nested routes enter through the same table command.
-    // The legacy directory stays available on its original product.
     if (isAgMetricManagerWorkspace() && [MANAGER_ACCESS_CONTROL_VIEW, 'user-role-access', 'user-controls'].includes(requestedTab)) {
-        return openManagerTableManagement('user-controls');
+        return openManagerTableManagement(requestedTab==='user-controls' ? requestedTab : 'user-role-access');
     }
     if (!managerTableManagementDirectOpen && requestedTab === MANAGER_TABLE_MANAGEMENT_VIEW) return openManagerTableManagement();
     if (requestedTab === 'action-discrepancy') return openManagerTableManagement(requestedTab);
@@ -63,7 +60,8 @@ function resolveAllowedHomeTab(requestedTab) {
     if (requestedTab === MANAGER_PRODUCTION_SCHEDULE_VIEW && getManagersToolAccess().canViewProductionSchedule) return MANAGER_PRODUCTION_SCHEDULE_VIEW;
     if (requestedTab === MANAGER_HR_COMMAND_VIEW && getManagersToolAccess().canViewHrCommand) return MANAGER_HR_COMMAND_VIEW;
     if (requestedTab === MANAGER_COMPANY_DIRECTORY_VIEW && getManagersToolAccess().canManageCompanyDirectory) return MANAGER_COMPANY_DIRECTORY_VIEW;
-    if (requestedTab === MANAGER_TABLE_MANAGEMENT_VIEW && canAccessView('managers')) return MANAGER_TABLE_MANAGEMENT_VIEW;
+    if (requestedTab === MANAGER_TABLE_MANAGEMENT_VIEW && canAccessView('managers')
+        && canEnterManagerTableDestination(managerTableManagementSelection)) return MANAGER_TABLE_MANAGEMENT_VIEW;
     if (isManagerApprovalTab(requestedTab) && canUseManagerApprovalTab(requestedTab)) return requestedTab;
     return 'dashboard';
 }

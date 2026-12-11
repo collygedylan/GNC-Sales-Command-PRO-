@@ -85,7 +85,7 @@ function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) 
             <span>${summary.dropCount} DROPS · ${summary.rowCount} ROWS · QTY ${pullHtml(summary.quantity)}</span>
             <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
         </button>
-        <div class="bloomscapes-dock-pills">${pills}</div>
+        <div class="bloomscapes-dock-pills">${pills}${agMetricDockTaggingSlot(card.dockNum)}</div>
         <div class="bloomscapes-dock-facts">
             ${dockCompactFact('📍 STATES:',card.states.join(', '))}
             ${dockCompactFact('📅 PLAN START:',card.planStartDates.join(', '))}

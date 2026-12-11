@@ -132,6 +132,7 @@ function syncBloomscapesDrawerAreaHubs() {
     }
     const shipping = queryBloomscapesStaticBody('side-drawer','#drawer-shipping-btn');
     if (shipping) shipping.hidden = !canShowBloomscapesHomeTile('shipping');
+    syncAgMetricTaggingMenu(drawer);
 }
 
 function paintBloomscapesAreaHubs(host) {

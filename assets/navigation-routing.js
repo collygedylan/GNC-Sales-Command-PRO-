@@ -16,7 +16,7 @@ function switchView(viewId, options = {}) {
         bloomscapesCommState.mode='voice';markViewDirty('communication');
     }
     clearPendingNavigationDisplay();
-    syncNavigationDisplayStatus(getViewElementById(target));
+    syncNavigationDisplayStatus(getViewElementById(prepareAgMetricTaggingView(target)));
     if (options.boot === true && shouldPreserveMountedBootView()) return false;
     if (target==='production' && !preparePermittedStudioNavigation(viewId, options)) return false;
     if (options.boot !== true && currentUser) getAppBootViewState().userHasNavigated = true;
@@ -43,7 +43,7 @@ function mountPrimaryNavigation(context) {
     const targetView = getViewElementById(nextViewId);
     if (targetView) {
         showOnlyPrimaryView(nextViewId);
-        if (nextViewId === 'shipping') renderPhShipping(currentViewId !== nextViewId);
+        ({__proto__:null,shipping:()=>renderPhShipping(currentViewId!==nextViewId),tagging:openAgMetricTaggingWorkspace})[nextViewId]?.();
         if (nextViewId === 'home') renderPhPullerHome();
         if (nextViewId === 'request' && currentViewId === 'home') mountHomeQueueCategoryControl();
         else if (nextViewId === 'request') mountQueCategoryControl();

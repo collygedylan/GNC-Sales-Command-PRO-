@@ -88,6 +88,8 @@ function initializeSuspendTagCardActionDelegation(handler=dispatchSuspendTagCard
     document.addEventListener('click',handler,true);
 }
 
+/** @param {string} title Dialog label. @param {string} markup Escaped contents. @param {boolean} inlineModal Completion panel.
+ * @returns {HTMLDialogElement} Mounted dialog. */
 function createSuspendWorkDialog(title,markup,inlineModal=false) {
     const dialog = document.createElement('dialog');
     dialog.className = 'suspend-work-dialog';
@@ -124,7 +126,8 @@ function paintSuspendPicker(state) {
     const filters = {sub,item:value('itemSearch'),location:value('locationSearch'),falseBlocks:dialog.querySelector('[name="falseBlocks"]').checked};
     const revision = getDatasetLoadSignature('master');
     if (!state.catalog || state.revision!==revision) {
-        state.catalog = prepareSuspendPickerCatalog();
+        const rows = prepareSuspendPickerCatalog();
+        state.catalog = state.splitStock ? rows.filter(row=>!row.falseBlock && row.onHand>0) : rows;
         state.revision = revision;
     }
     const rows = suspendPickerRows(source,filters,state.catalog);
@@ -134,7 +137,7 @@ function paintSuspendPicker(state) {
     node.innerHTML = visible.map(row=>suspendPickerCard(row,sub,addingOnly)).join('');
     dialog.querySelector('[data-more]').hidden = rows.length<=state.limit;
     dialog.querySelector('[data-item-filter]').hidden = !sub;
-    dialog.querySelector('[data-manual]').hidden = sub;
+    dialog.querySelector('[data-manual]').hidden = sub || state.splitStock;
     dialog.querySelector('[data-suspend-sub]')?.setAttribute('aria-pressed',String(sub));
     dialog.querySelector('[role="status"]').textContent = sub && !filters.item.trim() ? 'Search by item code or common name.'
         : rows.length ? rows.length+' matching location'+(rows.length===1?'':'s') : 'No matching locations.';
@@ -195,11 +198,14 @@ function handleSuspendPickerClick(state,event) {
     });
 }
 
+/** @param {object} source Exact tag. @param {object} options Picker scope and post-save callback. @returns {boolean} Prevents the default card action. */
 function openSuspendFulfillmentPicker(source,options={}) {
     if (!source || !canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations) return false;
     const addingOnly = !!options.onSaved;
-    const dialog = createSuspendWorkDialog('Change / Add Location',suspendPickerForm(addingOnly,getBloomscapesFarm()==='10-PH'));
-    const state = {dialog,source,scope:suspendWorkspaceScope(),addingOnly,sub:!!options.sub,limit:18,onSaved:options.onSaved};
+    const splitStock = options.splitStock === true;
+    const dialog = createSuspendWorkDialog(splitStock?'Split Locations':'Change / Add Location',suspendPickerForm(addingOnly,!splitStock && getBloomscapesFarm()==='10-PH'));
+    const state = {dialog,source,scope:suspendWorkspaceScope(),addingOnly,sub:!splitStock && !!options.sub,limit:18,splitStock,onSaved:options.onSaved};
+    if (splitStock) dialog.querySelector('.suspend-choice-check').hidden = true;
     dialog.onclick = event=>handleSuspendPickerClick(state,event);
     dialog.oninput = ()=>{state.limit=18;paintSuspendPicker(state);};
     paintSuspendPicker(state);
@@ -211,6 +217,7 @@ function openSuspendFulfillmentPicker(source,options={}) {
     return false;
 }
 
+/** @param {string} uniqueId Exact source tag key. @returns {*} Result from the authorized location workflow. */
 function selectSuspendFulfillmentLocation(uniqueId) {
     const row = findDockSuspendDcRequestMirrorRowByUniqueId(uniqueId);
     if (!row) return;
@@ -275,8 +282,11 @@ function suspendSplitCard(state,tag) {
     const choice = suspendPhysicalChoice(tag);
     const target = {ITEMCODE:choice.itemcode,LOCATIONCODE:choice.locationcode,LOTCODE:choice.lotcode,WAREHOUSEID:'10-PH'};
     const physical = resolveCanonicalInventoryRow(target);
+    const rawWeight = suspendField(physical || tag,'wingdingunits');
+    if (rawWeight) state.weights.set(uid,Number(rawWeight.replaceAll(',','')));
     const field = '<label>Qty from '+esc(choice.locationcode)+'<input type="number" inputmode="numeric" step="1" min="0" max="'
-        +state.quantity+'" data-allocate="'+esc(uid)+'" value="'+esc(String(state.selected.get(uid) ?? ''))+'"></label>';
+        +state.quantity+'" data-allocate="'+esc(uid)+'" value="'+esc(String(state.selected.get(uid) ?? ''))+'"></label>'
+        +(state.shipping ? '<output data-split-wingding></output>' : '');
     return '<article class="app-smart-card app-drive-compact-card app-shared-drive-layout" data-suspend-allocation="'+esc(uid)+'">'
         +suspendInventoryCard(physical || target,field)+'</article>';
 }
@@ -286,36 +296,78 @@ function paintSuspendSplit(state) {
     if (!current || state.scope!==suspendWorkspaceScope()) {state.dialog.close();return;}
     state.source = current;
     state.rows = suspendGroupMirrors(current);
+    state.weights.clear();
     state.dialog.querySelector('[data-split-rows]').innerHTML = state.rows.map(row=>suspendSplitCard(state,row)).join('');
+    if (state.shipping) state.dialog.querySelectorAll('[data-allocate]').forEach(control=>paintSuspendWeight(state,control));
+    state.choices = state.rows.map(row=>({...suspendPhysicalChoice(row),source_uid:getDockSuspendDcRequestSourceUid(row)}));
     updateSuspendRemaining(state);
 }
 
-function updateSuspendRemaining(state) {
-    const entries = state.rows.map(row=>{
-        const source_uid = getDockSuspendDcRequestSourceUid(row);
-        return {...suspendPhysicalChoice(row),source_uid,qty:state.selected.get(source_uid) ?? 0};
-    }).filter(row=>row.qty!==0);
-    const remaining = state.quantity-entries.reduce((total,row)=>total+row.qty,0);
-    state.dialog.querySelector('[data-remaining]').textContent = 'Remaining Needed: '+(Number.isFinite(remaining)?remaining:'—');
-    state.dialog.querySelector('[data-submit-split]').disabled = state.busy
-        || entries[0]?.source_uid!==getDockSuspendDcRequestSourceUid(state.source) || !suspendAllocationValid(entries,state.quantity,'partial');
+function paintSuspendWeight(state,control) {
+    const factor = state.weights.get(control.dataset.allocate);
+    const qty = state.selected.get(control.dataset.allocate) || 0;
+    const total = Number.isFinite(factor) && factor>=0 ? (qty*factor).toLocaleString() : '—';
+    control.closest('[data-suspend-allocation]').querySelector('[data-split-wingding]').textContent = total+' WingDing units';
 }
 
-async function commitSuspendModal(state,mode,button) {
+function suspendModalAllocations(state) {
+    return state.choices.map(row=>({...row,qty:state.selected.get(row.source_uid) ?? 0})).filter(row=>row.qty!==0);
+}
+
+function updateSuspendRemaining(state) {
+    const entries = suspendModalAllocations(state);
+    const total = entries.reduce((sum,row)=>sum+row.qty,0);
+    const percentage = state.quantity && Number.isFinite(total) ? (100*total/state.quantity).toFixed(0) : '—';
+    const text = 'Allocated '+(Number.isFinite(total)?total:'—')+' / '+state.quantity+' ('+percentage+'%)';
+    state.dialog.querySelector('[data-remaining]').textContent = state.shipping ? text : 'Remaining Needed: '+(state.quantity-total);
+    state.dialog.querySelector('[data-submit-split]').disabled = state.busy
+        || entries[0]?.source_uid!==getDockSuspendDcRequestSourceUid(state.source)
+        || !suspendAllocationValid(entries,state.quantity,state.shipping && entries.length===1 ? 'full' : 'partial',state.shipping);
+}
+
+async function commitSuspendModal(state,mode,button,selected,confirmShort=false) {
     if (state.busy) return;
     state.busy = true;
     button.disabled = true;
     try {
-        const selected = mode==='full' ? new Map([[getDockSuspendDcRequestSourceUid(state.source),state.quantity]]) : state.selected;
-        await submitSuspendAllocation(state.source,selected,mode);
+        await submitSuspendAllocation(state.source,selected,mode,confirmShort);
         if (state.scope===suspendWorkspaceScope()) {state.dialog.close();showToast('Tag Complete','The allocation is saved in Docks.');}
     } catch (error) {
         if (state.scope===suspendWorkspaceScope()) state.dialog.querySelector('[role="status"]').textContent=suspendTagErrorMessage(error);
     } finally {
         state.busy=false;
         button.disabled=false;
-        if (state.dialog.open && mode==='partial') updateSuspendRemaining(state);
+        if (state.dialog.open && state.choices.length) updateSuspendRemaining(state);
     }
+}
+
+function showSuspendShortConfirmation(state,allocated) {
+    const confirmation = state.dialog.querySelector('[data-short-confirmation]');
+    state.dialog.querySelector('[data-split]').hidden = true;
+    confirmation.querySelector('p').textContent = 'Allocated '+allocated+' of '+state.quantity+' ordered — Short by '+(state.quantity-allocated);
+    confirmation.hidden = false;
+    confirmation.querySelector('[data-edit-short]').focus({preventScroll:true});
+}
+
+function dispatchSuspendCompletion(state,button) {
+    if (button.matches('[data-full]')) {
+        const uid = getDockSuspendDcRequestSourceUid(state.source);
+        void commitSuspendModal(state,'full',button,new Map([[uid,state.quantity]]));
+        return;
+    }
+    if (button.matches('[data-edit-short]')) {
+        state.dialog.querySelector('[data-short-confirmation]').hidden = true;
+        state.dialog.querySelector('[data-split]').hidden = false;
+        state.dialog.querySelector('[data-submit-split]').focus({preventScroll:true});
+        return;
+    }
+    const entries = suspendModalAllocations(state);
+    const mode = state.shipping && entries.length===1 ? 'full' : 'partial';
+    const total = entries.reduce((sum,row)=>sum+row.qty,0);
+    if (!suspendAllocationValid(entries,state.quantity,mode,state.shipping)) return;
+    const confirmed = button.matches('[data-confirm-short]');
+    if (state.shipping && total<state.quantity && !confirmed) showSuspendShortConfirmation(state,total);
+    else void commitSuspendModal(state,mode,button,state.selected,confirmed);
 }
 
 function handleSuspendCompletionClick(state,event) {
@@ -328,11 +380,11 @@ function handleSuspendCompletionClick(state,event) {
         return;
     }
     if (button.matches('[data-pick]')) {
-        openSuspendFulfillmentPicker(state.source,{onSaved:()=>{if (state.dialog.open) paintSuspendSplit(state);}});
+        openSuspendFulfillmentPicker(state.source,{splitStock:state.shipping,onSaved:()=>{if (state.dialog.open) paintSuspendSplit(state);}});
         return;
     }
-    if (button.matches('[data-full],[data-submit-split]')) {
-        void commitSuspendModal(state,button.matches('[data-full]') ? 'full' : 'partial',button);
+    if (button.matches('[data-full],[data-submit-split],[data-confirm-short],[data-edit-short]')) {
+        dispatchSuspendCompletion(state,button);
         return;
     }
     if (button.matches('[data-photo]')) {
@@ -343,22 +395,32 @@ function handleSuspendCompletionClick(state,event) {
     }
 }
 
+/** @param {object} source Selected exact tag. @returns {boolean} Prevents the default card action. */
 function openSuspendFulfillmentDialog(source) {
     const quantity = suspendOrderQuantity(source);
     const disabled = !quantity || isFalseBlockLocation(suspendField(source,'locationcode'));
+    const shipping = usesScopedProductionSoc();
     const body = suspendCompleteHeader(source,quantity)+'<div class="suspend-choice-buttons"><button type="button" data-full'
         +(disabled?' disabled':'')+'>✅ Complete in Full ('+quantity+')</button><button type="button" data-partial'
-        +(quantity<2?' disabled':'')+'>➗ Partial Fill (Split Order)</button></div>'
+        +(quantity<2 && !shipping?' disabled':'')+'>'+(shipping?'Split Locations':'➗ Partial Fill (Split Order)')+'</button></div>'
         +'<section data-split hidden><p data-remaining aria-live="polite"></p><div data-split-rows></div>'
         +'<button type="button" data-pick>+ Pick Another Drive Mode Location / Sub</button>'
-        +'<button type="button" data-submit-split disabled>Complete Split</button></section><p role="status">'
+        +'<button type="button" data-submit-split disabled>Complete Split</button></section>'
+        +'<section data-short-confirmation hidden aria-label="Confirm short allocation"><p aria-live="polite"></p>'
+        +'<button type="button" data-edit-short>Edit Allocations</button><button type="button" data-confirm-short>Complete Short</button></section>'
+        +'<p role="status">'
         +(disabled?'Choose a real fill location on the tag before completing.':'')+'</p>';
     const dialog = createSuspendWorkDialog('Complete Suspend Tag',body,true);
-    const state = {source,dialog,scope:suspendWorkspaceScope(),quantity,rows:[],selected:new Map(),busy:false};
+    const state = {source,dialog,scope:suspendWorkspaceScope(),quantity,shipping,rows:[],choices:[],weights:new Map(),selected:new Map(),busy:false};
+    if (shipping && quantity) {
+        dialog.querySelector('[data-split]').hidden = false;
+        paintSuspendSplit(state);
+    }
     dialog.onclick=event=>handleSuspendCompletionClick(state,event);
     dialog.oninput=event=>{
         if (!event.target.matches('[data-allocate]')) return;
         state.selected.set(event.target.dataset.allocate,event.target.value==='' ? 0 : event.target.valueAsNumber);
+        if (state.shipping) paintSuspendWeight(state,event.target);
         updateSuspendRemaining(state);
     };
     return false;

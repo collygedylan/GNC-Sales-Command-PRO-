@@ -60,6 +60,7 @@ function restoreGlobalViewBack() {
 
 function resolveGlobalBackSurface(view) {
     return {
+        "tagging":backAgMetricTaggingSurface,
         "managers":backGlobalManagersSurface,
         "bunch-note":backGlobalBunchNoteSurface,
         "home":backGlobalHomeSurface,

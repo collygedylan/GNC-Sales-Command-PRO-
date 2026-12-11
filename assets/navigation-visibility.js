@@ -143,6 +143,7 @@ function canDisplayNavigationView(viewId = '', userOverride = '') {
     if (window.__agdataSessionBoundary === true || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return false;
     const identity = getNavigationVisibilityIdentity(userOverride);
     if (!identity || !view || ['crop-roll', 'manager-crop-roll'].includes(view)) return false;
+    if (view==='tagging') return (!userOverride || userOverride===currentUser) && currentAgMetricTaggingGrant().open;
     const areaAllowed = typeof resolveBloomscapesAreaNavigation === 'function' && (!userOverride || userOverride === currentUser)
         ? resolveBloomscapesAreaNavigation(view) : null;
     if (areaAllowed !== null) return areaAllowed && navigationPreferencesAllowed(view, true);

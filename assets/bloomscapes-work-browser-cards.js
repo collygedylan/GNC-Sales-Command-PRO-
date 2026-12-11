@@ -187,6 +187,15 @@ function drilldownTile({key,label,summary,badge,icon='ph-map-trifold'},attribute
         '<span>'+html(summary)+'</span>'+(badge ? '<span class="block-drilldown-badge">'+html(badge)+'</span>' : '')+'</button>';
 }
 
+/** @param {object} row Display fields. @param {string} attribute Drill target. @param {Function} html Escape text. @returns {string} Full-width drill row. */
+function drilldownRow({key,label,marker=label,summary,badge},attribute,html) {
+    const status = badge ? '<span class="block-drilldown-badge">'+html(badge)+'</span>' : '';
+    return '<button type="button" class="block-drilldown-tile block-drilldown-row" '+attribute+'="'+html(key)+'">'+
+        '<span class="block-drilldown-marker" aria-hidden="true">'+html(marker)+'</span>'+
+        '<span class="block-drilldown-copy"><strong>'+html(label)+'</strong><small>'+html(summary)+'</small></span>'+
+        status+'<i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>';
+}
+
 /** @param {string} alpha Block alpha. @param {string} number Block number. @returns {string} Display location. */
 /** @param {string} alpha Block alpha. @param {string} number Block number. @returns {string} Display location. */
 function drilldownBlockLabel(alpha,number) {
@@ -481,9 +490,10 @@ function blockWalkTile(state,key,entries,alphaLevel) {
     const {alpha,number} = entries[0].identity;
     const count = new Set(entries.map(({identity})=>identity.item.trim().toUpperCase())).size;
     const {available} = blockWalkTotals(entries);
-    const summary = count+' items · '+entries.length+' rows · '+available.toLocaleString()+' available';
+    const blocks = alphaLevel ? new Set(entries.map(entry=>entry.identity.number)).size+' block numbers' : '';
+    const summary = [entries.length+' rows',blocks,count+' items',available.toLocaleString()+' available'].filter(Boolean).join(' · ');
     const badge = !alphaLevel && state.executive ? (state.statusByBlock.get(key)==='locked'?'Finished':'Open') : '';
-    return drilldownTile({key,label:alphaLevel?alpha:drilldownBlockLabel(alpha,number),summary,badge},
+    return drilldownRow({key,label:alphaLevel?alpha:drilldownBlockLabel(alpha,number),marker:alphaLevel?alpha:number,summary,badge},
         alphaLevel?'data-bw-alpha':'data-bw-block',escapeHtml);
 }
 function renderBlockWalkTiles(state) {
@@ -491,7 +501,7 @@ function renderBlockWalkTiles(state) {
     const groups = alphaLevel ? drilldownGroups([...state.entries.values()].flat(),entry=>entry.identity.alpha)
         : new Map([...state.entries].filter(([,entries])=>entries[0].identity.alpha===state.alpha));
     const tiles = [...groups].map(([key,entries])=>blockWalkTile(state,key,entries,alphaLevel));
-    return tiles.length ? '<div class="block-drilldown-grid">'+tiles.join('')+'</div>' : '<p>No matching blocks.</p>';
+    return tiles.length ? '<div class="block-drilldown-list">'+tiles.join('')+'</div>' : '<p>No matching blocks.</p>';
 }
 /** @param {object} state Current authorized Block Walks workspace. @returns {void} Paints its current drill level. */
 function renderBlockWalkGroup(state) {

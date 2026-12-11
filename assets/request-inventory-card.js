@@ -228,7 +228,6 @@ function resolveTargetedSuspendMetricFallback(item, targeted, helper) {
     }
     return { ...found, row };
 }
-
 /** @param {object} item @param {string} [pressAttrs] @returns {string} */
 function buildSuspendTagActions(item, pressAttrs = '') {
     initializeSuspendTagCardActionDelegation();
@@ -243,5 +242,6 @@ function buildSuspendTagActions(item, pressAttrs = '') {
         + action('Remove Location','remove-location')
         + (['pending','denied','completed'].includes(status) ? action('Email','email-tag') : '')
         + (status === 'awaiting_rep' && (item.suspend_tag_delivery_status || item.SUSPEND_TAG_DELIVERY_STATUS) === 'failed' ? action('Retry Delivery','email-tag') : '')
+        + (typeof usesScopedProductionSoc === 'function' && usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH' ? action('Split Locations','complete-tag') : '')
         + action('Complete Tag','complete-tag') + '</div></div>';
 }

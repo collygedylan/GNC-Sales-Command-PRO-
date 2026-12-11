@@ -16,6 +16,7 @@ function bloomscapesPersonalScope() {
 
 /** @param {string} view @param {object|null} scope @returns {boolean|null} The personal route grant, or null for the general policy. */
 function bloomscapesPersonalRoute(view,scope=bloomscapesPersonalScope()) {
+    if (view==='tagging') return currentAgMetricTaggingGrant().open;
     if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (salesRepOperationalRouteDenied(view)) return false;
     if (view === 'docks' && isBloomscapesDriveTour()) return true;
@@ -267,7 +268,7 @@ function canUseBloomscapesAreaView(key, view) {
     if (key === 'sales-av') return Boolean(resolveBloomscapesSalesStudioView()) && canAccessView(view);
     if (key === 'queue') return !isBloomscapesAreaScoped() && canAccessView(view);
     if (key === 'watchdog') return canAccessView(view) && ['dylan_collyge','jd_jones','megan_kelly'].includes(currentUser);
-    if (key === 'tables') return canAccessView(view) && getManagersToolAccess().canViewTableManagement;
+    if (key === 'tables') return canAccessView(view) && applyManagerEntryGrants(getManagersToolAccess()).canViewTableManagement;
     if (key === 'hr') return canAccessView(view) && getManagersToolAccess().canViewHrCommand;
     if (key === 'production-schedule') return window.canViewProductionScheduleForCurrentRole?.() === true;
     if (key === 'suspend' || key === 'requests') {
@@ -347,6 +348,7 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
 }
 /** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
+    if (view==='tagging') return currentAgMetricTaggingGrant().open;
     if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (!allowsSalesRepHomeTile(view)) return false;
     const personal = typeof bloomscapesPersonalRoute === 'function' ? bloomscapesPersonalRoute(view) : null;

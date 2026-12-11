@@ -1,13 +1,16 @@
-function renderFulfilledDockOrderCard(row,positions,trips,firstCancel) {
+function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
     const status = trips.get(pullTripIdentity(row.DOCK_NUM,row.TRIPNUMBER))?.truck;
     const __pullDockStatus = {live:'Live Driver',trailer:'Trailer',blank:'Blank'}[status];
     const source = {...row,__pullStopPosition:positions.get(row.UNIQUE_ID),__pullDockStatus};
     const heading = row === firstCancel ? '<h3 class="pull-card-cancels">CANCELS</h3>' : '';
     const card = heading + generateCard(getDockCardLiveInventoryDisplayRow(source),'docks','status-orange');
     const original = row.SUBBED_FROM_ITEMCODE || row.subbed_from_itemcode;
-    if (!original) return card;
-    const badge = '<span class="rounded bg-emerald-900 px-2 py-1 text-xs font-semibold text-white">🔀 SUB FROM '+pullHtml(original)+'</span>';
-    return '<section data-dock-substitution>'+badge+card+'</section>';
+    const qty = formatDockSplitQuantity(split);
+    if (!original && !qty) return card;
+    const badge = original ? '<span class="rounded bg-emerald-900 px-2 py-1 text-xs font-semibold text-white">🔀 SUB FROM '+pullHtml(original)+'</span>' : '';
+    const allocation = qty ? '<p class="dock-split-quantity">'+qty+'</p>' : '';
+    const identity = original ? 'data-dock-substitution' : 'data-dock-allocation';
+    return '<section '+identity+'>'+badge+allocation+card+'</section>';
 }
 
 function getBloomscapesDockRowEvidenceSignature(rows) {
@@ -34,12 +37,13 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     const positions = pullStopLineIndex(complete.length ? complete : rows);
     const trips = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip=>[pullTripIdentity(trip.dock,trip.trip),trip]));
     const firstCancel = rows.find(pullOrderCanceled);
-    const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(label,selectedDockStop,complete) : '';
+    const splits = getDockSplitReceiptIndex(complete);
+    const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(label,selectedDockStop,complete,splits) : '';
     const prefixHtml = checkerCopy + renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop,Boolean(checkerCopy));
     const signature = buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
-        + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy;
+        + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy + ':' + JSON.stringify([...splits]);
     renderBloomscapesDockPage('docks-stop-items',container,crumb,rows,crumbText,
-        row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel),{
+        row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel,splits.get(getDockSuspendDcRequestSourceUid(row))),{
             prefixHtml,approxCardHeight:265,
             emptyHtml:'<div class="p-8 text-center text-gray-400">No rows remain in this drop.</div>',
             renderSignature:signature,verifyRowSelector:'[data-docks-stop-card]',reserveSpace:true
@@ -159,6 +163,70 @@ function makeSalesRepOrderCard(row) {
     card.appendChild(document.createElement('p')).textContent = [row.itemcode,row.locationcode,row.lotcode,'Qty '+row.quantityordered].filter(Boolean).join(' · ');
     card.appendChild(document.createElement('p')).textContent = [...new Set([row.customername,row.consigneename].filter(Boolean))].join(' · ');
     return card;
+}
+
+let dockTaggingRead;
+
+/** @param {object[]} rows Exact active order lines for the Dock or Drop. @returns {string} Tagging progress. */
+function dockTaggingRollup(rows) {
+    if (!rows.length) return '';
+    const statuses=rows.map(row=>row.tag_state?.dock_tagging_status);
+    if (statuses.every(status=>status==='TAGGED')) return 'All Tagged';
+    if (statuses.every(status=>status==='TAGGED' || status==='READY_ON_DOCK')) return 'Tags on Dock';
+    return 'Tags Pending';
+}
+
+/** @param {string} dock Exact displayed dock. @param {string} stop Optional displayed drop. @returns {string} Scoped status element. */
+function agMetricDockTaggingSlot(dock,stop='') {
+    return '<span class="agmetric-dock-tag-badge" data-agmetric-tag-dock="'+pullHtml(String(dock))+
+        '" data-agmetric-tag-stop="'+pullHtml(String(stop))+'" hidden></span>';
+}
+
+function dockTaggingGroupKey(dock,stop='') {
+    return JSON.stringify([normalizeDockViewDockKey(dock),stop && normalizeDockViewStopKey(stop)]);
+}
+
+function groupDockTaggingRows(rows) {
+    const groups=new Map();
+    for (const row of rows) {
+        for (const stop of ['',row.stop_number]) {
+            const key=dockTaggingGroupKey(row.dock_number,stop);
+            if (!groups.has(key)) groups.set(key,[]);
+            groups.get(key).push(row);
+        }
+    }
+    return groups;
+}
+
+function assignDockTaggingBadges(slots,rows) {
+    const groups=groupDockTaggingRows(rows);
+    for (const slot of slots) {
+        const key=dockTaggingGroupKey(slot.dataset.agmetricTagDock,slot.dataset.agmetricTagStop);
+        const display=dockTaggingRollup(groups.get(key) || []);
+        slot.textContent=display;
+        slot.hidden=!display;
+    }
+}
+
+/** @param {Element} host Current Docks card host. @returns {Promise<void>} Hydrates read-only status for all displayed cards. */
+async function refreshAgMetricDockTaggingBadges(host) {
+    const slots=host.querySelectorAll('[data-agmetric-tag-dock]');
+    if (!slots.length) return;
+    if (!currentAgMetricTaggingGrant().badges) return assignDockTaggingBadges(slots,[]);
+    const account=getSupabaseReadIdentityScope(),farm=getBloomscapesFarm(),key=JSON.stringify([account,farm,agMetricTaggingRevision()]);
+    const current=()=>host.isConnected && getCurrentVisibleViewId()==='docks' &&
+        getSupabaseReadIdentityScope()===account && getBloomscapesFarm()===farm && currentAgMetricTaggingGrant().badges;
+    if (dockTaggingRead?.key!==key || dockTaggingRead.expires<=Date.now()) {
+        const request={key,expires:Infinity};
+        request.promise=openShippingServiceScope().then(scope=>readAgMetricTaggingRows(scope)).finally(()=>{request.expires=Date.now()+5000;});
+        dockTaggingRead=request;
+    }
+    try {
+        const rows=await dockTaggingRead.promise;
+        if (current()) assignDockTaggingBadges(host.querySelectorAll('[data-agmetric-tag-dock]'),rows);
+    } catch(error) {
+        if (current() && error.name!=='AbortError') globalThis.reportHandledRuntimeIssue?.('Docks Tagging status',error.code || 'TAG_READ_FAILED');
+    }
 }
 
 const bloomscapesDockLabelCollator=new Intl.Collator(undefined,{numeric:true});
@@ -351,7 +419,7 @@ function renderBloomscapesDockDropCard(card, label) {
     const badges = statuses.filter(([,qty]) => qty).map(([name,qty]) => `<span>${name} ${pullHtml(qty)}</span>`).join('');
     return `<button type="button" class="bloomscapes-dock-card mb-2 block w-full space-y-1 p-3 text-left"
         data-docks-drop-card="${pullHtml(stop)}" ${buildFastInvokeAttrs('selectDockStop',[stop],`Open Drop ${stop}`)}>
-        <span class="flex items-center justify-between"><strong>Drop ${pullHtml(stop)}</strong><span class="text-xs">${done}/${items.length} Done</span></span>${phDockUnloadBadge(items)}
+        <span class="flex items-center justify-between"><strong>Drop ${pullHtml(stop)}</strong><span class="text-xs">${done}/${items.length} Done</span></span>${phDockUnloadBadge(items)}${agMetricDockTaggingSlot(selectedDockNum,stop)}
         <span class="block text-xs">${pullHtml(label)} · ${items.length} Rows · Qty ${pullHtml(summary.quantity)}</span>
         <strong class="block text-sm">${pullHtml(identity.cust)}${identity.cons && identity.cons !== identity.cust ? ' · '+pullHtml(identity.cons) : ''}</strong>
         <span class="flex flex-wrap items-center gap-2 text-xs"><span>${pullHtml(identity.rep)} · ${pullHtml(identity.state)}</span>${badges}${planStarts.map(renderBloomscapesDockDropStart).join('')}</span></button>`;
@@ -369,6 +437,7 @@ function renderBloomscapesDockPage(key,container,crumb,rows,label,render,options
         onComplete:()=> {
             options.onComplete?.();
             if (pager) container.insertAdjacentHTML('beforeend',pager);
+            if (key!=='docks-stop-items') void refreshAgMetricDockTaggingBadges(container);
         }
     });
 }

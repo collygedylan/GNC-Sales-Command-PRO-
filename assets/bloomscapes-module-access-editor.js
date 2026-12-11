@@ -262,7 +262,7 @@ function isGrowerMatrixKey(key) {
 
 function matrixRow(document,entry,model) {
     const row=document.createElement('tr'),name=document.createElement('th');
-    name.scope='row';name.textContent=entry.display_name||entry.username;row.append(name);
+    name.scope='row';name.append(model.name?.(document,entry) ?? (entry.display_name||entry.username));row.append(name);
     for(const [key,label] of model.columns) {
         const value=model.value(entry,key),cell=row.insertCell(),button=document.createElement('button');
         button.type='button';button.textContent=value;button.disabled=model.disabled(entry,key);

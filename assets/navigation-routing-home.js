@@ -1,5 +1,4 @@
 const BLOOMSCAPES_SHELL_ROUTE_ALIASES = Object.freeze({__proto__:null, office:'moves', 'inventory-office':'moves', qc:'request'});
-
 const BLOOMSCAPES_FIELD_ENTRY_ROLES = Object.freeze({__proto__:null,manager:true,supervisor:true,foreman:true,crew:true});
 const BLOOMSCAPES_HOME_MODULES = Object.freeze([
     {view:'drive', label:'Drive Mode', icon:'ph-car', action:"switchView('drive')"},
@@ -11,6 +10,7 @@ const BLOOMSCAPES_HOME_MODULES = Object.freeze([
     {view:'inventory-office', label:'Inventory Office', icon:'ph-buildings', action:'openInventoryOfficeView()'},
     {view:'shipping', label:'Shipping', icon:'ph-truck-trailer', action:"switchView('shipping')"},
     {view:'docks', label:'Docks', icon:'ph-truck', action:"switchView('docks')"},
+    {view:'tagging', label:'Tagging', icon:'ph-tag', action:"switchView('tagging')"},
     {view:'hl-order', label:'PO Management', icon:'ph-package', action:"openBloomscapesDepartmentModule('hl-order','bloomscapes-replenishment')"},
     {view:'sales', label:'Sales & Marketing Studio', icon:'ph-handshake', action:"switchView('sales')"},
     {view:'historical-requests', label:'Historical Requests', icon:'ph-clock-counter-clockwise', action:"switchView('historical-requests')"},

@@ -23,6 +23,7 @@ function getNurseryTableManagementOptions(identity) {
     };
 }
 
+/** @param {HTMLElement} root Workspace host. @returns {void} Mounts the authorized mapping editor. */
 function mountCustomerRepMappingView(root) {
     if (!root || !canManageCustomerRepMappings()) { destroyCustomerRepMappingView(); return; }
     const identity = getSupabaseReadIdentityScope();
@@ -39,8 +40,12 @@ function mountCustomerRepMappingView(root) {
     customerRepMappingView = {root, identity, destroy};
 }
 
+/** @param {HTMLElement} root Manager table host. @returns {void} Mounts the authorized selection. */
 function mountManagerTableManagementPanel(root) {
-    if (!root || !canAccessView('managers')) { destroyManagerTableManagement(); return; }
+    if (!root || !canAccessView('managers') || !canEnterManagerTableDestination(managerTableManagementSelection)) {
+        destroyManagerTableManagement();
+        return;
+    }
     if (managerTableManagementInstance?.root === root) return;
     if (Object.hasOwn(sheetTabs,managerTableManagementSelection)) {
         destroyManagerTableManagement();
@@ -65,6 +70,10 @@ function mountManagerTableManagementPanel(root) {
         };
         return;
     }
+    mountStandardManagerTableManagement(root);
+}
+
+function mountStandardManagerTableManagement(root) {
     if (canViewNurseryCommandTables()) void ensureDatasetLoaded('master', 'full', {preserveRequestedMode:true}).catch(() => false);
     destroyManagerTableManagement();
     if (!window.GncManagerTableManagement?.mountManagerTableManagement) {

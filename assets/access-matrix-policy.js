@@ -76,6 +76,23 @@ function applyExplicitAgMetricAccessFlags(result, saved, name) {
     }
 }
 
+/** @param {string} username Staged username. @param {string} flag Permission field.
+ * @param {string} value Requested value. @param {string} before Previously rendered value.
+ * @returns {Promise<object>} Confirmed staged directory row. */
+async function saveStagedAgMetricAccessFlag(username,flag,value,before) {
+    if (!explicitAgMetricAccessFlags.includes(flag) || !['Y','N'].includes(value)) throw Error('Invalid staged permission.');
+    const {client,owner} = await requireBloomscapesSession();
+    const {data,error} = await client.rpc('prod_save_staged_directory_flag_v1',{
+        p_username:username,p_flag:flag,p_value:value,p_before:before
+    });
+    await requireBloomscapesOwner(owner);
+    if (error) throw error;
+    if (data?.enrollment_status!=='STAGED' || data.fields?.username!==username || data.fields[flag]!==value) {
+        throw Error('The server did not confirm this staged permission.');
+    }
+    return data;
+}
+
 /** @param {object} input Verified profile and permission sources. @returns {object} Resolved matrix. */
 function resolveTableDrivenAccessMatrix(input) {
     const {name,saved,display,roleValue,aliasPairs,yn,isSuperAdminRole,canonicalSalesRepAccess} = input;

@@ -1,3 +1,161 @@
+const matrixCategories=[
+    ['shipping','Shipping',[['can_assign_shipping','Assign Shipping'],['can_assign_docks','Assign Docks']]],
+    ['tagging','Tagging',[['can_access_tagging','Access Tagging'],['can_manage_tag_room','Manage Tag Room']]],
+    ['requests','Requests',[['view_all_requests','View All Requests']]]
+];
+const matrixModes=[['role','Change By Role'],['user','Change By User']];
+
+function matrixControlButtons(items,attribute) {
+    return items.map(([key,label])=>'<button type="button" '+attribute+'="'+key+'" aria-pressed="false">'+label+'</button>').join('');
+}
+
+function matrixControls() {
+    return '<div class="agmetric-permission-controls"><div class="agmetric-permission-switches">'+
+        '<div aria-label="Edit permissions by">'+matrixControlButtons(matrixModes,'data-matrix-mode')+'</div>'+
+        '<div aria-label="Permission category">'+matrixControlButtons(matrixCategories,'data-matrix-category')+'</div></div>'+
+        '<div class="agmetric-permission-filters"><input type="search" aria-label="Search usernames or roles" placeholder="Search users or roles">'+
+        '<select aria-label="Role filter"><option value="">All roles</option></select></div></div>'+
+        '<p role="status" aria-live="polite"></p>';
+}
+
+function matrixRoleLabel(row) {
+    return row.role_label || row.fields.role;
+}
+
+function matrixEntries(state) {
+    const byRole=state.mode==='role';
+    const labels=new Map(state.rows.map(row=>[row.fields.role,matrixRoleLabel(row)]));
+    const entries=byRole
+        ? state.roles.map(role=>({id:role,username:role,label:labels.get(role)||role,fields:state.defaults[role]||{},
+            editable:role!=='super-admin'}))
+        : state.rows.map(row=>({...row,username:row.fields.username,label:matrixRoleLabel(row)}));
+    const term=state.query.trim().toLowerCase();
+    return entries.filter(row=>(!state.roleFilter || state.roleFilter===row.label) &&
+        [row.username,row.label,row.fields.display_name].some(value=>String(value||'').toLowerCase().includes(term)));
+}
+
+function renderMatrixSubject(document,row) {
+    const subject=document.createElement('div'),name=document.createElement('strong'),role=document.createElement('small');
+    name.textContent=row.username;
+    role.textContent=row.label+(row.enrollment_status==='STAGED' ? ' · Staged' : '');
+    subject.className='agmetric-permission-subject';
+    subject.append(name,role);
+    return subject;
+}
+
+function matrixFlag(fields,key) {
+    return fields[key]==='Y' ? 'Y' : 'N';
+}
+
+function paintAgMetricMatrix(state) {
+    const {host,mode,category}=state;
+    const before=host.querySelector('.agdata-access-matrix');
+    const position=[before?.scrollLeft || 0,before?.scrollTop || 0];
+    const active=host.ownerDocument.activeElement?.dataset;
+    for (const button of host.querySelectorAll('[data-matrix-mode],[data-matrix-category]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.matrixMode===mode || button.dataset.matrixCategory===category));
+    }
+    renderPermissionMatrixTable(host,{mode,entries:matrixEntries(state),columns:matrixCategories.find(([key])=>category===key)[2],
+        name:renderMatrixSubject,value:(row,key)=>matrixFlag(row.fields,key),
+        disabled:row=>state.writing || !(row.editable || row.matrix_editable) || row.state==='Disabled',
+        change:(row,key,value)=>void changeAgMetricMatrixCell(state,row,key,value)});
+    const after=host.querySelector('.agdata-access-matrix');
+    after.scrollTo({left:position[0],top:position[1],behavior:'instant'});
+    if (active?.matrixKey && active?.matrixUser) {
+        const buttons=[...after.querySelectorAll('button')];
+        buttons.find(button=>button.dataset.matrixKey===active.matrixKey && button.dataset.matrixUser===active.matrixUser)
+            ?.focus({preventScroll:true});
+    }
+}
+
+async function refreshAgMetricMatrix(state) {
+    try {
+        const data=await state.run('list',{refresh:true});
+        if (!state.current()) return;
+        Object.assign(state,{rows:data.rows,roles:data.roles,defaults:data.defaults || {}});
+        const labels=[...new Set(data.rows.map(matrixRoleLabel).filter(Boolean))].sort();
+        const select=state.host.querySelector('select');
+        select.replaceChildren(new Option('All roles',''),...labels.map(label=>new Option(label,label)));
+        select.value=state.roleFilter;
+        state.status.textContent='';
+        paintAgMetricMatrix(state);
+    } catch(error) {
+        if (state.current()) state.status.textContent=error.message;
+    }
+}
+
+function writeAgMetricMatrixCell(state,row,key,value,before) {
+    const patch={[key]:value},previous={[key]:before};
+    if (state.mode==='role') return state.run('save-role',{role:row.id,patch,before:previous});
+    if (row.enrollment_status==='STAGED') return state.saveStaged(row.username,key,value,before);
+    return state.run('save',{id:row.id,patch,before:previous});
+}
+
+function settleAgMetricMatrixCell(state,row,mode,receipt) {
+    if (mode==='role') state.defaults[row.id]=receipt.fields;
+    else state.rows=state.rows.map(entry=>entry.id===row.id ? {...entry,...receipt} : entry);
+}
+
+async function changeAgMetricMatrixCell(state,row,key,value) {
+    if (!state.current() || state.writing) return;
+    const before=matrixFlag(row.fields,key),mode=state.mode;
+    state.writing=true;
+    row.fields[key]=value;
+    paintAgMetricMatrix(state);
+    try {
+        const receipt=await writeAgMetricMatrixCell(state,row,key,value,before);
+        if (!state.current()) return;
+        if (receipt.fields?.[key]!==value) throw Error('Permission change could not be confirmed.');
+        settleAgMetricMatrixCell(state,row,mode,receipt);
+        if (mode==='role') await refreshAgMetricMatrix(state);
+        else state.status.textContent='Permission saved.';
+    } catch(error) {
+        row.fields[key]=before;
+        if (state.current()) state.status.textContent=error.message;
+    } finally {
+        state.writing=false;
+        if (state.current()) paintAgMetricMatrix(state);
+    }
+}
+
+function bindAgMetricMatrixControls(state,signal) {
+    state.host.addEventListener('click',event=>{
+        const choice=event.target.closest('[data-matrix-mode],[data-matrix-category]')?.dataset;
+        if (!choice || state.writing || !state.current()) return;
+        if (choice.matrixMode) state.mode=choice.matrixMode;
+        if (choice.matrixCategory) state.category=choice.matrixCategory;
+        paintAgMetricMatrix(state);
+    },{signal});
+    state.host.querySelector('input').addEventListener('input',event=>{
+        state.query=event.target.value;
+        paintAgMetricMatrix(state);
+    },{signal});
+    state.host.querySelector('select').addEventListener('change',event=>{
+        state.roleFilter=event.target.value;
+        paintAgMetricMatrix(state);
+    },{signal});
+}
+
+/** @param {Element} host Authorized matrix workspace. @param {object} options Normal directory commands and account fence.
+ * @returns {object} Controls and disposal bound to this mount. */
+function mountAgMetricUserAccessMatrix(host,options={}) {
+    const {run=runBloomscapesUserDirectory,saveStaged=saveStagedAgMetricAccessFlag}=options;
+    const owner=options.identity || getSupabaseReadIdentityScope;
+    const permitted=options.permitted || (()=>canEnterManagerTableDestination('user-role-access'));
+    const controller=new AbortController(),identity=owner();
+    const current=()=>!controller.signal.aborted && host.isConnected && owner()===identity && permitted();
+    if (!host.isConnected || !permitted()) return {destroy:()=>controller.abort()};
+    host.classList.add('agmetric-permission-workspace');
+    host.innerHTML=matrixControls();
+    const status=host.querySelector('[role=status]');
+    const state={host,status,current,run,saveStaged,rows:[],roles:[],defaults:{},mode:'user',
+        category:'shipping',query:'',roleFilter:'',writing:false};
+    status.textContent='Loading permissions…';
+    bindAgMetricMatrixControls(state,controller.signal);
+    void refreshAgMetricMatrix(state);
+    return {destroy:()=>{controller.abort();host.replaceChildren();}};
+}
+
 async function mountBloomscapesFarmAccessEditor(container,selected) {
     if (currentUser!=='dylan_collyge' || selected!=='company-directory' || container.querySelector('[data-farm-access-editor]')) return;
     const host=container.appendChild(document.createElement('section'));
@@ -99,6 +257,7 @@ function mountBloomscapesFarmWorkspace(root,selected) {
         root.dataset.nativeFarmWorkspace='true';
         root.dataset.owner=getSupabaseReadIdentityScope();
         root.dataset.selected=selected;
+        if (selected==='user-role-access' && isAgMetricManagerWorkspace()) return mountAgMetricUserAccessMatrix(root);
         const directory=mountBloomscapesUserDirectory(root);
         if (selected==='user-role-access' && APP_API_FUNCTION_URL.endsWith('/prod-app-api')) mountGrowerPermissionMatrix(root);
         return directory;
@@ -129,6 +288,7 @@ function openBloomscapesCompanyContacts() {
 /** Resolve the farm administration workspace for the active navigation tab. @param {string} tab @returns {string} */
 function bloomscapesFarmWorkspaceSelection(tab=activeHomeTab) {
     if (currentUser!=='dylan_collyge') return '';
+    if (isAgMetricManagerWorkspace() && !canEnterManagerTableDestination(managerTableManagementSelection)) return '';
     if (tab===MANAGER_ACCESS_CONTROL_VIEW) return 'user-role-access';
     return tab===MANAGER_TABLE_MANAGEMENT_VIEW && ['user-role-access','user-controls','company-directory'].includes(managerTableManagementSelection)
         ? managerTableManagementSelection : '';

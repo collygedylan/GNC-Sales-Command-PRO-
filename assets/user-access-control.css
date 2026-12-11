@@ -41,4 +41,45 @@ html body.current-view-managers #app-wrapper #main-scroll-area:has(.agdata-acces
 .agdata-access-matrix button{min-height:30px;padding:3px 12px;border-radius:999px}.agdata-access-matrix button[data-value=Y]{background:#064e3b;color:#a7f3d0}.agdata-access-matrix button[data-value=N]{background:#4c252c;color:#fecaca}
 .agdata-access-workspace>.agdata-user-access__grid{display:none}.agdata-access-workspace>.agdata-user-access__heading p{display:none}.agdata-access-workspace>.agdata-user-access__status{padding:4px 8px;font-size:11px}
 .agdata-access-administration{flex:0 0 auto;max-height:28vh;overflow:auto;background:#0b2417;font-size:12px}.agdata-access-administration .agdata-user-access__grid{display:block}
+
+.agmetric-permission-workspace{
+    --matrix-surface:#f6fbf8;--matrix-header:#e6f2eb;--matrix-line:#97b4a6;--matrix-ink:#153729;
+    --matrix-active:#145b3d;--matrix-active-ink:#f2fcf6;--matrix-allow:#d9f4e4;--matrix-allow-ink:#145332;
+    --matrix-deny:#f9e5e6;--matrix-deny-ink:#6f2830;
+    min-width:0;max-width:100%;height:min(640px,max(300px,calc(100dvh - 200px)));
+    display:flex;flex-flow:column;gap:8px;overflow:hidden;color:var(--matrix-ink);
+}
+html[data-theme=dark] .agmetric-permission-workspace{
+    --matrix-surface:#102b20;--matrix-header:#174230;--matrix-line:#48745d;--matrix-ink:#effbf4;
+    --matrix-active:#9bddb4;--matrix-active-ink:#0c3020;--matrix-allow:#1c553a;--matrix-allow-ink:#dcfce7;
+    --matrix-deny:#542b34;--matrix-deny-ink:#fbe4e6;
+}
+.agmetric-permission-controls{display:grid;gap:6px;min-width:0}
+.agmetric-permission-switches,.agmetric-permission-filters{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;
+}
+.agmetric-permission-switches>div{display:flex;gap:4px;overflow:auto;scrollbar-width:thin}
+.agmetric-permission-workspace :is(button,input,select){
+    border:1px solid var(--matrix-line);background:var(--matrix-surface);color:var(--matrix-ink);
+    min-width:0;min-height:34px;border-radius:7px;font-size:.78rem;padding:4px 7px;
+}
+.agmetric-permission-workspace button{white-space:nowrap}
+.agmetric-permission-workspace button[aria-pressed=true]{background:var(--matrix-active);color:var(--matrix-active-ink)}
+.agmetric-permission-workspace p:empty{display:none}
+.agmetric-permission-workspace .agdata-access-matrix{border-color:var(--matrix-line);scroll-behavior:smooth}
+.agmetric-permission-workspace .agdata-access-matrix :is(td,th){
+    box-sizing:border-box;height:52px;min-width:150px;text-align:center;color:var(--matrix-ink);
+    border-color:var(--matrix-line);background:var(--matrix-surface);
+}
+.agmetric-permission-workspace .agdata-access-matrix tr>:first-child{
+    min-width:248px;width:248px;max-width:248px;text-align:left;box-shadow:none;background:var(--matrix-surface);
+}
+.agmetric-permission-workspace .agdata-access-matrix thead th,
+#view-table-management .agmetric-permission-workspace .agdata-access-matrix thead th:first-child{
+    background:var(--matrix-header)!important;
+}
+.agmetric-permission-workspace .agdata-access-matrix button[data-value=Y]{background:var(--matrix-allow);color:var(--matrix-allow-ink)}
+.agmetric-permission-workspace .agdata-access-matrix button[data-value=N]{background:var(--matrix-deny);color:var(--matrix-deny-ink)}
+.agmetric-permission-subject{display:grid;gap:3px;justify-items:start;overflow-wrap:anywhere}
+.agmetric-permission-subject small{border-radius:999px;background:var(--matrix-header);padding:2px 7px}
 @media(max-width:767px){.agdata-user-access.agdata-access-workspace{height:calc(100dvh - 205px)}.agdata-access-modes button{flex:1}.agdata-access-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.agdata-access-matrix tr>:first-child{min-width:115px;max-width:145px}}
