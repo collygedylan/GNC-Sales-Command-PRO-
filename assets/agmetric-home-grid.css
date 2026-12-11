@@ -71,3 +71,58 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
 #side-drawer #drawer-footer #side-drawer-logout-btn { display:block; width:100%; min-height:44px; }
 
 #bottom-nav,.bottom-nav,.quick-access-bar{position:fixed;bottom:0;left:0;right:0;transform:translateZ(0);-webkit-transform:translateZ(0);will-change:transform;contain:layout style paint;padding-bottom:max(12px,env(safe-area-inset-bottom,16px));z-index:9999;backface-visibility:hidden;-webkit-backface-visibility:hidden}#app-wrapper{height:100vh;height:100dvh;overscroll-behavior-y:none}
+
+:root, [data-theme="light"], .theme-light {
+  --inventory-hub-card: #f2faf5;
+  --inventory-hub-text: #163e2d;
+  --inventory-hub-border: #6b9480;
+  --inventory-hub-icon: #166447;
+}
+
+[data-theme="dark"], .theme-dark {
+  --inventory-hub-card: #14392a;
+  --inventory-hub-text: #effbf3;
+  --inventory-hub-border: #81ad96;
+  --inventory-hub-icon: #a8e6bf;
+}
+
+#view-inventory:not(.hidden) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+  width: min(100%, 58rem);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: .75rem;
+}
+
+#view-inventory button[data-inventory-hub-route], #side-drawer .inventory-hub-menu-link {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: .75rem 1rem;
+  border: 1px solid var(--inventory-hub-border);
+  border-radius: .75rem;
+  background: var(--inventory-hub-card);
+  color: var(--inventory-hub-text);
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+#view-inventory button[data-inventory-hub-route] { min-height: 72px; }
+#side-drawer .inventory-hub-menu-link { margin-block-end: .5rem; width: 100%; }
+#view-inventory button[data-inventory-hub-route] i, #side-drawer .inventory-hub-menu-link i {
+  color: var(--inventory-hub-icon);
+  font-size: 1.35rem;
+}
+
+#view-inventory button[data-inventory-hub-route]:focus-visible, #side-drawer .inventory-hub-menu-link:focus-visible {
+  outline: 2px solid var(--inventory-hub-icon);
+  outline-offset: 2px;
+}
+
+.block-walk-dialog button[data-bw-close][data-secondary-back] { display: inline-flex !important; }
+.block-walk-dialog #global-header-inline-back { position: static; flex: none; }

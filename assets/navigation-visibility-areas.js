@@ -21,6 +21,7 @@ function bloomscapesPersonalRoute(view,scope=bloomscapesPersonalScope()) {
     if (view === 'docks' && isBloomscapesDriveTour()) return true;
     if (view === 'shipping') return typeof canOpenPhShipping === 'function' && canOpenPhShipping();
     if (typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return view === 'home';
+    if (view==='inventory' || view==='block-walks') return canOpenInventoryHubRoute(view);
     if (!scope) return null;
     if (view==='home') return true;
     const key=Object.hasOwn(PERSONAL_MODULE_ROUTES,view) ? PERSONAL_MODULE_ROUTES[view] : view;

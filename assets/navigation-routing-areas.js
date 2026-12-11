@@ -30,6 +30,7 @@ function openBloomscapesAreaView(area, key) {
 /** @param {object} context Current navigation request. @returns {void} Prepares Manager, inventory and history state for entry. */
 function preparePrimaryNavigationTarget(context) {
     const { nextViewId, currentViewId, switchOptions, fromHistory } = context;
+    mountInventoryHubRoute(nextViewId);
     const plainManagersHubEntry = nextViewId === 'managers' && !fromHistory
         && !switchOptions.managerSubView && !switchOptions.quickAccessRoute;
     if (plainManagersHubEntry) {
@@ -125,7 +126,10 @@ function mountBloomscapesAreaHubs(grid) {
 /** @returns {void} Refreshes the drawer for the current farm and permissions. */
 function syncBloomscapesDrawerAreaHubs() {
     const drawer = queryBloomscapesStaticBody('side-drawer','[data-drawer-business-areas]');
-    if (drawer) paintBloomscapesAreaHubs(drawer);
+    if (drawer) {
+        mountInventoryHubMenu(drawer);
+        paintBloomscapesAreaHubs(drawer);
+    }
     const shipping = queryBloomscapesStaticBody('side-drawer','#drawer-shipping-btn');
     if (shipping) shipping.hidden = !canShowBloomscapesHomeTile('shipping');
 }

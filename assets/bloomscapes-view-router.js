@@ -1,16 +1,12 @@
+
+/** @param {string} viewId Active route. @param {boolean} forceReset Reset view state. @param {boolean} forceRender Render even when warm. @param {boolean} syncHeader Synchronize the header immediately. @returns {void} Renders the current view. */
 function renderViewContent(viewId, forceReset = false, forceRender = false, syncHeader = false) {
-    mountBloomscapesDepartmentShortcuts(viewId);
-    refreshModulePickersOnEntry(viewId);
-    mountBloomscapesCalendarShell(viewId);
-    syncBloomscapesCommLifecycle(viewId);
-    detachInactiveBloomscapesReceivingPanels(viewId);
-    const changedView=bloomscapesThumbnailView!==viewId;
-    if (changedView || forceReset) {
-        activateBloomscapesDocksWorkspace(viewId);
-        activateBloomscapesBorrowedField(viewId);
+    if (renderInventoryHubRoute(viewId)) {
+        Object.assign(ensureViewRenderState(viewId),{initialized:true,dirty:false});
+        syncGlobalHeaderChrome({reason:'inventory-hub',force:syncHeader});
+        return;
     }
-    if (forceReset || changedView) abortBloomscapesCardThumbnails(document);
-    bloomscapesThumbnailView=viewId;
+    const changedView = activateViewContentOwners(viewId,forceReset);
     const state = ensureViewRenderState(viewId);
     if (typeof syncPhWaterRefresh === 'function') syncPhWaterRefresh();
     if (!forceReset && !forceRender && state.initialized && !state.dirty) {
@@ -45,6 +41,22 @@ function renderViewContent(viewId, forceReset = false, forceRender = false, sync
 
 let bloomscapesThumbnailView='';
 
+function activateViewContentOwners(viewId,forceReset) {
+    mountBloomscapesDepartmentShortcuts(viewId);
+    refreshModulePickersOnEntry(viewId);
+    mountBloomscapesCalendarShell(viewId);
+    syncBloomscapesCommLifecycle(viewId);
+    detachInactiveBloomscapesReceivingPanels(viewId);
+    const changedView=bloomscapesThumbnailView!==viewId;
+    if (changedView || forceReset) {
+        activateBloomscapesDocksWorkspace(viewId);
+        activateBloomscapesBorrowedField(viewId);
+    }
+    if (forceReset || changedView) abortBloomscapesCardThumbnails(document);
+    bloomscapesThumbnailView=viewId;
+    return changedView;
+}
+
 function renderBloomscapesDispatchWorkspaces(viewId) {
     if (viewId==='shipping') { renderPhShipping(); return true; }
     if (viewId==='time-cards') {renderBloomscapesTimeCards();return true;}
@@ -52,6 +64,7 @@ function renderBloomscapesDispatchWorkspaces(viewId) {
 }
 
 
+/** @param {string} viewId Current route. @param {string} previous Prior route. @returns {HTMLElement|null} Visible primary view. */
 function mountBloomscapesPrimaryView(viewId, previous) {
     const target = getViewElementById(viewId);
     if (!target) return null;
@@ -62,6 +75,7 @@ function mountBloomscapesPrimaryView(viewId, previous) {
     target.hidden = false;
     if (target.style.display === 'none') target.style.removeProperty('display');
     if (viewId !== previous) {
+        if (viewId==='inventory' || viewId==='block-walks') markViewDirty(viewId);
         releaseBloomscapesInactiveList(previous);
         observeBloomscapesFilterViewport(target);
         observeBloomscapesPhotoView(target);
@@ -106,6 +120,7 @@ function observeBloomscapesPhotoView(root) {
     ensurePhotoTakenDateBadges(root);
 }
 
+/** @returns {void} Observes photo metadata for the mounted view. */
 function initializePhotoTakenDateBadgeObserver() {
     observeBloomscapesPhotoView(document.getElementById('view-'+(document.body?.dataset.currentView || 'home')));
     document.addEventListener('load',event=>{
@@ -116,6 +131,7 @@ function initializePhotoTakenDateBadgeObserver() {
 
 var bloomscapesPhotoViewObserver;
 
+/** @returns {void} Keeps mobile controls inside the visible viewport. */
 function initializeMobileExcelFilterViewportSafety() {
     if (mobileExcelFilterViewportObserver) return;
     const isFilterInteractionTarget = (target = null) => !!(target && target.closest && target.closest('.excel-filter-panel, .task-top-control-shell, .drive-filter-shell, .av-filter-shell'));
@@ -153,6 +169,10 @@ function initializeMobileExcelFilterViewportSafety() {
         if (document.body && document.body.classList.contains('mobile-excel-filter-panel-open')) setTimeout(() => scheduleForEvent('click', event), 0);
         else scheduleForEvent('click', event);
     }, true);
+    observeMobileFilterVisualViewport(schedule);
+}
+
+function observeMobileFilterVisualViewport(schedule) {
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', () => {
             if (document.body && document.body.classList.contains('mobile-excel-filter-panel-open')) schedule('visual-resize');
@@ -163,6 +183,7 @@ function initializeMobileExcelFilterViewportSafety() {
     }
 }
 
+/** @returns {string[]} Primary route IDs. */
 function getPrimaryViewIds() {
-    return ['home', ...TRACKED_VIEW_IDS, 'detail'];
+    return ['home', 'inventory', 'block-walks', ...TRACKED_VIEW_IDS, 'detail'];
 }

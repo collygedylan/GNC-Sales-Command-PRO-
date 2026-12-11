@@ -1,3 +1,21 @@
+let blockWalkHeaderBackPlacement = null;
+
+function placeBlockWalkHeaderBack(button,modalBack) {
+    const header = modalBack?.closest('dialog.block-walk-dialog[open]')?.querySelector('header');
+    if (header) {
+        if (!blockWalkHeaderBackPlacement) {
+            const anchor = document.createComment('Global Back placement');
+            button.before(anchor);
+            blockWalkHeaderBackPlacement = {anchor,button};
+        }
+        if (button.parentElement!==header) header.prepend(button);
+    } else if (blockWalkHeaderBackPlacement) {
+        blockWalkHeaderBackPlacement.anchor.replaceWith(button);
+        blockWalkHeaderBackPlacement = null;
+    }
+    return Boolean(header);
+}
+
 /** @param {object} backState Current navigation and modal state. @returns {object} Header title, Back and search presentation. */
 function getGlobalHeaderChromeState(backState = getGlobalBackState()) {
     const currentView = backState.currentView;
@@ -57,9 +75,10 @@ function applyGlobalBackState(state) {
     syncHeaderBackSearchRow(showBack);
     const legacyBack = document.getElementById('global-back-btn');
     if (legacyBack) legacyBack.classList.toggle('hidden', !showBack);
-    const button = document.getElementById('global-header-inline-back');
+    const button = document.getElementById('global-header-inline-back') || blockWalkHeaderBackPlacement?.button;
     if (!button) return;
-    if (!modalBack || typeof button.showPopover !== 'function') {
+    const insideBlockWalk = placeBlockWalkHeaderBack(button,modalBack);
+    if (insideBlockWalk || !modalBack || typeof button.showPopover !== 'function') {
         try {
             if (button.hasAttribute('popover') && button.matches(':popover-open') && typeof button.hidePopover === 'function') button.hidePopover();
         } catch { globalThis.reportHandledRuntimeIssue?.("applyGlobalBackState", 'HANDLED_OPERATION_FAILURE'); }
@@ -77,7 +96,7 @@ function applyGlobalBackState(state) {
     button.title=accessBack?'Back to Users':'Back';
     button.style.removeProperty('display');
     if (visible) ['visibility', 'pointer-events'].forEach(prop => button.style.removeProperty(prop));
-    if (modalBack && typeof button.showPopover === 'function') {
+    if (modalBack && !insideBlockWalk && typeof button.showPopover === 'function') {
         button.setAttribute('popover', 'manual');
         try {
             if (!button.matches(':popover-open')) button.showPopover();

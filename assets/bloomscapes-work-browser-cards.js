@@ -199,7 +199,7 @@ function blockWalkRowSplits(prior,identity) {
 }
 function blockWalkDetailMarkup(row,identity,fields,receipt,splits) {
     return `<form method="dialog"><header><strong>${escapeHtml(identity.name)} · ${escapeHtml(identity.location)}</strong>
-        <span class="bw-badge">EVAL</span><button type="button" data-bw-close aria-label="Close">×</button></header>
+        <span class="bw-badge">EVAL</span><button type="button" data-bw-close data-secondary-back aria-label="Close">×</button></header>
         ${buildInventoryQuantityChipsHtml(row,{layout:'row',compact:true,locationMetricItem:row,sourceView:'drive',preserveUnknown:true})}
         <fieldset ${receipt.locked?'disabled':''}>
         <div class="bw-field-grid">${blockWalkEvidenceInput('SPEC','spec',row,'decimal')}
@@ -283,7 +283,10 @@ function bindBlockWalkDetail(dialog,context) {
         paintBlockWalkQuantities(form,row);
     });
     form.querySelector('[data-bw-photo]').addEventListener('change',event=>void sendBlockWalkPhotos(event.target,row));
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.addEventListener('close',()=>{
+        updateGlobalBackButton();
+        dialog.remove();
+    },{once:true});
     paintBlockWalkQuantities(form,row);
 }
 
@@ -299,6 +302,7 @@ function openBlockWalkDetail(row,identity,receipt,settled) {
     bindBlockWalkDetail(dialog,{row,identity,fields,receipt,settled,splits});
     document.body.append(dialog);
     dialog.showModal();
+    updateGlobalBackButton();
 }
 
 /** @param {object} receipt Authorized split readback. @param {string} id Physical row identity. @param {Array} missing Unset finish gates. @returns {string} Executive review controls. */
@@ -317,9 +321,11 @@ const blockWalkExecutiveNames = new Set(['dylan_collyge','megan_kelly']);
 const blockWalkFilters = [['season','SEASON'],['year','SALESYEAR'],['alpha','BLOCKALPHA'],['number','BLOCKNUMBER'],['owner','EVAL USER']];
 const blockWalkPanels = new WeakMap();
 
-function blockWalkActorEligible() {
+/** @returns {boolean} Whether the current identity may enter its Park Hill Block Walks workspace. */
+function canOpenBlockWalksView() {
     const actor = String(currentUser || '').toLowerCase();
-    return blockWalkExecutiveNames.has(actor) || ['eval','evaluator'].includes(getCurrentRoleAccessValue());
+    return usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH' && !borrowedHelpPreview()
+        && (blockWalkExecutiveNames.has(actor) || ['eval','evaluator'].includes(getCurrentRoleAccessValue()));
 }
 function blockWalkRows(owners) {
     return bloomscapesWorkBrowserRows().filter(row=>bloomscapesRowFarm(row)==='10-PH' && row.present_in_drive!==false)
@@ -401,7 +407,7 @@ function renderBlockWalkFilters(state) {
     state.panel.querySelector('[data-bw-filters]').innerHTML = options.join('');
 }
 function currentBlockWalkVisit(state,block) {
-    return state.panel.isConnected && !state.panel.hidden && state.block===block && state.owner===getSupabaseReadIdentityScope();
+    return blockWalkViewIsCurrent(state) && state.block===block;
 }
 async function selectBlockWalkGroup(state,block) {
     state.block = block;
@@ -494,60 +500,143 @@ function blockWalkClick(state,target) {
 async function readBlockWalkStatuses(state) {
     try {
         const statuses = await runBlockWalkCommand('status');
-        if (state.owner!==getSupabaseReadIdentityScope() || state.panel.hidden) return;
+        if (!blockWalkViewIsCurrent(state)) return;
         state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+number,locked?'locked':'open']));
         renderBlockWalkFilters(state);
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
     }
 }
-async function hydrateBlockWalkOwners(state) {
+async function hydrateBlockWalkOwners(state,visit) {
     try {
         const receipt = await readEvalReportsScope('10-PH');
-        if (state.panel.hidden || state.owner!==getSupabaseReadIdentityScope()) return;
+        if (!blockWalkViewIsCurrent(state) || state.visit!==visit) return;
         const owners = new Map(receipt.evaluators.flatMap(({username,row_ids})=>row_ids.map(uid=>[uid,username])));
         state.rows = blockWalkRows(owners);
         state.allEntries = blockWalkGroup(state.rows);
         applyBlockWalkFilters(state);
         renderBlockWalkFilters(state);
+        if (state.block && !state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
+        else renderBlockWalkGroup(state);
     } catch (error) {
-        window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_owners'});
+        if (blockWalkViewIsCurrent(state) && state.visit===visit) window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_owners'});
     }
 }
-function toggleBlockWalkPanel(state,work,button) {
-    const active = state.panel.hidden;
-    state.panel.hidden = !active;
-    work.hidden = active;
-    button.setAttribute('aria-pressed',String(active));
-    if (!active) return;
+function blockWalkViewIsCurrent(state) {
+    return state.panel.isConnected && getCurrentVisibleViewId()==='block-walks'
+        && state.owner===getSupabaseReadIdentityScope() && canAccessView('block-walks');
+}
+
+async function hydrateBlockWalkWorkspace(state) {
+    if (state.visit===navTransitionSeq) return;
+    const visit = state.visit = navTransitionSeq;
+    try {
+        await ensureDatasetLoaded('master','full');
+        if (!blockWalkViewIsCurrent(state) || state.visit!==visit) return;
+        await hydrateBlockWalkOwners(state,visit);
+    } catch (error) {
+        if (blockWalkViewIsCurrent(state) && state.visit===visit) window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_inventory'});
+    }
+}
+
+/** @param {HTMLElement} panel Authorized workspace root. @returns {void} Mounts a signed-in Block Walks list. */
+function renderBlockWalksView(panel) {
+    const owner = getSupabaseReadIdentityScope();
+    const previous = blockWalkPanels.get(panel);
+    if (previous?.owner===owner) { void hydrateBlockWalkWorkspace(previous); return; }
+    previous?.controller.abort();
+    const controller = new AbortController();
+    const state = {panel,owner,controller,filters:{},statusByBlock:new Map(),
+        executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
+    blockWalkPanels.set(panel,state);
+    panel.innerHTML = '<div data-bw-filters></div><div data-bw-result></div>';
+    panel.addEventListener('change',event=>blockWalkChange(state,event.target),{signal:controller.signal});
+    panel.addEventListener('click',event=>blockWalkClick(state,event.target),{signal:controller.signal});
     state.rows = blockWalkRows();
     state.entries = blockWalkGroup(state.rows);
     state.allEntries = state.entries;
     renderBlockWalkFilters(state);
     void selectBlockWalkGroup(state,'');
     if (state.executive) void readBlockWalkStatuses(state);
-    void hydrateBlockWalkOwners(state);
+    void hydrateBlockWalkWorkspace(state);
 }
 
-/** @param {HTMLElement} section Authorized Inventory workspace. @returns {void} Mounts Block Walks as an Inventory tab. */
+const inventoryHubModules = [
+    ['inventory-office','Inventory Office','ph-buildings',()=>canAccessView('moves')],
+    ['block-walks','Block Walks','ph-map-trifold',canOpenBlockWalksView]
+];
+
+/** @param {string} view Requested route. @returns {boolean} Whether the active account can open the route. */
+function canOpenInventoryHubRoute(view) {
+    if (!usesScopedProductionSoc() || !nativeAuthSessionActive || !getNavigationVisibilityIdentity()) return false;
+    return view === 'inventory' ? inventoryHubModules.some(([, , , allowed])=>allowed()) : canOpenBlockWalksView();
+}
+
+function createInventoryHubButton(documentRef,route,label,icon) {
+    const button = documentRef.createElement('button');
+    button.type = 'button';
+    button.dataset.inventoryHubRoute = route;
+    const mark = documentRef.createElement('i');
+    mark.className = 'ph-duotone '+icon;
+    mark.setAttribute('aria-hidden','true');
+    const title = documentRef.createElement('span');
+    title.textContent = label;
+    button.append(mark,title);
+    bindFastPressTarget(button,'invoke','switchView',[route],label);
+    return button;
+}
+
+/** @param {HTMLElement} drawer Menu business-area container. @returns {void} Updates its Inventory destination. */
+function mountInventoryHubMenu(drawer) {
+    if (!usesScopedProductionSoc() || !drawer) return;
+    let button = drawer.querySelector('#drawer-inventory-btn');
+    if (!canAccessView('inventory')) { button?.remove(); return; }
+    if (button) return;
+    button = createInventoryHubButton(drawer.ownerDocument,'inventory','Inventory','ph-buildings');
+    button.id = 'drawer-inventory-btn';
+    button.className = 'inventory-hub-menu-link ui-action';
+    drawer.prepend(button);
+}
+
+/** @param {string} view Primary view. @returns {void} Creates its root before the shared router displays it. */
+function mountInventoryHubRoute(view) {
+    if (!['inventory','block-walks'].includes(view) || getViewElementById(view)) return;
+    const wrapper = document.getElementById('view-wrapper');
+    if (!wrapper) return;
+    const section = document.createElement('section');
+    section.id = 'view-'+view;
+    section.className = 'hidden';
+    section.setAttribute('aria-label',view==='inventory' ? 'Inventory' : 'Block Walks');
+    wrapper.append(section);
+}
+
+/** @param {string} view Primary view. @returns {boolean} Whether the Inventory renderer owns this route. */
+function renderInventoryHubRoute(view) {
+    if (!['inventory','block-walks'].includes(view)) return false;
+    const root = getViewElementById(view);
+    if (!root || !canAccessView(view)) return true;
+    if (view==='block-walks') { renderBlockWalksView(root); return true; }
+    const visible = inventoryHubModules.filter(([, , , allowed])=>allowed());
+    const signature = visible.map(([route])=>route).join('|');
+    if (root.dataset.inventoryHubChoices === signature) return true;
+    root.dataset.inventoryHubChoices = signature;
+    root.replaceChildren(...visible.map(([route,label,icon])=>createInventoryHubButton(root.ownerDocument,route,label,icon)));
+    return true;
+}
+
+/** @param {object[]} modules Home tile definitions. @returns {object[]} AgMetric Home tiles with Inventory in the Office slot. */
+function withInventoryHubHomeTile(modules) {
+    return modules.filter(({view})=>view!=='reports').map(module=>module.view==='inventory-office'
+        ? {...module,view:'inventory',label:'Inventory',action:"switchView('inventory')"} : module);
+}
+
+/** @param {HTMLElement} section Legacy Inventory browse surface. @returns {void} Links to Block Walks from existing routes. */
 function mountBlockWalksTab(section) {
-    const work = section.querySelector('[data-work-browser]');
-    if (!usesScopedProductionSoc() || getBloomscapesFarm()!=='10-PH' || !blockWalkActorEligible() || !work || blockWalkPanels.has(section)) return;
-    const panel = document.createElement('section');
-    panel.id = 'view-block-walks';
-    panel.hidden = true;
-    panel.innerHTML = '<div data-bw-filters></div><div data-bw-result></div>';
+    if (!canAccessView('block-walks') || section.querySelector('[data-block-walks-tab]')) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.blockWalksTab = '';
-    button.setAttribute('aria-pressed','false');
     button.textContent = 'Block Walks';
-    const state = {panel,owner:getSupabaseReadIdentityScope(),filters:{},statusByBlock:new Map(),
-        executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
-    blockWalkPanels.set(section,state);
     section.querySelector('[data-main-browse-filters]').append(button);
-    section.append(panel);
-    button.addEventListener('click',()=>toggleBlockWalkPanel(state,work,button));
-    panel.addEventListener('change',event=>blockWalkChange(state,event.target));
-    panel.addEventListener('click',event=>blockWalkClick(state,event.target));
+    bindFastPressTarget(button,'invoke','switchView',['block-walks'],'Block Walks');
 }
