@@ -13,10 +13,11 @@ function canBuildPhOrderPullWork() {
 
 function phWorkVisibleRows(state) {
     const rows = typeof phWorkDryRows === 'function' ? phWorkDryRows(state) : state.snapshot.rows;
-    return rows.filter(row => (!state.priority || phPullDockLabel(row.dock_status) === state.priority)
+    const production = typeof usesScopedProductionSoc==='function' && usesScopedProductionSoc();
+    return rows.filter(row => (!production || isShippingPullLocationReady(row)) && (!state.priority || phPullDockLabel(row.dock_status) === state.priority)
         && matchesBloomscapesModuleSearch(state.search.value,
         [row.common_name,row.container_size,row.itemcode,row.locationcode,row.lotcode,row.dock,row.stopnumber]))
-        .sort(comparePullTagLocations);
+        .sort(production ? compareDockDropUrgency : comparePullTagLocations);
 }
 
 function phWorkScopeIsCurrent(state) {

@@ -60,6 +60,7 @@ function matchesSuspendFulfillmentReceipt(command,receipt) {
             && (input.mode==='add' ? row.unique_id==='sopt:'+id && row.suspend_candidate_state==='option' : row.unique_id===receipt.source_uid)
             && sameSuspendChoice(row,input);
     }
+    if (input.mode === 'remove') return matchesSuspendRemoval(source,input,receipt);
     const removed = new Set(receipt.removed_ids);
     if (!Array.isArray(receipt.rows) || receipt.rows.length!==removed.size || !receipt.rows.every(row=>removed.has(row.unique_id)
         && suspendOrderGroup(row)===suspendOrderGroup(source)) || !Array.isArray(receipt.removed_ids) || !removed.has(receipt.source_uid) || !removed.has(receipt.origin_uid)
@@ -71,4 +72,16 @@ function matchesSuspendFulfillmentReceipt(command,receipt) {
             && sameSuspendChoice(row,allocation) && Number(row.quantityordered)===allocation.quantity
             && row.suspend_candidate_state==='fulfilled' && !row.suspend && !row.suspend_to;
     });
+}
+
+function matchesSuspendRemoval(source,input,receipt) {
+    const rows = receipt.rows;
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0].unique_id !== receipt.source_uid
+        || input.order_line_key !== receipt.origin_uid || suspendOrderGroup(rows[0]) !== suspendOrderGroup(source)) return false;
+    const row = rows[0];
+    if (receipt.source_uid === receipt.origin_uid) {
+        return row.locationcode === '0.00.111' && !row.lotcode && !!row.suspend
+            && !row.suspend_completed && suspendOrderQuantity(row) === suspendOrderQuantity(source);
+    }
+    return row.suspend_candidate_state === 'removed' && sameSuspendChoice(row,input);
 }

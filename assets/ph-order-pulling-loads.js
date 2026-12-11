@@ -150,7 +150,8 @@ function phShippingScopedReceipt(receipt,username,manager) {
     const member = Boolean(handle && crew.some(value=>normalizePullerId(value) === handle));
     const allowed = id => Boolean(id && routes[id] && (manager || id === mine && member));
     const load_routes = Object.fromEntries(Object.entries(routes).filter(([id])=>allowed(id)));
-    const rows = activePlanStartRows(receipt.rows).filter(row=>(!row.warehouse || row.warehouse === '10-PH') && allowed(row.buggy_id));
+    const rows = activePlanStartRows(receipt.rows).filter(row=>isShippingPullLocationReady(row)
+        && (!row.warehouse || row.warehouse === '10-PH') && allowed(row.buggy_id));
     return {...receipt,rows,load_routes,buggy:allowed(mine) ? receipt.buggy : null};
 }
 

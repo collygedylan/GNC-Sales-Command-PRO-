@@ -1,3 +1,76 @@
+/** @param {unknown} value Raw BEG DT display value. @returns {unknown} Formatted Excel date or original display value. */
+function formatDockBeginDate(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return value;
+    const serial = Number(value);
+    if (!Number.isFinite(serial) || serial < 30000 || serial > 70000) return value;
+    const iso = new Date((Math.floor(serial) - 25569) * 86400000).toISOString();
+    return iso.slice(5, 7) + '/' + iso.slice(8, 10) + '/' + iso.slice(2, 4);
+}
+
+/** @param {object} fields Canonical order display fields. @returns {object} Dock-specific presentation fields. */
+function formatDockOrderCardFields(fields) {
+    return {
+        ...fields,
+        values: fields.values.map(([label, value]) => [label, label === 'BEG DT' ? formatDockBeginDate(value) : value])
+    };
+}
+
+/** @param {object} context Canonical card data. @param {object} details Display helpers. @returns {string} Compact Suspend card. */
+function renderCompactSuspendQueueCard(context,details) {
+    const {item,nestedDockActionPressAttrs,cleanHoldCode,holdReasonText,inlineThumbHtml,isSuspendTagRequestCard,
+        seasonCardShellClass,requestCardToneClass,requestBorderClass,suspendTagPlanstartToneDataAttr,isChecked,
+        safeCardSourceViewKey,historyBadge,reserve,reserveBadge,dockSuspendCardDataHtml,inventoryEditActionHtml,actionBadge} = context;
+    const {requestCustomer,requestConsignee,requestCaliper,requestMetaChip,renderMetrics} = details;
+    const suspendSalesRep = String(firstNonEmptyValue(item.REQUESTED_BY, item.SALESREPNAME, item.SALESREP, item.SALESREPID, '') || '').trim();
+    const suspendOperationalMetaHtml = `<div class="app-operational-card-meta app-request-card-meta">${requestMetaChip('Consignee', requestConsignee)}${requestMetaChip('Sales Rep', suspendSalesRep || 'N/A')}${requestCaliper ? requestMetaChip('Caliper', requestCaliper) : ''}</div>`;
+    const falseBlock = isFalseBlockLocation(item.LOCATIONCODE || item.locationcode);
+    const reclass = falseBlock ? '' : buildSuspendTagReclassActionHtml(item, nestedDockActionPressAttrs);
+    const dockSuspendTagActionHtml = buildSuspendTagActions(item, nestedDockActionPressAttrs);
+    const suspendOrderField = (label, value) => `<span class="app-suspend-tag-order-field"><span>${esc(label)}: </span><strong>${escapeQueueNoteText(value || '—')}</strong></span>`;
+    const suspendDock = String(firstNonEmptyValue(item.DOCK_NUM, item.dock_num, item.DOCK, item.dock, '') || '').replace(/^dock\s*/i, '').trim();
+    const suspendOrderStripHtml = `<div class="app-suspend-tag-order-strip">${suspendOrderField('Dock', suspendDock)}${suspendOrderField('Drop', getDockStopOrDropValue(item))}${suspendOrderField('Qty', formatDockDisplayQty(getDockDisplayQty(item)))}${suspendOrderField('Consignee', requestConsignee)}${suspendOrderField('Sales Rep', suspendSalesRep || 'N/A')}</div>`;
+    const suspendHoldstopCode = String(firstNonEmptyValue(cleanHoldCode, '') || '').trim();
+    const suspendHoldstopReason = String(firstNonEmptyValue(holdReasonText, '') || '').trim();
+    const suspendHoldstopHtml = suspendHoldstopCode || suspendHoldstopReason || isSuspendTagRequestCard
+        ? `<div class="app-suspend-tag-holdstop-row"><span><b>Hold Stop Code</b><strong>${esc(suspendHoldstopCode || 'N/A')}</strong></span><span><b>Reason</b><strong data-queue-metric="reason">${escapeQueueNoteText(suspendHoldstopReason || 'N/A')}</strong></span></div>`
+        : '';
+    return `<article class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-inventory-card-overhaul app-shared-drive-layout app-suspend-tag-compact-card ${reclass ? 'app-drive-card-with-reclass' : ''} ${seasonCardShellClass} relative ${requestCardToneClass} p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${requestBorderClass}" data-suspend-tag-card="true" data-dom-id="${esc(item.DOM_ID)}" data-request-uid="${esc(item.UNIQUE_ID)}" data-watchdog-foreign-owner="${watchdogQueueOwnerMismatch(item)}" data-request-history="${item.REQUEST_HISTORY ? 'true' : 'false'}"${suspendTagPlanstartToneDataAttr} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')" ${buildExactInventoryCardActivationAttrs(item, 'request', 'Open Suspend Tag photo and spec editor', getDockSuspendDcRequestSourceUid(item))}><div class="card-checkbox-container flex-shrink-0"><input type="checkbox" aria-label="Select request for ${esc(requestCustomer)}" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked} onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div>${buildSharedInventoryCardLayout(item, { operational: true, compactSuspend: true, operationalMetaHtml: suspendOperationalMetaHtml, orderStripHtml: suspendOrderStripHtml, operationalMissingValue: 'N/A', actionsHtml: reclass + buildEvalOwnerBadge(item), quantity: formatDockDisplayQty(getDockDisplayQty(item)), spec: firstNonEmptyValue(item.REQ_SPEC, item.DOCK_SPEC, item.SPEC), photoHtml: inlineThumbHtml, headerHtml: `${renderOrderQualityBadge(item)}${orderEvaluationButton(item)}${renderBloomscapesDockUrgency(item)}<span class="suspend-planstart-badge">SUSPEND TAG · Plan Start ${esc(formatDockCardPlanStartValue(getDockSuspendDcRequestPlanstartValue(item)))}</span>${historyBadge}${reserve === 'YES' ? reserveBadge : ''}`, metricsHtml: renderMetrics(item, falseBlock), detailsHtml: `${dockSuspendCardDataHtml}${inventoryEditActionHtml}${suspendHoldstopHtml}<div class="app-request-card-bottom">${dockSuspendTagActionHtml}${actionBadge}</div>` })}</article>`;
+}
+
+async function removeSuspendTagLocationFromCard(uniqueId) {
+    if (getBloomscapesFarm()!=='10-PH' || !usesScopedProductionSoc()) {
+        return changeSuspendPullLocation(uniqueId,'','remove_location');
+    }
+    const source = findDockSuspendDcRequestMirrorRowByUniqueId(uniqueId);
+    if (!source) return;
+    const scope = getSupabaseReadIdentityScope();
+    try {
+        await submitSuspendCandidateRemoval(source);
+        if (scope===getSupabaseReadIdentityScope()) showToast('Location Removed');
+    } catch (error) {
+        if (scope===getSupabaseReadIdentityScope()) showToast('Location Not Removed',suspendTagErrorMessage(error),true);
+    }
+}
+
+/** @param {MouseEvent} event Existing delegated Queue click. @returns {void} */
+function dispatchSuspendTagCardAction(event) {
+    const target = event?.target;
+    const button = target?.closest?.('#request-content .app-suspend-tag-actions .app-suspend-tag-action[data-action]');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    if (button.disabled || button.getAttribute('aria-disabled')==='true') return;
+    const {uniqueId,action} = button.dataset;
+    if (!uniqueId) return;
+    if (action==='email-tag') emailSuspendTagFromCard(uniqueId,button);
+    if (action==='complete-tag') closeDockSuspendDcRequestFromCard(uniqueId,button);
+    if (action==='remove-location') void removeSuspendTagLocationFromCard(uniqueId);
+    if (action==='final-location') selectSuspendFulfillmentLocation(uniqueId);
+    if (action==='sub-itemcode') openSuspendFulfillmentPicker(findDockSuspendDcRequestMirrorRowByUniqueId(uniqueId),{sub:true});
+    if (action==='fill-tag') openSuspendPullPicker(uniqueId);
+}
+
 function createRequestInventoryCardModel(context) {
     const { item } = context;
     const reqQty = String(resolveRequestCardQuantity(item) ?? '—');
@@ -33,13 +106,17 @@ function createRequestInventoryCardModel(context) {
     return { reqQty, cust, reserve, loc, lot, priority, dockSuspendCardDataHtml, statusChip, reserveBadge, historyBadge, actionBadge, nestedDockActionPressAttrs };
 }
 function renderRequestInventoryCardMarkup(context) {
-    let { item, nestedDockActionPressAttrs, cust, cleanHoldCode, holdReasonText, inlineThumbHtml, isSuspendTagRequestCard, seasonCardShellClass, requestCardToneClass, requestBorderClass, suspendTagPlanstartToneDataAttr, isChecked, safeCardSourceViewKey, historyBadge, reserve, reserveBadge, dockSuspendCardDataHtml, inventoryEditActionHtml, actionBadge, renderMeta, sourceView, statusChip, reqQty, loc, lot, priority } = context;
+    const { item, cust, cleanHoldCode, holdReasonText, inlineThumbHtml, seasonCardShellClass, requestCardToneClass, requestBorderClass, isChecked, safeCardSourceViewKey, historyBadge, reserveBadge, dockSuspendCardDataHtml, inventoryEditActionHtml, actionBadge, renderMeta, sourceView, statusChip, reqQty, loc, lot, priority } = context;
     const requestRemoveButtonHtml = '';
     const requestCustomer = normalizeRequestCardCustomer(firstNonEmptyValue(item.CUSTOMERNAME, item.customername, item.REQ_CUSTOMER, item.req_customer, item.CUSTOMER_NAME, cust, 'Unknown'));
     const requestConsignee = String(firstNonEmptyValue(item.CONSIGNEENAME, item.consigneename, item.REQ_CONSIGNEE, item.req_consignee, item.CONSIGNEE_NAME, '') || '').trim();
     const requestSalesRep = String(getRequestAssignedRep(item) || 'Unknown').trim();
     const requestCaliper = String(firstNonEmptyValue(item.REQUEST_CALIPER, item.request_caliper, item.REQ_CALIPER, item.req_caliper, item.CALIPER, item.caliper, item.DESIRED_CALIPER, item.desired_caliper, '') || '').trim();
     const requestMetaChip = (label, value) => `<span class="app-request-card-meta-chip"><span>${label}</span><strong>${escapeQueueNoteText(value || '—')}</strong></span>`;
+    if (isDockSuspendDcRequestMirrorRow(item) && activeReqTab === 'suspend-tag') {
+        return renderCompactSuspendQueueCard(context,{requestCustomer,requestConsignee,requestCaliper,requestMetaChip,
+            renderMetrics:renderSuspendCardMetrics});
+    }
     const requestSubmitter = String(firstNonEmptyValue(item.SUBMITTED_BY, item.submitted_by, item.REQUEST_CREATED_BY_DISPLAY, item.request_created_by_display, item.REQUEST_CREATED_BY_USERNAME, item.request_created_by_username, item.REQUESTED_BY, item.requested_by, item.CREATED_BY_DISPLAY, item.created_by_display, item.CREATED_BY, item.created_by, requestSalesRep));
     const meaningfulRequestDetail = value => value && !/^(?:N\/?A|GENERAL|-)$/i.test(String(value).trim());
     const requestDetail = firstNonEmptyValue(item.REQUEST_SPEC, item.request_spec, item.DESIRED_SPEC, item.desired_spec, item.REQUEST_NOTE, item.request_note, '');
@@ -49,25 +126,10 @@ function renderRequestInventoryCardMarkup(context) {
     const requestReclassButton = '';
     const requestMetaHtml = `<div class="app-request-card-metadata">${displayText ? '<div>' + escapeQueueNoteText(displayText) + '</div>' : ''}<div>${requestMetaChip('Customer', requestCustomer)}${requestMetaChip('Consignee', requestConsignee)}</div><div>${requestMetaChip('Sales Rep', requestSalesRep)}${requestMetaChip('Submitted By', requestSubmitter)}</div>${meaningfulRequestDetail(requestDetail) || meaningfulRequestDetail(requestCaliper) ? `<div class="app-request-card-note">${escapeQueueNoteText([requestDetail, requestCaliper].filter(meaningfulRequestDetail).join(' · '))}</div>` : ''}</div>`;
     const requestHoldBar = cleanHoldCode || holdReasonText ? `<div class="app-request-card-hold" title="${esc(holdReasonText || '')}">${esc(cleanHoldCode || 'Hold/Stop')} · ${esc(holdReasonText || '—')}</div>` : '';
-    const suspendSalesRep = String(firstNonEmptyValue(item.REQUESTED_BY, item.SALESREPNAME, item.SALESREP, item.SALESREPID, '') || '').trim();
-    const suspendOperationalMetaHtml = `<div class="app-operational-card-meta app-request-card-meta">${requestMetaChip('Consignee', requestConsignee)}${requestMetaChip('Sales Rep', suspendSalesRep || 'N/A')}${requestCaliper ? requestMetaChip('Caliper', requestCaliper) : ''}</div>`;
     const requestMetricsHtml = window.AgMetricQueueInventory ? buildQueueInventoryMetricsHtml(item, 'request', { layout: 'row', compact: true }) : buildInventoryQuantityChipsHtml(item, { layout: 'row', compact: true, sourceView: 'request' });
     const requestPhotoCellHtml = inlineThumbHtml ? `<div class="app-drive-card-photo">${inlineThumbHtml}</div>` : '';
     const requestGridClass = `app-drive-card-grid--no-actions ${inlineThumbHtml ? '' : 'app-drive-card-grid--no-photo'}`.trim();
-    if (isDockSuspendDcRequestMirrorRow(item) && activeReqTab === 'suspend-tag') {
-        const falseBlock = isFalseBlockLocation(item.LOCATIONCODE || item.locationcode);
-        const reclass = falseBlock ? '' : buildSuspendTagReclassActionHtml(item, nestedDockActionPressAttrs);
-        const dockSuspendTagActionHtml = buildSuspendTagActions(item, nestedDockActionPressAttrs);
-        const suspendOrderField = (label, value) => `<span class="app-suspend-tag-order-field"><span>${esc(label)}: </span><strong>${escapeQueueNoteText(value || '—')}</strong></span>`;
-        const suspendDock = String(firstNonEmptyValue(item.DOCK_NUM, item.dock_num, item.DOCK, item.dock, '') || '').replace(/^dock\s*/i, '').trim();
-        const suspendOrderStripHtml = `<div class="app-suspend-tag-order-strip">${suspendOrderField('Dock', suspendDock)}${suspendOrderField('Drop', getDockStopOrDropValue(item))}${suspendOrderField('Qty', formatDockDisplayQty(getDockDisplayQty(item)))}${suspendOrderField('Consignee', requestConsignee)}${suspendOrderField('Sales Rep', suspendSalesRep || 'N/A')}</div>`;
-        const suspendHoldstopCode = String(firstNonEmptyValue(cleanHoldCode, '') || '').trim();
-        const suspendHoldstopReason = String(firstNonEmptyValue(holdReasonText, '') || '').trim();
-        const suspendHoldstopHtml = suspendHoldstopCode || suspendHoldstopReason || isSuspendTagRequestCard
-            ? `<div class="app-suspend-tag-holdstop-row"><span><b>Hold Stop Code</b><strong>${esc(suspendHoldstopCode || 'N/A')}</strong></span><span><b>Reason</b><strong data-queue-metric="reason">${escapeQueueNoteText(suspendHoldstopReason || 'N/A')}</strong></span></div>`
-            : '';
-        return `<article class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-inventory-card-overhaul app-shared-drive-layout app-suspend-tag-compact-card ${reclass ? 'app-drive-card-with-reclass' : ''} ${seasonCardShellClass} relative ${requestCardToneClass} p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${requestBorderClass}" data-suspend-tag-card="true" data-dom-id="${esc(item.DOM_ID)}" data-request-uid="${esc(item.UNIQUE_ID)}" data-watchdog-foreign-owner="${watchdogQueueOwnerMismatch(item)}" data-request-history="${item.REQUEST_HISTORY ? 'true' : 'false'}"${suspendTagPlanstartToneDataAttr} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')" ${buildExactInventoryCardActivationAttrs(item, 'request', 'Open Suspend Tag photo and spec editor', getDockSuspendDcRequestSourceUid(item))}><div class="card-checkbox-container flex-shrink-0"><input type="checkbox" aria-label="Select request for ${esc(requestCustomer)}" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked} onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div>${buildSharedInventoryCardLayout(item, { operational: true, compactSuspend: true, operationalMetaHtml: suspendOperationalMetaHtml, orderStripHtml: suspendOrderStripHtml, operationalMissingValue: 'N/A', actionsHtml: reclass + buildEvalOwnerBadge(item), quantity: formatDockDisplayQty(getDockDisplayQty(item)), spec: firstNonEmptyValue(item.REQ_SPEC, item.DOCK_SPEC, item.SPEC), photoHtml: inlineThumbHtml, headerHtml: `${renderOrderQualityBadge(item)}${orderEvaluationButton(item)}${renderBloomscapesDockUrgency(item)}<span class="suspend-planstart-badge">SUSPEND TAG · Plan Start ${esc(formatDockCardPlanStartValue(getDockSuspendDcRequestPlanstartValue(item)))}</span>${historyBadge}${reserve === 'YES' ? reserveBadge : ''}`, metricsHtml: renderSuspendCardMetrics(item, falseBlock), detailsHtml: `${dockSuspendCardDataHtml}${inventoryEditActionHtml}${suspendHoldstopHtml}<div class="app-request-card-bottom">${dockSuspendTagActionHtml}${actionBadge}</div>` })}</article>`;
-    }
+
     return `<article class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-request-compact-card app-inventory-card-overhaul ${seasonCardShellClass} relative ${requestCardToneClass} p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${requestBorderClass}" data-dom-id="${esc(item.DOM_ID)}" data-request-uid="${esc(item.UNIQUE_ID)}" data-watchdog-foreign-owner="${watchdogQueueOwnerMismatch(item)}" data-request-history="${item.REQUEST_HISTORY ? 'true' : 'false'}"${suspendTagPlanstartToneDataAttr} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')" ${buildExactInventoryCardActivationAttrs(item, renderMeta.originView || sourceView, 'Open request row')}><div class="card-checkbox-container flex-shrink-0"><input type="checkbox" aria-label="Select request for ${esc(requestCustomer)}" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked} onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div><div class="app-drive-card-grid ${requestGridClass} flex-grow">${requestPhotoCellHtml}<div class="app-drive-card-main"><div class="app-drive-card-header"><div class="app-drive-card-title-row"><div class="app-drive-card-title">${esc(item.COMMONNAME || 'Unknown')} <span class="app-drive-card-title-size">${esc(item.CONTSIZE || '-')}</span></div><div class="app-request-card-status-row">${historyBadge}${statusChip}${reserveBadge}${buildEvalOwnerBadge(item)}</div></div><div class="app-drive-card-itemcode"><span class="app-request-qty-badge">Qty ${esc(reqQty)}</span> · ${esc(item.ITEMCODE || '-')}</div><div class="app-drive-card-meta">${esc(loc)} · ${esc(lot)} · PRI ${esc(priority)}</div></div></div>${requestMetaHtml}${requestHoldBar}<div class="app-request-card-extra">${dockSuspendCardDataHtml}${inventoryEditActionHtml}</div><div class="app-drive-card-quantity-band">${requestMetricsHtml}</div><div class="app-request-card-bottom">${requestReclassButton}${requestRemoveButtonHtml}${actionBadge}</div></div></article>`;
 }
 /** @param {object} context @returns {string} */
@@ -168,8 +230,6 @@ function renderDockInventoryCard(context) {
     const dockPlanstartClass = dockPlanstartInfo.valid ? `app-operational-planstart-card ${dockPlanstartInfo.className} ${dockPlanstartInfo.legacyClassName}` : '';
     const dockPlanstartData = ` data-checker-copy-card data-docks-stop-card="${escapeHtml(item.DOM_ID || item.UNIQUE_ID || '')}" data-docks-inventory-uid="${escapeHtml(item.__dockInventoryUid || '')}"` + (dockPlanstartInfo.valid ? ` data-planstart-value="${escapeHtml(dockPlanstartInfo.value)}" data-planstart-tone="${escapeHtml(dockPlanstartInfo.tone)}" data-planstart-valid="true"` : '');
     const checkState = getDockItemProgress(item.UNIQUE_ID);
-    const isDimmed = checkState.checker && checkState.inspector;
-    const cardOpacity = isDimmed ? 'opacity-50' : 'opacity-100';
     const issueState = String(firstNonEmptyValue(item.DOCK_ISSUE_STATE,'')).trim().toLowerCase();
     const issueBadgeHtml = issueState === 'open'
         ? `<span class="bg-red-50 text-red-700 px-2 py-1 rounded border border-red-200">Issue Open</span>`
@@ -177,19 +237,20 @@ function renderDockInventoryCard(context) {
     const syntheticBadgeHtml = item.IS_SYNTHETIC_DOCK_ROW
         ? `<span class="bg-blue-50 text-blue-700 px-2 py-1 rounded border border-blue-200">Alt Loc</span>`
         : '';
-    const fields = buildPullTagCardFields(item,{...readPullCardInventory(item),position:item.__pullStopPosition,
-        plan:dockPlanstartInfo,status:item.__pullDockStatus});
+    const fields = formatDockOrderCardFields(buildPullTagCardFields(item,{...readPullCardInventory(item),
+        position:item.__pullStopPosition,plan:dockPlanstartInfo,status:item.__pullDockStatus}));
     const locationAction = compactDockLocationAction(item);
     const locationText = String(item.LOCATIONCODE || item.locationcode || '');
     const identity = locationAction && fields.identity.startsWith(locationText)
         ? fields.identity.slice(locationText.length).replace(/^ · /,'') : fields.identity;
+    const choosingBadge = item.__dockChoosingLocation ? '<span data-dock-suspend-choosing>SUSPEND / Choosing Location</span>' : '';
     const layout = renderBloomscapesOrderCardLayout({
         name:fields.title,size:fields.size,identity:[fields.item,identity].filter(Boolean),
-        photo:inlineThumbHtml,badges:renderPullCardBadges(fields) + buildEvalOwnerBadge(item) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
+        photo:inlineThumbHtml,badges:choosingBadge + renderPullCardBadges(fields) + buildEvalOwnerBadge(item) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
         strip:fields.party,route:fields.route,metrics:renderPullCardFacts(fields),actions:renderCompactDockOrderActions(item,checkState),
         details:compactDockCardDetails(item,fields,inventoryEditActionHtml)
     });
-    return `<div class="flex items-start w-full item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-shared-drive-layout bloomscapes-order-card ${dockPlanstartClass} ${cardOpacity}"
+    return `<div class="flex items-start w-full item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-shared-drive-layout bloomscapes-order-card ${dockPlanstartClass}"
         data-dom-id="${escapeHtml(item.DOM_ID)}"${dockPlanstartData} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"
         ${buildCardActivationAttrs(item.DOM_ID,item.UNIQUE_ID,renderMeta.originView || sourceView,'Open dock row')}>
         <div class="card-checkbox-container flex-shrink-0 mt-1"><input type="checkbox" aria-label="Select dock order" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked}
@@ -206,7 +267,7 @@ function renderSuspendCardMetrics(item, falseBlock) {
         knownLocationOnHand: falseBlock ? 0 : item.suspend_tag_metrics?.LOC_ON_HAND,
         knownLocationPhotoMatch: falseBlock ? 0 : undefined });
     return falseBlock
-        ? '<p class="app-suspend-tag-data-note" data-false-block="true">False Block · Add a location to fill this tag</p>' + tiles
+        ? '<p class="app-suspend-tag-data-note" data-false-block="true">0.00.111 · Add/Choose a location to fill this tag</p>' + tiles
         : tiles;
 }
 
@@ -238,9 +299,9 @@ function buildSuspendTagActions(item, pressAttrs = '') {
     const action = (label,actionName) => '<button type="button" ' + pressAttrs + ' class="app-suspend-tag-action rounded-xl border border-emerald-200 text-xs font-bold" style="flex:1 1 8rem;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-overflow:clip" data-action="' + actionName + '" data-unique-id="' + uid + '"' + (actionBusy ? ' disabled aria-disabled="true" data-suspend-action-busy="' + esc(getSupabaseReadIdentityScope() + '|' + sourceUid) + '" title="This Suspend Tag action is already in progress."' : '') + '>' + label + '</button>';
     return '<div class="app-suspend-tag-status border-t" data-suspend-tag-status="' + esc(status) + '">' + (status === 'pending' ? '' : '<div class="app-suspend-tag-status-label font-bold">' + esc(labels[status] || status) + '</div>') + '<div class="app-suspend-tag-actions" style="display:flex;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box">'
         + action('Change / Add Location','fill-tag')
-        + (!isFalseBlockLocation(item.LOCATIONCODE || item.locationcode) ? action('Select ' + esc(item.LOCATIONCODE || item.locationcode), 'final-location') : '')
-        + action('Remove Location','remove-location')
-        + (['pending','denied','completed'].includes(status) ? action('Email','email-tag') : '')
+        + (!isFalseBlockLocation(item.LOCATIONCODE || item.locationcode) ? action('Pull From ' + esc(item.LOCATIONCODE || item.locationcode), 'final-location') : '')
+        + (!isFalseBlockLocation(item.LOCATIONCODE || item.locationcode) ? action('Remove Location','remove-location') : '')
+        + (['pending','denied','completed'].includes(status) ? action('Email Rep','email-tag') : '')
         + (status === 'awaiting_rep' && (item.suspend_tag_delivery_status || item.SUSPEND_TAG_DELIVERY_STATUS) === 'failed' ? action('Retry Delivery','email-tag') : '')
         + (typeof usesScopedProductionSoc === 'function' && usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH' ? action('Split Locations','complete-tag') : '')
         + action('Complete Tag','complete-tag') + '</div></div>';

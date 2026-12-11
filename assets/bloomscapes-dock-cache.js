@@ -245,9 +245,9 @@ async function runPullerWorkflowCommand(scope,operation,input,commandId) {
  * @param {object} options Keyset cursor, exact route and request lifetime. @returns {Promise<Array>} Active operational lines. */
 async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,stop=null,signal}={}) {
     await verifyShippingServiceScope(scope);
-    let request = scope.client.rpc('prod_shipping_work_page_v1',{
-        p_farm:scope.farm,p_view:view,p_after:after,p_dock:dock,p_trip:trip,p_stop:stop
-    });
+    const pulling = view==='pulling';
+    let request = pulling ? scope.client.rpc('prod_shipping_pull_queue_page_v1',{p_farm:scope.farm,p_after:after || null})
+        : scope.client.rpc('prod_shipping_work_page_v1',{p_farm:scope.farm,p_view:view,p_after:after,p_dock:dock,p_trip:trip,p_stop:stop});
     if (signal) request = request.abortSignal(signal);
     const {data,error} = await request;
     await verifyShippingServiceScope(scope);
@@ -256,6 +256,59 @@ async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,sto
         throw Error('The server returned an invalid workflow page.');
     }
     return data;
+}
+
+const dockUrgencyStages = Object.freeze({
+    'LIVE DRIVER':1,'DRIVER WAITING':1,'LOADING NOW':1,LOADING:1,
+    'DROP TRAILER':2,READY:2,STAGE:2,STAGED:2,'HOLD TRAILER':4,HOLD:5,'DO NOT PULL':5,COMPLETE:5
+});
+
+function shippingNumber(part) {
+    return /^\d{1,6}$/.test(part) ? Number(part) : 999999;
+}
+
+/** @param {object} line Signed Shipping or native order row. @returns {Array} Comparable Dock and Drop urgency. */
+function computeDockDropUrgencyRank(line) {
+    if (Array.isArray(line.pull_urgency)) return line.pull_urgency;
+    const date = String(line.plan_start ?? line.plan_start_date ?? line.PLANSTART ?? '9999-12-31');
+    const dock = String(line.dock_number ?? line.dock ?? '').replace(/^dock\s*/i,'');
+    const stop = String(line.stop_number ?? line.stopnumber ?? '').replace(/^(drop|stop)\s*/i,'');
+    const location = String(line.assigned_locationcode ?? line.locationcode ?? '');
+    const [alpha,block] = location.toUpperCase().split('.');
+    const tier = dockUrgencyStages[String(line.dock_status ?? '').trim().toUpperCase()] ?? 3;
+    const release = Date.parse(line.released_at);
+    return [date,tier,shippingNumber(dock),dock,shippingNumber(stop),stop,
+        Number.isFinite(release) ? -release / 1000 : 0,alpha,Number(block) || 0,location,
+        String(line.order_line_key ?? line.soc_row_key ?? line.pull_tag_id ?? '')];
+}
+
+/** @param {object} left Exact order row. @param {object} right Exact order row. @returns {number} Earlier urgency first. */
+function compareDockDropUrgency(left,right) {
+    const lhs = computeDockDropUrgencyRank(left);
+    const rhs = computeDockDropUrgencyRank(right);
+    for (const [index,value] of lhs.entries()) {
+        if (value !== rhs[index]) return value < rhs[index] ? -1 : 1;
+    }
+    return 0;
+}
+
+/** @param {object} line Trusted order row. @returns {boolean} Whether a non-false physical pull location is available. */
+function isShippingPullLocationReady(line) {
+    const location = String(line.locationcode ?? line.LOCATIONCODE ?? '').trim();
+    const assigned = String(line.assigned_locationcode ?? '').trim();
+    const state = String(line.suspend_candidate_state ?? '').toLowerCase();
+    const suspended = Boolean(line.suspend || line.suspend_to || line.suspend_key || line.suspend_origin_uid || line.split_id || state);
+    if (!location || location==='0.00.111' || line.suspend || line.suspend_to || state==='option' || state==='candidate') return false;
+    return !suspended && line.completed_for_pulling!==true
+        || line.completed_for_pulling===true && assigned===location;
+}
+
+/** @param {object} line Signed order and split evidence. @returns {string} Release label for the exact confirmed Dock and Drop. */
+function shippingSuspendReleaseLabel(line) {
+    const dock = line.dock_number ?? line.dock;
+    const drop = line.stop_number ?? line.stopnumber;
+    return line.completed_for_pulling===true && isShippingPullLocationReady(line) && dock && drop
+        ? 'RELEASED FROM SUSPEND · DOCK '+dock+' DROP '+drop : '';
 }
 
 /** @param {object} scope Signed account and farm. @param {string} suspendKey Exact canonical tag key.
@@ -433,6 +486,20 @@ function formatDockSplitQuantity(split) {
     return split.allocated_qty+' / '+split.ordered_qty+badge;
 }
 
+/** @param {object} row Authorized Dock order. @returns {object} Display projection until a pull location is chosen. */
+function projectUnchosenDockSuspendOrder(row) {
+    const state = String(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state || '').toLowerCase();
+    const location = String(row.LOCATIONCODE || row.locationcode || '').trim();
+    const released = ['fulfilled','approved'].includes(state) || row.completed_for_pulling === true;
+    const waiting = location === '0.00.111' || ['SUSPEND','SUSPENDED'].includes(getDockSuspendValue(row));
+    if (released || !waiting) return row;
+    const originalItem = row.ORIG_ITEMCODE || row.orig_itemcode || row.ITEMCODE || row.itemcode;
+    return {...row, __dockChoosingLocation:true, ITEMCODE:originalItem, itemcode:originalItem,
+        ITEMCODE_CANONICAL:originalItem, itemcode_canonical:originalItem,
+        LOCATIONCODE:'0.00.111', locationcode:'0.00.111', LOTCODE:'', lotcode:'',
+        PICKNOTE:'', picknote:'', __dockInventoryUid:''};
+}
+
 const chicagoDate = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
 const millisecondsPerDay = 86400000;
 const planStartFields = ['PLANSTART','planstart','plan_start','PLAN_START','PlanStart','Plan Start','plan_start_date','PLAN_START_DATE'];
@@ -592,8 +659,9 @@ function getBloomscapesDockBrowseSource() {
         rows:Array.isArray(socInventory) ? socInventory : [],
         cacheKey:`dock-fast:${getDatasetLoadSignature('soc')}:${dockWorkflowStateEpoch}`
     };
-    const rows = projectPendingDockFulfillments(snapshot.rows,getSupabaseReadIdentityScope());
-    return getScopedDocksItems(rows,`dock-display:${snapshot.cacheKey}`);
+    const rows = getScopedDocksItems(snapshot.rows,`dock-display:${snapshot.cacheKey}`);
+    return usesScopedProductionSoc() && getBloomscapesFarm() === '10-PH'
+        ? rows.map(projectUnchosenDockSuspendOrder) : rows;
 }
 
 /** @returns {Array} Current and undated rows from the authorized Docks browse snapshot. */

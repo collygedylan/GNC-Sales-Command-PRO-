@@ -1,18 +1,16 @@
+/** @returns {void} Paints the outstanding confirmation status. */
 function renderPendingSuspendPullAllocations() {
     const host = document.querySelector('[data-suspend-pull-preview]');
     if (!host) return;
-    const rows = getCurrentVisibleViewId() === 'shipping' && currentPhShippingState()?.manager
-        ? projectPendingDockFulfillments([],getSupabaseReadIdentityScope()) : [];
-    host.replaceChildren(...rows.map(row=>{
-        const line = document.createElement('p');
-        line.textContent = 'Pending pull · '+row.ITEMCODE+' · '+row.LOCATIONCODE+' · Lot '+row.LOTCODE
-            +' · Qty '+row.ORDER_QTY+' · Dock '+(row.DOCK_NUM || row.DOCK)+' · Stop '+row.STOPNUMBER;
-        return line;
-    }));
-    host.hidden = !rows.length;
+    const pending = getCurrentVisibleViewId() === 'shipping' && currentPhShippingState()?.manager
+        && projectPendingDockFulfillments([],getSupabaseReadIdentityScope()).length>0;
+    host.textContent = pending ? 'Confirming Suspend allocation…' : '';
+    host.hidden = !pending;
 }
 
+/** @param {string} owner Confirmed signed account scope. @returns {void} Refreshes visible Shipping queues. */
 function refreshMountedSuspendPullQueue(owner) {
+    refreshMountedAgMetricShippingQueue(owner);
     const state = currentPhShippingState();
     if (!state || !phShippingIsCurrent(state)) return;
     const refresh = ()=>{

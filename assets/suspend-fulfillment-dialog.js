@@ -35,18 +35,6 @@ function suspendPickerRows(source,filters,catalog=prepareSuspendPickerCatalog())
         && (filters.sub ? search.every(term=>entry.item.includes(term)) : isSuspendPullItemMatch(entry.code,code))).map(entry=>entry.row);
 }
 
-/** @param {object} row @param {string} sub @param {boolean} addingOnly @returns {string} */
-function suspendPickerCard(row,sub,addingOnly) {
-    const uid = esc(getRequestItemCodeOptionMasterId(row));
-    const disabled = isFalseBlockLocation(suspendField(row,'locationcode')) ? ' disabled' : '';
-    const buttons = '<div class="suspend-choice-buttons"><button type="button" data-add="'+uid+'"'+disabled+'>'
-        +(sub?'➕ Add Sub Option to Que':'➕ Add Location to Que')+'</button>'
-        +(addingOnly ? '' : '<button type="button" data-replace="'+uid+'"'+disabled+'>'
-            +(sub?'🔄 Replace / Sub Itemcode':'🔄 Replace Location')+'</button>')+'</div>';
-    return '<article class="app-smart-card app-drive-compact-card app-shared-drive-layout" data-suspend-master="'+uid+'">'
-        +suspendInventoryCard(row,buttons)+'</article>';
-}
-
 function suspendCardSubAction(item) {
     if (getBloomscapesFarm()!=='10-PH') return '';
     const from = suspendField(item,'subbed_from_itemcode');
@@ -88,6 +76,61 @@ function initializeSuspendTagCardActionDelegation(handler=dispatchSuspendTagCard
     document.addEventListener('click',handler,true);
 }
 
+/** @param {object} row Candidate or inventory row. @returns {string} Exact item, location and lot. */
+function suspendPickerChoiceKey(row) {
+    const {itemcode,locationcode,lotcode} = suspendPhysicalChoice(row);
+    return JSON.stringify([itemcode,locationcode,lotcode].map(value=>value.toUpperCase()));
+}
+
+/** @param {Map} selected Local choices. @param {object} choice Exact row and entry mode. @returns {void} */
+function toggleSuspendPickerSelection(selected,choice) {
+    const key = suspendPickerChoiceKey(choice.row);
+    if (!selected.delete(key)) selected.set(key,choice);
+}
+
+/** @param {Map} selected Staged choices. @param {Function} submit Durable candidate command. @returns {Promise<void>} */
+async function saveSelectedSuspendPickerLocations(selected,submit) {
+    for (const [key,choice] of selected) {
+        const receipt = await submit(choice);
+        if (!receipt) throw new Error('The server did not confirm this location.');
+        selected.delete(key);
+    }
+}
+
+/** @returns {string} Sticky controls for the current picker. */
+function suspendPickerBatchFooter() {
+    return '<footer data-suspend-picker-footer><button type="button" data-add-selected disabled>+ Add Selected Locations (0)</button>'
+        +'<button type="button" data-done>Done</button></footer>';
+}
+
+/** @param {object} state Current picker state. @returns {void} Renders the pending selection count. */
+function paintSuspendPickerBatchFooter(state) {
+    const button = state.dialog.querySelector('[data-add-selected]');
+    button.textContent = '+ Add Selected Locations ('+state.selected.size+')';
+    button.disabled = state.busy || state.selected.size === 0;
+    state.dialog.querySelector('[data-done]').disabled = state.busy;
+}
+
+/**
+ * @param {object} row Exact inventory option. @param {object} state Picker selection and available actions.
+ * @returns {string} Candidate card keyed to one item, location and lot.
+ */
+function suspendPickerCard(row,state) {
+    const uid = esc(getRequestItemCodeOptionMasterId(row));
+    const key = suspendPickerChoiceKey(row);
+    const selected = state.selected.has(key);
+    const existing = state.existing.has(key);
+    const location = suspendPhysicalChoice(row).locationcode;
+    const disabled = state.busy || isFalseBlockLocation(location) ? ' disabled' : '';
+    const add = existing ? '<button type="button" data-remove'+disabled+'>✕ Remove from Que</button>'
+        : '<button type="button" data-add aria-pressed="'+selected+'"'+disabled+'>'+(selected
+            ? '✓ Added to Que — Tap to Remove' : state.sub ? '+ Add Sub Option to Que' : '+ Add Location to Que')+'</button>';
+    const replace = state.addingOnly || existing ? '' : '<button type="button" data-replace'+disabled+'>'
+        +(state.sub ? 'Replace / Sub Itemcode' : 'Replace Location')+'</button>';
+    return '<article class="app-smart-card app-drive-compact-card app-shared-drive-layout" data-suspend-picker-card data-suspend-master="'+uid+'">'
+        +suspendInventoryCard(row,'<div class="suspend-choice-buttons">'+add+replace+'</div>')+'</article>';
+}
+
 /** @param {string} title Dialog label. @param {string} markup Escaped contents. @param {boolean} inlineModal Completion panel.
  * @returns {HTMLDialogElement} Mounted dialog. */
 function createSuspendWorkDialog(title,markup,inlineModal=false) {
@@ -107,7 +150,7 @@ function createSuspendWorkDialog(title,markup,inlineModal=false) {
     return dialog;
 }
 
-function suspendPickerForm(addingOnly,canSub) {
+function suspendPickerForm(addingOnly,canSub,batch) {
     const sub = canSub ? '<button type="button" data-suspend-sub aria-pressed="false">🔀 Sub Itemcode</button>' : '';
     return '<div class="suspend-choice-filters">'+sub+'<label hidden data-item-filter>ItemCode or Common Name'
         +'<input type="search" name="itemSearch" autocomplete="off"></label><label>LocationCode or Lot'
@@ -116,11 +159,12 @@ function suspendPickerForm(addingOnly,canSub) {
         +'<details data-manual><summary>Enter a location and lot</summary><label>LocationCode <input name="manualLocation"></label>'
         +'<label>Lot <input name="manualLot"></label><div class="suspend-choice-buttons"><button type="button" data-manual-add>Add Location to Que</button>'
         +(addingOnly ? '' : '<button type="button" data-manual-replace>Replace Location</button>')+'</div></details>'
-        +'<p role="status"></p><section data-locations></section><button type="button" data-more hidden>Show more locations</button>';
+        +'<p role="status"></p><section data-locations></section><button type="button" data-more hidden>Show more locations</button>'
+        +(batch ? suspendPickerBatchFooter() : '');
 }
 
 function paintSuspendPicker(state) {
-    const {dialog,source,sub,addingOnly} = state;
+    const {dialog,source,sub} = state;
     if (!dialog.open || state.scope!==suspendWorkspaceScope()) return;
     const value = name=>dialog.querySelector('[name="'+name+'"]').value;
     const filters = {sub,item:value('itemSearch'),location:value('locationSearch'),falseBlocks:dialog.querySelector('[name="falseBlocks"]').checked};
@@ -134,7 +178,13 @@ function paintSuspendPicker(state) {
     const visible = rows.slice(0,state.limit);
     state.rows = new Map(visible.map(row=>[getRequestItemCodeOptionMasterId(row),row]));
     const node = dialog.querySelector('[data-locations]');
-    node.innerHTML = visible.map(row=>suspendPickerCard(row,sub,addingOnly)).join('');
+    const current = findDockSuspendDcRequestMirrorRowByUniqueId(source.UNIQUE_ID);
+    if (state.batch && current) state.source = current;
+    state.existing = new Map((state.batch ? suspendGroupMirrors(state.source) : [])
+        .filter(row=>!isFalseBlockLocation(suspendField(row,'locationcode')))
+        .map(row=>[suspendPickerChoiceKey(row),row]));
+    node.innerHTML = visible.map(row=>suspendPickerCard(row,state)).join('');
+    if (state.batch) paintSuspendPickerBatchFooter(state);
     dialog.querySelector('[data-more]').hidden = rows.length<=state.limit;
     dialog.querySelector('[data-item-filter]').hidden = !sub;
     dialog.querySelector('[data-manual]').hidden = sub || state.splitStock;
@@ -153,12 +203,61 @@ function manualSuspendChoice(state) {
     return matches.length ? {row:matches[0],manual:false} : {row:{...suspendPhysicalChoice(state.source),locationcode,lotcode},manual:true};
 }
 
-async function saveSuspendPickerChoice(state,button) {
-    if (state.busy || state.scope!==suspendWorkspaceScope()) return;
-    const raw = button.closest('[data-suspend-master]')?.dataset.suspendMaster;
-    const {row,manual} = raw ? {row:state.rows.get(raw),manual:false} : manualSuspendChoice(state);
-    if (!row) return;
-    const add = button.hasAttribute('data-add') || button.hasAttribute('data-manual-add');
+function readSuspendPickerChoice(state,button) {
+    const uid = button.closest('[data-suspend-master]')?.dataset.suspendMaster;
+    return uid ? {row:state.rows.get(uid),manual:false} : manualSuspendChoice(state);
+}
+
+async function commitSuspendPickerBatch(state,button) {
+    state.busy = true;
+    const starting = state.selected.size;
+    paintSuspendPicker(state);
+    try {
+        await saveSelectedSuspendPickerLocations(state.selected,choice=>{
+            if (state.scope!==suspendWorkspaceScope()) throw staleSupabaseReadScopeError();
+            return submitSuspendCandidate(state.source,choice.row,'add',choice.manual);
+        });
+        if (button.matches('[data-done]') && state.scope===suspendWorkspaceScope()) state.dialog.close();
+    } finally {
+        state.busy = false;
+        if (state.scope===suspendWorkspaceScope()) {
+            if (state.selected.size!==starting) state.onSaved?.();
+            paintSuspendPicker(state);
+        }
+    }
+}
+
+async function removeSuspendPickerLocation(state,row) {
+    const candidate = state.existing.get(suspendPickerChoiceKey(row));
+    if (!candidate) throw new Error('Refresh the Suspend locations and choose this row again.');
+    state.busy = true;
+    paintSuspendPicker(state);
+    try {
+        await submitSuspendCandidateRemoval(candidate);
+        if (state.scope===suspendWorkspaceScope()) state.onSaved?.();
+    } finally {
+        state.busy = false;
+        paintSuspendPicker(state);
+    }
+}
+
+async function runSuspendPickerAction(state,button) {
+    if (state.busy) return;
+    if (button.matches('[data-add-selected],[data-done]')) return commitSuspendPickerBatch(state,button);
+    if (!button.matches('[data-add],[data-replace],[data-remove],[data-manual-add],[data-manual-replace]')) return;
+    const choice = readSuspendPickerChoice(state,button);
+    if (!choice.row) return;
+    if (button.matches('[data-remove]')) return removeSuspendPickerLocation(state,choice.row);
+    const add = button.matches('[data-add],[data-manual-add]');
+    if (!state.batch || !add) return saveSuspendPickerChoice(state,button,choice,add);
+    const key = suspendPickerChoiceKey(choice.row);
+    if (!state.existing.has(key)) toggleSuspendPickerSelection(state.selected,choice);
+    paintSuspendPicker(state);
+    const uid = button.closest('[data-suspend-master]')?.dataset.suspendMaster;
+    if (uid) state.dialog.querySelector('[data-suspend-master="'+CSS.escape(uid)+'"] [data-add]')?.focus({preventScroll:true});
+}
+
+async function saveSuspendPickerChoice(state,button,{row,manual},add) {
     state.busy = true;
     button.disabled = true;
     try {
@@ -192,8 +291,7 @@ function handleSuspendPickerClick(state,event) {
         openAvPhotoViewer(currentCanonicalAvPhotoUrls(row),suspendField(row,'commonname'),0,button);
         return;
     }
-    if (!button.matches('[data-add],[data-replace],[data-manual-add],[data-manual-replace]')) return;
-    void saveSuspendPickerChoice(state,button).catch(error=>{
+    void runSuspendPickerAction(state,button).catch(error=>{
         if (state.scope===suspendWorkspaceScope()) state.dialog.querySelector('[role="status"]').textContent=suspendTagErrorMessage(error);
     });
 }
@@ -203,8 +301,10 @@ function openSuspendFulfillmentPicker(source,options={}) {
     if (!source || !canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations) return false;
     const addingOnly = !!options.onSaved;
     const splitStock = options.splitStock === true;
-    const dialog = createSuspendWorkDialog(splitStock?'Split Locations':'Change / Add Location',suspendPickerForm(addingOnly,!splitStock && getBloomscapesFarm()==='10-PH'));
-    const state = {dialog,source,scope:suspendWorkspaceScope(),addingOnly,sub:!splitStock && !!options.sub,limit:18,splitStock,onSaved:options.onSaved};
+    const batch = getBloomscapesFarm()==='10-PH';
+    const dialog = createSuspendWorkDialog(splitStock?'Split Locations':'Change / Add Location',suspendPickerForm(addingOnly,!splitStock && batch,batch));
+    const state = {dialog,source,scope:suspendWorkspaceScope(),addingOnly,sub:!splitStock && !!options.sub,limit:18,
+        splitStock,onSaved:options.onSaved,batch,selected:new Map(),existing:new Map()};
     if (splitStock) dialog.querySelector('.suspend-choice-check').hidden = true;
     dialog.onclick = event=>handleSuspendPickerClick(state,event);
     dialog.oninput = ()=>{state.limit=18;paintSuspendPicker(state);};

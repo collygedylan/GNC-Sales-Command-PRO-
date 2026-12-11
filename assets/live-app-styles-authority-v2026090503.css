@@ -565,3 +565,199 @@ body.current-view-request.agdata-pinned-results #app-wrapper:has(#view-request:n
     color:var(--suspend-short-ink);
 }
 .suspend-work-dialog [data-split-wingding] { display:block;font-size:.8rem;margin-top:.2rem; }
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] {
+    --dock-card-label: #1e4631;
+    --dock-card-value: #081c12;
+    --dock-card-route: #2d5a40;
+    --dock-card-cell: #edf5ef;
+    --dock-card-pill: #e1f0e6;
+    --dock-card-pill-border: #668b76;
+    padding: 12px 14px !important;
+    margin-block-end: 14px !important;
+}
+html :is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) #app-wrapper #view-docks #docks-content [data-docks-stop-card],
+html:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) body #app-wrapper #view-docks #docks-content [data-docks-stop-card] {
+    --dock-card-label: #a7f3d0;
+    --dock-card-value: #f8fafc;
+    --dock-card-route: #d1fae5;
+    --dock-card-cell: #1e3b2b;
+    --dock-card-pill: #1d4333;
+    --dock-card-pill-border: #8ab59c;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts > div {
+    min-height: 48px;
+    padding: 7px 8px;
+    background: var(--dock-card-cell);
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts dt {
+    color: var(--dock-card-label) !important;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts dd {
+    color: var(--dock-card-value) !important;
+    font-size: 15px;
+    font-weight: 800;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .app-drive-card-title {
+    font-size: 16px !important;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] :is(.app-drive-card-itemcode, [data-compact-order-strip]) {
+    font-size: 13.5px !important;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-route {
+    color: var(--dock-card-route) !important;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] :is([data-pull-field-tag], .app-drive-card-title-size, .card-eval-owner) {
+    border: 1px solid var(--dock-card-pill-border);
+    background: var(--dock-card-pill) !important;
+    color: var(--dock-card-value) !important;
+    -webkit-text-fill-color: currentColor;
+    font-size: 11.5px !important;
+    font-weight: 700;
+    line-height: 1.3;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] [data-pull-field-tag] {
+    border-color: var(--pull-color, var(--dock-card-pill-border));
+    background: color-mix(in srgb, var(--dock-card-pill) 88%, var(--pull-color)) !important;
+}
+#app-wrapper #view-docks #docks-content [data-docks-stop-card] .card-eval-owner {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100% !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 30px !important;
+    padding: 4px 10px !important;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+    #app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+:is([data-suspend-tag-card], .suspend-work-dialog) {
+    --suspend-compact-ink: #0c291a;
+    --suspend-compact-muted: #214d36;
+    --suspend-compact-cell: #e9f4ec;
+    --suspend-compact-surface: #f4faf5;
+    --suspend-compact-border: #709382;
+    --suspend-compact-remove: #922c33;
+}
+:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) :is([data-suspend-tag-card], .suspend-work-dialog) {
+    --suspend-compact-ink: #f8fafc;
+    --suspend-compact-muted: #a7f3d0;
+    --suspend-compact-cell: #1e3b2b;
+    --suspend-compact-surface: #102a1d;
+    --suspend-compact-border: #87ab97;
+    --suspend-compact-remove: #ffc0b9;
+}
+.suspend-work-dialog:has([data-suspend-picker-footer]) {
+    background: var(--suspend-compact-surface);
+    color: var(--suspend-compact-ink);
+}
+.suspend-work-dialog [data-suspend-picker-card] {
+    padding: 8px 10px;
+    background: var(--suspend-compact-surface);
+    color: var(--suspend-compact-ink);
+    border-color: var(--suspend-compact-border);
+}
+.suspend-work-dialog [data-suspend-picker-footer] {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 6px;
+    border-top: 1px solid var(--suspend-compact-border);
+    background: var(--suspend-compact-surface);
+}
+.suspend-work-dialog [data-suspend-picker-footer] button {
+    min-height: 38px;
+}
+.suspend-work-dialog [data-suspend-picker-card] .suspend-choice-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    color: var(--suspend-compact-muted);
+    font-size: 12px;
+}
+html body #app-wrapper #app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card] {
+    margin-bottom: 14px !important;
+    padding: 12px 14px !important;
+}
+:is(#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card], .suspend-work-dialog [data-suspend-picker-card]) .app-card-qty-row {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+}
+:is(#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card], .suspend-work-dialog [data-suspend-picker-card]) .app-card-qty-chip {
+    min-width: 0 !important;
+    border: 1px solid var(--suspend-compact-border) !important;
+    padding: 5px 6px !important;
+    background: var(--suspend-compact-cell) !important;
+    color: var(--suspend-compact-ink) !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+}
+:is(#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card], .suspend-work-dialog [data-suspend-picker-card]) .app-card-qty-chip :is(span,strong,b) {
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor;
+}
+#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card] .card-eval-owner {
+    min-height: 30px !important;
+    height: auto !important;
+    padding: 4px 8px !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card] .app-suspend-tag-actions {
+    display: grid !important;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 6px;
+}
+#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card] .app-suspend-tag-actions button {
+    min-height: 34px;
+    line-height: 1.15;
+}
+#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card] [data-action="remove-location"],
+.suspend-work-dialog [data-suspend-picker-card] [data-remove] {
+    border-color: var(--suspend-compact-remove) !important;
+    background: var(--suspend-compact-surface) !important;
+    color: var(--suspend-compact-remove) !important;
+    -webkit-text-fill-color: currentColor;
+}
+@media (max-width: 640px) {
+    :is(#app-wrapper #view-request #request-content #request-suspend-tag-card-list [data-suspend-tag-card], .suspend-work-dialog [data-suspend-picker-card]) .app-card-qty-row {
+        grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    }
+}
+
+#view-docks [data-dock-suspend-choosing] {
+    border: 1px solid #a47929;
+    border-radius: 6px;
+    background: #fff3d4;
+    color: #492d00;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}

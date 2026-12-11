@@ -29,6 +29,7 @@ function matchesConfirmedShippingSplit(command,receipt) {
         && (shortage===0 || command.input.confirm_short===true);
 }
 
+/** @param {object} source Exact order member. @returns {object[]} Visible members of the same order. */
 function suspendGroupMirrors(source) {
     const key = suspendOrderGroup(source), uid = getDockSuspendDcRequestSourceUid(source);
     return [source,...getDockSuspendDcRequestMirrorRows().filter(row=>getDockSuspendDcRequestSourceUid(row)!==uid
@@ -44,6 +45,7 @@ function repaintSuspendFulfillment() {
     if (isViewVisible('request')) scheduleRequestRender(0,16,true);
 }
 
+/** @param {object} command Exact allocation. @returns {object} Pending completion lifecycle. */
 function previewSuspendCompletion(command) {
     const rows = command.group;
     const masks = getQueueCompletionState();
@@ -98,6 +100,7 @@ function suspendCandidatePreviewRow(command,source) {
         last_updated:new Date().toISOString()};
 }
 
+/** @param {object} command Exact inventory choice. @returns {object} Pending candidate lifecycle. */
 function previewSuspendCandidate(command) {
     const raw = findDockSuspendDcRequestSourceRow(command.source);
     if (!raw) throw new Error('Refresh the Suspend order before changing its location.');
@@ -109,6 +112,28 @@ function previewSuspendCandidate(command) {
         rollback() {
             rollbackSuspendCandidate(command,row,prior);
             repaintSuspendFulfillment();
+        }
+    };
+}
+
+/** @param {object} command Exact row and physical choice. @returns {object} Scoped removal preview. */
+/** @param {object} command Exact inventory choice. @returns {object} Pending candidate lifecycle. */
+function previewSuspendCandidateRemoval(command) {
+    const raw = findDockSuspendDcRequestSourceRow(command.source);
+    if (!raw || getDockSuspendDcRequestSourceUid(raw) !== getDockSuspendDcRequestSourceUid(command.source)) {
+        throw new Error('Refresh the Suspend order before removing its location.');
+    }
+    const snapshot = Object.fromEntries(Object.entries(raw).map(([key,value])=>[key.toLowerCase(),value]));
+    const root = snapshot.unique_id === command.input.order_line_key;
+    const last_updated = new Date().toISOString();
+    const update = root ? {locationcode:'0.00.111',location:'0.00.111',lotcode:'',master_unique_id:null}
+        : {suspend_candidate_state:'replaced'};
+    applySuspendCandidateRows([{...snapshot,...update,last_updated}],{preview:true});
+    return {
+        confirm(receipt) { applySuspendCandidateRows(receipt.rows,{preview:true}); },
+        rollback() {
+            const current = findDockSuspendDcRequestSourceRow(command.source);
+            if (suspendField(current,'last_updated') === last_updated) applySuspendCandidateRows([snapshot],{preview:true});
         }
     };
 }
@@ -126,14 +151,16 @@ function rollbackSuspendCandidate(command,row,prior) {
     }
 }
 
+/** @param {object} row Confirmed or pending source row. @returns {void} */
 function applySuspendCandidateSourceRow(row) {
     const aliases = Object.fromEntries(Object.entries(row).map(([key,value])=>[key.toUpperCase(),value]));
     const local = normalizeSocDockRowAliases({...row,...aliases});
     local.DOM_ID ||= 'dock_'+local.UNIQUE_ID;
-    const closed = row.suspend_candidate_state==='replaced' || !!(row.date_completed && !row.suspend) || row.suspend_completed===true;
+    const removed = row.suspend_candidate_state==='removed';
+    const closed = removed || row.suspend_candidate_state==='replaced' || !!(row.date_completed && !row.suspend) || row.suspend_completed===true;
     local.SUSPEND_COMPLETED = local.suspend_completed = closed;
     for (const target of new Set([socInventory,socRawSourceRows,suspendTagInventory,suspendTagRawSourceRows])) {
-        if (closed && (target===suspendTagInventory || target===suspendTagRawSourceRows)) removeRealtimeRow(target,local.UNIQUE_ID);
+        if (removed || closed && (target===suspendTagInventory || target===suspendTagRawSourceRows)) removeRealtimeRow(target,local.UNIQUE_ID);
         else upsertRealtimeRow(target,{...local},'ph_soc_master');
     }
 }
@@ -156,13 +183,19 @@ async function finishSuspendFulfillment(command,preview) {
     return receipt;
 }
 
+function suspendFulfillmentPreview(command) {
+    if (command.allocations) return previewSuspendCompletion(command);
+    if (command.input.mode === 'remove') return previewSuspendCandidateRemoval(command);
+    return previewSuspendCandidate(command);
+}
+
 async function executeSuspendFulfillment(command) {
     const lock = getSupabaseReadIdentityScope()+'|'+suspendOrderOrigin(command.source);
     if (suspendTagCompletionActions.has(lock)) throw new Error('This order line already has a change in progress.');
     suspendTagCompletionActions.add(lock);
     let preview;
     try {
-        preview = command.allocations ? previewSuspendCompletion(command) : previewSuspendCandidate(command);
+        preview = suspendFulfillmentPreview(command);
         await waitForSuspendEvidence(command.group || [command.source]);
         if (command.scope!==suspendWorkspaceScope()) throw staleSupabaseReadScopeError();
         return await finishSuspendFulfillment(command,preview);
@@ -199,6 +232,17 @@ function submitSuspendCandidate(source,target,mode,manual=false) {
     const input = {mode,itemcode:choice.itemcode,locationcode:choice.locationcode,lotcode:choice.lotcode,
         inventory_uid:manual ? null : getRequestItemCodeOptionMasterId(target),manual};
     return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{target:choice}));
+}
+
+/**
+ * @param {object} source Exact candidate. @returns {Promise<object>} Durable removal or original-line reset.
+ */
+function submitSuspendCandidateRemoval(source) {
+    const {itemcode,locationcode,lotcode} = suspendPhysicalChoice(source);
+    if (!canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations
+        || !locationcode || isFalseBlockLocation(locationcode)) throw new Error('Choose an assigned Suspend location to remove.');
+    const input = {mode:'remove',order_line_key:suspendOrderOrigin(source),itemcode,locationcode,lotcode};
+    return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{}));
 }
 
 /** @param {object} source Exact tag. @param {Map} selected Quantities by source ID. @param {string} mode Allocation mode.

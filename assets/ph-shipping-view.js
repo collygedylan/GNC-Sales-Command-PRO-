@@ -55,6 +55,8 @@ function phShippingStopCard(row,state) {
     const destination = drop || formatDockViewDockLabel(row.dock)+' · Drop '+row.stopnumber;
     const name = normalizeEscapedDisplayText(String(row.common_name || row.itemcode || ''));
     const urgent = phPullDockLabel(row.dock_status) === 'Live Driver';
+    const release = shippingSuspendReleaseLabel(row);
+    const badge = release ? '<strong class="rounded border border-emerald-600 px-2 py-1" data-suspend-released>'+esc(release)+'</strong>' : '';
     const note = [row.spec && 'Spec · '+row.spec,row.pick_note && 'Pick note · '+row.pick_note].filter(Boolean);
     const manual = state.teamOnly && state.edit && row.pull_status === 'claimed' && Number(row.priority) < 5;
     return bloomscapesListNode('<article class="ph-shipping-stop" data-order-pull-tag="'+esc(row.pull_tag_id)+'">'
@@ -63,7 +65,7 @@ function phShippingStopCard(row,state) {
         +'<div class="ph-shipping-tiles">'+phShippingTile('Location','📍 '+(row.locationcode || '—'),Number(bay)>0 ? 'Bay '+bay : '')
         +phShippingTile('Ordered Qty (Pull)',phTripQuantity(row) ?? '—',String(row.wingdingunits)+' WDU')
         +phShippingTile('Dock / Drop','🚚 '+destination,row.consignee)+'</div>'
-        +phShippingTripBadge(row)+(urgent ? '<b class="ph-live-driver">🚨 LIVE DRIVER</b>' : '')
+        +badge+phShippingTripBadge(row)+(urgent ? '<b class="ph-live-driver">🚨 LIVE DRIVER</b>' : '')
         +note.map(line=>'<p>'+esc(line)+'</p>').join('')
         +(manual ? '<button type="button" data-pull-action="pull" data-pull-key="'+esc(row.pull_tag_id)+'">✓ Pulled onto Buggy</button>' : '')
         +'</article>');
@@ -175,6 +177,8 @@ function shippingOrderLine(line,state) {
     const {access,username,day,roster}=state;
     const shift=roster.shifts.find(row=>row.puller_username===username && row.shift_date===day);
     const label=esc(line.commonname || line.itemcode);
+    const release = shippingSuspendReleaseLabel(line);
+    const badge = release ? '<small class="rounded border border-emerald-600 px-2 py-1 font-bold" data-suspend-released>'+esc(release)+'</small>' : '';
     const buttons=shippingQueueActions(line,access,username,shift).map(([action,title])=>
         '<button type="button" data-ship-line="'+esc(line.order_line_key)+'" data-ship-step="'+action+'">'+title+'</button>').join('');
     return '<article class="agmetric-shipping-line" data-shipping-order="'+esc(line.order_line_key)+'"><strong>'+label+
@@ -182,12 +186,13 @@ function shippingOrderLine(line,state) {
         '</small><span>Dock '+esc(line.dock_number)+' · Stop '+esc(line.stop_number)+' · '+esc(line.plan_start)+
         '</span><span>'+shippingQuantity(line.allocated_qty)+' / '+shippingQuantity(line.ordered_qty)+' pieces'+
         (line.is_short ? ' · <b>SHORT</b>' : '')+' · '+shippingQuantity(line.allocated_qty*line.wingding_units_per_qty)+' WDU</span>'+
-        (line.assignment ? '<small>'+esc(line.assignment.puller_username+' · '+line.assignment.status)+'</small>' : '')+buttons+'</article>';
+        (line.assignment ? '<small>'+esc(line.assignment.puller_username+' · '+line.assignment.status)+'</small>' : '')+badge+buttons+'</article>';
 }
 
 /** @param {object} state Scope, current shift and paged orders. @returns {string} Queue and unit capacity presentation. */
 function renderAgMetricShippingQueue(state) {
-    const {roster,access,totals,shiftId,rows,more,day}=state;
+    const {roster,access,totals,shiftId,more,day}=state;
+    const rows=state.rows.filter(isShippingPullLocationReady);
     const shifts=roster.shifts.filter(row=>row.shift_date===day && row.shift_status==='ACTIVE');
     const unit=roster.units.find(row=>row.unit_number===shifts.find(s=>String(s.id)===shiftId)?.unit_number);
     const shiftPicker=access.manager ? '<label>Assignment shift<select data-ship-shift><option value="">Choose a shift</option>'+
@@ -346,20 +351,29 @@ async function refreshAgMetricShipping(state,append=false) {
     state.reading=true;
     state.status.textContent='Loading Shipping…';
     try {
-        const after=append ? state.rows.at(-1)?.order_line_key : '';
+        const after=append ? state.cursor : null;
         const [roster,rows]=await Promise.all([shippingRoster(state),readShippingWorkPage(state.scope,'pulling',{after})]);
         if (!state.current()) return;
         const active=roster.shifts.filter(row=>row.shift_date===state.day && row.shift_status==='ACTIVE');
         const first=active.find(row=>row.puller_username===state.username) || (state.access.manager ? active[0] : null);
         if (!active.some(row=>String(row.id)===state.shiftId)) state.shiftId=first ? String(first.id) : '';
-        Object.assign(state,{roster,rows:append?state.rows.concat(rows):rows,more:rows.length===100});
+        const visible = rows.filter(isShippingPullLocationReady);
+        const merged = new Map((append ? state.rows : []).map(row=>[row.order_line_key,row]));
+        for (const row of visible) merged.set(row.order_line_key,row);
+        Object.assign(state,{roster,rows:[...merged.values()],cursor:rows.at(-1)?.pull_urgency,more:rows.length===100});
         await updateShippingCapacity(state);
         if (state.current()) {
             state.status.textContent='';
             paintAgMetricShipping(state);
         }
     } catch(error) {if(state.current()) state.status.textContent=error.message;}
-    finally {state.reading=false;}
+    finally {
+        state.reading=false;
+        if (state.refreshAfterRead) {
+            state.refreshAfterRead=false;
+            void refreshAgMetricShipping(state);
+        }
+    }
 }
 
 async function runAgMetricShipping(state,operation,input) {
@@ -400,7 +414,7 @@ function shippingRosterAction(state,button) {
 function shippingOrderAction(state,button) {
     const {shipLine,shipStep}=button.dataset;
     const line=state.rows.find(row=>row.order_line_key===shipLine);
-    if (!line) return;
+    if (!line || !isShippingPullLocationReady(line)) return;
     if (!line.assignment) {
         if (!state.shiftId) return void (state.status.textContent='Choose an active shift.');
         return void runAgMetricShipping(state,shipStep,{order_line_key:shipLine,shift_id:Number(state.shiftId)});
@@ -439,6 +453,16 @@ function bindAgMetricShipping(state) {
     };
 }
 
+let mountedAgMetricShipping;
+
+/** @param {string} owner Signed current scope. @returns {void} Refreshes the mounted queue after a durable release. */
+function refreshMountedAgMetricShippingQueue(owner) {
+    const state = mountedAgMetricShipping;
+    if (!state?.current() || state.scope?.key!==owner) return;
+    if (state.reading) state.refreshAfterRead = true;
+    else void refreshAgMetricShipping(state);
+}
+
 /** @param {Element} parent Shipping view content. @param {object} access Verified roster and queue access.
  * @param {Function} active Current view and account guard. @returns {void} Mounts the signed Shipping workspace. */
 function mountAgMetricShippingPanel(parent,access,active) {
@@ -450,6 +474,7 @@ function mountAgMetricShippingPanel(parent,access,active) {
     const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     const state={host,access,day,username:currentUser,current:()=>host.isConnected&&active(),status:host.querySelector('[role=status]'),
         tab:'queue',shiftId:'',rows:[],roster:{units:[],profiles:[],shifts:[]},totals:summarizeShippingShift([]),receipts:new Map()};
+    mountedAgMetricShipping = state;
     bindAgMetricShipping(state);
     void openShippingServiceScope().then(scope=>{
         if (!state.current()) return;

@@ -57,7 +57,8 @@ const checkerCopyColumns = ['Item','Container','Location','Lot','Qty','Pick note
 
 function renderDockCheckerRow(row,splits) {
     const item = [row.ITEMCODE,row.COMMONNAME].filter(Boolean).join(' · ');
-    const cells = [item,row.CONTSIZE,row.LOCATIONCODE,row.LOTCODE,getDockOrderedQtyDisplay(row),row.PICKNOTE];
+    const location = row.__dockChoosingLocation ? 'SUSPEND / Choosing Location' : row.LOCATIONCODE;
+    const cells = [item,row.CONTSIZE,location,row.LOTCODE,getDockOrderedQtyDisplay(row),row.PICKNOTE];
     const allocation = formatDockSplitQuantity(splits.get(getDockSuspendDcRequestSourceUid(row)));
     return '<tr>' + cells.map((value,index) =>
         `<td data-label="${checkerCopyColumns[index]}">${index===4 && allocation || pullHtml(value === '' ? '—' : value ?? '—')}</td>`).join('') + '</tr>';
