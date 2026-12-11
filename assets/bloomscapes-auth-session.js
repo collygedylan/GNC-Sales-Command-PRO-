@@ -79,22 +79,25 @@ function getNativeSessionBridgeRequestOwner() {
     const id = String(nativeAuthSessionUserId || '').trim();
     if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
         || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at) return '';
-    return JSON.stringify([id,nativeAuthProfile.username,nativeAuthProfile.role,nativeAuthProfile.division]);
+    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
+    return username ? JSON.stringify([id,username,nativeAuthProfile.role,nativeAuthProfile.division]) : '';
 }
 
 function persistNativeBridgeReceipt(payload, subject) {
     const session = payload?.session;
     if (payload?.ok !== true || !session?.token) return null;
-    persistAppSessionRecord({
+    const username = normalizeSignedAppUsername(session.username);
+    if (!username || username !== normalizeSignedAppUsername(nativeAuthProfile?.username)) return null;
+    const saved = persistAppSessionRecord({
         token: session.token,
         displayProfileId: subject,
         expiresAt: Number(session.expiresAt || 0),
-        username: String(firstNonEmptyValue(session.username, nativeAuthProfile?.username, currentUser) || '').trim(),
+        username,
         displayName: String(firstNonEmptyValue(session.displayName, nativeAuthProfile?.display_name, currentUserDisplay, currentUser) || '').trim(),
         role: String(firstNonEmptyValue(session.role, nativeAuthProfile?.role, currentRole) || '').trim(),
         mustChangePassword: session.mustChangePassword === true
     });
-    return {ok:true, token:session.token, source:'native-bridge', homeSyncMetadata:payload.homeSyncMetadata || null};
+    return saved ? {ok:true, token:session.token, source:'native-bridge', homeSyncMetadata:payload.homeSyncMetadata || null} : null;
 }
 async function ensureNativeAppSessionBridge(force = false, waitForReceipt = false) {
     const owner = getNativeSessionBridgeRequestOwner();
@@ -105,11 +108,8 @@ async function ensureNativeAppSessionBridge(force = false, waitForReceipt = fals
     if (!force) {
         const token = getCurrentAppSessionToken();
         const record = readPersistedAppSessionRecord();
-        const username = String(nativeAuthProfile.username || currentUser || '').trim().toLowerCase();
-        if (token && username && String(record?.username || '').trim().toLowerCase() === username) {
-            persistAppSessionRecord({...record, displayProfileId:subject});
-            return {ok:true, token, source:'cached-bridge'};
-        }
+        const cached = reuseNativeBridgeReceipt(record, token, subject);
+        if (cached) return cached;
     }
     const receipt = runNativeBridgeFlight(JSON.stringify([epoch, owner]), async () => {
         if (!current()) return null;
@@ -118,6 +118,14 @@ async function ensureNativeAppSessionBridge(force = false, waitForReceipt = fals
         return current() ? persistNativeBridgeReceipt(payload, subject) : null;
     });
     return waitForReceipt ? receipt : (globalThis.withBootDeadline?.(receipt) ?? receipt);
+}
+
+function reuseNativeBridgeReceipt(record, token, subject) {
+    if (!token || !record || (record.displayProfileId && record.displayProfileId !== subject)) return null;
+    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
+    if (record.token !== token || normalizeSignedAppUsername(record.username) !== username) return null;
+    const saved = persistAppSessionRecord({...record, username, displayProfileId:subject});
+    return saved ? {ok:true, token, source:'cached-bridge'} : null;
 }
 async function recoverRejectedNativeAuthorization(rejected, current, readHeaders = getNativeAuthRequestHeaders,
     readPassive = getPassiveNativeAuthRequestHeaders) {
@@ -289,7 +297,7 @@ async function handleLogin(isBiometricLogin=false) {
 
 function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricLogin,loginPushPermissionPromise}) {
     const userRecord=result.user;
-    currentUser=String(userRecord.username || userRecord.USERNAME || inputUser).trim().toLowerCase();
+    currentUser=normalizeSignedAppUsername(userRecord.username || userRecord.USERNAME || inputUser);
     currentUserDisplay=String(firstNonEmptyValue(userRecord.displayName, userRecord.username, userRecord.USERNAME, rawUser, currentUser)).trim();
     currentRole=userRecord.role||userRecord.ROLE||'User';
     currentUserDivision=String(firstNonEmptyValue(userRecord.division, userRecord.DIVISION, localStorage.getItem('gnc_division_v1'), '10') || '10').trim() || '10';
@@ -377,7 +385,7 @@ async function confirmFirstLoginSession(owner, newPass, session) {
     if (!persistAppSessionRecord({
         token: session.token,
         expiresAt: Number(session.expiresAt || 0),
-        username: String(firstNonEmptyValue(session.username, currentUser) || '').trim(),
+        username: normalizeSignedAppUsername(firstNonEmptyValue(session.username, currentUser)),
         displayName: String(firstNonEmptyValue(session.displayName, currentUserDisplay, currentUser) || '').trim(),
         role: String(firstNonEmptyValue(session.role, currentRole) || '').trim(),
         mustChangePassword: false

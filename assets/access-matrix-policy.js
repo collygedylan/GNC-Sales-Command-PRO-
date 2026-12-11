@@ -51,6 +51,31 @@ function filterBloomscapesPreviewInventoryRows(rows) {
     return rows.filter(row => exactBloomscapesReclassOwner(row,farm) === username);
 }
 
+const explicitAgMetricAccessFlags = Object.freeze([
+    'manage_tables', 'manage_user_access', 'can_assign_shipping', 'can_assign_docks',
+    'can_access_tagging', 'can_manage_tag_room', 'view_all_requests'
+]);
+
+/** @param {string} value Signed or stored app username. @returns {string} Canonical app username. */
+function normalizeSignedAppUsername(value) {
+    return String(value ?? '').trim().toLowerCase().replace(/\s+/g, '_');
+}
+
+/**
+ * @param {object} result Resolved access matrix.
+ * @param {object|undefined} saved Access row for the requested account.
+ * @param {string} name Canonical username.
+ * @returns {void} Applies explicit AgMetric grants to the matrix.
+ */
+function applyExplicitAgMetricAccessFlags(result, saved, name) {
+    if (!globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return;
+    const matched = result.verified && saved.active !== false && name
+        && normalizeSignedAppUsername(saved.username) === name;
+    for (const flag of explicitAgMetricAccessFlags) {
+        result[flag] = matched && saved[flag] === 'Y' ? 'Y' : 'N';
+    }
+}
+
 /** @param {object} input Verified profile and permission sources. @returns {object} Resolved matrix. */
 function resolveTableDrivenAccessMatrix(input) {
     const {name,saved,display,roleValue,aliasPairs,yn,isSuperAdminRole,canonicalSalesRepAccess} = input;
@@ -87,6 +112,7 @@ function resolveTableDrivenAccessMatrix(input) {
     result.view_nursery_command_tables = yn(nursery);
     result.view_permissions = {...result.view_permissions,view_nursery_command_tables:result.view_nursery_command_tables};
     result.verified = verified;
+    applyExplicitAgMetricAccessFlags(result, saved, name);
     return result;
 }
 
