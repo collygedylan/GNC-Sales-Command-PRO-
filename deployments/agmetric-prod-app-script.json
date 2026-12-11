@@ -1,9 +1,246 @@
 {
   "name": "Prod APP",
-  "version": 14,
+  "version": 15,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
-  "sourceFiles": 59,
-  "sourceManifestSha256": "3024c5f5aed336318825669f5b21bd1e6e446cc1ef230a382f0205665100220a",
-  "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed API source UTF-8 strings",
-  "nativeSourceFilesDigest": "71d75b3a58205d0119c36fd1047ede9ab9bf18f19ca106246226096d9c98611b"
+  "sourceFiles": [
+    {
+      "name": "AgMetricEvalReportTemplates",
+      "sha256": "4c14dc8e5a0b6d1cb9313d0d7a40049185a8b371af0b53f44922b7db3c0f4e6a"
+    },
+    {
+      "name": "AgMetricShearCohortMail",
+      "sha256": "bb399af404ade78c3c6a5ed09d9d53252ef7fb14a7d3217e727466dbaf628405"
+    },
+    {
+      "name": "appsscript",
+      "sha256": "3511caf9ffdcea83c517be0c6f50ebfcbf9dd3e53e9c660023cbbae2327461d1"
+    },
+    {
+      "name": "DropFolderScan",
+      "sha256": "fe825f274f0e9e5986612f7359907484b4c838e9e47645b3ab9f7bcf6b7c7900"
+    },
+    {
+      "name": "ErpArrivals",
+      "sha256": "9fdc5a2a880602832df5716aa029a8f96f90b9394091bff3fcfd3696473723c8"
+    },
+    {
+      "name": "ErpCav",
+      "sha256": "1c528697131ab4fbedce5e0b9edc870010f8f6b893f9f5efdbf520379cd50e82"
+    },
+    {
+      "name": "ErpCommand",
+      "sha256": "0473c497539ea3449b311e225ed22b1c479b88f17bfc276346becd6ef46c4a36"
+    },
+    {
+      "name": "ErpDropTree",
+      "sha256": "3a0e33136c8a0c6b23e9bc8f1547ecebc242bad431ecff5d1f1bc182686d9292"
+    },
+    {
+      "name": "ErpFolders",
+      "sha256": "545a62079dd1dbc32b753d79254f0167bded1c5aee9a27267eb4c6d962c263ab"
+    },
+    {
+      "name": "ErpIdentity",
+      "sha256": "83062d9addd6a849c3586aff1f36871d704f9906d48d4feaa23ef2ac3c79bd8e"
+    },
+    {
+      "name": "ErpPdf",
+      "sha256": "98e74b7c91276b2b7da93114ba596a997c722f63a1b41b77c1c30c21b4f4e398"
+    },
+    {
+      "name": "ErpSchedule",
+      "sha256": "b56b790dff0a2c38cc461c2f66643bece9f9665fe335cd8d65712cfd5ad997aa"
+    },
+    {
+      "name": "ErpSync",
+      "sha256": "5fc2b30fb8c56ddcfa8c97e7092c0cd0de39f5b5ca714f3e86a47f050cdcf349"
+    },
+    {
+      "name": "ErpTargets",
+      "sha256": "c173b9b526b2611666d22a55739576a384a8775abd659c4915a4b51de722e077"
+    },
+    {
+      "name": "EvalWork",
+      "sha256": "baccb0fdb47485b5af7019c707b5eb3afba5e5f7d173180e35555e7759bfdb68"
+    },
+    {
+      "name": "InventoryProjectArchive",
+      "sha256": "1714023de6c6b56b77dc3d2523929c313900a6d3f8934cbcdb019f414d1ce186"
+    },
+    {
+      "name": "InventoryProjectDelivery",
+      "sha256": "c3bee96c5834c5ae3c7b8ffc225e0a54ffa7c0f794552f9a1ff72bfc2ec3bcab"
+    },
+    {
+      "name": "InventoryProjectPhotos",
+      "sha256": "6c687e30477a7b90c25afb77a223f6fcd9ce0886836d8db13b9b818aaf6f72f8"
+    },
+    {
+      "name": "InventoryProjectReport",
+      "sha256": "5346edad2a71d0779cefaa9fd377dfbea501c6061849732d051c1fca8a56ad2f"
+    },
+    {
+      "name": "MailVisualProof",
+      "sha256": "66d9063f33280d2d82ff0385c814eb38ac07d76152c56bedbce1bba404e88c23"
+    },
+    {
+      "name": "PhotoArchive",
+      "sha256": "d13a8831c9e3a2ef0fbc4f7a880dd8df1f7c1ca0dc1746777eb9a2101c835ad8"
+    },
+    {
+      "name": "ReclassLandscapePdf",
+      "sha256": "76bd8daa5d160a5210e27f501e6fec8e7cc2b67b36dcb1acaf3b8976b7ef030b"
+    },
+    {
+      "name": "ReclassMailTemplates",
+      "sha256": "7b9740b626169c997ca12f348b6a892974eddf155ea861c80b01ac973e580000"
+    },
+    {
+      "name": "ReclassReviewMail",
+      "sha256": "b1d75c6089dfe433a0bc475303820b8d60bd5cf05bdeced33a1ba25f901a8fb1"
+    },
+    {
+      "name": "RequestMail",
+      "sha256": "f9115be1690f592ac6babb0ab5b1bb95dbdfb364264a498235db144c3bd569a7"
+    },
+    {
+      "name": "RequestMailTemplates",
+      "sha256": "624303f3e3707228a990758a3ad297c93d8b2069fed3df21c93d41f4179cd197"
+    },
+    {
+      "name": "Roster",
+      "sha256": "4482a413b29aad387712acf37e6e0bf1bb0427b03f6722a614c87ac439a96ae4"
+    },
+    {
+      "name": "RosterControls",
+      "sha256": "c7e3e8a441757ebe89fef072288622dfd2a869ad24299de8c5810f434d696702"
+    },
+    {
+      "name": "RosterMaster",
+      "sha256": "1fab598cb6e150fecfb4c6dfa6704d19627a47d4363c25895937b121478c9c57"
+    },
+    {
+      "name": "RosterProbe",
+      "sha256": "1a62eae23ee3679f1daa07a82d771263f7d3c75e54b706313ec1d342e7b0f547"
+    },
+    {
+      "name": "RouteFolders",
+      "sha256": "e53e83bbe4aacf09bf1fdca1caecc4864a7075e6c3dce18d4b726df495efbbe5"
+    },
+    {
+      "name": "SecondaryCovers",
+      "sha256": "e7b828fda32acb8a5739e1fd7cc14567855cae3857179754f96b2f1ef4f50365"
+    },
+    {
+      "name": "SecondaryDelivery",
+      "sha256": "2bdbb62adfacd125ab4ed3f3999acfbfa94fe76a1e818e4a4faa90f8b5c4cd19"
+    },
+    {
+      "name": "SecondaryEvaluatedDrop",
+      "sha256": "9c5839f6053c85e0c962e02219860dfcc2fb5cd7148b7b9374a1f23b4b248a61"
+    },
+    {
+      "name": "SecondaryFlyer",
+      "sha256": "811504d26bc1616cec35329a8d34f5423b58f4237efbce5e9eb037c0bd84d432"
+    },
+    {
+      "name": "SecondaryHlOrder",
+      "sha256": "c91c612dd4b22ef008eb14a21364041332bd8e05a4e82971331c194b84e7b47e"
+    },
+    {
+      "name": "SecondaryHlOrderMail",
+      "sha256": "fdc6aabab8ad16b8da3c594f6bb67b115951a968f1c3d3db1e4e48d4f562f11a"
+    },
+    {
+      "name": "SecondaryInventoryTables",
+      "sha256": "30476299d57cf92f2978827215202ff5dbc7778185dd708b692bd0a3a0a0465b"
+    },
+    {
+      "name": "SecondaryMail",
+      "sha256": "e5188b650e9429569744ebf575e863da96d72517c64de117c1cd6f51aac87cf0"
+    },
+    {
+      "name": "SecondaryNote",
+      "sha256": "c71676d85e2d018eb1abf7a8f92788871398c31dc45dca05eeb0a2590256d349"
+    },
+    {
+      "name": "SecondaryNotices",
+      "sha256": "caf8a52378030282cdaeb2f9c62448b549bdb8909693914cee414d13cb1ecfb6"
+    },
+    {
+      "name": "SecondaryPhotoFields",
+      "sha256": "1c97c1f51bfa59a2776b8ea61f7ff377b4876965ab60e9a96875b8ae137538c1"
+    },
+    {
+      "name": "SecondaryRowMetrics",
+      "sha256": "515976e02cc51274d037e76d621f5ba729c8fb1445fa98e535807da22cc787a9"
+    },
+    {
+      "name": "SecondarySuspend",
+      "sha256": "503e9ccd1d2faeb613eb3a43394b366849e580439752926a4ce5ecde79801f67"
+    },
+    {
+      "name": "ShadowReadiness",
+      "sha256": "ea9b79054b3250f4d114255606fe11a34152aafd2b6f7c9f83daecba8141a195"
+    },
+    {
+      "name": "SharedBloomscapesCloudWorker",
+      "sha256": "21bfca38fd0ee1f480268907200b977f32fb778b41e2f287f27197ba698630a3"
+    },
+    {
+      "name": "SharedCode",
+      "sha256": "2d139206e6cae52bf811dbe08b284d5235d0e3dc3211dcbcf7aa862013d4ee14"
+    },
+    {
+      "name": "SharedCompletion",
+      "sha256": "34b1fb0bffd24afba147a19890710aeb3dce099fb16a556c9e6609c04c80dc92"
+    },
+    {
+      "name": "SharedDelivery",
+      "sha256": "303a1b9daa0fe70d09c71a677ea894017c6d0daa15ab5e0fb7a854de1de0c43a"
+    },
+    {
+      "name": "SharedErpGateway",
+      "sha256": "372298d0255bca023dd63a0c0936bf899434063669747fb9f271af8de4b876c4"
+    },
+    {
+      "name": "SharedNewSheet",
+      "sha256": "4842ce17dca7946952354b1eb9713fd23d902568f4a35a464bec376009d89ccb"
+    },
+    {
+      "name": "SharedSignedMailMime",
+      "sha256": "d05ab6cc4ddd2d8d77538964736cf8d4a5732fa9f5138a43f84028d57135c535"
+    },
+    {
+      "name": "TrainingDoc",
+      "sha256": "a1afb90b3ab4fa979a9201cd42ab6214c7cf8da8731e666eda098fe22fbb89b3"
+    },
+    {
+      "name": "V12Verification",
+      "sha256": "4ddf65cc4d42907cbf16ebd902acc2168d1d5f95906522bec7f1a4952e094b38"
+    },
+    {
+      "name": "WatcherConfig",
+      "sha256": "6611d5472be9422e584b8c1165b537fa9bb4a7ce84acb77b7963b1dd45ee5ac5"
+    },
+    {
+      "name": "WorkerAuthorization",
+      "sha256": "35aa00ff8583622765c0c388581f39fff873be3fcdffbea1331da0e4db7182e2"
+    },
+    {
+      "name": "WorkerBindings",
+      "sha256": "a03bf4bda85744ff5b62d0b0f30a01d74865715db7df3b24dcbbef6a6224986c"
+    },
+    {
+      "name": "WorkerEnrollment",
+      "sha256": "50d5a77edef92064ec28e2730e17af7dc2e1a6eb0a2ed2ed56b54e5898a73199"
+    },
+    {
+      "name": "Workers",
+      "sha256": "a5edc9d07fb07e5a4d3ed9e388be0c85bb5b7b4b97e7f0a10e1e6ae8d201cdba"
+    }
+  ],
+  "sourceManifestSha256": "29c2cf616c886d6e2b17225977799cb76de3952b2edb6f21156b98d694c46cf6",
+  "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
+  "nativeSourceFilesDigest": "e38721c16b52a7f411d75f25705d3d87e0e5d5909f17bfb44afc5ff4d3dd76df"
 }
