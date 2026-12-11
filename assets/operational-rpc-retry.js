@@ -12,7 +12,7 @@ function operationalRpcIsReplaySafe(name, body = {}) {
 /** @param {string} name RPC name. @returns {boolean} Whether the operation is a read. */
 function operationalRpcIsRead(name) {
     return /^(?:prod_)?(?:get_|read_|list_)/.test(name) ||
-        ['gnc_pull_board','gnc_borrowed_work_routes','gnc_get_my_user_access_snapshot'].includes(name);
+        ['gnc_pull_board','gnc_borrowed_work_routes','gnc_get_my_user_access_snapshot','gnc_farm_access_rows'].includes(name);
 }
 
 /** @param {object} body Edge command. @returns {boolean} Whether the endpoint is read-only. */
@@ -26,7 +26,9 @@ function isRecoverableOperationalRead(body = {}) {
 
 /** @param {string} url Target URL. @param {object} options Request options. @returns {boolean} Whether the request is a recoverable read. */
 function isRecoverableRequestRead(url, options = {}) {
-    if (/^(GET|HEAD)$/i.test(options.method || 'GET') || /\/rest\/v1\/rpc\/(get_|read_|list_)/i.test(String(url))) return true;
+    if (/^(GET|HEAD)$/i.test(options.method || 'GET')) return true;
+    const rpc = String(url).match(/\/rest\/v1\/rpc\/([a-z0-9_]+)(?:\?|$)/i)?.[1];
+    if (rpc && operationalRpcIsRead(rpc)) return true;
     if (url !== APP_API_FUNCTION_URL || typeof options.body !== 'string') return false;
     try { return isRecoverableOperationalRead(JSON.parse(options.body)); } catch { return false; }
 }
@@ -72,8 +74,9 @@ async function waitForOperationalRetry(delay, signal) {
 }
 
 /** @param {Function} send Request attempt. @param {object} options Replay policy. @returns {Promise<Response>} Final response. */
-async function retryOperationalRpc(send, {safe, current, signal, wait = waitForOperationalRetry, random = Math.random}) {
-    return runOperationalRpcRetry(send, {safe,current,signal,wait,random,isTransient:isOperationalTransientError});
+async function retryOperationalRpc(send, {safe, current, signal, wait = waitForOperationalRetry,
+    random = Math.random, isTransient = isOperationalTransientError}) {
+    return runOperationalRpcRetry(send, {safe,current,signal,wait,random,isTransient});
 }
 
 function assertOperationalRequestCurrent(current, signal) {

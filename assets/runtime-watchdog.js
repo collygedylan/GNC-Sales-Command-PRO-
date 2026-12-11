@@ -24,24 +24,7 @@ if (!window.GncRuntimeWatchdog) {
   const FIELD_CODES = new Set(['55P03','42501','P0001','HTTP_400','HTTP_401','HTTP_403','HTTP_409','HTTP_500','HTTP_504','TIMEOUT','LOCK_TIMEOUT','SAVE_FAILED','LOAD_FAILED','OPERATION_FAILED','NETWORK','RESTRICTED','MOVE_NOT_SAVED','ROW_LOCKED','ERROR','EMPTY_TABS','WIDE_TAB','FOOTER_MISSING','FOOTER_OFFSCREEN','BADGE_CAPPED','BADGE_EXCESS','FOREIGN_OWNER','OLDER_BUILD']);
   const FIELD_SCOPES = new Set(['suspend-tag','unlock','reclass','request','rpc','ui','queue','navigation','version','home','av','drive','docks','detail','managers']);
   const fieldSeen = new Map();
-  const readTimeouts = new Map();
-  function recoverReadTimeout(key) {
-    for (const [id, entry] of readTimeouts) {
-      if (id === key || (key === undefined && entry.owner === state.username && entry.view === view())) {
-        global.clearTimeout(entry.timer); readTimeouts.delete(id);
-      }
-    }
-  }
-  function deferReadTimeout(key) {
-    recoverReadTimeout(key);
-    const entry = {owner:state.username, view:view()};
-    if (state.username && !document.hidden && !readTimeouts.size) state.recoverRead?.();
-    entry.timer = global.setTimeout(() => {
-      readTimeouts.delete(key);
-      if (entry.owner === state.username && entry.view === view()) observeError('Read','TIMEOUT',false,'RPC_FAILURE');
-    }, 15000);
-    readTimeouts.set(key,entry);
-  }
+  const {deferReadTimeout,recoverReadTimeout} = createWatchdogReadTimeouts(global,document,state,view,observeError);
   const bannerSelector = '.error-banner,.workflow-error-banner,.load-error,[data-kind="error"],[role="alert"][aria-live="assertive"]';
   function observeError(title, message, shown = false, kind = 'UI_ERROR_BANNER_SHOWN', driveCommand = '') {
     return observeWatchdogError({document,isIgnorableRuntimeNoise,FIELD_SCOPES,view,reportField},title,message,shown,kind,driveCommand);
@@ -64,14 +47,18 @@ if (!window.GncRuntimeWatchdog) {
   }
   const inspectBanner=createWatchdogBannerInspector(bannerSelector,isVisibleParityNode,observeError,()=>state.username);
   function safeIgnoreProbeError() { /* Intentional capability/storage probe; no telemetry. */ }
-  function reportHandledRuntimeIssue(scope, errorCode, _meta) {
+  function reportHandledRuntimeIssue(scope, errorCode, meta) {
     try {
-      if (_meta && FIELD_TYPES.has(_meta.eventType)) return reportField(_meta.eventType,scope,errorCode);
+      if (FIELD_TYPES.has(meta?.eventType)) return reportField(meta.eventType,scope,errorCode);
+      if (wasWatchdogFailureReported(meta?.error)) return true;
       const safeScope = typeof scope === 'string' && HANDLED_SCOPES.has(scope) ? scope : 'runtime-operation';
       const safeCode = typeof errorCode === 'string' && HANDLED_CODES.has(errorCode) ? errorCode : 'HANDLED_OPERATION_FAILURE';
       const rawVersion = global.__APP_RELEASE_VERSION__;
       const version = typeof rawVersion === 'string' && /^(?:AgData v)?\d+\.\d+\.\d+$/.test(rawVersion) ? rawVersion : 'unknown';
       const active = view();
+      if (meta?.error) return recordStructuredWatchdogFailure(record, meta.error, {
+        module:safeScope, operation:scope, view:active, appVersion:version, userRole:normalizedRole(state.role)
+      });
       const owningSkill = OWNERS[active] || 'agdata-app-shell-and-navigation';
       const clusterId = ({home:'Cluster 8', drive:'Cluster 3', av:'Cluster 3', docks:'Cluster 7', que:'Cluster 4', request:'Cluster 4', managers:'Cluster 5', bloom:'Cluster 6', comm:'Cluster 7', chat:'Cluster 7'})[active] || 'Cluster 1';
       const fingerprint = [safeScope, safeCode, clusterId].join(':');

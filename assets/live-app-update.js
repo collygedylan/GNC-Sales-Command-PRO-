@@ -374,7 +374,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             else announceCurrentShell(worker);
         });
     });
-    const resumed=reason=>{if(visible())void checkForLiveAppUpdate(reason,{force:true});};
+    const resumed=reason=>{if(visible())void checkForLiveAppUpdate(reason);};
     doc.addEventListener('visibilitychange',()=>resumed('visible'),{passive:true});
     root.addEventListener('online',()=>resumed('online'));root.addEventListener('pageshow',()=>resumed('pageshow'));root.addEventListener('focus',()=>resumed('focus'));
     let cameraResumeTimer;

@@ -164,6 +164,15 @@
     };
   }
 
+  // src/core/network-lifecycle-guard.js
+  function backgroundReadSignal(signal) {
+    const governor = window.BloomscapesBatteryGovernor;
+    if (governor ? !governor.visible() : document.hidden || navigator.onLine === false) return AbortSignal.abort();
+    if (!governor) return signal ?? new AbortController().signal;
+    const foreground = governor.signal();
+    return signal ? AbortSignal.any([foreground, signal]) : foreground;
+  }
+
   // src/core/prod-shadow-transport-dispatch.js
   var dispatchId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   function dispatchCallScope() {
@@ -178,6 +187,7 @@
   async function dispatchRpc(scope, name, input, signal) {
     const session = await requireBloomscapesSession();
     if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
+    signal.throwIfAborted();
     const result = await session.client.rpc(name, { p_farm: scope.farm, ...input }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
     await requireBloomscapesOwner(session.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
@@ -186,7 +196,7 @@
   }
   async function readScopedDispatchCalls(scope, id, signal) {
     if (id !== null && !dispatchId.test(id)) throw Error("Invalid dispatch call.");
-    const data = await dispatchRpc(scope, "prod_list_aura_dispatch_calls_v1", { p_call_id: id }, signal);
+    const data = await dispatchRpc(scope, "prod_list_aura_dispatch_calls_v1", { p_call_id: id }, backgroundReadSignal(signal));
     if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row) => !validDispatchCall(row, scope) || id && row.id !== id)) {
       throw Error("Dispatch call receipt did not match this account.");
     }
@@ -212,13 +222,11 @@
     if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
     const headers = getPassiveNativeAuthRequestHeaders();
     if (!headers) throw Error("Sign in to enable dispatch alerts.");
-    const response = await fetch(APP_API_FUNCTION_URL.replace(/\/$/, "") + "/dispatch-push", {
+    const response = await fetchWithTimeout(APP_API_FUNCTION_URL.replace(/\/$/, "") + "/dispatch-push", {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
-      body: '{"operation":"configuration"}',
-      signal: AbortSignal.timeout(8e3),
-      referrerPolicy: "no-referrer"
-    });
+      body: '{"operation":"configuration"}'
+    }, 8e3, "Dispatch push configuration");
     await requireBloomscapesOwner(session.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
     const value = await response.json();
@@ -521,7 +529,8 @@
   var DispatchCallService = class {
     constructor(ports) {
       Object.assign(this, ports);
-      this.visible = ports.visible || (() => !document.hidden);
+      const governor = globalThis.window?.BloomscapesBatteryGovernor;
+      this.visible = ports.visible || (() => governor?.visible() ?? !document.hidden);
       this.scope = null;
       this.release = null;
       this.reading = null;
@@ -535,6 +544,10 @@
       this.disposed = false;
       this.answer = this.answer.bind(this);
       this.close = this.close.bind(this);
+      this.releaseLifecycle = governor?.register("aura-dispatch-calls", {
+        pause: () => this.pause(),
+        resume: () => this.sync()
+      });
     }
     current(owner) {
       return !this.disposed && this.scope === owner && owner.current();
@@ -579,7 +592,7 @@
         this.error = "";
         this.paint();
       }).catch((failure) => {
-        if (!this.current(owner) || controller.signal.aborted || this.revision !== version) return;
+        if (!this.current(owner) || controller.signal.aborted || this.revision !== version || failure?.name === "AbortError" || failure?.code === "REQUEST_ABORTED") return;
         this.error = failure.message || "Dispatch calls could not refresh.";
         this.paint();
       }).finally(() => {
@@ -654,6 +667,7 @@
       return Promise.resolve(null);
     }
     dispose() {
+      this.releaseLifecycle?.();
       this.pause(true);
       this.disposed = true;
     }
@@ -832,9 +846,13 @@
   function mountDispatchCalls() {
     if (!document.documentElement.hasAttribute("data-agmetric-shadow") || window.GncAuraDispatch) return;
     const modal = createDispatchCallModal();
+    const governor = window.BloomscapesBatteryGovernor;
+    let suspended = false;
+    const visible = () => !suspended && (governor?.visible() ?? (!document.hidden && navigator.onLine !== false));
     const service = createAuraDispatchCallService({
       scopeFor: dispatchCallScope,
       read: readDispatchCalls,
+      visible,
       respond: respondDispatchCall,
       watch: watchDispatchCalls,
       render: (model) => modal.update(model)
@@ -847,10 +865,17 @@
     window.AgMetricLifecycle?.subscribe((event) => {
       if (event.type === "session") sync();
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      suspended = true;
+      if (event.persisted) return service.pause();
       service.dispose();
       modal.dispose();
-    }, { once: true });
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      suspended = false;
+      sync();
+    });
     service.sync();
   }
   if (typeof document !== "undefined") {

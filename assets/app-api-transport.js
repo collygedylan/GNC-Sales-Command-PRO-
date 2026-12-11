@@ -74,7 +74,7 @@ function operationalFetchFailure(error, url, options, label, timeoutMs) {
 }
 async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TIMEOUT_MS, label = 'Request', consumeResponse) {
     options = options && typeof options === 'object' ? options : {};
-    options = {...options, keepalive:false, method:options.method ?? url?.method, signal:options.signal ?? url?.signal};
+    options = {...options, keepalive:false, method:options.method ?? url?.method, signal:options.signal ?? url?.signal, headers:options.headers ?? url?.headers};
     if (isDirectOperationalTransport(url)) options = {...options, cache:'no-store', referrerPolicy:'no-referrer'};
     if (options.signal?.aborted) throw Object.assign(new Error(`${label} cancelled.`), { code: 'REQUEST_ABORTED' });
     const startedView = typeof document !== 'undefined' ? document.body?.dataset?.currentView : '';
@@ -97,7 +97,8 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TI
     if (options.signal?.aborted) throw Object.assign(new Error(`${label} cancelled.`), { code: 'REQUEST_ABORTED' });
     const photoTimeout = typeof document !== 'undefined' && /photo|upload/i.test(label);
     try {
-        const send = () => fetchTimedTransport(url, options, timeoutMs, photoTimeout && !options.photoUploadAttempt, consumeResponse);
+        const send = (request = options) => fetchTimedTransport(url, request, timeoutMs,
+            photoTimeout && !request.photoUploadAttempt, consumeResponse);
         return await recoverDirectOperationalRead(url, options, send, consumeResponse);
     } catch (error) {
         throw operationalFetchFailure(error, url, options, label, timeoutMs);
@@ -144,13 +145,15 @@ async function fetchObservedSupabaseRequest(input, init) {
     try {
         const response = await fetchWithTimeout(input, init, SUPABASE_WRITE_TIMEOUT_MS, label);
         if (!response.ok && !isSupabaseAccessFailure(response) && !/watchdog/i.test(label)) {
-            window.GncRuntimeWatchdog?.capture(Object.assign(new Error('Endpoint failed'),
-                operation, { status: response.status, code: 'HTTP_' + response.status }), operation);
+            reportTerminalWatchdogFailure(Object.assign(new Error('Endpoint failed'),
+                operation, {status:response.status, code:'HTTP_' + response.status}), operation);
         }
         return response;
     } catch (error) {
-        Object.assign(error, operation);
-        throw error;
+        if (operationalRpcIsRead(operation.rpcName) && !init?.signal?.aborted && error?.code !== 'REQUEST_ABORTED') {
+            reportTerminalWatchdogFailure(error,operation);
+        }
+        throw Object.assign(error, operation);
     }
 }
 async function postReclassRecoveryRpc(payload, options, scope, refresh = false) {

@@ -74,6 +74,7 @@ function createSessionSingleFlight() {
 }
 
 const runNativeBridgeFlight = createSessionSingleFlight();
+const refreshRejectedAuthorization = createSessionSingleFlight();
 function getNativeSessionBridgeRequestOwner() {
     const id = String(nativeAuthSessionUserId || '').trim();
     if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
@@ -122,7 +123,8 @@ async function recoverRejectedNativeAuthorization(rejected, current, readHeaders
     readPassive = getPassiveNativeAuthRequestHeaders) {
     if (!current()) return null;
     const passive = readPassive();
-    const fresh = passive?.Authorization && passive.Authorization !== rejected ? passive : await readHeaders(true);
+    const fresh = passive?.Authorization && passive.Authorization !== rejected
+        ? passive : await refreshRejectedAuthorization(rejected, () => current() ? readHeaders(true) : null);
     return current() && fresh?.Authorization && fresh.Authorization !== rejected ? fresh : null;
 }
 

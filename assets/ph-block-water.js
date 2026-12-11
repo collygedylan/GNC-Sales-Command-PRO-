@@ -135,9 +135,9 @@ function receivePhWaterRevisions(events) {
 
 /** @returns {void} Reconciles lifecycle, revision and bounded refresh scheduling. */
 function syncPhWaterRefresh() {
-    if (!phWaterLifecycleRegistered && typeof registerBloomscapesBatteryResource === 'function') {
+    if (!phWaterLifecycleRegistered && window.BloomscapesBatteryGovernor) {
         phWaterLifecycleRegistered = true;
-        registerBloomscapesBatteryResource('ph-water',{pause:stopPhWaterRefresh,resume:syncPhWaterRefresh});
+        window.BloomscapesBatteryGovernor.register('ph-water',{pause:stopPhWaterRefresh,resume:syncPhWaterRefresh});
     }
     stopPhWaterRefresh();
     const state = currentPhWaterState();
