@@ -107,13 +107,13 @@ function renderDockPipelineGroup(group, index, level) {
 
 /** @param {HTMLElement} container Docks lane. @param {HTMLElement} crumb Docks summary. @param {object} state Verified drop state. @returns {void} Updates the Docks lane. */
 function paintDockPipeline(container, crumb, {view, page, query, error, busy, readOnly, writing}) {
-    const rows = page?.rows || [];
-    const groups = page?.groups || [];
     const level = Object.hasOwn(query,'stopnumber') ? 2 : Number(Object.hasOwn(query,'dock'));
+    const source = typeof getBloomscapesDockBrowseSource==='function' ? getBloomscapesDockBrowseSource() : [];
+    const {rows,groups} = scopedDockPlanStartRows(page,source,level);
     const title = level ? 'DOCK '+(query.dock || 'Unassigned') : 'Select a Dock';
     crumb.textContent = level === 2 ? title+' › STOPNUMBER '+(query.stopnumber || 'Unassigned') : title;
     container.setAttribute('aria-busy',String(busy));
-    const tag = page?.handoff ? renderDockHandoffControls(view,page.handoff,readOnly) : rows.length && view === 'docks_tagging_view' && !readOnly
+    const tag = page?.handoff && (rows.length || !page.rows?.length) ? renderDockHandoffControls(view,page.handoff,readOnly) : rows.length && view === 'docks_tagging_view' && !readOnly
         ? `<button type="button" data-dock-pipeline-action="tag" data-order-id="${pullHtml(rows[0].unique_id)}"
             class="rounded-lg border border-emerald-700 p-3">✓ Tagging Done — Send STOPNUMBER to Loading Crew</button>` : '';
     const summary = page?.summary;
@@ -128,6 +128,6 @@ function paintDockPipeline(container, crumb, {view, page, query, error, busy, re
     if (cards) renderBloomscapesScrollCards(cards,rows,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked)),
         {size:20,estimate:180});
     const list = container.querySelector('[data-dock-pipeline-directory]');
-    if (list) renderBloomscapesScrollCards(list,groups.map((group,index)=>({group,index})),
+    if (list) renderBloomscapesScrollCards(list,groups,
         ({group,index})=>bloomscapesListNode(renderDockPipelineGroup(group,index,level)),{size:40,estimate:60});
 }

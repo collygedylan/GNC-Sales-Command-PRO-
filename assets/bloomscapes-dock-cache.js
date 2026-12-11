@@ -147,6 +147,113 @@ function beginSuspendFulfillmentDocksProjection(source, allocations, requestId) 
     };
 }
 
+const chicagoDate = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
+const millisecondsPerDay = 86400000;
+const planStartFields = ['PLANSTART','planstart','plan_start','PLAN_START','PlanStart','Plan Start','plan_start_date','PLAN_START_DATE'];
+
+function calendarDate(year,month,day) {
+    const check = new Date(Date.UTC(year,month-1,day));
+    if (check.getUTCFullYear()!==year || check.getUTCMonth()!==month-1 || check.getUTCDate()!==day) return '';
+    return String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+}
+
+function chicagoCalendarDate(date) {
+    if (!Number.isFinite(date.getTime())) return '';
+    const parts = Object.fromEntries(chicagoDate.formatToParts(date).map(({type,value})=>[type,value]));
+    return parts.year+'-'+parts.month+'-'+parts.day;
+}
+
+function excelCalendarDate(raw) {
+    const serial = Math.floor(Number(raw));
+    if (serial<1 || serial===60 || serial>2958465) return '';
+    const offset = serial<60 ? 25568 : 25569;
+    return new Date((serial-offset)*millisecondsPerDay).toISOString().slice(0,10);
+}
+
+function planCalendarDate(raw) {
+    if (raw instanceof Date) return chicagoCalendarDate(raw);
+    const value = String(raw ?? '').trim();
+    const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?=$|\s)/.exec(value);
+    if (us) return calendarDate(Number(us[3])+(us[3].length===2?2000:0),Number(us[1]),Number(us[2]));
+    const iso = /^(\d{4})-(\d{2})-(\d{2})(?=$|[Tt\s])/.exec(value);
+    if (iso) return calendarDate(Number(iso[1]),Number(iso[2]),Number(iso[3]));
+    return /^\d{1,7}(?:\.\d+)?$/.test(value) ? excelCalendarDate(value) : '';
+}
+
+/** @param {unknown} rawPlanStart Source calendar value. @param {Date} referenceDate Reference time. @returns {boolean} Whether the plan date has passed. */
+function isPlanStartBeforeToday(rawPlanStart,referenceDate = new Date()) {
+    const today = chicagoCalendarDate(referenceDate);
+    const planned = planCalendarDate(rawPlanStart);
+    return Boolean(today && planned && planned<today);
+}
+
+/** @param {object} row Authorized order row. @returns {unknown} First populated plan date. */
+function operationalPlanStart(row) {
+    for (const source of [row,row?.SNAPSHOT]) {
+        const value = planStartFields.map(key=>source?.[key]).find(date=>date!=null && String(date).trim()!=='');
+        if (value!==undefined) return value;
+    }
+    return undefined;
+}
+
+/** @param {Array} rows Authorized order rows. @param {Date} referenceDate Reference time. @param {Function} dateValue Date selector. @returns {Array} Current or undated rows. */
+function activePlanStartRows(rows,referenceDate = new Date(),dateValue = operationalPlanStart) {
+    const today = chicagoCalendarDate(referenceDate);
+    if (!today) return rows;
+    return rows.filter(row=>{
+        const planned = planCalendarDate(dateValue(row));
+        return !planned || planned>=today;
+    });
+}
+
+function dockPlanField(row,keys) {
+    const value = keys.map(key=>row?.[key]).find(field=>String(field ?? '').trim());
+    return String(value ?? '').trim().toUpperCase();
+}
+
+function dockPlanNumber(row) {
+    return dockPlanField(row,['DOCK_NUM','DOCK','dock','dock_number']).replace(/^DOCK\s+/,'').replace(/^0+(?=\d)/,'');
+}
+
+function dockPlanTrip(row) {
+    return dockPlanField(row,['TRIPNUMBER','TRIP_NUM','tripnumber','trip','trip_number']);
+}
+
+function dockPlanStop(row) {
+    return dockPlanField(row,['STOPNUMBER','DROP','stopnumber','stop_number']).replace(/^0+(?=\d)/,'');
+}
+
+function dockPlanUid(row) {
+    return dockPlanField(row,['UNIQUE_ID','unique_id','soc_row_key','SOC_ORDER_KEY']);
+}
+
+function dockPlanKey(row,level) {
+    return JSON.stringify([dockPlanNumber(row),level && dockPlanTrip(row),level && dockPlanStop(row)]);
+}
+
+/** @param {object} page Authorized pipeline page. @param {Array} source Scoped SOC rows. @param {number} level Current drill. @param {Date} referenceDate Reference time. @returns {object} Visible rows and indexed groups. */
+function scopedDockPlanStartRows(page,source,level,referenceDate = new Date()) {
+    const {rows = [],groups = []} = page || {};
+    const valid = new Set(activePlanStartRows(source,referenceDate));
+    const dates = new Map(source.map(row=>[dockPlanUid(row),operationalPlanStart(row)]).filter(([key])=>key));
+    const counts = new Map();
+    for (const row of source) {
+        const key = dockPlanKey(row,level);
+        if (!counts.has(key)) counts.set(key,{total:0,active:0});
+        const count = counts.get(key);
+        count.total++;
+        if (valid.has(row)) count.active++;
+    }
+    return {
+        rows:activePlanStartRows(rows,referenceDate,row=>operationalPlanStart(row) ?? dates.get(dockPlanUid(row))),
+        groups:groups.map((group,index)=>{
+            const count = counts.get(dockPlanKey(group,level));
+            if (!count || count.total<Number(group.rows) || count.active) return {group,index};
+            return null;
+        }).filter(Boolean)
+    };
+}
+
 /** Build the per-farm key for one physical dock item.
  * @param {string} uniqueId
  * @param {string} farm
@@ -203,8 +310,13 @@ function getBloomscapesDockBrowseSource() {
     return getScopedDocksItems(rows,`dock-display:${snapshot.cacheKey}`);
 }
 
+/** @returns {Array} Current and undated rows from the authorized Docks browse snapshot. */
+function getActiveBloomscapesDockBrowseRows() {
+    return activePlanStartRows(getBloomscapesDockBrowseSource(),new Date(),getDockCardPlanStartValue);
+}
+
 function expectedDockPageGroups() {
-    const rows=applyDockStructuredFilters(getBloomscapesDockBrowseSource(),true);
+    const rows=applyDockStructuredFilters(getActiveBloomscapesDockBrowseRows(),true);
     const root=dockViewLevel===0;
     const selected=normalizeDockViewDockKey(selectedDockNum);
     const groups=root ? rows.map(row=>normalizeDockViewDockKey(row.DOCK_NUM))

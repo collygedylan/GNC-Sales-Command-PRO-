@@ -179,6 +179,107 @@ function bloomscapesWorkBrowseParts(row,mode) {
     return [alpha,number,identity.location];
 }
 
+/** @param {object} tile Display fields. @param {string} attribute Drill target attribute. @param {Function} html Escape text. @returns {string} Module tile. */
+/** @param {object} tile Display fields. @param {string} attribute Drill target attribute. @param {Function} html Escape text. @returns {string} Module tile. */
+function drilldownTile({key,label,summary,badge,icon='ph-map-trifold'},attribute,html) {
+    return '<button type="button" class="home-module-tile block-drilldown-tile" '+attribute+'="'+html(key)+'">'+
+        '<i class="ph-duotone '+icon+'" aria-hidden="true"></i><strong>'+html(label)+'</strong>'+
+        '<span>'+html(summary)+'</span>'+(badge ? '<span class="block-drilldown-badge">'+html(badge)+'</span>' : '')+'</button>';
+}
+
+/** @param {string} alpha Block alpha. @param {string} number Block number. @returns {string} Display location. */
+/** @param {string} alpha Block alpha. @param {string} number Block number. @returns {string} Display location. */
+function drilldownBlockLabel(alpha,number) {
+    if (/^\d+[A-Z]+$/.test(number)) return number;
+    if (alpha==='Unspecified' || number==='Unspecified') return 'Unspecified';
+    return /^[A-Z]+$/.test(alpha) && /^\d+$/.test(number)
+        ? alpha+'.'+number.padStart(2,'0')+'.000' : [alpha,number].join('.');
+}
+
+/** @param {Array} rows Source rows. @param {Function} groupKey Grouping function. @returns {Map} Naturally sorted groups. */
+/** @param {Array} rows Source rows. @param {Function} groupKey Grouping function. @returns {Map} Naturally sorted groups. */
+function drilldownGroups(rows,groupKey) {
+    const groups = new Map();
+    for (const row of rows) {
+        const key = groupKey(row);
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(row);
+    }
+    return new Map([...groups].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})));
+}
+
+/** @param {unknown} raw Farm location or reverse field alias. @returns {string[]} Block alpha and number keys. */
+/** @param {unknown} raw Farm location or reverse field alias. @returns {string[]} Block alpha and number keys. */
+function locationDrillKeys(raw) {
+    const value = String(raw ?? '').trim().toUpperCase();
+    const reverse = /^(\d+)([A-Z]+)$/.exec(value);
+    if (reverse) return [reverse[1],value];
+    const match = /^([A-Z]+)[. -]?(\d+)(?:[. -]\d+)?$/.exec(value);
+    if (match) return [match[1],match[2].replace(/^0+(?=\d)/,'')];
+    return [/^[A-Z]+$/.test(value) ? value : 'Unspecified','Unspecified'];
+}
+
+/** @param {Array} entries Physical rows and identities. @returns {Map} Entries indexed by exact block. */
+function blockWalkGroup(entries) {
+    return drilldownGroups(entries,({identity})=>identity.alpha+'.'+identity.number);
+}
+
+function sourceValue(row,keys) {
+    return keys.map(key=>blockWalkRowValue(row,key)).find(value=>value!=null && String(value).trim()!=='');
+}
+
+/** @param {object} row Canonical inventory row. @param {object} identity Row and lot identity. @returns {string} Normalized sales year. */
+function blockWalkSaleYear(row,identity) {
+    const year = String(sourceValue(row,['salesyear','saleyear','sale_year']) ?? identity.year ?? '').trim();
+    return /^\d{2}$/.test(year) ? '20'+year : year;
+}
+
+/** @param {object} row Canonical inventory row. @returns {object} Individual metrics. */
+function blockWalkMetrics(row) {
+    return {
+        available:sourceValue(row,['ptravailable']),
+        onHand:sourceValue(row,['ptronhand']),
+        review:sourceValue(row,['ptrreviewed','ptrreview']),
+        openStock:sourceValue(row,['s_lts','open_stock','openstock','Open Stock'])
+    };
+}
+
+function metricNumber(value) {
+    const number = Number(String(value ?? '').replaceAll(',',''));
+    return Number.isFinite(number) ? number : 0;
+}
+
+/** @param {Array} entries Physical rows and identities. @returns {object} Summed metrics and seasons. */
+function blockWalkTotals(entries) {
+    const totals = {available:0,onHand:0,review:0,openStock:0,count:entries.length,seasons:[]};
+    const seasons = new Set();
+    for (const {row,identity} of entries) {
+        const metrics = blockWalkMetrics(row);
+        for (const key of Object.keys(metrics)) totals[key] += metricNumber(metrics[key]);
+        if (identity.season) seasons.add(identity.season);
+    }
+    totals.seasons = [...seasons].sort();
+    return totals;
+}
+
+function aggregateItem(item,entries) {
+    const ordered = entries.slice().sort((a,b)=>a.identity.location.localeCompare(b.identity.location,undefined,{numeric:true}));
+    const first = ordered[0];
+    const years = drilldownGroups(ordered,({row,identity})=>blockWalkSaleYear(row,identity) || 'Unspecified');
+    return {item,entries:ordered,name:first.identity.name,sourceItem:first.identity.item,
+        sizes:[...new Set(ordered.map(({row})=>blockWalkRowValue(row,'contsize')).filter(Boolean))],
+        owners:[...new Set(ordered.map(({identity})=>identity.owner).filter(Boolean))],
+        priority:entries.some(({identity})=>identity.season==='S1'),
+        years:[...years].map(([year,rows])=>({year,...blockWalkTotals(rows)})),total:blockWalkTotals(entries)};
+}
+
+/** @param {Array} entries Physical rows from one block. @returns {Array} Items with all rows and rollups. */
+function aggregateBlockWalkItems(entries) {
+    const items = drilldownGroups(entries,({identity})=>identity.item.trim().toUpperCase());
+    return [...items].map(([item,rows])=>aggregateItem(item,rows))
+        .sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}) || a.item.localeCompare(b.item));
+}
+
 function blockWalkInput({key,label,choices,value}) {
     const escaped = escapeHtml(String(value));
     if (choices === false) return `<label>${label}<input name="${key}" aria-label="${label}" readonly value="${escaped}"></label>`;
@@ -317,8 +418,102 @@ function blockWalkSplitReviewHtml(receipt,id,missing) {
         <button type="button" data-bw-split-review="override" aria-pressed="${split.review_decision==='override'}">✎ Override %</button></fieldset>`).join('');
 }
 
+function blockWalkFlagsText(name) {
+    return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
+        review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
+}
+function blockWalkFlagMarkup(key,value,item,missing,locked) {
+    const choices = [true,false].map(option=>`<button type="button" data-bw-review="${key}" data-bw-item="${escapeHtml(item)}"
+        data-bw-value="${option}" aria-pressed="${value===option}" ${locked?'disabled':''}>${option?'Y':'N'}</button>`);
+    return `<fieldset data-bw-gate="${key}" ${value==null && missing.includes(key)?'aria-invalid="true"':''}><legend>${blockWalkFlagsText(key)}</legend>${choices.join('')}</fieldset>`;
+}
+function blockWalkItemFlags(item,{receipt,missing}) {
+    if (!receipt?.executive) return '';
+    const recorded = receipt.flags?.find(flag=>String(flag.itemcode ?? '').trim().toUpperCase()===item.item) || {};
+    const keys = item.priority ? ['priority','regrade','shotgun_space'] : ['regrade','shotgun_space'];
+    return keys.map(key=>blockWalkFlagMarkup(key,recorded[key],item.sourceItem,missing,receipt.locked)).join('');
+}
+function blockWalkMetricHtml(metrics) {
+    const keys = [['available','Available'],['onHand','On Hand'],['review','Review'],['openStock','Open Stock']];
+    return keys.map(([key,label])=>'<span>'+label+' <b>'+escapeHtml(String(metrics[key] ?? '—'))+'</b></span>').join('');
+}
+function blockWalkSummary({year,available,onHand,review,openStock,count,seasons}) {
+    const label = year ? 'SY '+year : 'All sales years';
+    return '<div class="bw-metrics" data-bw-salesyear="'+escapeHtml(year || 'all')+'"><strong>'+escapeHtml(label)+'</strong>'+
+        blockWalkMetricHtml({available,onHand,review,openStock})+'<span>'+count+' rows</span>'+
+        '<span>'+escapeHtml(seasons.join(' · '))+'</span></div>';
+}
+function blockWalkEvidence(identity,receipt) {
+    const splits = (receipt?.splits || []).filter(split=>split.row_unique_id===identity.uid);
+    const splitText = splits.map(split=>[split.target_season,'SY '+split.target_salesyear,
+        (split.override_pct ?? split.eval_pct)+'%',split.reclass_qty+' Reclass'].join(' · '));
+    const overrides = receipt?.overrides?.find(entry=>entry.row_unique_id===identity.uid)?.fields || {};
+    const fields = Object.entries(overrides).map(([name,value])=>name.replaceAll('_',' ')+': '+(value ?? '—'));
+    return [...splitText,...fields].map(value=>'<span>'+escapeHtml(value)+'</span>').join('');
+}
+function blockWalkRowMarkup({row,identity},state) {
+    const {receipt,missing} = state;
+    const lot = blockWalkRowValue(row,'lotcode');
+    const meta = [identity.location,lot,identity.season,identity.year && 'SY '+identity.year].filter(Boolean);
+    const key = escapeHtml(identity.uid);
+    return '<article class="bw-row"><button type="button" data-bw-row="'+key+'" '+(!receipt?'disabled':'')+'>'+
+        '<strong>'+escapeHtml(meta.join(' · '))+'</strong><span class="bw-metrics">'+blockWalkMetricHtml(blockWalkMetrics(row))+
+        blockWalkEvidence(identity,receipt)+'</span></button>'+(receipt ? blockWalkSplitReviewHtml(receipt,identity.uid,missing) : '')+'</article>';
+}
+function blockWalkItemMarkup(item,state) {
+    const eligible = state.allEntries.get(state.block)?.some(({identity})=>
+        identity.item.trim().toUpperCase()===item.item && identity.season==='S1');
+    const meta = [item.item,item.sizes.join(', '),item.owners.join(', ')].filter(Boolean).join(' · ');
+    return '<section class="bw-item" data-bw-item-group="'+escapeHtml(item.item)+'"><h3>'+escapeHtml(item.name)+'</h3>'+
+        '<p>'+escapeHtml(meta)+'</p><div class="bw-item-flags">'+blockWalkItemFlags({...item,priority:eligible},state)+'</div>'+
+        item.years.map(blockWalkSummary).join('')+(item.years.length>1 ? blockWalkSummary(item.total) : '')+
+        item.entries.map(entry=>blockWalkRowMarkup(entry,state)).join('')+'</section>';
+}
+function blockWalkHeader(state,label) {
+    const {receipt,missing} = state;
+    const status = state.status || (receipt ? missing.map(blockWalkFlagsText).join(' · ') : 'Loading block evidence…');
+    const executive = receipt?.executive ? blockWalkFlagMarkup('house_writing',receipt.house_writing,'',missing,receipt.locked)+
+        '<button type="button" data-bw-finish '+(receipt.locked?'disabled':'')+'>Finish Block &amp; Send Reclass PDF</button>' : '';
+    return '<header class="bw-block-header"><h2>'+escapeHtml(label)+'</h2><p role="status">'+escapeHtml(status)+
+        (receipt?.locked?' · Finished · Locked':'')+'</p>'+executive+'</header>';
+}
+function blockWalkTile(state,key,entries,alphaLevel) {
+    const {alpha,number} = entries[0].identity;
+    const count = new Set(entries.map(({identity})=>identity.item.trim().toUpperCase())).size;
+    const {available} = blockWalkTotals(entries);
+    const summary = count+' items · '+entries.length+' rows · '+available.toLocaleString()+' available';
+    const badge = !alphaLevel && state.executive ? (state.statusByBlock.get(key)==='locked'?'Finished':'Open') : '';
+    return drilldownTile({key,label:alphaLevel?alpha:drilldownBlockLabel(alpha,number),summary,badge},
+        alphaLevel?'data-bw-alpha':'data-bw-block',escapeHtml);
+}
+function renderBlockWalkTiles(state) {
+    const alphaLevel = !state.alpha;
+    const groups = alphaLevel ? drilldownGroups([...state.entries.values()].flat(),entry=>entry.identity.alpha)
+        : new Map([...state.entries].filter(([,entries])=>entries[0].identity.alpha===state.alpha));
+    const tiles = [...groups].map(([key,entries])=>blockWalkTile(state,key,entries,alphaLevel));
+    return tiles.length ? '<div class="block-drilldown-grid">'+tiles.join('')+'</div>' : '<p>No matching blocks.</p>';
+}
+/** @param {object} state Current authorized Block Walks workspace. @returns {void} Paints its current drill level. */
+function renderBlockWalkGroup(state) {
+    const body = state.panel.querySelector('[data-bw-result]');
+    const entries = state.entries.get(state.block);
+    const back = state.panel.querySelector('[data-bw-back]');
+    back.hidden = !state.alpha;
+    back.toggleAttribute('data-module-back',Boolean(state.alpha));
+    if (!entries) {
+        const tiles = renderBlockWalkTiles(state);
+        if (state.tileMarkup!==tiles) body.innerHTML = tiles;
+        state.tileMarkup = tiles;
+        return;
+    }
+    state.tileMarkup = null;
+    const {alpha,number} = entries[0].identity;
+    const items = aggregateBlockWalkItems(entries);
+    body.innerHTML = blockWalkHeader(state,drilldownBlockLabel(alpha,number))+items.map(item=>blockWalkItemMarkup(item,state)).join('');
+}
+
 const blockWalkExecutiveNames = new Set(['dylan_collyge','megan_kelly']);
-const blockWalkFilters = [['season','SEASON'],['year','SALESYEAR'],['alpha','BLOCKALPHA'],['number','BLOCKNUMBER'],['owner','EVAL USER']];
+const blockWalkFilters = [['season','SEASON'],['year','SALESYEAR'],['owner','EVAL USER']];
 const blockWalkPanels = new WeakMap();
 
 /** @returns {boolean} Whether the current identity may enter its Park Hill Block Walks workspace. */
@@ -331,8 +526,9 @@ function blockWalkRows(owners) {
     return bloomscapesWorkBrowserRows().filter(row=>bloomscapesRowFarm(row)==='10-PH' && row.present_in_drive!==false)
         .map(row=>{
             const identity = blockWalkIdentity(row);
+            if (identity) identity.year = blockWalkSaleYear(row,identity);
             if (identity && owners) identity.owner = resolveExactOwnerForRow(row,owners,'10-PH') || identity.owner;
-            return {row,identity};
+            return {row:identity ? resolveCanonicalInventoryRow(row) || row : row,identity};
         }).filter(entry=>entry.identity);
 }
 function blockWalkFilterHtml(entries,[key,label],selected) {
@@ -340,70 +536,11 @@ function blockWalkFilterHtml(entries,[key,label],selected) {
     const options = values.map(value=>`<option value="${escapeHtml(value)}" ${selected===value?'selected':''}>${escapeHtml(value)}</option>`);
     return `<label>${label}<select data-bw-filter="${key}"><option value="">All</option>${options.join('')}</select></label>`;
 }
-function blockWalkGroup(entries) {
-    const groups = new Map();
-    for (const entry of entries) {
-        const {alpha,number} = entry.identity;
-        const key = alpha+'.'+number;
-        if (!groups.has(key)) groups.set(key,[]);
-        groups.get(key).push(entry);
-    }
-    return groups;
-}
-function blockWalkFlagsText(name) {
-    return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
-        review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
-}
-function blockWalkFlagMarkup(key,value,item,missing,locked) {
-    const choices = [true,false].map(option=>`<button type="button" data-bw-review="${key}" data-bw-item="${escapeHtml(item)}"
-        data-bw-value="${option}" aria-pressed="${value===option}" ${locked?'disabled':''}>${option?'Y':'N'}</button>`);
-    return `<fieldset data-bw-gate="${key}" ${value==null && missing.includes(key)?'aria-invalid="true"':''}><legend>${blockWalkFlagsText(key)}</legend>${choices.join('')}</fieldset>`;
-}
-function blockWalkReviewsHtml(receipt,entries,missing) {
-    if (!receipt.executive) return '';
-    const names = [...new Set(entries.map(entry=>entry.identity.item))];
-    const flags = names.map(item=>{
-        const recorded = receipt.flags?.find(flag=>flag.itemcode===item) || {};
-        return `<article class="bw-item-flags"><strong>${escapeHtml(item)}</strong>${
-            ['priority','regrade','shotgun_space'].map(key=>blockWalkFlagMarkup(key,recorded[key],item,missing,receipt.locked)).join('')}</article>`;
-    });
-    return blockWalkFlagMarkup('house_writing',receipt.house_writing,'',missing,receipt.locked)+flags.join('')+
-        '<button type="button" data-bw-finish '+(receipt.locked?'disabled':'')+'>Finish Block &amp; Send Reclass PDF</button>';
-}
-function blockWalkRowMarkup({row,identity},state) {
-    const {receipt,missing} = state;
-    return `<article><button type="button" data-bw-row="${escapeHtml(identity.uid)}"><strong>${escapeHtml(identity.name)}</strong>
-        <span>${escapeHtml([identity.location,identity.item,identity.year,identity.season].join(' · '))}</span>
-        <span>Available ${escapeHtml(String(blockWalkRowValue(row,'ptravailable')??'—'))}</span></button>
-        ${blockWalkSplitReviewHtml(receipt,identity.uid,missing)}</article>`;
-}
-function renderBlockWalkGroup(state) {
-    const block = state.entries.get(state.block);
-    const selected = state.allEntries.get(state.block);
-    const counts = block?.length ?? 0;
-    const body = state.panel.querySelector('[data-bw-result]');
-    if (!counts || !state.receipt) {
-        body.textContent = counts ? (state.status || 'Loading block evidence…') : 'Choose a block';
-        return;
-    }
-    const clear = state.receipt.locked ? '<strong>Finished · Locked</strong>' : '';
-    const items = block.slice(state.page*40,state.page*40+40).map(entry=>blockWalkRowMarkup(entry,state));
-    const flags = blockWalkReviewsHtml(state.receipt,selected,state.missing);
-    body.innerHTML = `<p role="status">${escapeHtml(state.status || state.missing.map(blockWalkFlagsText).join(' · '))} ${clear}</p>${flags}
-        <section class="bw-rows">${items.join('')}</section><nav aria-label="Block rows">
-        <button type="button" data-bw-page="-1" ${state.page===0?'disabled':''}>Previous</button>
-        <span>${state.page*40+1}–${Math.min(counts,(state.page+1)*40)} of ${counts}</span>
-        <button type="button" data-bw-page="1" ${(state.page+1)*40>=counts?'disabled':''}>Next</button></nav>`;
-}
 function renderBlockWalkFilters(state) {
     const options = blockWalkFilters.map(filter=>blockWalkFilterHtml(state.rows,filter,state.filters[filter[0]]));
     if (state.executive) options.push(`<label>Walk Status<select data-bw-filter="status"><option value="">All</option>
         <option value="open" ${state.filters.status==='open'?'selected':''}>Open</option>
         <option value="locked" ${state.filters.status==='locked'?'selected':''}>Finished</option></select></label>`);
-    const blocks = [...state.entries.keys()].filter(key=>!state.filters.status || (state.statusByBlock.get(key) || 'open')===state.filters.status);
-    blocks.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-    options.push('<label>Block <select data-bw-block><option value="">Choose a block</option>'+
-        blocks.map(key=>`<option value="${key}" ${key===state.block?'selected':''}>${key}</option>`).join('')+'</select></label>');
     state.panel.querySelector('[data-bw-filters]').innerHTML = options.join('');
 }
 function currentBlockWalkVisit(state,block) {
@@ -411,7 +548,7 @@ function currentBlockWalkVisit(state,block) {
 }
 async function selectBlockWalkGroup(state,block) {
     state.block = block;
-    state.page = 0;
+    const selection = ++state.selection;
     state.receipt = null;
     state.status = '';
     state.missing = [];
@@ -419,11 +556,13 @@ async function selectBlockWalkGroup(state,block) {
     if (!state.entries.has(block)) return;
     try {
         const receipt = await runBlockWalkCommand('read',state.entries.get(block)[0].identity);
-        if (!currentBlockWalkVisit(state,block)) return;
+        if (!currentBlockWalkVisit(state,block) || selection!==state.selection) return;
         state.receipt = receipt;
         state.statusByBlock.set(block,receipt.locked?'locked':'open');
-    } catch (error) { state.status = error.message; }
-    if (currentBlockWalkVisit(state,block)) renderBlockWalkGroup(state);
+    } catch (error) {
+        if (currentBlockWalkVisit(state,block) && selection===state.selection) state.status = error.message;
+    }
+    if (currentBlockWalkVisit(state,block) && selection===state.selection) renderBlockWalkGroup(state);
 }
 function applyBlockWalkFilters(state) {
     state.entries = blockWalkGroup(state.rows.filter(({identity})=>blockWalkFilters.every(([name])=>
@@ -434,15 +573,17 @@ function applyBlockWalkFilters(state) {
         }
     }
 }
+function refreshBlockWalkResults(state) {
+    applyBlockWalkFilters(state);
+    renderBlockWalkFilters(state);
+    if (state.block && !state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
+    else renderBlockWalkGroup(state);
+}
 function blockWalkChange(state,target) {
-    if (target.matches('[data-bw-block]')) return void selectBlockWalkGroup(state,target.value);
     const key = target.dataset.bwFilter;
     if (!key) return;
     state.filters[key] = target.value;
-    applyBlockWalkFilters(state);
-    renderBlockWalkFilters(state);
-    if (!state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
-    else renderBlockWalkGroup(state);
+    refreshBlockWalkResults(state);
 }
 function blockWalkReviewPayload(button) {
     if (button.dataset.bwReview==='house_writing') return {house_writing:button.dataset.bwValue==='true'};
@@ -488,12 +629,17 @@ function editBlockWalkRow(state,id) {
 }
 function blockWalkClick(state,target) {
     const button = target.closest('button');
-    if (!button || !state.receipt) return;
-    if (button.dataset.bwPage) {
-        state.page += Number(button.dataset.bwPage);
-        renderBlockWalkGroup(state);
-        return;
+    if (!button) return;
+    if (button.hasAttribute('data-bw-back')) {
+        if (!state.block) state.alpha = '';
+        return void selectBlockWalkGroup(state,'');
     }
+    if (button.dataset.bwAlpha) {
+        state.alpha = button.dataset.bwAlpha;
+        return renderBlockWalkGroup(state);
+    }
+    if (button.dataset.bwBlock) return void selectBlockWalkGroup(state,button.dataset.bwBlock);
+    if (!state.receipt) return;
     if (button.dataset.bwRow) return editBlockWalkRow(state,button.dataset.bwRow);
     if (button.matches('[data-bw-finish],[data-bw-review],[data-bw-split-review]')) void blockWalkExecutiveCommand(state,button);
 }
@@ -502,7 +648,7 @@ async function readBlockWalkStatuses(state) {
         const statuses = await runBlockWalkCommand('status');
         if (!blockWalkViewIsCurrent(state)) return;
         state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+number,locked?'locked':'open']));
-        renderBlockWalkFilters(state);
+        refreshBlockWalkResults(state);
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
     }
@@ -514,10 +660,7 @@ async function hydrateBlockWalkOwners(state,visit) {
         const owners = new Map(receipt.evaluators.flatMap(({username,row_ids})=>row_ids.map(uid=>[uid,username])));
         state.rows = blockWalkRows(owners);
         state.allEntries = blockWalkGroup(state.rows);
-        applyBlockWalkFilters(state);
-        renderBlockWalkFilters(state);
-        if (state.block && !state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
-        else renderBlockWalkGroup(state);
+        refreshBlockWalkResults(state);
     } catch (error) {
         if (blockWalkViewIsCurrent(state) && state.visit===visit) window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_owners'});
     }
@@ -546,10 +689,10 @@ function renderBlockWalksView(panel) {
     if (previous?.owner===owner) { void hydrateBlockWalkWorkspace(previous); return; }
     previous?.controller.abort();
     const controller = new AbortController();
-    const state = {panel,owner,controller,filters:{},statusByBlock:new Map(),
+    const state = {panel,owner,controller,filters:{},statusByBlock:new Map(),alpha:'',block:'',selection:0,
         executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
     blockWalkPanels.set(panel,state);
-    panel.innerHTML = '<div data-bw-filters></div><div data-bw-result></div>';
+    panel.innerHTML = '<div data-bw-filters></div><button type="button" data-bw-back data-secondary-back hidden>Back</button><div data-bw-result></div>';
     panel.addEventListener('change',event=>blockWalkChange(state,event.target),{signal:controller.signal});
     panel.addEventListener('click',event=>blockWalkClick(state,event.target),{signal:controller.signal});
     state.rows = blockWalkRows();

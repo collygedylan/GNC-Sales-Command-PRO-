@@ -150,7 +150,7 @@ function phShippingScopedReceipt(receipt,username,manager) {
     const member = Boolean(handle && crew.some(value=>normalizePullerId(value) === handle));
     const allowed = id => Boolean(id && routes[id] && (manager || id === mine && member));
     const load_routes = Object.fromEntries(Object.entries(routes).filter(([id])=>allowed(id)));
-    const rows = receipt.rows.filter(row=>(!row.warehouse || row.warehouse === '10-PH') && allowed(row.buggy_id));
+    const rows = activePlanStartRows(receipt.rows).filter(row=>(!row.warehouse || row.warehouse === '10-PH') && allowed(row.buggy_id));
     return {...receipt,rows,load_routes,buggy:allowed(mine) ? receipt.buggy : null};
 }
 
@@ -177,7 +177,7 @@ function phShippingLoad(receipt,id,rows) {
     const manifest = route.load_manifest || receipt.rows.filter(row=>row.buggy_id === id);
     const water = typeof visiblePhWaterStatus === 'function' && visiblePhWaterStatus();
     const hidden = new Set(receipt.rows.filter(row=>row.buggy_id===id && water && phShippingTagPaused(row,water)).map(row=>row.pull_tag_id));
-    const visibleManifest = hidden.size ? manifest.filter(row=>!hidden.has(row.pull_tag_id)) : manifest;
+    const visibleManifest = activePlanStartRows(hidden.size ? manifest.filter(row=>!hidden.has(row.pull_tag_id)) : manifest);
     const options = {origin:route.load_origin,hasPartner:route.has_partner ?? Boolean(receipt.partner)};
     const estimate = phEstimateShippingTrips(visibleManifest,options);
     const stops = estimate?.rows || phSortPullStops(visibleManifest);
@@ -193,7 +193,7 @@ function phShippingLoad(receipt,id,rows) {
  */
 function phShippingLoads(receipt,rows) {
     if (receipt?.warehouse !== '10-PH') return [];
-    const groups = phShippingGroupEntries(rows);
+    const groups = phShippingGroupEntries(activePlanStartRows(rows));
     return [...groups].map(([id,items])=>phShippingLoad(receipt,id,items))
         .sort((a,b)=>Number(a.route.unit_number)-Number(b.route.unit_number));
 }
@@ -237,9 +237,10 @@ let stopPhWorkWater;
 function phWorkDryRows(state) {
     phSyncNativeSlotControls(state);
     const water = currentPhWaterState();
-    const rows = state.snapshot.rows.filter(row => !isTagHiddenByActiveWater(row,water));
+    const eligible = activePlanStartRows(state.snapshot.rows);
+    const rows = eligible.filter(row => !isTagHiddenByActiveWater(row,water));
     const paused = state.root.querySelector('[data-ph-wet-paused]');
-    const count = state.snapshot.rows.length-rows.length;
+    const count = eligible.length-rows.length;
     if (paused) {
         paused.hidden = !count;
         paused.textContent = '💧 Wet-Block Paused: '+count;

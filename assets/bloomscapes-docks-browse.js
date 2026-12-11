@@ -209,7 +209,7 @@ function renderBloomscapesLegacyDockExceptions(container, crumb, term) {
 }
 
 function getBloomscapesDockBrowseRows(term) {
-    const scopedRows = getBloomscapesDockBrowseSource();
+    const scopedRows = getActiveBloomscapesDockBrowseRows();
     syncDockFilterControls(scopedRows);
     let items = applyDockStructuredFilters(scopedRows);
     if (term) items = filterBySearch(items,term,'docks');

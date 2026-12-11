@@ -104,6 +104,7 @@ function getQueueScopeFilter(tab) {
 /** @param {object} row @param {string} [tab] @returns {boolean} */
 function isQueueOwnerVisible(row, tab = isDockSuspendDcRequestMirrorRow(row) ? 'suspend-tag' : 'pending') {
     if (!bloomscapesFarmRowIsVisible(row)) return false;
+    if (tab === 'suspend-tag' && isPlanStartBeforeToday(getDockSuspendDcRequestPlanstartValue(row))) return false;
     if (tab === 'pending' && isBloomscapesDriveTour()) return effectiveSalesRepOwnsRequest(row);
     return queueOwnerMatchesSelection(row,tab,getQueueScopeFilter(tab),queueAccessScope(tab).exact);
 }
@@ -156,7 +157,7 @@ function useAllSuspendOwnersIfPersonalEmpty(activeRows) {
     const scope = queueAccessScope('suspend-tag');
     if (!scope.all || getQueueScopeFilter('suspend-tag') !== scope.user || !activeRows.length) return;
     const choice = getManagerAssignedColumnState().queueScopeFilters['suspend-tag'];
-    if (activeRows.some(createQueueOwnerVisibilityPredicate('suspend-tag'))) return;
+    if (activePlanStartRows(activeRows,new Date(),getDockSuspendDcRequestPlanstartValue).some(createQueueOwnerVisibilityPredicate('suspend-tag'))) return;
     choice.value = 'ALL';
     requestScopedItemsCacheKey = '';
 }
@@ -164,7 +165,7 @@ function useAllSuspendOwnersIfPersonalEmpty(activeRows) {
 /** @param {Array<object>} rows @param {Array<object>} activeRows @returns {Array<object>} */
 function suspendQueueRowsForOwner(rows, activeRows) {
     useAllSuspendOwnersIfPersonalEmpty(activeRows);
-    return rows.filter(createQueueOwnerVisibilityPredicate('suspend-tag'));
+    return activePlanStartRows(rows,new Date(),getDockSuspendDcRequestPlanstartValue).filter(createQueueOwnerVisibilityPredicate('suspend-tag'));
 }
 
 /** @param {Array<object>} [rows] @returns {Array<object>} */
