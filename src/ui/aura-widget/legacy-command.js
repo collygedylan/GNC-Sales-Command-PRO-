@@ -1,12 +1,12 @@
-import { make } from "./primitives.js?v=AgData%20v3.1.140";
+import { make } from "./primitives.js?v=AgData%20v3.1.141";
 
-import { checkLegacyMaximum, checkLegacyRows, matchLegacyInventory } from "./legacy-inventory.js?v=AgData%20v3.1.140";
+import { checkLegacyMaximum, checkLegacyRows, matchLegacyInventory } from "./legacy-inventory.js?v=AgData%20v3.1.141";
 
-import { sendLegacyChat, startLegacyDraft, verifyLegacyCustomer } from "./legacy-party.js?v=AgData%20v3.1.140";
+import { sendLegacyChat, startLegacyDraft, verifyLegacyCustomer } from "./legacy-party.js?v=AgData%20v3.1.141";
 
-import { parseAuraIntent } from "../../../utils/auraIntentParser.js?v=AgData%20v3.1.140";
+import { parseAuraIntent } from "../../../utils/auraIntentParser.js?v=AgData%20v3.1.141";
 
-import { acceptsAuraFollowUp, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.140";
+import { acceptsAuraFollowUp, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.141";
 
 function editLegacyDraft(widget, intent) {
   if (intent.type === "RESUME_REQUEST") {

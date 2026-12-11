@@ -185,6 +185,13 @@ html[data-agmetric-shadow] #app-wrapper #view-table-management .table-management
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
 }
+html[data-agmetric-shadow] #app-wrapper #view-table-management[data-selected-table="production-schedule"]
+.table-management-workspace {
+    flex: 1 1 0;
+    min-block-size: 0;
+    overscroll-behavior-y: contain;
+    overflow-anchor: none;
+}
 html[data-agmetric-shadow] #view-managers .manager-module-grid {
     padding-block-start: 4px;
 }

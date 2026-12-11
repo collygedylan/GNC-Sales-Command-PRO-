@@ -179,12 +179,17 @@ async function decodeAppFunctionResponse(response, signal) {
     if (payload?.force_reload && payload.latest_version) void window.forceAgDataVersionUpgrade?.(payload.latest_version, APP_SHELL_VERSION, {reason:'app-api-cutover'});
     return payload;
 }
-function reportAppFunctionFailure(action, body, response, responseCode) {
+function reportAppFunctionFailure(action, body, response, responseCode, error) {
     if (body.mode==='create' && response.status===409 && responseCode==='AURA_LOCAL_CONVERSATION_ONLY') return;
-    const preLogin = response.status === 401 && (isLoginScreenVisible() || !getCurrentAppSessionToken());
+    const preLogin = response.status === 401
+        && (isLoginScreenVisible() || !getCurrentAppSessionToken() && !getNativeSessionBridgeRequestOwner());
     const policy = response.status === 403 && /FORBIDDEN|NOT_ENABLED|UNAVAILABLE/.test(responseCode)
         || [409,423].includes(response.status) && /SOURCE_CHANGED|REVISION_CHANGED|REFRESH|NOT_READY/.test(responseCode);
     const reconciling = action === 'request_work' && body.operation === 'save' && response.status === 409;
+    if (error && !preLogin && (isRecoverableOperationalRead(body) || action === 'native_session_bridge')) {
+        reportTerminalWatchdogFailure(error, {action, tableName:body.table, httpStatus:response.status});
+        return;
+    }
     if (!action.startsWith('watchdog_') && !preLogin && !reconciling) window.GncRuntimeWatchdog?.observeError?.(action,responseCode + ' HTTP ' + response.status,false,'RPC_FAILURE');
     if (!action.startsWith('watchdog_') && !preLogin && !policy && !reconciling) window.GncRuntimeWatchdog?.record('APP_API_FAILURE', {severity:response.status >= 500 ? 'high' : 'medium',error_message:'action=' + action + ' HTTP=' + response.status,suspected_functions:[action]});
 }
@@ -199,13 +204,13 @@ function createAppFunctionError(message, response, payload, responseCode, option
     return error;
 }
 function applyAppApiSessionHeaders(headers, nativeHeaders, includeSession = true) {
-            if (nativeHeaders?.Authorization) {
-                headers.Authorization = nativeHeaders.Authorization;
-                return;
-            }
-            const legacyToken = includeSession && getCurrentAppSessionToken();
-            if (legacyToken) headers['x-gnc-session'] = legacyToken;
-        }
+    if (nativeHeaders?.Authorization) {
+        headers.Authorization = nativeHeaders.Authorization;
+        return;
+    }
+    const legacyToken = includeSession && getCurrentAppSessionToken();
+    if (legacyToken) headers['x-gnc-session'] = legacyToken;
+}
 
 async function fetchAppFunctionPayload(url, request, timeoutMs, label, detached) {
     if (detached) {
@@ -247,24 +252,21 @@ async function postReclassCommand(body, options = {}) {
         return await waitForReclassRecovery(body, request, scope);
     }
 }
-function getNativeSessionBridgeRequestOwner() {
-    const id = String(nativeAuthSessionUserId || '').trim();
-    if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
-        || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at) return '';
-    return JSON.stringify([id,nativeAuthProfile.username,nativeAuthProfile.role,nativeAuthProfile.division]);
-}
 
 async function handleFailedAppFunctionAttempt(url, body, safeOptions, response, payload, context) {
     const { action, bridgeOwner, callOwner, nativeHeaders, headerOptions, current } = context;
     const message = payload && typeof payload === 'object' ? String(payload.error || payload.message || `Request failed (${response.status})`).trim() : `Request failed (${response.status})`;
     const responseCode = String(payload && (payload.code || payload.sqlstate || payload.sqlState) || '').trim().toUpperCase();
     const authenticatedAction = (bridgeOwner || callOwner) && (nativeHeaders?.Authorization || safeOptions.includeSession !== false);
-    if (response.status === 401 && authenticatedAction && !safeOptions.authRetried
-        && (!responseCode || responseCode === 'AUTH_REQUIRED') && current() && !safeOptions.signal?.aborted) {
-        const refreshed = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(true), headerOptions);
+    const read = bridgeOwner || isRecoverableOperationalRead(body);
+    if (response.status === 401 && authenticatedAction && !safeOptions.nativeRecovery?.attempted
+        && (read || !responseCode || responseCode === 'AUTH_REQUIRED') && current() && !safeOptions.signal?.aborted) {
+        safeOptions.nativeRecovery.attempted = true;
+        const refreshed = await waitForOperationalPrerequisite(
+            () => recoverRejectedNativeAuthorization(nativeHeaders?.Authorization, current), headerOptions);
         if (refreshed && current()
             && (action !== 'erp_sync' || canRunManualInventoryImport())) {
-            return postAppFunctionAttempt(url, body, { ...safeOptions, authRetried:true, nativeHeaders:refreshed, includeSession:false });
+            return postAppFunctionAttempt(url, body, { ...safeOptions, nativeHeaders:refreshed, includeSession:false });
         }
     }
 
@@ -278,7 +280,8 @@ function buildAppFunctionFetchRequest(body, options, headers, detached) {
         cache: 'no-store',
         signal: detached ? undefined : options.signal,
         keepalive: options.keepalive === true,
-        recoverableRpcAttempt:options.preferenceAttempt === true
+        recoverableRpcAttempt:options.preferenceAttempt === true || isRecoverableOperationalRead(body)
+            || body.action === 'native_session_bridge'
     };
 }
 
@@ -302,7 +305,7 @@ async function postAppFunctionAttempt(url, body, options = {}) {
     const readHeaders = () => waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null), headerOptions);
     const passiveRead = isRecoverableOperationalRead(body || {});
     let nativeHeaders = safeOptions.nativeHeaders || getPassiveNativeAuthRequestHeaders();
-    if (action !== 'login' && !nativeHeaders?.Authorization && !passiveRead) nativeHeaders = await readHeaders();
+    if (action !== 'login' && !nativeHeaders?.Authorization && (!passiveRead || nativeReadRequiresRls())) nativeHeaders = await readHeaders();
     if (!nativeHeaders?.Authorization && passiveRead && nativeReadRequiresRls()) throw nativeSessionRecoveryError();
     if (bridgeOwner && !nativeHeaders?.Authorization) nativeHeaders = await readHeaders();
     if (bridgeOwner && !nativeHeaders?.Authorization) throw nativeSessionRecoveryError();

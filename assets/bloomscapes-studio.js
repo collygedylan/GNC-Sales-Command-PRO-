@@ -96,9 +96,163 @@ function phInventoryPullSide(item) {
     return phPullSideLabel(item);
 }
 
+const pullTagCollator = new Intl.Collator('en-US',{numeric:true,sensitivity:'base'});
+
+/** @param {unknown} status Confirmed truck or dock status. @returns {number} Dock urgency, with live drivers first. */
+function pullTagDockUrgency(status) {
+    const normalized = String(status ?? '').trim().toLowerCase();
+    if (normalized === 'live' || normalized === 'live driver') return 0;
+    if (['trailer','drop trailer','hold trailer'].includes(normalized)) return 1;
+    return 2;
+}
+
+/** @param {object} left Pull tag. @param {object} right Pull tag.
+ * @returns {number} Operational order by urgency, location, descending stop and exact tag ID. */
+function comparePullTagLocations(left,right) {
+    return pullTagDockUrgency(left.dock_status)-pullTagDockUrgency(right.dock_status)
+        || pullTagCollator.compare(String(left.locationcode ?? ''),String(right.locationcode ?? ''))
+        || pullTagCollator.compare(String(right.stopnumber ?? ''),String(left.stopnumber ?? ''))
+        || pullTagCollator.compare(String(left.pull_tag_id ?? ''),String(right.pull_tag_id ?? ''));
+}
+
+const pullText = (row, key) => String(row?.[key] ?? row?.[key.toUpperCase()] ?? '').trim();
+const pullJoin = (values, delimiter = ' · ') => values.filter(Boolean).join(delimiter);
+const pullFieldTones = new Set(['red','orange','yellow','green','blue','purple','pink','white','black']);
+const pullNoteNames = {picknote:'Pick',pulltagnote1:'Pull Tag 1',pulltagnote2:'Pull Tag 2',tagdeptnote:'Tag Dept',salesnote:'Sales'};
+
+/** @param {unknown} value SOC item identifier. @returns {string} Printable item code. */
+function displayPullItemCode(value) {
+    return String(value ?? '').trim().replace(/^(\d+\.\d+)\.$/,'$1.1');
+}
+
+/** @param {object} row Live order. @returns {boolean} Whether the source canceled this line. */
+function pullOrderCanceled(row) {
+    return Boolean(pullText(row,'cancel_reason')) || /^cancel(?:ed|led)$/i.test(pullText(row,'status'));
+}
+
+/** @param {object[]} rows Source rows in deterministic stop order. @returns {Map} Stop-local tag positions keyed by physical SOC UID. */
+function pullStopLineIndex(rows) {
+    const groups = new Map(), lines = new Map();
+    for (const row of rows) {
+        const uid = pullText(row,'unique_id') || pullText(row,'soc_row_key') || pullText(row,'pull_tag_id');
+        if (!uid || lines.has(uid)) continue;
+        const key = JSON.stringify([pullText(row,'warehouseid') || pullText(row,'warehouse'),
+            pullText(row,'dock_num') || pullText(row,'dock'),pullText(row,'stopnumber')]);
+        if (!groups.has(key)) groups.set(key,[]);
+        const group = groups.get(key);
+        group.push(uid);
+        lines.set(uid,{line:group.length,group});
+    }
+    return lines;
+}
+
+function pullPartyLine(row) {
+    const customer = pullText(row,'customername');
+    const consignee = pullText(row,'consigneename') || pullText(row,'consignee');
+    const location = pullJoin([pullText(row,'consigneecity'),pullText(row,'consigneestate')],', ');
+    const names = customer && consignee && customer.toLowerCase() === consignee.toLowerCase()
+        ? customer : pullJoin([customer,consignee],' → ');
+    return pullJoin([names,location && '('+location+')'],' ');
+}
+
+function pullRouteLine(row, status) {
+    const repId = pullText(row,'salesrepid');
+    const dock = pullText(row,'dock_num') || pullText(row,'dock');
+    const stop = pullText(row,'stopnumber');
+    const label = dock && (/^dock\b/i.test(dock) ? dock : 'Dock '+dock);
+    const mta = /^MTA$/i.test(pullText(row,'qa_code') || pullText(row,'qualitycode'));
+    return pullJoin([repId && 'Rep #'+repId,pullText(row,'salesrepname'),
+        pullJoin([label,status && '('+status+')'],' '),pullText(row,'tripnumber'),
+        stop && 'Drop '+stop,mta && 'QA: MTA',pullText(row,'generalloadinstr') || pullText(row,'okloadinstructions')]);
+}
+
+function pullTagValues(row,inventory,available,plan) {
+    const live = key => pullText(inventory,key);
+    return [
+        ['ORDERED',pullText(row,'quantityordered') || pullText(row,'orderedqty')],
+        ['LOC AVAIL',available == null ? '' : String(available)],
+        ['LOT / SRC',pullJoin([pullText(row,'lotcode'),live('source') || pullText(row,'source')],' / ')],
+        ['FT. SPEC',live('spec') || pullText(row,'dock_spec') || pullText(row,'spec') || pullText(row,'itemspec')],
+        ['POT / PULL',pullJoin([pullText(row,'printedcontainercode'),live('specialpuller') || live('pullerresponsibility')],' / ')],
+        ['BEG DT',plan?.value || pullText(row,'planstart') || pullText(row,'plan_start_date')]
+    ];
+}
+
+/** @param {object} row Order row. @param {object} evidence Existing canonical inventory, plan, route and position.
+ * @returns {object} Printable checker-copy fields. */
+function buildPullTagCardFields(row,{inventory,available,status,position,plan}={}) {
+    const tag = pullText(row,'tagcode');
+    const color = pullText(inventory,'fieldtagcolor') || pullText(inventory,'field_tag_color') || pullText(row,'fieldtagcolor');
+    const noteEntries = Object.entries(pullNoteNames).map(([key,label]) => [label,pullText(row,key) || pullText(inventory,key)]);
+    return {
+        tag:tag ? 'TAG: '+tag : position ? '#'+position.line+'/'+position.group.length : '',
+        color:color || 'No I.D',tone:pullFieldTones.has(color.toLowerCase()) ? color.toLowerCase() : '',
+        item:displayPullItemCode(pullText(row,'itemcode_canonical') || pullText(row,'itemcode')),
+        identity:pullJoin([pullText(row,'locationcode'),pullText(inventory,'desigloc') || pullText(row,'desigloc'),
+            (pullText(inventory,'bay') || pullText(row,'bay_number')) && 'BAY '+(pullText(inventory,'bay') || pullText(row,'bay_number'))]),
+        title:pullText(row,'commonname') || pullText(row,'common_name'),
+        size:pullJoin([pullText(row,'contsize') || pullText(row,'container_size'),pullText(row,'pr'),pullText(row,'add_on')]),
+        party:pullPartyLine(row),route:pullRouteLine(row,status),
+        values:pullTagValues(row,inventory,available,plan),day:plan?.tone || '',
+        held:/^(?:H|S|HOLD|STOP)$/i.test(pullText(row,'holdstopcode') || pullText(inventory,'holdstopcode')),
+        notes:noteEntries.filter(([,value])=>value)
+    };
+}
+
+/** @param {object} inventory Authorized physical inventory. @returns {string} Existing source photo thumbnail. */
+function renderPullCardPhoto(inventory) {
+    if (!inventory) return '';
+    const photo = getPhotoUrlList(getRowPhotoLink(inventory,'drive'))[0];
+    if (!photo) return '';
+    return '<img class="rounded object-cover shrink-0" width="38" height="38" style="width:38px;height:38px;object-fit:cover" src="'+escapeHtml(getDirectImageUrl(photo,'card-thumb'))+'" alt="" loading="lazy" decoding="async">';
+}
+
+/** @param {object} row Order row. @returns {object} Canonical exact-row metadata and complete-location Available. */
+function readPullCardInventory(row) {
+    const itemKey = getInventoryCardItemLocationKey(row);
+    const projected = row.__dockInventoryUid && masterInventoryById.get(row.__dockInventoryUid);
+    const exact = projected || getQueueDisplayEvidenceRow({...row,SOURCE_TABLE:'ph_soc_master'});
+    const resolved = exact && resolveCanonicalInventoryRow(exact);
+    const inventory = resolved && getInventoryCardItemLocationKey(resolved) === itemKey ? resolved : null;
+    const rows = itemKey && isMasterFullProjectionReady() ? masterInventoryByNormalizedItemLocation.get(itemKey) || [] : null;
+    const counts = rows?.map(source => parseAppNumber(source.PTRAVAILABLE ?? source.ptravailable));
+    const available = counts?.every(Number.isFinite) ? counts.reduce((total,value)=>total+value,0) : null;
+    return {inventory,available};
+}
+
+/** @param {object} fields Checker-copy fields. @returns {string} Distinct order and field-tag badges. */
+function renderPullCardBadges(fields) {
+    const tag = fields.tag ? '<span data-pull-tag-code>'+escapeHtml(fields.tag)+'</span>' : '';
+    return '<div class="pull-card-badges">'+tag+'<span data-pull-field-tag="'+escapeHtml(fields.tone)
+        +'">FIELD TAG: '+escapeHtml(fields.color)+'</span></div>';
+}
+
+/** @param {object} fields Checker-copy fields. @returns {string} Accessible six-field quantity and production strip. */
+function renderPullCardFacts(fields) {
+    return '<dl class="pull-card-facts">'+fields.values.map(([label,value],index) => {
+        const day = index === 5 ? ' data-pull-start-day="'+escapeHtml(fields.day)+'"' : '';
+        const hold = index === 5 && fields.held ? ' <span class="pull-card-hold">HOLD</span>' : '';
+        return '<div'+day+'><dt>'+label+'</dt><dd>'+escapeHtml(value || '—')+hold+'</dd></div>';
+    }).join('')+'</dl>';
+}
+
+/** @param {object} fields Checker-copy fields. @returns {string} Optional customer and route lines. */
+function renderPullCardParty(fields) {
+    return [fields.party,fields.route].filter(Boolean).map(value =>
+        '<div class="pull-card-party">'+escapeHtml(value)+'</div>').join('');
+}
+
+/** @param {object} fields Checker-copy fields. @returns {string} Expandable, nonempty source notes. */
+function renderPullCardNotes(fields) {
+    if (!fields.notes.length) return '';
+    return '<details class="pull-card-notes" onclick="event.stopPropagation()"><summary>Notes</summary>'
+        +fields.notes.map(([label,value])=>'<div><strong>'+label+'</strong> '+escapeHtml(value)+'</div>').join('')+'</details>';
+}
+
 const phWorkButtonClass = 'rounded-lg border border-emerald-600 px-3 py-2 text-sm font-semibold';
 const phWorkSelectClass = 'input-field w-full';
 
+/** @returns {string} Order Pulling workspace markup. */
 function phWorkMarkup() {
     return '<div class="space-y-3" data-ph-pull-work data-drive-layout-active>'
         +'<input type="search" data-ph-work-search hidden aria-label="Search unassigned pull tags">'
@@ -130,6 +284,7 @@ function phWorkTeamCard(team) {
         +'</div></article>';
 }
 
+/** @param {object} state Current Order Pulling state. @returns {void} Renders team controls. */
 function paintPhWorkTeams(state) {
     const {snapshot,draft,root} = state;
     const choices = phPullTeamChoices(snapshot,draft.id,draft.primary);
@@ -145,30 +300,38 @@ function paintPhWorkTeams(state) {
         +'</div><div class="grid gap-2 my-3 sm:grid-cols-2 xl:grid-cols-3">'+snapshot.teams.map(phWorkTeamCard).join('')+'</div>';
 }
 
-function phWorkTagCard(row, selected) {
+function phWorkTagCard(row,selected,order,position) {
     const id = esc(row.pull_tag_id);
+    const source = {...order,...row,locationcode:phQrPullLocation(row)};
+    const evidence = readPullCardInventory(source);
+    const fields = buildPullTagCardFields(source,{...evidence,position,status:phPullDockLabel(row.dock_status)});
+    const actions = order && canAccessView('docks') && !borrowedHelpPreview() ? renderCompactDockOrderActions(order) : '';
     const side = phPullSideLabel(row);
-    const drop = phQrPullDrop(row) || 'Dock '+row.dock+' · Drop '+row.stopnumber;
-    return bloomscapesListNode('<article class="rounded-lg border border-emerald-700 p-3">'
-        +'<label class="flex gap-2 items-start"><input type="checkbox" data-ph-tag="'+id+'"'
-        +(selected.has(row.pull_tag_id) ? ' checked' : '')+'>'
-        +'<span>'+(phPullDockLabel(row.dock_status) === 'Live Driver' ? '<b class="ph-live-driver">🚨 URGENT · LIVE DRIVER</b> ' : '')
-        +'<strong>'+esc(row.common_name || row.itemcode)+'</strong> · '+esc(row.container_size)
-        +'<br>'+esc(row.itemcode)+' · '+esc(phQrPullLocation(row))+' · Lot '+esc(row.lotcode)
-        +(side ? ' · Pull Side: '+esc(side) : '')
-        +'<br>On Hand '+esc(String(row.onhand ?? '—'))+' · Quantity Ordered '+esc(String(row.quantityordered ?? '—'))
-        +'<br>'+esc(drop)
-        +' · '+esc(String(row.wingdingunits))+' WDU'
-        +(row.trip_total>1 ? '<br>Trip '+row.trip_index+'/'+row.trip_total+' · Pull '+row.pull_qty : '')
-        +'</span></label></article>');
+    const trip = row.trip_total > 1 ? ' · Trip '+esc(row.trip_index)+'/'+esc(row.trip_total) : '';
+    return bloomscapesListNode(`<article class="pull-work-card" data-checker-copy-card>
+        <div class="pull-work-header">${renderPullCardPhoto(evidence.inventory)}<label><input type="checkbox" data-ph-tag="${id}"
+        ${selected.has(row.pull_tag_id) ? 'checked' : ''}> <strong>${esc(fields.title || fields.item)}</strong> ${esc(fields.size)}
+        <span>${esc(fields.item)} · ${esc(fields.identity)}</span></label>${renderPullCardBadges(fields)}${order ? buildEvalOwnerBadge(order) : ''}</div>
+        ${renderPullCardParty(fields)}${renderPullCardFacts(fields)}${renderPullCardNotes(fields)}
+        <div class="pull-card-party">${esc(String(row.wingdingunits))} WDU${trip}${side ? ' · Pull Side: '+esc(side) : ''}</div>
+        ${actions ? '<div class="bloomscapes-order-card-actions">'+actions+'</div>' : ''}</article>`);
 }
 
+/** @param {object} state Current Order Pulling state. @param {object[]} rows Visible tags. @returns {void} Renders current tags. */
 function paintPhWorkRows(state,rows) {
-    const {root,selected} = state;
-    mountChunkedList(root.querySelector('[data-ph-rows]'),rows,row => phWorkTagCard(row,selected));
+    const {root,selected,snapshot} = state;
+    const source = getBloomscapesDockBrowseSource();
+    const orders = new Map(source.map(row=>[String(row.UNIQUE_ID ?? row.unique_id),row]));
+    const stops = pullStopLineIndex(source);
+    const fallback = pullStopLineIndex(snapshot.rows);
+    mountChunkedList(root.querySelector('[data-ph-rows]'),rows,row => {
+        const key = String(row.soc_row_key ?? row.pull_tag_id);
+        return phWorkTagCard(row,selected,orders.get(key),stops.get(key) || fallback.get(key));
+    });
     paintPhWorkSelection(state);
 }
 
+/** @param {object} state Current Order Pulling state. @returns {void} Updates selected quantities and command controls. */
 function paintPhWorkSelection(state) {
     const {root,selected,snapshot,pending} = state;
     const total = phPullSelectedWdu(snapshot.rows,selected)/1e12;
@@ -178,6 +341,7 @@ function paintPhWorkSelection(state) {
     root.querySelector('[data-ph-action="dispatch"]').disabled = Boolean(pending || !selected.size || !team.value);
 }
 
+/** @param {object} state Current Order Pulling state. @param {object[]} rows Visible tags. @returns {void} Renders the workspace snapshot. */
 function paintPhWorkState(state, rows) {
     const {root,snapshot,pending} = state;
     const dispatch = root.querySelector('[data-ph-dispatch-team]');

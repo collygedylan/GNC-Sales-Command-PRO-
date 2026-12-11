@@ -125,7 +125,7 @@ function paintThrowawayQueue(state) {
 /** Attach the TA view to Que's existing content host, Drive renderer, and shared header search. @param {HTMLElement} host Mount target. @param {object} ports Operation dependencies. @returns {*} Mount result. */
 export function mountProductionTaList(host, ports) {
     const life = new AbortController();
-    const state = {ports, query:ports.query(), quantities:new Map()};
+    const state = {ports, query:ports.query(), quantities:ports.flags.taDrafts?.() ?? new Map()};
     host.replaceChildren();
     state.status = addThrowawayControl(host, 'p');
     state.status.setAttribute('role', 'status');

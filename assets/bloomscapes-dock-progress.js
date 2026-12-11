@@ -1,5 +1,6 @@
 const bloomscapesDockProgressFlights = new Set();
 
+/** @param {string} uid Physical order identity. @param {string} type Dock stage. @returns {Promise<boolean>} Whether the action navigates. */
 async function toggleDockItemState(uid,type) {
     if (!requireCurrentDocksWriteProof()) return false;
     const row = findDockDisplayRowByUniqueId(uid) || socInventory.find(item=>String(item.UNIQUE_ID)===String(uid));
@@ -18,6 +19,7 @@ async function toggleDockItemState(uid,type) {
         if (owner!==getSupabaseReadIdentityScope()) return false;
         cacheDockItemProgress(uid,normalizeDockItemProgress(receipt));
         dockItemProgressLoaded = true;
+        publishPhPullDockStatus(getBloomscapesFarm(),owner,{kind:'item-progress'});
         markViewDirty('docks');
         scheduleDocksRender(16);
     } catch (error) {

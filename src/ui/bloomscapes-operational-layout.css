@@ -397,3 +397,45 @@ html[data-agmetric-shadow] body.current-view-request #app-wrapper #view-request 
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+
+#move-up-quick-reclass {
+  --quick-move-surface: var(--ops-surface, #f9fdfb);
+  --quick-move-control: var(--ops-surface-muted, #eef8f1);
+  --quick-move-text: var(--ops-text, #183427);
+  --quick-move-border: var(--ops-border, #527764);
+  --quick-move-accent: var(--ops-brand, #166b43);
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--quick-move-border);
+  border-radius: 1rem;
+  background: var(--quick-move-surface);
+  color: var(--quick-move-text);
+}
+
+:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) #move-up-quick-reclass {
+  --quick-move-surface: var(--ops-surface, #10271c);
+  --quick-move-control: var(--ops-surface-muted, #183729);
+  --quick-move-text: var(--ops-text, #e6f5ec);
+  --quick-move-border: var(--ops-border, #618673);
+  --quick-move-accent: var(--ops-brand, #8cd8af);
+}
+#move-up-quick-reclass::backdrop { background: rgba(2, 12, 8, .56); }
+#move-up-quick-reclass .argos-tx-header { flex-wrap: wrap; }
+#move-up-quick-reclass .argos-tx-body { padding: .75rem; }
+#move-up-quick-reclass .argos-tx-footer { padding: .5rem .75rem; }
+#move-up-quick-reclass :is(input, select, button) {
+  border-color: var(--quick-move-border);
+  background: var(--quick-move-control);
+  color: var(--quick-move-text);
+}
+#move-up-quick-reclass [type="submit"] {
+  border-color: var(--quick-move-accent);
+}
+#move-up-quick-reclass :is(input, select, button):focus-visible {
+  outline: 2px solid var(--quick-move-accent);
+  outline-offset: 2px;
+}

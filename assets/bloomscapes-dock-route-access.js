@@ -1,3 +1,4 @@
+
 const bloomscapesDockRoutes = Object.freeze(['pull-tags','mistake-fix','traffic-office','borrowed-work','time-cards']);
 const bloomscapesBorrowedRoutes = {scope:'',routes:[],flight:null};
 
@@ -63,7 +64,7 @@ function refreshBloomscapesBorrowedRoutes() {
         state.routes=routes;
         syncRoleAccessUi(getRoleAccessState());
     }).catch(error=>{
-        if (isCurrent()) reportHandledRuntimeIssue('borrowed-work-routes',error.message);
+        if (isCurrent()) reportTerminalWatchdogFailure(error,{rpcName:'gnc_borrowed_work_routes'});
     }).finally(()=>{if (state.flight===read) state.flight=null;});
     state.flight=read;
     return read;

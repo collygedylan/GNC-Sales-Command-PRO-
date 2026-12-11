@@ -1,3 +1,180 @@
+async function submitQuickMoveUp(state,quantity,season) {
+    ensureArgosReclassSubmissionVerification(state);
+    if (state.pendingReclassMove) {
+        if (!authorizeArgosReclassRow(state.item,state.sourceView,'submit')) return null;
+        const prior = state.pendingReclassMove.inquiryPayload;
+        return applyArgosInventoryReclassMoveCommand(state,prior,state.verificationIdentityKey);
+    }
+    const source = state.inquiryModel.locationRows.find(row => row.unique_id === state.snapshot.uniqueId);
+    const caps = source && getArgosReclassMoveUpLotState(source);
+    if (!caps || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > caps.rowMaximum) {
+        throw Error('Enter a whole quantity within the available Move Up amount.');
+    }
+    if (!RECLASS_ACTION_WORKFLOW_V2_SEASONS.includes(season) || season === getArgosReclassRowCurrentSeason(source)) {
+        throw Error('Choose a different target season.');
+    }
+    const split = {quantity,destinationSeason:season};
+    if (usesAgMetricReclassDestinationFields()) split.destinationFields = {};
+    const payload = {
+        rowOverlays:[{unique_id:source.unique_id,proposals:[{action:'move_up',splits:[split]}]}],
+        reclassExplanations:{[source.unique_id]:`Move Up to ${season} (${quantity})`}
+    };
+    authorizeArgosReclassSubmissionRows(payload,state);
+    return applyArgosInventoryReclassMoveCommand(state,payload,state.verificationIdentityKey);
+}
+
+function prepareQuickMoveUp(item,sourceView) {
+    const row = resolveCanonicalInventoryRow(item,sourceView);
+    if (!row || !authorizeArgosReclassRow(row,sourceView,'open')) return null;
+    const snapshot = getArgosInventorySourceSnapshot(row);
+    const inquiryModel = buildItemInquiryViewModel(row,getItemInquiryRows(row));
+    const entry = inquiryModel.locationRows.find(candidate => candidate.unique_id === snapshot.uniqueId);
+    if (!entry || !canStageArgosReclassAction(entry,'move_up',sourceView)) return null;
+    const maximum = Math.floor(getArgosReclassMoveUpLotState(entry).rowMaximum);
+    const seasons = RECLASS_ACTION_WORKFLOW_V2_SEASONS.filter(season => season !== getArgosReclassRowCurrentSeason(entry));
+    if (maximum < 1 || !seasons.length) {
+        showToast('Move Unavailable','No allowable Move Up quantity is available for this row.',true);
+        return null;
+    }
+    return {item:row,snapshot,inquiryModel,sourceView,backgroundSubmission:true,maximum,seasons,
+        verificationIdentityKey:getArgosReclassLiveEditIdentityKey()};
+}
+
+function quickMoveUpMarkup(state) {
+    const snapshot = state.snapshot;
+    const title = escapeHtml([snapshot.commonName,snapshot.contSize,snapshot.locationCode].filter(Boolean).join(' · '));
+    const options = state.seasons.map(season => `<option value="${escapeHtml(season)}">${escapeHtml(season)}</option>`).join('');
+    return `<form class="argos-tx-form">
+        <header class="argos-tx-header"><strong id="move-up-quick-title">Move Up</strong><span>${title}</span></header>
+        <div class="argos-tx-body argos-reclass-action-proposal-grid">
+            <label class="argos-reclass-action-proposal">How many (Qty)
+                <input class="argos-reclass-row-input" type="number" name="quantity" min="1" max="${state.maximum}" step="1" inputmode="numeric" required autofocus>
+            </label>
+            <label class="argos-reclass-action-proposal">What season (Target Season)
+                <select class="argos-reclass-row-input" name="season" required><option value="">Choose season</option>${options}</select>
+            </label>
+            <p role="status"></p>
+        </div>
+        <footer class="argos-tx-footer"><button class="argos-reclass-action-btn" type="button">CANCEL</button>
+            <button class="argos-reclass-action-btn" type="submit">SUBMIT</button></footer>
+    </form>`;
+}
+
+function bindQuickMoveUp(dialog,state) {
+    const form = dialog.querySelector('form');
+    const submit = form.querySelector('[type="submit"]');
+    const cancel = form.querySelector('[type="button"]');
+    const status = form.querySelector('[role="status"]');
+    const quantityInput = form.elements.quantity;
+    const seasonInput = form.elements.season;
+    cancel.onclick = () => dialog.close();
+    dialog.addEventListener('cancel',event => {
+        if (submit.disabled) event.preventDefault();
+    });
+    dialog.addEventListener('close',() => dialog.remove(),{once:true});
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = cancel.disabled = true;
+        status.textContent = 'Submitting move…';
+        try {
+            const receipt = await submitQuickMoveUp(state,quantityInput.valueAsNumber,seasonInput.value);
+            if (receipt) {
+                dialog.close();
+                showToast('Move Saved','Inventory move confirmed. Delivery queued.');
+            } else status.textContent = 'The move has not been confirmed.';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            submit.disabled = cancel.disabled = false;
+            quantityInput.disabled = seasonInput.disabled = Boolean(state.pendingReclassMove);
+            submit.textContent = state.pendingReclassMove ? 'RETRY' : 'SUBMIT';
+        }
+    };
+}
+
+function openMoveUpQuickReclass(item,sourceView) {
+    const state = prepareQuickMoveUp(item,sourceView);
+    if (!state || document.getElementById('move-up-quick-reclass')) return false;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'move-up-quick-reclass';
+    dialog.setAttribute('aria-labelledby','move-up-quick-title');
+    dialog.innerHTML = quickMoveUpMarkup(state);
+    bindQuickMoveUp(dialog,state);
+    document.body.append(dialog);
+    dialog.showModal();
+    return false;
+}
+
+function invalidateNcrPostSaveViews() {
+    managerReviewInventoryDirty = true;
+    moveUpInventoryDirty = true;
+    markViewDirty('review');
+    markViewDirty('move-up');
+    markViewDirty('tasks');
+    taskScopedQueueItemsCache.clear();
+    taskHotStateCache.clear();
+    taskResolvedStateCache = null;
+}
+
+async function finishSavedNcrPrompt(item,prefix,sourceItem,approvalType,approvalMessage,routeToManagerApproval) {
+    prepareNcrReleaseEmailDraftFromSaveContext(item,prefix,sourceItem);
+    applyNcrApprovalMessageToDraft(sourceItem,approvalMessage);
+    const photoUrls = getNcrReleasePhotoUrlsFromSaveContext(item,prefix,sourceItem);
+    if (approvalType === 'move-up') {
+        return openMoveUpApprovalRowForm(sourceItem,{approvalMessage,photoUrls,allowMissingPhoto:true});
+    }
+    if (approvalType === 'new-crop') {
+        return routeToManagerApproval ? openInventoryEditQuickActionApprovalRowForm(sourceItem,'ncr',{
+            approvalMessage,photoUrls,allowMissingPhoto:true,forceManagerApprovalQueue:true
+        }) : openNcrApprovalRowForm(sourceItem,{approvalMessage,photoUrls});
+    }
+    try {
+        await submitNcrApprovalToDylan(sourceItem,approvalType,{photoUrls,approvalMessage,recommendationMeta:null});
+        clearNcrDraft(sourceItem);
+        invalidateNcrPostSaveViews();
+        showNcrApprovalSentToast(approvalType);
+        return true;
+    } catch (error) {
+        showToast('Approval Failed',error?.message || 'Could not send the New Crop Release approval.',true);
+        return false;
+    }
+}
+
+async function finishDeclinedNcrPrompt(sourceItem) {
+    try {
+        await persistNcrCompletionRecord(buildNcrCompletionRecord(sourceItem,false));
+        invalidateNcrPostSaveViews();
+    } catch {
+        globalThis.reportHandledRuntimeIssue?.('finishDeclinedNcrPrompt','HANDLED_OPERATION_FAILURE');
+    }
+    return false;
+}
+async function promptAndSendNcrReleaseEmailFromSave(item = null,prefix = '',options = {}) {
+    const safeOptions = options || {};
+    const sourceItem = getNcrReleaseSourceItemForSave(item,prefix,safeOptions);
+    const context = {...safeOptions,sourceItem};
+    if (!shouldOfferNcrReleaseEmailForSave(item,prefix,context)) return false;
+    const sourceSeasonCode = getNcrSeasonCode(sourceItem);
+    const approvalType = isNcrMoveUpSeasonCode(sourceSeasonCode) ? 'move-up'
+        : getNcrApprovalTypeForItem(sourceItem,prefix === 'move-up' ? 'move-up' : '');
+    if (approvalType === 'move-up' && usesAgMetricReclassDestinationFields()) {
+        const result = await openNcrEmailModal(sourceItem,approvalType,{noChoice:'cancel',directYesChoice:'email'});
+        if (getApprovalPromptChoice(result,'cancel') !== 'email') return false;
+        return openMoveUpQuickReclass(sourceItem,activeDetailSourceView || safeOptions.sourceView || 'drive');
+    }
+    const routeToManagerApproval = shouldRoutePostSaveApprovalToManagerQueue(prefix,safeOptions);
+    const result = await openNcrEmailModal(sourceItem,approvalType,{
+        allowShearList:shouldOfferShearListPromptForSave(item,prefix,context),
+        directYesChoice:routeToManagerApproval ? 'email' : ''
+    });
+    const choice = getApprovalPromptChoice(result,'cancel');
+    if (choice === 'shear') return openShearListPromptForSavedRow(item,prefix,{...context,forceShearListPrompt:true});
+    if (choice === 'done') return finishDeclinedNcrPrompt(sourceItem);
+    if (choice !== 'email') return false;
+    return finishSavedNcrPrompt(item,prefix,sourceItem,approvalType,getApprovalPromptMessage(result),routeToManagerApproval);
+}
+
 function canSubmitArgosReclassForRow(state, payload) {
     authorizeArgosReclassSubmissionRows(payload, state);
     return true;

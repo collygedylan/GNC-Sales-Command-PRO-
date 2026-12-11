@@ -1,6 +1,8 @@
+
 const BLOOMSCAPES_BROWSE_VIEWS={sales:'sales',qc:'qc',production:'production','sales-inventory':'inventory','sales-office':'salesoffice'};
 const BLOOMSCAPES_REP_VAULT_PAGE_SIZE=12;
 
+/** @param {string} scope Authorized browse scope. @returns {HTMLElement|null} Visible filter host. */
 function getBloomscapesBrowseFilterHost(scope) {
     const view=Object.keys(BLOOMSCAPES_BROWSE_VIEWS).find(view=>BLOOMSCAPES_BROWSE_VIEWS[view]===scope);
     if (!view || getCurrentVisibleViewId()!==view) return null;
@@ -8,6 +10,7 @@ function getBloomscapesBrowseFilterHost(scope) {
     return root?.querySelector('[data-main-browse-filters]') || null;
 }
 
+/** @param {string} view Current authorized workspace. @returns {void} Mounts existing Inventory browse and eligible tabs. */
 function mountBloomscapesInventoryBrowse(view) {
     if (view==='drive') { mountInventoryExcelFilters('drive'); return; }
     if (view==='managers' && activeHomeTab===MANAGER_EVAL_REPORTS_2_VIEW) {
@@ -34,7 +37,10 @@ function mountBloomscapesInventoryBrowse(view) {
     mountBloomscapesWorkBrowser(section.querySelector('[data-work-browser]'),openBloomscapesBrowseRow,{scope,browseOnly:true,locationDrill:scope==='inventory'});
     const mode = section.querySelector('[data-work-modes]').closest('label');
     const bar=section.querySelector('[data-main-browse-filters]');
-    if (scope==='inventory') bar.prepend(section.querySelector('[data-inventory-location]'));
+    if (scope==='inventory') {
+        bar.prepend(section.querySelector('[data-inventory-location]'));
+        mountBlockWalksTab(section);
+    }
     else bar.prepend(mode);
     moveInventoryBrowseBorrowTrigger(root,section,scope);
     applyInventoryExcelFilters(scope,bloomscapesWorkBrowserRows());
@@ -50,11 +56,13 @@ function openBloomscapesBrowseRow(row) {
     openDetail(String(row.UNIQUE_ID || row.unique_id),'drive');
 }
 
+/** @param {string} scope Authorized browse scope. @returns {void} Refreshes the visible workspace when mounted. */
 function refreshBloomscapesInventoryBrowse(scope) {
     const root=document.querySelector('[data-main-inventory-browse="'+scope+'"] [data-work-browser]');
     if (root) refreshBloomscapesWorkBrowser(root);
 }
 
+/** @param {string} view Active workspace. @param {string} section Studio destination. @returns {boolean} Whether native studio rendered. */
 function renderBloomscapesNativeSalesOffice(view,section='design') {
     if (!nativeAuthSessionActive || !['sales','sales-office'].includes(view)) return false;
     const root=document.getElementById('view-'+view);
@@ -80,6 +88,7 @@ function renderBloomscapesNativeSalesOffice(view,section='design') {
     return true;
 }
 
+/** @param {string} view Destination view. @returns {void} Opens the native Flyer studio. */
 function openBloomscapesSalesFlyerStudio(view) {
     switchView(view);
     renderBloomscapesNativeSalesOffice(view,'flyer');

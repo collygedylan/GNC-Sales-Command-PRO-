@@ -8,6 +8,7 @@ function currentDockPipelineState() {
     const farm = getBloomscapesFarm();
     const permission = appAccessSnapshotState.snapshot?.dataPermissionVersion || '';
     const key = JSON.stringify([identity,farm,preview,permission]);
+    if (dockPipelineState?.key !== key) dockPipelineState?.stopHandoff?.();
     if (dockPipelineState?.key !== key) dockPipelineState = {key,farm,preview,view:'',trip:'',offset:0,pages:new Map()};
     return dockPipelineState;
 }
@@ -44,7 +45,7 @@ function drawPipelineSelector(rail,state) {
     const allowed = dockPipelineViews.filter(([key])=>state.permissions?.[key] === 'Y');
     const signature = allowed.map(([key])=>key).join('|');
     if (rail.dataset.allowedViews !== signature) {
-        select.replaceChildren(new Option('Order browse',''),...allowed.map(([key,label])=>new Option(label,key)));
+        select.replaceChildren(new Option('Order browse',''),...allowed.map(([key,label])=>new Option(key === 'docks_tagging_view' && usesScopedProductionSoc() ? 'Tagging' : label,key)));
         rail.dataset.allowedViews = signature;
     }
     select.value = state.view;
@@ -110,6 +111,7 @@ function renderBloomscapesDockPipeline(container,crumb,term) {
         container.removeAttribute('aria-busy');
         return false;
     }
+    startDockHandoffSubscription(state);
     const query = pipelineInputs(state,term);
     const read = getDockPipelinePage(state,query);
     paintDockPipeline(container,crumb,{...state,...read,query,readOnly:!!state.preview || !!state.writing});
@@ -133,7 +135,7 @@ function loadDockPipelinePage(state,query,key,page) {
     state.pages.delete(key);
     if (state.pages.size >= DOCK_PIPELINE_PAGE_LIMIT) state.pages.delete(state.pages.keys().next().value);
     state.pages.set(key,entry);
-    void readDockPipelineList(state.farm,query,()=>pipelineIsCurrent(state) && state.queryKey === key).then(receipt=>{
+    void readDockPipelineVisit(state,query,key).then(receipt=>{
         if (state.queryKey !== key || !pipelineIsCurrent(state)) return;
         entry.page = receipt;
         entry.expiresAt = Date.now() + DOCK_PIPELINE_PAGE_TTL_MS;
@@ -165,15 +167,19 @@ function handleDockPipelineClick(event) {
     if (!button || !state.view || state.read || state.writing) return;
     const {dockPipelineGroup:group,dockPipelineAction:action,orderId:id} = button.dataset;
     if (group !== undefined) return openDockPipelineGroup(state,state.page?.groups[Number(group)]);
-    if (action && id && !state.preview) void commitDockPipelineAction(state,action,id);
+    if (action && id && !state.preview) void commitDockPipelineAction(state,action,id,
+        button.closest('#docks-content')?.querySelector('[data-dock-racks]')?.valueAsNumber);
 }
 
-async function commitDockPipelineAction(state,action,id) {
+async function commitDockPipelineAction(state,action,id,racks) {
     state.writing = true;
     state.writeError = '';
     scheduleDocksRender(0);
     try {
-        await requestDockPipeline(state.farm,action,{id});
+        if (usesScopedProductionSoc() && ['tag','send_to_tagging','mta_done','mta_yes','mta_no','racks'].includes(action)) {
+            if (action === 'racks' && (!Number.isInteger(racks) || racks < 0 || racks > 1000)) throw Error('Enter 0 to 1000 racks.');
+            await writeDockDropHandoff(state.farm,action,{id,racks,record:state.page?.handoff?.record});
+        } else await requestDockPipeline(state.farm,action,{id});
         state.pages.clear();
         state.page = null;
         state.offset = 0;
@@ -184,4 +190,31 @@ async function commitDockPipelineAction(state,action,id) {
         state.writing = false;
         if (pipelineIsCurrent(state)) scheduleDocksRender(0);
     }
+}
+
+async function readDockPipelineVisit(state,query,key) {
+    const current = () => pipelineIsCurrent(state) && state.queryKey === key;
+    if (!usesScopedProductionSoc() || state.preview) return readDockPipelineList(state.farm,query,current);
+    if (query.view === 'docks_tagging_view') {
+        const handoff = await readDockDropHandoff(state.farm,query);
+        return {...handoff,handoff};
+    }
+    const scoped = Object.hasOwn(query,'stopnumber') && ['docks_inspector_copy','docks_loading_crew'].includes(query.view);
+    const [page,handoff] = await Promise.all([
+        readDockPipelineList(state.farm,query,current),scoped ? readDockDropHandoff(state.farm,query) : null
+    ]);
+    return {...page,handoff};
+}
+
+function startDockHandoffSubscription(state) {
+    if (!usesScopedProductionSoc() || state.preview || state.stopHandoff || state.handoffFlight
+        || state.handoffRetryAt > Date.now()) return;
+    const current = () => state === currentDockPipelineState() && nativeAuthSessionActive;
+    state.handoffFlight = subscribeDockDropHandoffs(state.farm,current,(receipt,previous)=>notifyDockHandoffChange(state,receipt,previous))
+        .then(stop => { if (current()) state.stopHandoff = stop; else stop(); })
+        .catch(error => {
+            state.handoffRetryAt = Date.now()+15000;
+            window.GncRuntimeWatchdog?.capture?.(error,{action:'dock_handoff_subscription'});
+        })
+        .finally(() => { state.handoffFlight = null; });
 }

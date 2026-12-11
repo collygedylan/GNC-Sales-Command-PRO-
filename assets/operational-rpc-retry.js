@@ -1,11 +1,79 @@
+
 /** @param {string} name RPC name. @param {object} body RPC arguments. @returns {boolean} Whether replay is safe. */
 function operationalRpcIsReplaySafe(name, body = {}) {
-    if (/^(get_|read_|list_)/.test(name) || name === 'gnc_pull_board') return true;
+    if (operationalRpcIsRead(name)) return true;
     if (name === 'gnc_dock_pipeline') return ['meta','list'].includes(body.p_action);
     if (name === 'unlock_drive_evidence_v1') return !!body.p_master_uid;
     if (name === 'save_drive_evidence_v3') return !!body.p_idempotency_key;
     if (['create_request_batch','create_av_request_batch'].includes(name)) return !!body.client_batch_id;
     return name === 'set_itemcode_default_owners_v1' && !!body.p_request_id;
+}
+
+/** @param {string} name RPC name. @returns {boolean} Whether the operation is a read. */
+function operationalRpcIsRead(name) {
+    return /^(?:prod_)?(?:get_|read_|list_)/.test(name) ||
+        ['gnc_pull_board','gnc_borrowed_work_routes','gnc_get_my_user_access_snapshot'].includes(name);
+}
+
+/** @param {object} body Edge command. @returns {boolean} Whether the endpoint is read-only. */
+function isRecoverableOperationalRead(body = {}) {
+    return ['dataset_read','inventory_read','manual_sync_status'].includes(body.action)
+        || body.action === 'db' && /^(GET|HEAD)$/i.test(body.method || '')
+        || body.action === 'navigation_preferences' && body.operation === 'get'
+        || body.action === 'customer-rep-map' && ['list','options'].includes(body.operation)
+        || body.action === 'request_work' && body.operation === 'capabilities';
+}
+
+/** @param {string} url Target URL. @param {object} options Request options. @returns {boolean} Whether the request is a recoverable read. */
+function isRecoverableRequestRead(url, options = {}) {
+    if (/^(GET|HEAD)$/i.test(options.method || 'GET') || /\/rest\/v1\/rpc\/(get_|read_|list_)/i.test(String(url))) return true;
+    if (url !== APP_API_FUNCTION_URL || typeof options.body !== 'string') return false;
+    try { return isRecoverableOperationalRead(JSON.parse(options.body)); } catch { return false; }
+}
+
+/** @param {Response} response Terminal response. @param {string} rpcName RPC name. @param {object} body RPC arguments. @returns {Promise<Error>} Structured terminal failure. */
+async function terminalRpcResponseError(response,rpcName,body) {
+    const failure = await response.clone().json().catch(() => null);
+    const responseCode = String(failure?.code || '').trim().toUpperCase();
+    const error = new Error(await getResponseError(response,`${rpcName} failed (${response.status})`));
+    error.status = response.status;
+    if (responseCode) error.code = responseCode;
+    if (operationalRpcIsRead(rpcName)) reportTerminalWatchdogFailure(error,{rpcName});
+    else if (!(response.status === 409 && /^save_request_work/.test(rpcName))) {
+        window.GncRuntimeWatchdog?.observeError?.({rpcName},responseCode + ' HTTP ' + response.status,false,
+            'RPC_FAILURE',rpcName === 'save_drive_evidence_v3' ? body.p_idempotency_key : '');
+    }
+    error.hlOrderCommandDispatch = 'response_received';
+    return error;
+}
+
+/** @param {Error} error Transport failure. @returns {boolean} Whether replay may recover it. */
+function isOperationalTransientError(error) {
+    const code = String(error?.code || error?.sqlState || '').toUpperCase();
+    const message = String(error?.message || '');
+    if (/STALE|CONFLICT|FORBIDDEN|UNAUTHORIZED|ABORTED/.test(code + ' ' + message)) return false;
+    return ['55P03','LOCK_TIMEOUT','57014','40001','40P01','TRANSPORT_TIMEOUT'].includes(code)
+        || [500,502,503,504,546].includes(Number(error?.status))
+        || /^(TimeoutError|NetworkError)$/.test(error?.name || '')
+        || /lock timeout|lock_not_available|failed to fetch|network|timed out|load failed/i.test(message);
+}
+
+/** @param {number} delay Wait in milliseconds. @param {AbortSignal} signal Caller cancellation. @returns {Promise<void>} Wait completion. */
+async function waitForOperationalRetry(delay, signal) {
+    if (signal?.aborted) throw Object.assign(new Error('RPC retry cancelled.'), {code:'REQUEST_ABORTED'});
+    await new Promise((resolve, reject) => {
+        const cancel = () => {
+            clearTimeout(timer);
+            reject(Object.assign(new Error('RPC retry cancelled.'), {code:'REQUEST_ABORTED'}));
+        };
+        const timer = setTimeout(() => {signal?.removeEventListener('abort',cancel);resolve();},delay);
+        signal?.addEventListener('abort',cancel,{once:true});
+    });
+}
+
+/** @param {Function} send Request attempt. @param {object} options Replay policy. @returns {Promise<Response>} Final response. */
+async function retryOperationalRpc(send, {safe, current, signal, wait = waitForOperationalRetry, random = Math.random}) {
+    return runOperationalRpcRetry(send, {safe,current,signal,wait,random,isTransient:isOperationalTransientError});
 }
 
 function assertOperationalRequestCurrent(current, signal) {
@@ -83,7 +151,7 @@ async function readOperationalFailure(response, signal) {
 
 /** @param {Function} send RPC request. @param {object} options Replay policy and timing. @returns {Promise<Response>} Final response. */
 async function runOperationalRpcRetry(send, {safe, current, signal, wait, random = Math.random, isTransient}) {
-    const delays = [150,400,900];
+    const delays = [250,750];
     for (let attempt = 0; ; attempt++) {
         assertOperationalRequestCurrent(current, signal);
         try {

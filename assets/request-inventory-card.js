@@ -113,8 +113,38 @@ function compactDockOrderActions(item) {
     const id = getDockSuspendDcRequestSourceUid(item);
     if (!id) return '';
     const uid = escJsAttrValue(id);
-    return `<button type="button" data-fast-press-ignore onclick="event.stopPropagation();return openCompactDockOrderLocation('${uid}')">🔄 Loc / Sub</button>
-        <button type="button" data-fast-press-ignore onclick="event.stopPropagation();return reviewEvaluatedDrop('${uid}')">✉ Rep</button>`;
+    return `<button type="button" data-fast-press-ignore onclick="event.stopPropagation();return openCompactDockOrderLocation('${uid}')">Loc / Sub</button>
+        <button type="button" data-fast-press-ignore onclick="event.stopPropagation();return reviewEvaluatedDrop('${uid}')">Rep</button>`;
+}
+
+function compactDockStageButton(item,stage,label,complete) {
+    const uid = escJsAttrValue(item.UNIQUE_ID ?? item.unique_id);
+    const disabled = complete || !canCurrentUserMarkDockStage(item,stage);
+    const command = toggleDockItemState.name;
+    return `<button type="button" data-fast-press-ignore aria-pressed="${complete}" ${disabled ? 'disabled' : ''}
+        onclick="event.stopPropagation();return ${command}('${uid}','${stage}')">${label}</button>`;
+}
+
+/** @param {object} item Exact Dock order row. @param {object} progress Confirmed stage flags. @returns {string} Authorized order actions. */
+function renderCompactDockOrderActions(item,progress = getDockItemProgress(item.UNIQUE_ID ?? item.unique_id)) {
+    const orderActions = compactDockOrderActions(item);
+    if (getRoleAccessState().isRep) return orderActions;
+    const issueUid = escJsAttrValue(item.DOCK_ISSUE_SOURCE_UID || item.UNIQUE_ID || item.unique_id);
+    return orderActions + `<div class="pull-card-checks">
+        ${compactDockStageButton(item,'checker','VERIFIED',Boolean(progress.checker))}
+        ${compactDockStageButton(item,'inspector','INSPECT',Boolean(progress.inspector))}
+        <button type="button" data-fast-press-ignore data-pull-flag-issue
+            onclick="event.stopPropagation();return openDockItemMistakeModal('${issueUid}')">FLAG ISSUE</button>
+        </div>`;
+}
+
+function compactDockLocationAction(item) {
+    const id = getDockSuspendDcRequestSourceUid(item);
+    const location = firstNonEmptyValue(item.LOCATIONCODE,item.locationcode,'');
+    if (!id || !location || !resolveCanonicalRowAccess(currentUser,item).canManageLocations) return '';
+    return '<button type="button" class="rounded border px-1.5 py-0.5" data-fast-press-ignore aria-label="Change location '+escapeHtml(location)
+        +'" onclick="event.stopPropagation();return openCompactDockOrderLocation(\''+escJsAttrValue(id)+'\')">'
+        +escapeHtml(location)+' ▾</button>';
 }
 
 /** @param {string} id @returns {boolean} */
@@ -125,30 +155,21 @@ function openCompactDockOrderLocation(id) {
     return false;
 }
 
-function compactDockOrderStrip(item) {
-    return [formatDockViewDockLabel(item.DOCK_NUM || item.DOCK), 'Drop '+getDockStopOrDropValue(item),
-        'Qty '+(getDockOrderedQtyDisplay(item) || '—'),item.CONSIGNEENAME || item.CONSIGNEE,
-        'Rep: '+firstNonEmptyValue(item.SALESREPNAME,item.SALESREP,item.SALES_REP,item.SALESREPID,'—')]
-        .filter(Boolean).join(' · ');
-}
-
-function compactDockCardDetails(item,inventoryEditActionHtml,actionBtns) {
+function compactDockCardDetails(item,fields,inventoryEditActionHtml) {
     const note = firstNonEmptyValue(item.DOCK_ISSUE_NOTE,item.DOCK_NOTE,'');
-    const noteHtml = note ? `<p class="bloomscapes-order-card-note"><strong>Dock Note:</strong> ${escapeHtml(note)}</p>` : '';
-    return noteHtml + buildDocksCreditAction(item) + inventoryEditActionHtml + actionBtns;
+    const noteHtml = note ? `<p class="bloomscapes-order-card-note">${escapeHtml(note)}</p>` : '';
+    return renderPullCardNotes(fields) + noteHtml + buildDocksCreditAction(item) + inventoryEditActionHtml;
 }
 
 /** @param {object} context @returns {string} */
 function renderDockInventoryCard(context) {
-    const { item, safeUidJs, safeDockIssueSourceUidJs, renderMeta, sourceView, isChecked, safeCardSourceViewKey, inlineThumbHtml, inventoryEditActionHtml } = context;
+    const { item, renderMeta, sourceView, isChecked, safeCardSourceViewKey, inlineThumbHtml, inventoryEditActionHtml } = context;
     const dockPlanstartInfo = getDockSuspendDcRequestPlanstartInfo(item);
     const dockPlanstartClass = dockPlanstartInfo.valid ? `app-operational-planstart-card ${dockPlanstartInfo.className} ${dockPlanstartInfo.legacyClassName}` : '';
-    const dockPlanstartData = ` data-docks-stop-card="${escapeHtml(item.DOM_ID || item.UNIQUE_ID || '')}" data-docks-inventory-uid="${escapeHtml(item.__dockInventoryUid || '')}"` + (dockPlanstartInfo.valid ? ` data-planstart-value="${escapeHtml(dockPlanstartInfo.value)}" data-planstart-tone="${escapeHtml(dockPlanstartInfo.tone)}" data-planstart-valid="true"` : '');
+    const dockPlanstartData = ` data-checker-copy-card data-docks-stop-card="${escapeHtml(item.DOM_ID || item.UNIQUE_ID || '')}" data-docks-inventory-uid="${escapeHtml(item.__dockInventoryUid || '')}"` + (dockPlanstartInfo.valid ? ` data-planstart-value="${escapeHtml(dockPlanstartInfo.value)}" data-planstart-tone="${escapeHtml(dockPlanstartInfo.tone)}" data-planstart-valid="true"` : '');
     const checkState = getDockItemProgress(item.UNIQUE_ID);
     const isDimmed = checkState.checker && checkState.inspector;
     const cardOpacity = isDimmed ? 'opacity-50' : 'opacity-100';
-    const chkClass = checkState.checker ? 'bg-[#007a4d] text-white border-[#007a4d]' : 'bg-gray-50 text-gray-500 border-gray-200';
-    const inspClass = checkState.inspector ? 'bg-[#007a4d] text-white border-[#007a4d]' : 'bg-gray-50 text-gray-500 border-gray-200';
     const issueState = String(firstNonEmptyValue(item.DOCK_ISSUE_STATE,'')).trim().toLowerCase();
     const issueBadgeHtml = issueState === 'open'
         ? `<span class="bg-red-50 text-red-700 px-2 py-1 rounded border border-red-200">Issue Open</span>`
@@ -156,14 +177,17 @@ function renderDockInventoryCard(context) {
     const syntheticBadgeHtml = item.IS_SYNTHETIC_DOCK_ROW
         ? `<span class="bg-blue-50 text-blue-700 px-2 py-1 rounded border border-blue-200">Alt Loc</span>`
         : '';
-    const dockViewOnlyForRep = getRoleAccessState().isRep;
-    const actionBtns = dockViewOnlyForRep ? '' : `<div class="flex gap-2 mt-3 pt-3 border-t border-gray-100"><button class="flex-1 py-2.5 rounded-lg text-[10px] uppercase font-black border shadow-sm transition-colors ${chkClass} active:scale-95" onclick="event.stopPropagation(); toggleDockItemState('${safeUidJs}', 'checker')"><i class="ph-bold ph-check-square mr-1 text-lg align-middle"></i> Verified</button><button class="flex-1 py-2.5 rounded-lg text-[10px] uppercase font-black border shadow-sm transition-colors ${inspClass} active:scale-95" onclick="event.stopPropagation(); toggleDockItemState('${safeUidJs}', 'inspector')"><i class="ph-bold ph-magnifying-glass mr-1 text-lg align-middle"></i> Inspect</button><button class="flex-1 py-2.5 rounded-lg text-[10px] uppercase font-black border border-red-200 bg-red-50 text-red-600 shadow-sm transition-colors hover:bg-red-100 active:scale-95" onclick="event.stopPropagation(); openDockItemMistakeModal('${safeDockIssueSourceUidJs}')"><i class="ph-bold ph-flag mr-1 text-lg align-middle"></i> Flag Issue</button></div>`;
-    const metrics = buildQueueInventoryMetricsHtml(item,'docks',{layout:'row',compact:true});
+    const fields = buildPullTagCardFields(item,{...readPullCardInventory(item),position:item.__pullStopPosition,
+        plan:dockPlanstartInfo,status:item.__pullDockStatus});
+    const locationAction = compactDockLocationAction(item);
+    const locationText = String(item.LOCATIONCODE || item.locationcode || '');
+    const identity = locationAction && fields.identity.startsWith(locationText)
+        ? fields.identity.slice(locationText.length).replace(/^ · /,'') : fields.identity;
     const layout = renderBloomscapesOrderCardLayout({
-        name:item.COMMONNAME,size:item.CONTSIZE,identity:[item.ITEMCODE || '—',item.LOCATIONCODE || '—',item.LOTCODE || '—'],
-        photo:inlineThumbHtml,badges:buildEvalOwnerBadge(item) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
-        strip:compactDockOrderStrip(item),metrics,actions:compactDockOrderActions(item),
-        details:compactDockCardDetails(item,inventoryEditActionHtml,actionBtns)
+        name:fields.title,size:fields.size,identity:[fields.item,identity].filter(Boolean),
+        photo:inlineThumbHtml,badges:renderPullCardBadges(fields) + buildEvalOwnerBadge(item) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
+        strip:fields.party,route:fields.route,metrics:renderPullCardFacts(fields),actions:renderCompactDockOrderActions(item,checkState),
+        details:compactDockCardDetails(item,fields,inventoryEditActionHtml)
     });
     return `<div class="flex items-start w-full item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-shared-drive-layout bloomscapes-order-card ${dockPlanstartClass} ${cardOpacity}"
         data-dom-id="${escapeHtml(item.DOM_ID)}"${dockPlanstartData} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"

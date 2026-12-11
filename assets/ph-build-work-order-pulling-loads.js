@@ -1,5 +1,6 @@
 let phWorkDockSubscription;
 
+/** @param {object} state Active queue. @param {object} receipt Confirmed work snapshot. @returns {void} Updates the queue. */
 function phAcceptWorkSnapshot(state,receipt) {
     const pending = state.dockChanges;
     let rows = receipt.rows;
@@ -13,6 +14,7 @@ function phAcceptWorkSnapshot(state,receipt) {
     state.selected = new Set(rows.filter(row => state.selected.has(row.pull_tag_id)).map(row => row.pull_tag_id));
 }
 
+/** @param {object} state Active queue. @param {Function} isCurrent Scope check. @param {Function} paint Queue repaint. @param {Function} refresh Scoped refresh. @returns {void} Binds the active Dock observer. */
 function phObserveWorkDock(state,isCurrent,paint,refresh) {
     phWorkDockSubscription?.abort();
     const controller = new AbortController();
@@ -23,6 +25,7 @@ function phObserveWorkDock(state,isCurrent,paint,refresh) {
         if (!current?.root.isConnected) return controller.abort();
         if (event.detail.identity !== current.owner || !isCurrent(current)) return;
         const change = event.detail.change;
+        if (change?.kind === 'item-progress') return paint(current);
         const revision = Number(change?.revision) || 0;
         if (revision && revision <= current.dockRevision) return;
         if (change) {
@@ -56,6 +59,7 @@ function phDockStatusRank(status) {
     return value === 'HOLD TRAILER' ? 4 : 3;
 }
 
+/** @param {object[]} rows Physical pull rows. @param {object} change Confirmed Dock status. @returns {object[]} Rows with current priority. */
 function phApplyDockPriority(rows,change) {
     const dock = phDockNumber(change?.dock);
     if (!dock || !change.trip) return rows;

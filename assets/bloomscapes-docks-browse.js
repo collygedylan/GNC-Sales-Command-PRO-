@@ -1,5 +1,9 @@
-function renderFulfilledDockOrderCard(row) {
-    const card = generateCard(getDockCardLiveInventoryDisplayRow(row),'docks','status-orange');
+function renderFulfilledDockOrderCard(row,positions,trips,firstCancel) {
+    const status = trips.get(pullTripIdentity(row.DOCK_NUM,row.TRIPNUMBER))?.truck;
+    const __pullDockStatus = {live:'Live Driver',trailer:'Trailer',blank:'Blank'}[status];
+    const source = {...row,__pullStopPosition:positions.get(row.UNIQUE_ID),__pullDockStatus};
+    const heading = row === firstCancel ? '<h3 class="pull-card-cancels">CANCELS</h3>' : '';
+    const card = heading + generateCard(getDockCardLiveInventoryDisplayRow(source),'docks','status-orange');
     const original = row.SUBBED_FROM_ITEMCODE || row.subbed_from_itemcode;
     if (!original) return card;
     const badge = '<span class="rounded bg-emerald-900 px-2 py-1 text-xs font-semibold text-white">🔀 SUB FROM '+pullHtml(original)+'</span>';
@@ -17,6 +21,7 @@ function getBloomscapesDockRowEvidenceSignature(rows) {
 function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     const selected = normalizeDockViewStopKey(selectedDockStop);
     const rows = dockRows.filter(item => normalizeDockViewStopKey(item?.STOPNUMBER) === selected);
+    rows.sort((a,b)=>Number(pullOrderCanceled(a))-Number(pullOrderCanceled(b)));
     rememberOperationalExport('docks',rows);
     if (!rows.length) {
         dockViewLevel = 1;
@@ -25,14 +30,16 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
         return;
     }
     const crumbText = `${label} › Drop ${selectedDockStop}`;
-    const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(
-        label,selectedDockStop,getBloomscapesDockBrowseSource().filter(matchesSelectedDockDrop)
-    ) : '';
+    const complete = getBloomscapesDockBrowseSource().filter(matchesSelectedDockDrop).sort(sortBloomscapesDockRows);
+    const positions = pullStopLineIndex(complete.length ? complete : rows);
+    const trips = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip=>[pullTripIdentity(trip.dock,trip.trip),trip]));
+    const firstCancel = rows.find(pullOrderCanceled);
+    const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(label,selectedDockStop,complete) : '';
     const prefixHtml = checkerCopy + renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop,Boolean(checkerCopy));
     const signature = buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
         + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy;
     renderBloomscapesDockPage('docks-stop-items',container,crumb,rows,crumbText,
-        renderFulfilledDockOrderCard,{
+        row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel),{
             prefixHtml,approxCardHeight:265,
             emptyHtml:'<div class="p-8 text-center text-gray-400">No rows remain in this drop.</div>',
             renderSignature:signature,verifyRowSelector:'[data-docks-stop-card]',reserveSpace:true
@@ -260,11 +267,19 @@ function summarizeBloomscapesDockCard(dockNum, rows) {
     };
 }
 
+function getDockBrowseUrgency(card,tripIndex) {
+    return card.trips.reduce((priority,trip) => {
+        const workflow = tripIndex.get(pullTripIdentity(card.dockNum,trip.tripNumber));
+        return Math.min(priority,pullTagDockUrgency(workflow?.truck || trip.savedInfo?.status));
+    },pullTagDockUrgency(null));
+}
+
 function renderBloomscapesDockList(container, crumb, items) {
     rememberOperationalExport('docks',items.slice(),(a,b)=>sortBloomscapesDockLabels(a.DOCK_NUM,b.DOCK_NUM) || sortBloomscapesDockRows(a,b));
     const cards = Array.from(collectBloomscapesDocks(items),([dock,rows]) => summarizeBloomscapesDockCard(dock,rows));
-    cards.sort((a,b) => sortBloomscapesDockLabels(a.dockNum,b.dockNum));
     const tripIndex = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip => [pullTripIdentity(trip.dock,trip.trip),trip]));
+    const priorities = new Map(cards.map(card => [card,getDockBrowseUrgency(card,tripIndex)]));
+    cards.sort((a,b) => priorities.get(a)-priorities.get(b) || sortBloomscapesDockLabels(a.dockNum,b.dockNum));
     const canEdit = canEditDockWorkflow();
     renderBloomscapesDockPage('docks-main',container,crumb,cards,'Select a Dock',
         card => renderBloomscapesCompactDockCard(card,canEdit,tripIndex),{

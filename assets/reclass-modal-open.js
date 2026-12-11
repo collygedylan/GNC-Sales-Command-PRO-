@@ -1,3 +1,41 @@
+/** @param {object} row Exact inventory row. @returns {number} Whole available TA quantity for an X or Y row. */
+function getReclassTaMaximum(row) {
+    if (!row) return 0;
+    const lot = String(row.LOTCODE ?? row.lotcode ?? '').trim().toUpperCase();
+    if (!/(?:^|[.])[XY]$/.test(lot)) return 0;
+    const value = Number(String(row.PTRAVAILABLE ?? row.ptravailable ?? '').replaceAll(',',''));
+    return Number.isFinite(value) ? Math.min(999999999,Math.max(0,Math.floor(value))) : 0;
+}
+
+function updateReclassTaQuantity(input,button) {
+    const quantity = input.valueAsNumber;
+    const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= Number(input.max);
+    button.disabled = !valid;
+    return valid ? quantity : null;
+}
+
+/** @param {HTMLElement} form Reclass form. @param {object} row Opened physical row.
+ * @param {object|null} actions Existing TA permissions and command owner. @returns {void} Mounts the selected row's TA draft. */
+function mountReclassTaListAction(form,row,actions) {
+    form.querySelector('[data-reclass-ta-action]')?.remove();
+    const max = getReclassTaMaximum(row);
+    const markup = max && actions?.card(row);
+    if (!markup) return;
+    const panel = form.ownerDocument.createElement('div');
+    panel.dataset.reclassTaAction = '';
+    panel.className = 'argos-reclass-action-proposal';
+    panel.innerHTML = '<label>C - Amount <input class="argos-reclass-row-input" type="number" inputmode="numeric" min="1" step="1"></label>'+markup;
+    const input = panel.querySelector('input');
+    input.max = String(max);
+    const button = panel.querySelector('[data-reclass-ta-submit]');
+    button.onclick = () => {
+        const quantity = updateReclassTaQuantity(input,button);
+        if (quantity !== null) actions.queue(String(row.UNIQUE_ID ?? row.unique_id),quantity);
+    };
+    input.oninput = () => updateReclassTaQuantity(input,button);
+    updateReclassTaQuantity(input,button);
+    form.prepend(panel);
+}
 
 function resolveArgosReclassOpenContext(uid, sourceView, options) {
     const safeUid = String(uid || '').trim();
@@ -158,6 +196,7 @@ function openArgosInventoryTransactionModal(uid = '', action = 'reclass', source
     if (!context) return false;
     const opened = createArgosReclassOpenState(context, options);
     const inquiryEl = renderArgosReclassOpenHeader(opened);
+    if (inquiryEl?.parentElement) mountReclassTaListAction(inquiryEl.parentElement, context.item, globalThis.GncTaList);
     resetArgosReclassOpenInputs(context.item, opened.snapshot);
     showArgosReclassOpenModal(opened.modal, action);
     refreshArgosReclassOpenInquiry(context.item, opened.modal, inquiryEl);

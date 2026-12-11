@@ -51,20 +51,24 @@ async function readBloomscapesSelfAccess(current) {
         if (!current()) throw staleSupabaseReadScopeError();
         if (!session || !readCachedNativeAuthSession()) throw nativeAuthReadRetryError();
     }
-    const signal=AbortSignal.timeout(4500);
-    const result=await getSupabaseBrowserClient().rpc('gnc_get_my_user_access_snapshot').abortSignal(signal);
-    if (!current()) throw staleSupabaseReadScopeError();
-    if (result.error) {
-        if (result.status===401) throw nativeAuthReadRetryError(result.error);
-        const code=signal.aborted && !result.status ? 'USER_ACCESS_TIMEOUT' : result.error.message || result.error.code;
-        throw Object.assign(new Error(result.error.message),{code,status:result.status});
+    let snapshot;
+    try {
+        snapshot=await supabaseRpc('gnc_get_my_user_access_snapshot',{},{
+            timeoutMs:4500,signal:AbortSignal.timeout(14500)
+        });
+    } catch (error) {
+        if (!current()) throw staleSupabaseReadScopeError();
+        if (error.status===401) throw nativeAuthReadRetryError(error);
+        if (error.code==='TRANSPORT_TIMEOUT') error.code='USER_ACCESS_TIMEOUT';
+        throw error;
     }
-    if (result.data?.profile?.area_scopes) requestAnimationFrame(() => {
+    if (!current()) throw staleSupabaseReadScopeError();
+    if (snapshot?.profile?.area_scopes) requestAnimationFrame(() => {
         if (!current()) return;
         const grid = document.getElementById('home-dashboard-grid');
         if (typeof mountBloomscapesAreaHubs === 'function') mountBloomscapesAreaHubs(grid);
     });
-    return result.data;
+    return snapshot;
 }
 
 /** @param {object} envelope Lifecycle command. @returns {Promise<object>} Confirmed service response. */

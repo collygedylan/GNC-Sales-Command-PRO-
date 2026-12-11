@@ -62,8 +62,7 @@ const ORDER_FIELDS = [
 const SOC_FIELDS = [
     'suspend_candidate_group,suspend_candidate_state,suspend_order_quantity,suspend_origin_uid,photo_url,pick_note,status,stop',
     'drop_number,itemcode_canonical,common_name,location,saleyear,pri,qty,ordered_qty,plan_start,consignee,customer,salesrep,sales_rep',
-    'loc_photo_match,match_pct,eval_user,completed,suspend_completed,locationcodeshipchange,cancel_reason,orig_line_key,orig_itemcode',
-    'subbed_from_itemcode,master_unique_id'
+    'loc_photo_match,match_pct,eval_user,completed,suspend_completed,locationcodeshipchange,cancel_reason'
 ].join(',');
 const RESERVE_FIELDS = 'assigned_to,item,size,container,location,lot,nationalaccountidgroup,national_account_idgroup,sortname,landedretailprice';
 const productionOrderSelections = {ph_soc_master:ORDER_FIELDS+','+SOC_FIELDS,ph_reserves:ORDER_FIELDS+','+RESERVE_FIELDS};

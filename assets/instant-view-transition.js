@@ -1,3 +1,35 @@
+const dailyUpdateLayoutChoices = new Map();
+
+/** @param {Window} viewport Current viewport. @returns {string} Handset, tablet or desktop tier. */
+function dailyUpdateDeviceTier(viewport) {
+    const { innerWidth: width, innerHeight: height } = viewport;
+    const coarse = viewport.matchMedia('(pointer: coarse)').matches;
+    if (width < 740 || (coarse && Math.min(width, height) < 600)) return 'handset';
+    return width < 1024 ? 'tablet' : 'desktop';
+}
+
+function dailyUpdateLayoutKey(owner, tier, view) {
+    return ['agmetric.inventory.layout', owner, tier, view].map(encodeURIComponent).join(':');
+}
+
+/** @param {Window} viewport Current viewport. @param {string} owner Account identity. @param {string} view Inventory view. @param {string} choice Optional choice. @returns {object} Supported layout preference. */
+function dailyUpdateLayout(viewport, owner, view, choice) {
+    const tier = dailyUpdateDeviceTier(viewport);
+    if (tier === 'handset') return { tier, mode: 'card' };
+    const key = dailyUpdateLayoutKey(owner, tier, view);
+    let stored = dailyUpdateLayoutChoices.get(key);
+    try {
+        if (!stored && owner) stored = viewport.localStorage.getItem(key);
+        if (choice && owner) viewport.localStorage.setItem(key, choice);
+    } catch (error) {
+        if (!(error instanceof DOMException)) throw error;
+    }
+    if (choice) dailyUpdateLayoutChoices.set(key, choice);
+    const requested = choice || stored;
+    const mode = ['grid', 'card'].includes(requested) ? requested : (tier === 'desktop' ? 'grid' : 'card');
+    return { tier, mode };
+}
+
 /**
  * @param {string} viewId Visible view identifier.
  * @param {number} sequence Navigation transition sequence.

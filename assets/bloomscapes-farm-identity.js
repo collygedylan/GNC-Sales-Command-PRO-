@@ -1,4 +1,3 @@
-
 /** @param {object} row Farm-bound record. @param {string} [fallback] Default farm. @returns {string} Canonical farm code. */
 function bloomscapesRowFarm(row,fallback='10') {
     const raw = row?.farm_code || row?.FARM_CODE || row?.warehouse_id || row?.WAREHOUSE_ID || row?.WAREHOUSEI || row?.warehousei || row?.WAREHOUSEID || row?.warehouseid || fallback;
@@ -145,4 +144,95 @@ function projectOptimisticAssignedItemOwner(row, fields, assignee) {
     if (isManagerEvalZoneAssignment(row)) return;
     fields.slice(4, 8).forEach(field => { row[field] = assignee; });
     row.assignment_reason = assignee ? 'itemcode_default' : 'unassigned';
+}
+
+/**
+ * @param {unknown} locationcode Field location or block alias.
+ * @param {'water'|'sign'|'route'} format Accepted spelling and number range for the consumer.
+ * @returns {{block_alpha:string,block_number:number,block_code:string}|null} Canonical Park Hill block.
+ */
+function parseCanonicalBlockKey(locationcode,format = 'water') {
+    const value = String(locationcode ?? '').trim().toUpperCase();
+    if (format === 'water' && (value === 'PROP' || value === 'PROPAGATION')) {
+        return {block_alpha:'PROP',block_number:0,block_code:'PROP'};
+    }
+    const forward = /^(PROP|[A-L])([.-]?)(\d{1,4})(?:\.(\d{1,3}))?$/.exec(value);
+    const reverse = !forward && format !== 'sign' && /^(\d{1,4})(PROP|[A-L])$/.exec(value);
+    if (!forward && !reverse) return null;
+    const alpha = forward ? forward[1] : reverse[2];
+    const digits = forward ? forward[3] : reverse[1];
+    const number = Number(digits);
+    if (format === 'sign' && (forward[2] !== '.' || forward[4] && forward[4].length !== 3)) return null;
+    if (format === 'route' && (digits.length > 2 || alpha === 'PROP' || forward?.[2] === '-')) return null;
+    if (number > (format === 'water' ? 34 : 99)) return null;
+    const key = format === 'water' && alpha === 'PROP' && number === 0 ? 'PROP' : alpha+'.'+String(number).padStart(2,'0');
+    return {block_alpha:alpha,block_number:number,block_code:key};
+}
+
+/**
+ * @param {unknown} value Dock number, optionally prefixed with Dock.
+ * @param {boolean} physical Restrict input to the numbered Park Hill signs, 1 through 56.
+ * @returns {string} Unpadded positive dock digits or an empty string for an invalid dock.
+ */
+function normalizeDockKey(value,physical = false) {
+    const digits = String(value ?? '').trim().replace(/^dock\s*/i,'');
+    const code = (physical ? digits : digits.replace(/\.0+$/,'')).replace(/^0+/,'');
+    if (!/^\d+$/.test(code) || physical && Number(code) > 56) return '';
+    return code;
+}
+
+/** @param {object} row Canonical active inventory row. @param {string} name Canonical property. @returns {unknown} Inventory value. */
+function blockWalkRowValue(row,name) {
+    return row?.[name] ?? row?.[name.toUpperCase()];
+}
+
+/** @param {object} row Canonical active inventory row. @returns {object|null} Exact physical block and sale-season identity. */
+function blockWalkIdentity(row) {
+    const value = key => blockWalkRowValue(row,key);
+    const location = parseCanonicalBlockKey(value('locationcode'));
+    const lot = /^(\d{2}|\d{4})\.([A-Z][0-9]{0,2})(?:\.|$)/i.exec(String(value('lotcode') || ''));
+    const alpha = String(value('blockalpha') || location?.block_alpha || '').trim().toUpperCase();
+    const number = String(value('blocknumber') ?? location?.block_number ?? '').trim().replace(/^0+(?=\d)/,'');
+    const uid = String(value('unique_id') || '');
+    if (!uid || !/^(?:[A-Z]{1,4}|[0-9]{1,2})$/.test(alpha) || !/^[0-9]{1,5}$/.test(number)) return null;
+    const saleYear = String(value('saleyear') || lot?.[1] || '').trim();
+    const explicitSeason = String(value('season') || '').trim().toUpperCase();
+    return {alpha,number,uid,
+        item:String(value('itemcode') || ''), owner:String(value('assignedto') || value('default_owner') || ''),
+        year:saleYear.length === 2 ? '20'+saleYear : saleYear,
+        season:/^[A-Z][0-9]{0,2}$/.test(explicitSeason) ? explicitSeason : lot?.[2].toUpperCase() || '',
+        location:String(value('locationcode') || ''),name:String(value('commonname') || value('itemcode') || '')};
+}
+
+/** @param {object} row Canonical active inventory row. @param {Array} percentages Sequential evaluated or approved splits. @returns {number[]} Clamped quantities from live Available. */
+function blockWalkSplitQuantities(row,percentages) {
+    const available = Number(blockWalkRowValue(row,'ptravailable'));
+    if (!Number.isFinite(available) || available < 0) throw Error('Live Available is required.');
+    if (percentages.some(percent=>!Number.isFinite(percent) || percent<0 || percent>100)
+        || percentages.reduce((total,percent)=>total+percent,0)>100) throw Error('Split percentages must total 100% or less.');
+    let remainder = Math.floor(available);
+    return percentages.map(percent => {
+        const quantity = Math.min(remainder,Math.round(available*percent/100));
+        remainder -= quantity;
+        return quantity;
+    });
+}
+
+const blockWalkFieldOptions = [
+    ['locationptn1','LOCATIONPTN1'],['desigloc','DesigLoc',['NORTH','SOUTH','EAST','WEST','CENTER','OUTSIDE']],
+    ['suspend','SUSPEND',['SUSPEND']],['suspendto','SUSPENDTO',false],['specialpuller','SPECIALPULLER',['ESP','SP']],
+    ['holdstopcode','HOLDSTOPCODE',['H','S']],['holdstopreason','HOLDSTOPREASON']
+];
+
+/** @param {object} row Canonical stock. @param {object} receipt Saved field values for that exact row. @returns {Array} Current visible fields. */
+function blockWalkEditableFields(row,receipt) {
+    return blockWalkFieldOptions.map(([key,label,choices])=>({
+        key,label,choices,value:(Object.hasOwn(receipt || {},key) ? receipt[key] : blockWalkRowValue(row,key)) ?? ''
+    }));
+}
+
+/** @param {FormData} form Current detail inputs. @param {Array} baseline Mounted field definitions. @returns {object} Changed values to save. */
+function blockWalkFieldChanges(form,baseline) {
+    return Object.fromEntries(baseline.filter(({key,choices,value})=>choices !== false && form.has(key) && form.get(key)!==String(value))
+        .map(({key})=>[key,form.get(key)==='' ? null : form.get(key)]));
 }

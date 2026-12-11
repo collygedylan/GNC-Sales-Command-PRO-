@@ -1,3 +1,34 @@
+const reportedOperationalFailures = new WeakSet();
+
+/** @param {object|string} operation Endpoint context. @param {unknown} error Rejection metadata. @returns {object} Sanitized endpoint context. */
+function watchdogOperationMetadata(operation, error) {
+    const safe = value => /^[a-z][a-z0-9_.:-]{0,159}$/i.test(String(value || '')) ? String(value) : '';
+    const detail = operation && typeof operation === 'object' ? operation : {};
+    const rpcName = safe(detail.rpcName || error?.rpcName);
+    const tableName = safe(detail.tableName || error?.tableName);
+    const action = safe(detail.action || error?.action || operation);
+    const parsedStatus = String(error?.message || error || '').match(/\bHTTP[\s=]+(\d{3})\b/i)?.[1];
+    const status = Number(detail.httpStatus || error?.status || parsedStatus || 0);
+    const errorCode = String(detail.errorCode || error?.code || '');
+    return { rpcName, tableName, action, errorCode: /^[A-Z0-9_]{1,64}$/.test(errorCode) ? errorCode : '',
+        httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0 };
+}
+
+
+/** @param {unknown} error Original rejection. @returns {boolean} Whether the sensor accepted it. */
+function wasWatchdogFailureReported(error) {
+    return !!error && typeof error === 'object' && reportedOperationalFailures.has(error);
+}
+
+/** @param {unknown} error Terminal rejection. @param {object} operation Bounded endpoint metadata. @returns {boolean} Whether already or newly recorded. */
+function reportTerminalWatchdogFailure(error, operation) {
+    if (wasWatchdogFailureReported(error)) return true;
+    const watchdog = globalThis.window?.GncRuntimeWatchdog;
+    if (!watchdog?.capture?.(error, operation)) return false;
+    if (error && typeof error === 'object') reportedOperationalFailures.add(error);
+    return true;
+}
+
 /**
  * @param {object} view
  * @param {HTMLDocument} doc
@@ -35,19 +66,6 @@ function inspectWatchdogQueueControls(toolbar, visible) {
         .filter(tab => tab.offsetWidth > 0 && visible(tab));
     if (!tabs.length) return 'EMPTY_TABS';
     return toolbar.clientWidth > 0 && tabs.some(tab => tab.offsetWidth >= toolbar.clientWidth * 0.90) ? 'WIDE_TAB' : '';
-}
-
-function watchdogOperationMetadata(operation, error) {
-    const safe = value => /^[a-z][a-z0-9_.:-]{0,159}$/i.test(String(value || '')) ? String(value) : '';
-    const detail = operation && typeof operation === 'object' ? operation : {};
-    const rpcName = safe(detail.rpcName || error?.rpcName);
-    const tableName = safe(detail.tableName || error?.tableName);
-    const action = safe(detail.action || error?.action || operation);
-    const parsedStatus = String(error?.message || error || '').match(/\bHTTP[\s=]+(\d{3})\b/i)?.[1];
-    const status = Number(detail.httpStatus || error?.status || parsedStatus || 0);
-    const errorCode = String(detail.errorCode || '');
-    return { rpcName, tableName, action, errorCode: /^[A-Z0-9_]{1,64}$/.test(errorCode) ? errorCode : '',
-        httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0 };
 }
 
 /**
@@ -88,6 +106,7 @@ function reportWatchdogField(deps, type, scope, code, driveCommand, operation) {
  */
 function captureWatchdogOperation(deps, error, operation) {
     const { document, state, isIgnorableRuntimeNoise, FIELD_CODES, reportField, record } = deps;
+    if (wasWatchdogFailureReported(error)) return true;
     if (error?.name === 'AbortError' || ['ABORT_ERR', 'REQUEST_ABORTED', 'FARM_PREPARATION_PAUSED'].includes(error?.code)) return false;
     const metadata = watchdogOperationMetadata(operation, error);
     if ((document.hidden || document.visibilityState === 'hidden') && !metadata.httpStatus) return false;
@@ -98,9 +117,10 @@ function captureWatchdogOperation(deps, error, operation) {
         if (metadata.action === 'docks_suspend_sync_guard' || /^gnc_pull_(board|command)$/.test(metadata.rpcName)) metadata.errorCode = code;
         return reportField('RPC_FAILURE', 'rpc', FIELD_CODES.has(code) ? code : 'ERROR', '', metadata);
     }
-    record('OPERATIONAL_FAILURE', { severity: 'high', error_message: owner + ' failed (' + code + ') HTTP=' + metadata.httpStatus,
+    const endpoint = typeof operation === 'object' && (metadata.rpcName || metadata.tableName || metadata.action)
+        ? ' rpcName=' + metadata.rpcName + ' tableName=' + metadata.tableName + ' action=' + metadata.action : '';
+    return !!record('OPERATIONAL_FAILURE', { severity: 'high', error_message: owner + ' failed (' + code + ') HTTP=' + metadata.httpStatus + endpoint,
         suspected_functions: [owner] });
-    return true;
 }
 
 /**
@@ -127,7 +147,7 @@ function isSupabaseAccessFailure(response) {
 
 /** @param {Request|string} url Endpoint. @param {RequestInit} options Request metadata. @param {Response} response HTTP response. @param {boolean} operational Whether the endpoint belongs to the app. @returns {Response} Original response. */
 function reportSupabaseAccessFailure(url, options, response, operational) {
-    if (!operational || !isSupabaseAccessFailure(response)) return response;
+    if (!operational || options?.recoverableRpcAttempt || !isSupabaseAccessFailure(response)) return response;
     const operation = describeWatchdogRequest(url, options);
     const endpoint = operation.rpcName || operation.tableName || operation.action;
     if (!endpoint || /watchdog/i.test(endpoint)) return response;
@@ -173,6 +193,7 @@ function watchdogFailureScope(value, kind, view, scopes) {
  */
 function observeWatchdogError(deps, title, message, shown, kind, driveCommand) {
     const { document, isIgnorableRuntimeNoise, FIELD_SCOPES, view, reportField } = deps;
+    if (wasWatchdogFailureReported(message)) return true;
     const metadata = watchdogOperationMetadata(title, message);
     const label = metadata.rpcName || metadata.tableName || metadata.action || String(title || '');
     const value = (label.slice(0,160) + ' ' + String(message?.message || message || '').slice(0,900)).trim();

@@ -2,7 +2,7 @@
  * @param {object} fields Display values and prepared card sections.
  * @returns {string} Shared compact order card markup.
  */
-function renderBloomscapesOrderCardLayout({name, size, identity, photo, badges, strip, metrics, actions, details = ''}) {
+function renderBloomscapesOrderCardLayout({name, size, identity, photo, badges, strip, route, metrics, actions, details = ''}) {
     const title = normalizeEscapedDisplayText(String(name || 'Unknown'));
     return `<div class="app-drive-card-grid app-drive-card-grid--no-actions flex-grow">
         <div class="app-drive-card-photo">${photo}</div>
@@ -12,7 +12,7 @@ function renderBloomscapesOrderCardLayout({name, size, identity, photo, badges, 
                 <div class="app-drive-card-itemcode">${escapeHtml(identity.join(' · '))}</div>
                 ${badges}
             </div>
-            <div class="app-suspend-tag-order-strip" data-compact-order-strip>${escapeHtml(strip)}</div>
+            <div class="app-suspend-tag-order-strip" data-compact-order-strip>${escapeHtml(strip || '')}${route ? `<div class="pull-card-route">${escapeHtml(route)}</div>` : ''}</div>
             <div class="app-drive-card-quantity-band">${metrics}</div>
             ${actions ? `<div class="bloomscapes-order-card-actions">${actions}</div>` : ''}
             ${details}

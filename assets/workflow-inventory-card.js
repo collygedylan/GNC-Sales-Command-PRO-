@@ -153,7 +153,6 @@ function renderDriveInventoryCardMarkup(context) {
 /** @param {object} context @returns {string} */
 function renderDriveInventoryCard(context) {
     if (context.frozenSnapshot) return context.renderFrozen(context.frozenSnapshot, 'drive');
-    if (context.sourceView==='drive') context={...context,inventoryEditActionHtml:(context.inventoryEditActionHtml || '')+(globalThis.GncTaList?.card(context.item) || '')};
     return renderDriveInventoryCardMarkup({ ...context, ...createDriveInventoryCardModel(context) });
 }
 /** @param {object} context @returns {string} */

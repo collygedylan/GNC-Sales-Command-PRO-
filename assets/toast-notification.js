@@ -23,6 +23,7 @@ function clearToastContent(token = toastToken) {
     toastClearTimer = null;
 }
 
+/** @param {string} reason Close reason. @returns {boolean} Whether a toast was dismissed. */
 function dismissToast(reason = 'dismiss') {
     const toast = document.getElementById('toast-notification');
     if (!toast || !toast.classList.contains('show')) return false;
@@ -103,6 +104,23 @@ function normalizeToastTitle(value) {
     return title === 'Requests saved' ? '✓ Request Created' : title;
 }
 
+function observeRenderedToast(toast, title, message, isError, options) {
+    const observed = isError && !options.requestInputGuidance
+        && window.GncRuntimeWatchdog?.observeError?.(title,message,true,'UI_ERROR_BANNER_SHOWN',options.driveCommand);
+    toast.toggleAttribute('data-watchdog-observed',!!observed);
+}
+
+function renderToastContents(toast, title, message) {
+    toast.innerHTML = `
+        <div class="toast-content">
+            <div class="toast-title">${escapeToastHtml(title)}</div>
+            ${message ? `<div class="toast-message">${escapeToastHtml(message)}</div>` : ''}
+        </div>
+        <button type="button" class="toast-dismiss" data-toast-dismiss aria-label="Dismiss notification"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+    `;
+}
+
+/** @param {string} title Toast label. @param {string|Error} message Body or terminal error. @param {boolean} isAlert Error state. @param {object} options Display options. @returns {boolean|undefined} Whether displayed. */
 function showToast(title, message = '', isAlert = false, options = {}) {
     if (window.__gncOpsPilot && typeof window.__gncOpsPilot.observeToast === 'function') {
         window.__gncOpsPilot.observeToast(title, message, isAlert);
@@ -111,10 +129,9 @@ function showToast(title, message = '', isAlert = false, options = {}) {
     if (!toast) return;
 
     const toastTitle = normalizeToastTitle(title);
-    const toastMessage = String(message ?? '').trim();
+    const toastMessage = String(message?.message ?? message ?? '').trim();
     const errorPattern = /(error|failed|fail|timeout|missing|required|invalid|not found|unable|denied|blocked|network|dropped|try again)/i;
     const isErrorToast = isAlert === true || errorPattern.test(toastTitle);
-    if (isErrorToast && !options.requestInputGuidance) window.GncRuntimeWatchdog?.observeError?.(toastTitle,toastMessage,true,'UI_ERROR_BANNER_SHOWN',options.driveCommand);
     const fingerprint = String(options.fingerprint || `${isErrorToast ? 'error' : 'notice'}|${toastTitle}|${toastMessage}`)
         .trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 420);
     const now = Date.now();
@@ -137,17 +154,12 @@ function showToast(title, message = '', isAlert = false, options = {}) {
     toast.classList.remove('toast-dismissing', 'toast-dragging');
     toast.style.setProperty('--toast-drag-y', '0px');
     toast.dataset.kind = options.requestInputGuidance ? 'input-guidance' : isErrorToast ? 'error' : 'success';
+    observeRenderedToast(toast,toastTitle,message,isErrorToast,options);
     toast.dataset.driveCommand = /^drive-[a-z0-9_-]{8,175}$/i.test(options.driveCommand || '') ? options.driveCommand : '';
     toast.setAttribute('role', isErrorToast ? 'alert' : 'status');
     toast.setAttribute('aria-live', isErrorToast ? 'assertive' : 'polite');
     toast.removeAttribute('data-dismiss-reason');
-    toast.innerHTML = `
-        <div class="toast-content">
-            <div class="toast-title">${escapeToastHtml(toastTitle || (isErrorToast ? 'Error' : 'Notice'))}</div>
-            ${toastMessage && !quickAction ? `<div class="toast-message">${escapeToastHtml(toastMessage)}</div>` : ''}
-        </div>
-        <button type="button" class="toast-dismiss" data-toast-dismiss aria-label="Dismiss notification"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
-    `;
+    renderToastContents(toast,toastTitle || (isErrorToast ? 'Error' : 'Notice'),quickAction ? '' : toastMessage);
     toast.classList.add('show');
 
     toastHideTimer = setTimeout(() => expireToast(toast, token), duration);

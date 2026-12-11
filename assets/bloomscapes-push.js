@@ -2,6 +2,14 @@ function radioEnrollmentInactive(signal) {
     return signal?.aborted || document.visibilityState === 'hidden';
 }
 
+function radioPushRegistrationPayload(subscription, farm) {
+    const {endpoint,keys} = subscription.toJSON();
+    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+        throw Object.assign(new Error('Browser push subscription is missing registration fields.'), {code:'PUSH_SUBSCRIPTION_INCOMPLETE'});
+    }
+    return {p_endpoint:endpoint,p_p256dh:keys.p256dh,p_auth:keys.auth,p_farm_code:farm,p_user_agent:navigator.userAgent};
+}
+
 /** @param {object} options Gesture and cancellation options. @returns {Promise<boolean>} Confirmed registration. */
 async function registerCurrentBloomscapesRadioDevice(options={}) {
     const {signal}=options;
@@ -31,10 +39,7 @@ async function registerCurrentBloomscapesRadioDevice(options={}) {
     if (!subscription || radioEnrollmentInactive(signal)) return false;
     await requireBloomscapesOwner(owner);
     if (radioEnrollmentInactive(signal) || farm!==getBloomscapesFarm() || bloomscapesCommAccess('walkie')!==true) return false;
-    const data=subscription.toJSON();
-    const saved=await bloomscapesRadioRpc(client,'gnc_register_walkie_push',{
-        p_endpoint:data.endpoint,p_p256dh:data.keys.p256dh,p_auth:data.keys.auth,
-        p_farm_code:farm,p_user_agent:navigator.userAgent});
+    const saved=await bloomscapesRadioRpc(client,'gnc_register_walkie_push',radioPushRegistrationPayload(subscription,farm));
     if (saved!==true) throw Error('Radio notification registration was not confirmed.');
     return true;
 }

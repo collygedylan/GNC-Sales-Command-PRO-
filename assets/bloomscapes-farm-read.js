@@ -85,6 +85,23 @@ async function readSuspendItemBatch(codes,farm) {
     return {rows,evidence,hasLocalMaster};
 }
 
+const blockWalkCommands = Object.freeze({
+    status:'prod_list_block_walk_status_v1', read:'prod_read_block_walk_v1', save:'prod_save_block_walk_v1',
+    review:'prod_review_block_walk_v1', finish:'prod_finish_block_walk_v1'
+});
+
+/** @param {string} action Allowed Block Walk operation. @param {object} block Physical block identity. @param {object} fields Command-specific data. @returns {Promise<object>} Current durable scope receipt. */
+async function runBlockWalkCommand(action,block,fields = {}) {
+    const rpc = blockWalkCommands[action];
+    if (!rpc) throw Error('Unknown Block Walk operation.');
+    const {client,owner} = await requireBloomscapesSession();
+    const params = action==='status' ? {p_farm:'10-PH'} : {p_farm:'10-PH',p_alpha:block.alpha,p_number:block.number,...fields};
+    const result = bloomscapesData(await client.rpc(rpc,params));
+    await requireBloomscapesOwner(owner);
+    if (!result || typeof result !== 'object') throw Error('Block Walk receipt is unavailable.');
+    return result;
+}
+
 /** @returns {boolean} Whether the effective production account requires the Sales Rep inventory projection. */
 function useProductionSalesRepInventoryFields() {
     if (typeof window === 'undefined' || !window.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return false;

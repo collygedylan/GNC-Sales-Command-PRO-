@@ -60,9 +60,73 @@ async function readNativeSdkAccessToken() {
     return readCachedNativeAuthSession()?.access_token || null;
 }
 
-let pendingEmployeeSetup = null;
+function createSessionSingleFlight() {
+    let pending;
+    return (owner, run) => {
+        if (pending?.owner === owner) return pending.promise;
+        const entry = {owner, promise:null};
+        entry.promise = Promise.resolve().then(run).finally(() => {
+            if (pending === entry) pending = undefined;
+        });
+        pending = entry;
+        return entry.promise;
+    };
+}
 
-/** @param {string} username Normalized account. @param {string} password Entered credential. @returns {boolean} Whether the setup form opened. */
+const runNativeBridgeFlight = createSessionSingleFlight();
+function getNativeSessionBridgeRequestOwner() {
+    const id = String(nativeAuthSessionUserId || '').trim();
+    if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
+        || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at) return '';
+    return JSON.stringify([id,nativeAuthProfile.username,nativeAuthProfile.role,nativeAuthProfile.division]);
+}
+
+function persistNativeBridgeReceipt(payload, subject) {
+    const session = payload?.session;
+    if (payload?.ok !== true || !session?.token) return null;
+    persistAppSessionRecord({
+        token: session.token,
+        displayProfileId: subject,
+        expiresAt: Number(session.expiresAt || 0),
+        username: String(firstNonEmptyValue(session.username, nativeAuthProfile?.username, currentUser) || '').trim(),
+        displayName: String(firstNonEmptyValue(session.displayName, nativeAuthProfile?.display_name, currentUserDisplay, currentUser) || '').trim(),
+        role: String(firstNonEmptyValue(session.role, nativeAuthProfile?.role, currentRole) || '').trim(),
+        mustChangePassword: session.mustChangePassword === true
+    });
+    return {ok:true, token:session.token, source:'native-bridge', homeSyncMetadata:payload.homeSyncMetadata || null};
+}
+async function ensureNativeAppSessionBridge(force = false, waitForReceipt = false) {
+    const owner = getNativeSessionBridgeRequestOwner();
+    if (!NATIVE_AUTH_ENABLED || !owner) return null;
+    const epoch = nativeAuthRecoveryEpoch;
+    const subject = nativeAuthSessionUserId;
+    const current = () => epoch === nativeAuthRecoveryEpoch && owner === getNativeSessionBridgeRequestOwner();
+    if (!force) {
+        const token = getCurrentAppSessionToken();
+        const record = readPersistedAppSessionRecord();
+        const username = String(nativeAuthProfile.username || currentUser || '').trim().toLowerCase();
+        if (token && username && String(record?.username || '').trim().toLowerCase() === username) {
+            persistAppSessionRecord({...record, displayProfileId:subject});
+            return {ok:true, token, source:'cached-bridge'};
+        }
+    }
+    const receipt = runNativeBridgeFlight(JSON.stringify([epoch, owner]), async () => {
+        if (!current()) return null;
+        const payload = await postAppFunctionJson(APP_API_FUNCTION_URL, {action:'native_session_bridge'},
+            {includeSession:false, timeoutMs:15000, label:'Native session bridge'});
+        return current() ? persistNativeBridgeReceipt(payload, subject) : null;
+    });
+    return waitForReceipt ? receipt : (globalThis.withBootDeadline?.(receipt) ?? receipt);
+}
+async function recoverRejectedNativeAuthorization(rejected, current, readHeaders = getNativeAuthRequestHeaders,
+    readPassive = getPassiveNativeAuthRequestHeaders) {
+    if (!current()) return null;
+    const passive = readPassive();
+    const fresh = passive?.Authorization && passive.Authorization !== rejected ? passive : await readHeaders(true);
+    return current() && fresh?.Authorization && fresh.Authorization !== rejected ? fresh : null;
+}
+
+let pendingEmployeeSetup = null;
 function beginEmployeeSetup(username, password) {
     if (typeof getApplicationDisplayName !== 'function' || getApplicationDisplayName() !== 'AgMetric') return false;
     const code = password.toUpperCase().replace(/[\s-]/g,'');
@@ -84,8 +148,6 @@ function leaveEmployeeSetup(message) {
     resetLoginUiState(true);
     showToast('Setup code',message,true);
 }
-
-/** @param {object} setup Pending username and private code. @returns {Promise<void>} Verified native login or retry state. */
 async function submitEmployeeSetup(setup) {
     const password = document.getElementById('new-password').value;
     const confirm = document.getElementById('confirm-password').value;
@@ -118,8 +180,6 @@ async function submitEmployeeSetup(setup) {
         if (pendingEmployeeSetup === setup) showToast('Setup incomplete','Retry with the same password, or sign in with it if setup already finished.',true);
     }
 }
-
-/** @param {string} value Entered credential. @returns {boolean} Whether it has the reserved setup format. */
 function isForcedSetupCredential(value) {
     const normalized = value.toUpperCase().replace(/\s/g,'');
     return /^(?:GREENLEAF25|1234|12345|WELCOME|PASSWORD)$/.test(normalized) ||
@@ -156,8 +216,6 @@ function clearForeignLoginCredentials(user) {
     const prior = localStorage.getItem('gnc_user_v3');
     if (prior && isForeign(prior)) clearPersistedLoginSession();
 }
-
-/** @param {Event} event Save gesture. @returns {false} Keeps submission in the current view. */
 function triggerPasswordChangeFromUI(event) {
     event?.preventDefault();
     event?.stopPropagation();
@@ -172,8 +230,6 @@ function setFirstLoginSavePending(pending) {
     button.disabled = pending;
     button.setAttribute('aria-busy', String(pending));
 }
-
-/** @param {Event} event Sign-in gesture. @returns {false} Keeps submission in the current view. */
 function triggerLoginFromUI(event) {
     if (!event?.isTrusted || !event.target?.closest?.('#login-button') || currentUser) return false;
     if (event) {
@@ -184,8 +240,6 @@ function triggerLoginFromUI(event) {
     blurActiveField();
     return runUiActionOnce(() => handleLogin(false));
 }
-
-/** @param {boolean} isBiometricLogin Whether the passkey owner initiated sign-in. @returns {Promise<void|false>} Credential validation and shell handoff. */
 async function handleLogin(isBiometricLogin=false) {
     if (currentUser) return false;
     const rawUser=document.getElementById('username-input').value.trim();
@@ -258,8 +312,6 @@ function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricL
         loginPushPermissionPromise.catch(() => false);
     }
 }
-
-/** @returns {Promise<void>} Settles when the signed-in account completes its change or can retry. */
 async function submitNewPassword() {
     if (passwordSaveInFlight || (!currentUser && !pendingEmployeeSetup)) return;
     setFirstLoginSavePending(true);

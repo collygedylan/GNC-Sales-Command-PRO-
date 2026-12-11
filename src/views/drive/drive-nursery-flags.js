@@ -44,10 +44,11 @@ async function runDriveFlagCommands(scope, state, rows, submit) {
 
 /** Keep one scoped flag snapshot for both Drive and Que; write only service-confirmed receipts. @param {object} scope Account- and farm-bound operations. @returns {*} Result of createDriveNurseryFlagController. */
 export function createDriveNurseryFlagController(scope) {
-    const state = {records:new Map(), pending:new Set(), listeners:new Set(), ready:false, reading:null};
+    const state = {records:new Map(), pending:new Set(), listeners:new Set(), taDrafts:new Map(), ready:false, reading:null};
     return {
         read(rowId) { scope.assertCurrent(); return state.records.get(rowId); },
         busy(rowId) { return !!state.reading || state.pending.has(rowId); },
+        taDrafts() { scope.assertCurrent(); return state.taDrafts; },
         get ready() { return state.ready; },
         refresh(signal) {
             scope.assertCurrent(signal);

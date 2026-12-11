@@ -178,3 +178,376 @@ function bloomscapesWorkBrowseParts(row,mode) {
     const number=base.startsWith(alpha+'.') ? base.slice(alpha.length+1) : base;
     return [alpha,number,identity.location];
 }
+
+function blockWalkInput({key,label,choices,value}) {
+    const escaped = escapeHtml(String(value));
+    if (choices === false) return `<label>${label}<input name="${key}" aria-label="${label}" readonly value="${escaped}"></label>`;
+    if (!choices) return `<label>${label}<input name="${key}" aria-label="${label}" value="${escaped}" maxlength="500"></label>`;
+    const options = ['',...choices].map(choice=>`<option value="${choice}" ${choice===value?'selected':''}>${choice||'—'}</option>`);
+    return `<label>${label}<select name="${key}" aria-label="${label}">${options.join('')}</select></label>`;
+}
+function blockWalkEvidenceInput(label,key,row,inputmode = '') {
+    const value = escapeHtml(String(blockWalkRowValue(row,key) || ''));
+    return `<label>${label}<input name="${key}" value="${value}" inputmode="${inputmode}"></label>`;
+}
+function blockWalkRowSplits(prior,identity) {
+    return (prior.length ? prior : [{target_season:identity.season,target_salesyear:identity.year,eval_pct:0}])
+        .map(split=>`<div data-bw-split><label>SEASON<input name="target_season" value="${escapeHtml(split.target_season)}" maxlength="3" required></label>
+            <label>SALESYEAR<input name="target_salesyear" inputmode="numeric" value="${escapeHtml(String(split.target_salesyear))}" required></label>
+            <label>Eval %<input name="eval_pct" type="number" min="0" max="100" step="0.01" value="${split.eval_pct}" required></label>
+            <output aria-label="Reclass quantity"></output></div>`).join('');
+}
+function blockWalkDetailMarkup(row,identity,fields,receipt,splits) {
+    return `<form method="dialog"><header><strong>${escapeHtml(identity.name)} · ${escapeHtml(identity.location)}</strong>
+        <span class="bw-badge">EVAL</span><button type="button" data-bw-close aria-label="Close">×</button></header>
+        ${buildInventoryQuantityChipsHtml(row,{layout:'row',compact:true,locationMetricItem:row,sourceView:'drive',preserveUnknown:true})}
+        <fieldset ${receipt.locked?'disabled':''}>
+        <div class="bw-field-grid">${blockWalkEvidenceInput('SPEC','spec',row,'decimal')}
+        ${blockWalkEvidenceInput('CALIPER','caliper',row,'decimal')}${blockWalkEvidenceInput('LOC MATCH %','match',row,'decimal')}
+        ${blockWalkEvidenceInput('AV NOTE','av_note',row)}${blockWalkEvidenceInput('COMMENTS','locationnote',row)}
+        ${fields.map(blockWalkInput).join('')}</div>
+        <label>Photos<input type="file" accept="image/*" multiple data-bw-photo></label>
+        <output data-bw-photo-result aria-live="polite"></output>
+        <div data-bw-splits>${blockWalkRowSplits(splits,identity)}</div>
+        <button type="button" data-bw-add-split>Add split</button><button type="submit">Save evaluation</button>
+        </fieldset><output data-bw-result aria-live="polite"></output></form>`;
+}
+function readBlockWalkSplits(form) {
+    return [...form.querySelectorAll('[data-bw-split]')].map(split=>({
+        target_season:split.querySelector('[name=target_season]').value.trim().toUpperCase(),
+        target_salesyear:Number(split.querySelector('[name=target_salesyear]').value),
+        eval_pct:Number(split.querySelector('[name=eval_pct]').value)
+    }));
+}
+function paintBlockWalkQuantities(form,row) {
+    const slots = [...form.querySelectorAll('[data-bw-splits] output')];
+    try {
+        const quantities = blockWalkSplitQuantities(row,readBlockWalkSplits(form).map(split=>split.eval_pct));
+        slots.forEach((slot,index)=>{ slot.value = String(quantities[index]); });
+    } catch (error) {
+        slots.forEach(slot=>{ slot.value = '—'; });
+        form.querySelector('[data-bw-result]').value = error.message;
+    }
+}
+function blockWalkEvidenceChanges(form,row) {
+    const data = new FormData(form);
+    return Object.fromEntries(['spec','caliper','match','av_note','locationnote']
+        .filter(key=>data.get(key)!==String(blockWalkRowValue(row,key) ?? ''))
+        .map(key=>[key,data.get(key)]));
+}
+async function saveBlockWalkDetail(form,context) {
+    const {row,identity,fields,receipt,settled,splits} = context;
+    const result = form.querySelector('[data-bw-result]');
+    const submit = form.querySelector('[type=submit]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+        const nextSplits = readBlockWalkSplits(form);
+        blockWalkSplitQuantities(row,nextSplits.map(split=>split.eval_pct));
+        const scopedFields = blockWalkFieldChanges(new FormData(form),fields);
+        const evidence = blockWalkEvidenceChanges(form,row);
+        const changedSplits = JSON.stringify(splits.map(({target_season,target_salesyear,eval_pct}) =>
+            ({target_season,target_salesyear,eval_pct})))!==JSON.stringify(nextSplits);
+        const next = await runBlockWalkCommand('save',identity,{p_row_id:identity.uid,p_fields:scopedFields,
+            p_splits:changedSplits ? nextSplits : null});
+        if (Object.keys(evidence).length) {
+            const published = await publishRowEvaluationToMasterAndNotes(row,evidence,{prefix:'lsn-',complete:false});
+            if (!published) throw Error('Block Walk fields saved. Retry the evaluation publication.');
+        }
+        form.closest('dialog').close();
+        settled(next || receipt);
+    } catch (error) { result.value = error.message; }
+    finally { submit.disabled = false; }
+}
+async function sendBlockWalkPhotos(input,row) {
+    const status = input.form.querySelector('[data-bw-photo-result]');
+    const files = [...input.files];
+    const queued = files.map(file=>queueDetailRowPhoto(row,'lsn-',file));
+    if (!queued.length) return;
+    status.value = 'Uploading…';
+    try {
+        await Promise.all(getDetailRowPhotoUploadPromises(row,'lsn-'));
+        status.value = queued.every(Boolean) && !hasUnsettledDetailRowPhotos(row,'lsn-') ? '✓ UPLOADED' : 'Photo upload pending';
+    } catch (error) { status.value = error.message; }
+}
+function bindBlockWalkDetail(dialog,context) {
+    const {row,identity} = context;
+    const form = dialog.querySelector('form');
+    dialog.querySelector('[data-bw-close]').addEventListener('click',()=>dialog.close());
+    form.addEventListener('submit',event=>{ event.preventDefault(); void saveBlockWalkDetail(form,context); });
+    form.addEventListener('input',event=>{ if (event.target.name==='eval_pct') paintBlockWalkQuantities(form,row); });
+    form.querySelector('[data-bw-add-split]').addEventListener('click',()=>{
+        const group = form.querySelector('[data-bw-splits]');
+        if (group.children.length===8) return;
+        group.insertAdjacentHTML('beforeend',blockWalkRowSplits([],identity));
+        paintBlockWalkQuantities(form,row);
+    });
+    form.querySelector('[data-bw-photo]').addEventListener('change',event=>void sendBlockWalkPhotos(event.target,row));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    paintBlockWalkQuantities(form,row);
+}
+
+/** @param {object} row Exact Drive stock row. @param {object} identity Row and block keys. @param {object} receipt Current authorized review state. @param {Function} settled On confirmed save. @returns {void} Opens the Block Walk detail. */
+function openBlockWalkDetail(row,identity,receipt,settled) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'block-walk-dialog';
+    dialog.setAttribute('aria-label','Block Walk Item Detail');
+    const overrides = receipt.overrides.find(entry=>entry.row_unique_id===identity.uid)?.fields;
+    const fields = blockWalkEditableFields(row,overrides);
+    const splits = receipt.splits.filter(entry=>entry.row_unique_id===identity.uid);
+    dialog.innerHTML = blockWalkDetailMarkup(row,identity,fields,receipt,splits);
+    bindBlockWalkDetail(dialog,{row,identity,fields,receipt,settled,splits});
+    document.body.append(dialog);
+    dialog.showModal();
+}
+
+/** @param {object} receipt Authorized split readback. @param {string} id Physical row identity. @param {Array} missing Unset finish gates. @returns {string} Executive review controls. */
+function blockWalkSplitReviewHtml(receipt,id,missing) {
+    if (!receipt.executive) return '';
+    const rowSplits = receipt.splits.filter(item=>item.row_unique_id===id);
+    return rowSplits.map(split=>`<fieldset data-bw-gate="review_decision" data-bw-split-id="${split.split_index}" data-bw-row-id="${escapeHtml(id)}"
+        ${!split.review_decision && missing.includes('review_decision')?'aria-invalid="true"':''} ${receipt.locked?'disabled':''}>
+        <legend>${escapeHtml(split.target_season)} · ${split.target_salesyear} · Eval ${split.eval_pct}%</legend>
+        <button type="button" data-bw-split-review="agree" aria-pressed="${split.review_decision==='agree'}">✓ Agree</button>
+        <label>Override % <input type="number" min="0" max="100" step=".01" value="${split.override_pct??''}" data-bw-override></label>
+        <button type="button" data-bw-split-review="override" aria-pressed="${split.review_decision==='override'}">✎ Override %</button></fieldset>`).join('');
+}
+
+const blockWalkExecutiveNames = new Set(['dylan_collyge','megan_kelly']);
+const blockWalkFilters = [['season','SEASON'],['year','SALESYEAR'],['alpha','BLOCKALPHA'],['number','BLOCKNUMBER'],['owner','EVAL USER']];
+const blockWalkPanels = new WeakMap();
+
+function blockWalkActorEligible() {
+    const actor = String(currentUser || '').toLowerCase();
+    return blockWalkExecutiveNames.has(actor) || ['eval','evaluator'].includes(getCurrentRoleAccessValue());
+}
+function blockWalkRows(owners) {
+    return bloomscapesWorkBrowserRows().filter(row=>bloomscapesRowFarm(row)==='10-PH' && row.present_in_drive!==false)
+        .map(row=>{
+            const identity = blockWalkIdentity(row);
+            if (identity && owners) identity.owner = resolveExactOwnerForRow(row,owners,'10-PH') || identity.owner;
+            return {row,identity};
+        }).filter(entry=>entry.identity);
+}
+function blockWalkFilterHtml(entries,[key,label],selected) {
+    const values = [...new Set(entries.map(({identity})=>identity[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    const options = values.map(value=>`<option value="${escapeHtml(value)}" ${selected===value?'selected':''}>${escapeHtml(value)}</option>`);
+    return `<label>${label}<select data-bw-filter="${key}"><option value="">All</option>${options.join('')}</select></label>`;
+}
+function blockWalkGroup(entries) {
+    const groups = new Map();
+    for (const entry of entries) {
+        const {alpha,number} = entry.identity;
+        const key = alpha+'.'+number;
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(entry);
+    }
+    return groups;
+}
+function blockWalkFlagsText(name) {
+    return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
+        review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
+}
+function blockWalkFlagMarkup(key,value,item,missing,locked) {
+    const choices = [true,false].map(option=>`<button type="button" data-bw-review="${key}" data-bw-item="${escapeHtml(item)}"
+        data-bw-value="${option}" aria-pressed="${value===option}" ${locked?'disabled':''}>${option?'Y':'N'}</button>`);
+    return `<fieldset data-bw-gate="${key}" ${value==null && missing.includes(key)?'aria-invalid="true"':''}><legend>${blockWalkFlagsText(key)}</legend>${choices.join('')}</fieldset>`;
+}
+function blockWalkReviewsHtml(receipt,entries,missing) {
+    if (!receipt.executive) return '';
+    const names = [...new Set(entries.map(entry=>entry.identity.item))];
+    const flags = names.map(item=>{
+        const recorded = receipt.flags?.find(flag=>flag.itemcode===item) || {};
+        return `<article class="bw-item-flags"><strong>${escapeHtml(item)}</strong>${
+            ['priority','regrade','shotgun_space'].map(key=>blockWalkFlagMarkup(key,recorded[key],item,missing,receipt.locked)).join('')}</article>`;
+    });
+    return blockWalkFlagMarkup('house_writing',receipt.house_writing,'',missing,receipt.locked)+flags.join('')+
+        '<button type="button" data-bw-finish '+(receipt.locked?'disabled':'')+'>Finish Block &amp; Send Reclass PDF</button>';
+}
+function blockWalkRowMarkup({row,identity},state) {
+    const {receipt,missing} = state;
+    return `<article><button type="button" data-bw-row="${escapeHtml(identity.uid)}"><strong>${escapeHtml(identity.name)}</strong>
+        <span>${escapeHtml([identity.location,identity.item,identity.year,identity.season].join(' · '))}</span>
+        <span>Available ${escapeHtml(String(blockWalkRowValue(row,'ptravailable')??'—'))}</span></button>
+        ${blockWalkSplitReviewHtml(receipt,identity.uid,missing)}</article>`;
+}
+function renderBlockWalkGroup(state) {
+    const block = state.entries.get(state.block);
+    const selected = state.allEntries.get(state.block);
+    const counts = block?.length ?? 0;
+    const body = state.panel.querySelector('[data-bw-result]');
+    if (!counts || !state.receipt) {
+        body.textContent = counts ? (state.status || 'Loading block evidence…') : 'Choose a block';
+        return;
+    }
+    const clear = state.receipt.locked ? '<strong>Finished · Locked</strong>' : '';
+    const items = block.slice(state.page*40,state.page*40+40).map(entry=>blockWalkRowMarkup(entry,state));
+    const flags = blockWalkReviewsHtml(state.receipt,selected,state.missing);
+    body.innerHTML = `<p role="status">${escapeHtml(state.status || state.missing.map(blockWalkFlagsText).join(' · '))} ${clear}</p>${flags}
+        <section class="bw-rows">${items.join('')}</section><nav aria-label="Block rows">
+        <button type="button" data-bw-page="-1" ${state.page===0?'disabled':''}>Previous</button>
+        <span>${state.page*40+1}–${Math.min(counts,(state.page+1)*40)} of ${counts}</span>
+        <button type="button" data-bw-page="1" ${(state.page+1)*40>=counts?'disabled':''}>Next</button></nav>`;
+}
+function renderBlockWalkFilters(state) {
+    const options = blockWalkFilters.map(filter=>blockWalkFilterHtml(state.rows,filter,state.filters[filter[0]]));
+    if (state.executive) options.push(`<label>Walk Status<select data-bw-filter="status"><option value="">All</option>
+        <option value="open" ${state.filters.status==='open'?'selected':''}>Open</option>
+        <option value="locked" ${state.filters.status==='locked'?'selected':''}>Finished</option></select></label>`);
+    const blocks = [...state.entries.keys()].filter(key=>!state.filters.status || (state.statusByBlock.get(key) || 'open')===state.filters.status);
+    blocks.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    options.push('<label>Block <select data-bw-block><option value="">Choose a block</option>'+
+        blocks.map(key=>`<option value="${key}" ${key===state.block?'selected':''}>${key}</option>`).join('')+'</select></label>');
+    state.panel.querySelector('[data-bw-filters]').innerHTML = options.join('');
+}
+function currentBlockWalkVisit(state,block) {
+    return state.panel.isConnected && !state.panel.hidden && state.block===block && state.owner===getSupabaseReadIdentityScope();
+}
+async function selectBlockWalkGroup(state,block) {
+    state.block = block;
+    state.page = 0;
+    state.receipt = null;
+    state.status = '';
+    state.missing = [];
+    renderBlockWalkGroup(state);
+    if (!state.entries.has(block)) return;
+    try {
+        const receipt = await runBlockWalkCommand('read',state.entries.get(block)[0].identity);
+        if (!currentBlockWalkVisit(state,block)) return;
+        state.receipt = receipt;
+        state.statusByBlock.set(block,receipt.locked?'locked':'open');
+    } catch (error) { state.status = error.message; }
+    if (currentBlockWalkVisit(state,block)) renderBlockWalkGroup(state);
+}
+function applyBlockWalkFilters(state) {
+    state.entries = blockWalkGroup(state.rows.filter(({identity})=>blockWalkFilters.every(([name])=>
+        !state.filters[name] || identity[name]===state.filters[name])));
+    if (state.filters.status) {
+        for (const key of state.entries.keys()) {
+            if ((state.statusByBlock.get(key) || 'open')!==state.filters.status) state.entries.delete(key);
+        }
+    }
+}
+function blockWalkChange(state,target) {
+    if (target.matches('[data-bw-block]')) return void selectBlockWalkGroup(state,target.value);
+    const key = target.dataset.bwFilter;
+    if (!key) return;
+    state.filters[key] = target.value;
+    applyBlockWalkFilters(state);
+    renderBlockWalkFilters(state);
+    if (!state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
+    else renderBlockWalkGroup(state);
+}
+function blockWalkReviewPayload(button) {
+    if (button.dataset.bwReview==='house_writing') return {house_writing:button.dataset.bwValue==='true'};
+    if (button.dataset.bwReview) return {itemcode:button.dataset.bwItem,flag:button.dataset.bwReview,value:button.dataset.bwValue==='true'};
+    const {bwSplitId,bwRowId} = button.closest('[data-bw-split-id]').dataset;
+    const percentage = button.parentElement.querySelector('[data-bw-override]').value;
+    if (button.dataset.bwSplitReview==='override' && !percentage) throw Error('Enter the override percentage.');
+    return {row_unique_id:bwRowId,split_index:Number(bwSplitId),review_decision:button.dataset.bwSplitReview,override_pct:percentage || null};
+}
+async function blockWalkExecutiveCommand(state,button) {
+    const {block} = state;
+    const identity = state.entries.get(block)?.[0]?.identity;
+    if (state.busy || !identity || !state.receipt?.executive || state.receipt.locked) return;
+    state.busy = true;
+    button.disabled = true;
+    try {
+        if (button.matches('[data-bw-finish]')) {
+            const result = await runBlockWalkCommand('finish',identity);
+            if (!currentBlockWalkVisit(state,block)) return;
+            state.missing = result.missing || [];
+            if (result.locked) {
+                state.receipt = {...state.receipt,locked:true};
+                state.status = 'Block locked. One Reclass PDF queued.';
+                state.statusByBlock.set(block,'locked');
+            }
+        } else {
+            const receipt = await runBlockWalkCommand('review',identity,{p_action:blockWalkReviewPayload(button)});
+            if (currentBlockWalkVisit(state,block)) state.receipt = receipt;
+        }
+    } catch (error) { state.status = error.message; }
+    finally { state.busy = false; }
+    if (currentBlockWalkVisit(state,block)) renderBlockWalkGroup(state);
+}
+function editBlockWalkRow(state,id) {
+    const block = state.block;
+    const item = state.entries.get(block)?.find(entry=>entry.identity.uid===id);
+    if (!item) return;
+    openBlockWalkDetail(resolveCanonicalInventoryRow(item.row) || item.row,item.identity,state.receipt,receipt=>{
+        if (!currentBlockWalkVisit(state,block)) return;
+        state.receipt = receipt;
+        renderBlockWalkGroup(state);
+    });
+}
+function blockWalkClick(state,target) {
+    const button = target.closest('button');
+    if (!button || !state.receipt) return;
+    if (button.dataset.bwPage) {
+        state.page += Number(button.dataset.bwPage);
+        renderBlockWalkGroup(state);
+        return;
+    }
+    if (button.dataset.bwRow) return editBlockWalkRow(state,button.dataset.bwRow);
+    if (button.matches('[data-bw-finish],[data-bw-review],[data-bw-split-review]')) void blockWalkExecutiveCommand(state,button);
+}
+async function readBlockWalkStatuses(state) {
+    try {
+        const statuses = await runBlockWalkCommand('status');
+        if (state.owner!==getSupabaseReadIdentityScope() || state.panel.hidden) return;
+        state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+number,locked?'locked':'open']));
+        renderBlockWalkFilters(state);
+    } catch (error) {
+        window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
+    }
+}
+async function hydrateBlockWalkOwners(state) {
+    try {
+        const receipt = await readEvalReportsScope('10-PH');
+        if (state.panel.hidden || state.owner!==getSupabaseReadIdentityScope()) return;
+        const owners = new Map(receipt.evaluators.flatMap(({username,row_ids})=>row_ids.map(uid=>[uid,username])));
+        state.rows = blockWalkRows(owners);
+        state.allEntries = blockWalkGroup(state.rows);
+        applyBlockWalkFilters(state);
+        renderBlockWalkFilters(state);
+    } catch (error) {
+        window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_owners'});
+    }
+}
+function toggleBlockWalkPanel(state,work,button) {
+    const active = state.panel.hidden;
+    state.panel.hidden = !active;
+    work.hidden = active;
+    button.setAttribute('aria-pressed',String(active));
+    if (!active) return;
+    state.rows = blockWalkRows();
+    state.entries = blockWalkGroup(state.rows);
+    state.allEntries = state.entries;
+    renderBlockWalkFilters(state);
+    void selectBlockWalkGroup(state,'');
+    if (state.executive) void readBlockWalkStatuses(state);
+    void hydrateBlockWalkOwners(state);
+}
+
+/** @param {HTMLElement} section Authorized Inventory workspace. @returns {void} Mounts Block Walks as an Inventory tab. */
+function mountBlockWalksTab(section) {
+    const work = section.querySelector('[data-work-browser]');
+    if (!usesScopedProductionSoc() || getBloomscapesFarm()!=='10-PH' || !blockWalkActorEligible() || !work || blockWalkPanels.has(section)) return;
+    const panel = document.createElement('section');
+    panel.id = 'view-block-walks';
+    panel.hidden = true;
+    panel.innerHTML = '<div data-bw-filters></div><div data-bw-result></div>';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.blockWalksTab = '';
+    button.setAttribute('aria-pressed','false');
+    button.textContent = 'Block Walks';
+    const state = {panel,owner:getSupabaseReadIdentityScope(),filters:{},statusByBlock:new Map(),
+        executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
+    blockWalkPanels.set(section,state);
+    section.querySelector('[data-main-browse-filters]').append(button);
+    section.append(panel);
+    button.addEventListener('click',()=>toggleBlockWalkPanel(state,work,button));
+    panel.addEventListener('change',event=>blockWalkChange(state,event.target));
+    panel.addEventListener('click',event=>blockWalkClick(state,event.target));
+}

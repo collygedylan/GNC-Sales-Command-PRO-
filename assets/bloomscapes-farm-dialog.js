@@ -53,7 +53,7 @@ function bindBloomscapesFarmDialog(state,select,resolve,initial,next) {
             || !getBloomscapesAllowedFarms().includes(farm)) return;
         const pending = selectBloomscapesFarm(farm);
         finish(initial ? farm : true);
-        void pending.catch(error=>showToast('Farm selection',error.message,true));
+        void pending.catch(error=>showToast('Farm selection',error,true));
     };
     bindBloomscapesFarmTouch(confirm,()=>choose(select ? select.value : next));
     appendBloomscapesFarmPills(state.dialog,choose);
@@ -115,7 +115,7 @@ async function syncBloomscapesFarmSelector() {
     } else {
         const farm = getBloomscapesFarm();
         if (!confirmBloomscapesFarmSession(farm)) return;
-        void selectBloomscapesFarm(farm).catch(error=>showToast('Farm selection',error.message,true));
+        void selectBloomscapesFarm(farm).catch(error=>showToast('Farm selection',error,true));
     }
     select.disabled = allowed.length <= 1;
     select.value = getBloomscapesFarm();

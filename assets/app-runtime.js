@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.140';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.141';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -780,7 +780,7 @@
             if (epoch !== nativeAuthRecoveryEpoch) return null;
             const profileId = nativeAuthProfile?.id || '';
             const task = (async () => {
-                let session = await getNativeAuthSession().catch(() => null);
+                let session = readCachedNativeAuthSession(true) || await getNativeAuthSession().catch(() => null);
                 if (epoch !== nativeAuthRecoveryEpoch) return null;
                 const subject = session?.user?.id;
                 if (!subject || (profileId && profileId !== subject) || (refresh && !session.refresh_token)) return null;
@@ -1248,52 +1248,6 @@
                 },
                 mustChangePassword: profile.must_change_password === true
             };
-        }
-
-        async function ensureNativeAppSessionBridge(force = false, waitForReceipt = false) {
-            if (!NATIVE_AUTH_ENABLED || !nativeAuthSessionActive || !nativeAuthProfile?.id) return null;
-            const bridgeEpoch = nativeAuthRecoveryEpoch;
-            const bridgeSubject = String(nativeAuthSessionUserId || nativeAuthProfile?.id || '').trim();
-            const stillOwnsBridge = () => bridgeEpoch === nativeAuthRecoveryEpoch
-                && nativeAuthSessionActive
-                && !!bridgeSubject
-                && (!nativeAuthSessionUserId || String(nativeAuthSessionUserId).trim() === bridgeSubject)
-                && (!nativeAuthProfile?.id || String(nativeAuthProfile.id).trim() === bridgeSubject);
-            if (!stillOwnsBridge()) return null;
-            if (!force) {
-                const existingToken = getCurrentAppSessionToken();
-                const existingRecord = readPersistedAppSessionRecord();
-                const expectedUsername = String(nativeAuthProfile?.username || currentUser || '').trim().toLowerCase();
-                const recordUsername = String(existingRecord?.username || '').trim().toLowerCase();
-                if (existingToken && expectedUsername && recordUsername === expectedUsername && stillOwnsBridge()) {
-                    persistAppSessionRecord({ ...existingRecord, displayProfileId: bridgeSubject });
-                    return { ok: true, token: existingToken, source: 'cached-bridge' };
-                }
-            }
-            const receipt = postAppFunctionJson(APP_API_FUNCTION_URL, {
-                action: 'native_session_bridge'
-            }, {
-                includeSession: false,
-                timeoutMs: 15000,
-                label: 'Native session bridge'
-            }).then(payload => {
-                // A logout or account switch may occur while the bridge request is
-                // in flight. Never let its old actor token repopulate session state.
-                // Token refresh for the same subject does not invalidate this owner.
-                if (!stillOwnsBridge()) return null;
-                if (!payload || payload.ok !== true || !payload.session || !payload.session.token) return null;
-                persistAppSessionRecord({
-                    token: payload.session.token,
-                    displayProfileId: bridgeSubject,
-                    expiresAt: Number(payload.session.expiresAt || 0),
-                    username: String(firstNonEmptyValue(payload.session.username, nativeAuthProfile && nativeAuthProfile.username, currentUser) || '').trim(),
-                    displayName: String(firstNonEmptyValue(payload.session.displayName, nativeAuthProfile && nativeAuthProfile.display_name, currentUserDisplay, currentUser) || '').trim(),
-                    role: String(firstNonEmptyValue(payload.session.role, nativeAuthProfile && nativeAuthProfile.role, currentRole) || '').trim(),
-                    mustChangePassword: payload.session.mustChangePassword === true
-                });
-                return { ok: true, token: payload.session.token, source: 'native-bridge', homeSyncMetadata: payload.homeSyncMetadata || null };
-            });
-            return waitForReceipt ? receipt : (globalThis.withBootDeadline?.(receipt) ?? receipt);
         }
 
         function syncPasskeyPilotUi(profile = nativeAuthProfile) {
@@ -21881,7 +21835,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.140';
+        const APP_VERSION = '3.1.141';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -53375,84 +53329,6 @@ function syncDriveReturnedSelectionToolbar() {
                 approvalMessage,
                 clearSelection: false
             });
-        }
-
-        async function promptAndSendNcrReleaseEmailFromSave(item = null, prefix = '', options = {}) {
-            const safeOptions = options || {};
-            const sourceItem = getNcrReleaseSourceItemForSave(item, prefix, safeOptions);
-            if (!shouldOfferNcrReleaseEmailForSave(item, prefix, { ...safeOptions, sourceItem })) return false;
-            const sourceSeasonCode = getNcrSeasonCode(sourceItem);
-            const approvalType = isNcrMoveUpSeasonCode(sourceSeasonCode)
-                ? 'move-up'
-                : getNcrApprovalTypeForItem(sourceItem, prefix === 'move-up' ? 'move-up' : '');
-            const allowShearList = shouldOfferShearListPromptForSave(item, prefix, { ...safeOptions, sourceItem });
-            const routeToManagerApproval = shouldRoutePostSaveApprovalToManagerQueue(prefix, safeOptions);
-            const promptResult = await openNcrEmailModal(sourceItem, approvalType, {
-                allowShearList,
-                directYesChoice: routeToManagerApproval ? 'email' : ''
-            });
-            const choice = getApprovalPromptChoice(promptResult, 'cancel');
-            const approvalMessage = getApprovalPromptMessage(promptResult);
-            if (choice === 'shear') {
-                return openShearListPromptForSavedRow(item, prefix, { ...safeOptions, sourceItem, forceShearListPrompt: true });
-            }
-            if (choice === 'done') {
-                try {
-                    await persistNcrCompletionRecord(buildNcrCompletionRecord(sourceItem, false));
-                    managerReviewInventoryDirty = true;
-                    moveUpInventoryDirty = true;
-                    markViewDirty('review');
-                    markViewDirty('move-up');
-                    markViewDirty('tasks');
-                    taskScopedQueueItemsCache.clear();
-                    taskHotStateCache.clear();
-                    taskResolvedStateCache = null;
-                } catch (error) {
-                    console.warn('Could not persist New Crop Release no-email decision', error);
-                }
-                return false;
-            }
-            if (choice !== 'email') return false;
-            prepareNcrReleaseEmailDraftFromSaveContext(item, prefix, sourceItem);
-            applyNcrApprovalMessageToDraft(sourceItem, approvalMessage);
-            let recommendationMeta = null;
-            const photoUrls = getNcrReleasePhotoUrlsFromSaveContext(item, prefix, sourceItem);
-            if (approvalType === 'move-up') {
-                return openMoveUpApprovalRowForm(sourceItem, {
-                    approvalMessage,
-                    photoUrls,
-                    allowMissingPhoto: true
-                });
-            }
-            if (approvalType === 'new-crop') {
-                if (routeToManagerApproval) {
-                    return openInventoryEditQuickActionApprovalRowForm(sourceItem, 'ncr', {
-                        approvalMessage,
-                        photoUrls,
-                        allowMissingPhoto: true,
-                        forceManagerApprovalQueue: true
-                    });
-                }
-                return openNcrApprovalRowForm(sourceItem, { approvalMessage, photoUrls });
-            }
-            try {
-                await submitNcrApprovalToDylan(sourceItem, approvalType, { photoUrls, approvalMessage, recommendationMeta });
-                clearNcrDraft(sourceItem);
-                managerReviewInventoryDirty = true;
-                moveUpInventoryDirty = true;
-                markViewDirty('review');
-                markViewDirty('move-up');
-                markViewDirty('tasks');
-                taskScopedQueueItemsCache.clear();
-                taskHotStateCache.clear();
-                taskResolvedStateCache = null;
-                showNcrApprovalSentToast(approvalType);
-                return true;
-            } catch (error) {
-                console.error('Auto New Crop Release approval failed', error);
-                showToast('Approval Failed', error && error.message ? error.message : 'Could not send the New Crop Release approval.', true);
-                return false;
-            }
         }
 
         function getRawHoldReleaseHoldCode(item = null) {

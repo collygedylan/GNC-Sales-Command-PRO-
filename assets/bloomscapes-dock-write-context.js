@@ -8,6 +8,10 @@ function hasBloomscapesDockWriteContext() {
 function requireCurrentDocksWriteProof(actionLabel = 'saving Docks changes') {
     if (hasBloomscapesDockWriteContext()) return true;
     const view = getCurrentVisibleViewId();
+    if (['production','shipping','pull-tags'].includes(view) && document.querySelector('[data-ph-pull-work]')) {
+        showToast('Dock changes','Confirm the active Dock account and farm before saving.',true);
+        return false;
+    }
     if (!canUseProductionLiveSync() || (view !== 'docks' && !(view === 'detail' && activeDetailSourceView === 'docks'))) return true;
     return requireCurrentProductionLiveSyncProof(actionLabel);
 }

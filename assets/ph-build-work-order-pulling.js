@@ -16,7 +16,7 @@ function phWorkVisibleRows(state) {
     return rows.filter(row => (!state.priority || phPullDockLabel(row.dock_status) === state.priority)
         && matchesBloomscapesModuleSearch(state.search.value,
         [row.common_name,row.container_size,row.itemcode,row.locationcode,row.lotcode,row.dock,row.stopnumber]))
-        .sort((a,b) => Number(phPullDockLabel(b.dock_status) === 'Live Driver')-Number(phPullDockLabel(a.dock_status) === 'Live Driver'));
+        .sort(comparePullTagLocations);
 }
 
 function phWorkScopeIsCurrent(state) {

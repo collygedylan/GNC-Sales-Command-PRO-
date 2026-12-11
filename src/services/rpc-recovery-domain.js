@@ -1,31 +1,11 @@
-import {operationalRpcIsReplaySafe, runOperationalRpcRetry, waitForOperationalPrerequisite} from './operational-rpc-retry.js';
-export {operationalRpcIsReplaySafe} from './operational-rpc-retry.js';
+import {operationalRpcIsRead, retryOperationalRpc, terminalRpcResponseError, waitForOperationalPrerequisite} from './operational-rpc-retry.js';
+import {dispatchRpcWithRecovery} from './rpc-dispatch-recovery.js';
+import {recoverRejectedNativeAuthorization} from '../core/rpc-session-resilience.js';
+import {reportTerminalWatchdogFailure} from './watchdog-failure-correlation.js';
+export {isOperationalTransientError,isRecoverableOperationalRead,isRecoverableRequestRead,operationalRpcIsReplaySafe,retryOperationalRpc,waitForOperationalRetry} from './operational-rpc-retry.js';
+export {dispatchRpcWithRecovery} from './rpc-dispatch-recovery.js';
 
-export function isOperationalTransientError(error) {
-    const code = String(error?.code || error?.sqlState || '').toUpperCase();
-    const message = String(error?.message || '');
-    if (/STALE|CONFLICT|FORBIDDEN|UNAUTHORIZED|ABORTED/.test(code + ' ' + message)) return false;
-    return ['55P03','LOCK_TIMEOUT','57014','40001','40P01','TRANSPORT_TIMEOUT'].includes(code)
-        || [500,502,503,504,546].includes(Number(error?.status))
-        || /lock timeout|lock_not_available|failed to fetch|network|timed out/i.test(message);
-}
-
-export async function waitForOperationalRetry(delay, signal) {
-    if (signal?.aborted) throw Object.assign(new Error('RPC retry cancelled.'), {code:'REQUEST_ABORTED'});
-    await new Promise((resolve, reject) => {
-        const cancel = () => {
-            clearTimeout(timer);
-            reject(Object.assign(new Error('RPC retry cancelled.'), {code:'REQUEST_ABORTED'}));
-        };
-        const timer = setTimeout(() => {signal?.removeEventListener('abort',cancel);resolve();},delay);
-        signal?.addEventListener('abort',cancel,{once:true});
-    });
-}
-
-export async function retryOperationalRpc(send, {safe, current, signal, wait = waitForOperationalRetry, random = Math.random}) {
-    return runOperationalRpcRetry(send, {safe,current,signal,wait,random,isTransient:isOperationalTransientError});
-}
-
+/** @param {string} url Request URL. @param {object} options Transport options. @param {Function} send Dispatch. @param {Function} consumeResponse Response reader. @returns {Promise<Response>} Final response. */
 export function recoverDirectOperationalRead(url, options, send, consumeResponse) {
     const target = String(url?.url || url);
     if (consumeResponse || !target.startsWith(SUPABASE_URL + '/rest/v1/')
@@ -35,23 +15,13 @@ export function recoverDirectOperationalRead(url, options, send, consumeResponse
     return retryOperationalRpc(send, {safe:true, current, signal:options.signal});
 }
 
-export function isRecoverableOperationalRead(body = {}) {
-    return ['dataset_read','inventory_read','manual_sync_status'].includes(body.action)
-        || body.action === 'request_work' && body.operation === 'capabilities';
-}
-
-export function isRecoverableRequestRead(url, options = {}) {
-    if (/^(GET|HEAD)$/i.test(options.method || 'GET') || /\/rest\/v1\/rpc\/(get_|read_|list_)/i.test(String(url))) return true;
-    if (url !== APP_API_FUNCTION_URL || typeof options.body !== 'string') return false;
-    try { return isRecoverableOperationalRead(JSON.parse(options.body)); } catch { return false; }
-}
-
 async function recoverMutationRpcHeaders(headerOptions,inScope) {
     const initial = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null),headerOptions);
     if (initial?.Authorization || !inScope()) return initial;
     return waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders(true).catch(() => null),headerOptions);
 }
 
+/** @param {string} rpcName Operation name. @param {object} body Arguments. @param {object} requestOptions Scope and cancellation. @returns {Promise<object>} Authorized request. */
 export async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             const rpcScope = getSupabaseReadIdentityScope();
             const rpcEpoch = nativeAuthRecoveryEpoch;
@@ -59,7 +29,7 @@ export async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             const headerOptions = {current:inScope, signal:requestOptions.signal,
                 timeoutMs:Math.max(15000, Number(requestOptions.timeoutMs) || SUPABASE_WRITE_TIMEOUT_MS)};
             let nativeHeaders = getPassiveNativeAuthRequestHeaders();
-            if (!/^(get_|read_|list_)/.test(rpcName) && !nativeHeaders?.Authorization && inScope() && nativeReadRequiresRls()) {
+            if (!nativeHeaders?.Authorization && inScope() && nativeReadRequiresRls()) {
                 nativeHeaders = await recoverMutationRpcHeaders(headerOptions,inScope);
             }
             if (!inScope()) throw staleSupabaseReadScopeError();
@@ -77,29 +47,26 @@ export async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             return { inScope, nativeHeaders, requestBody };
         }
 
+async function recoverRpcReadAuthorization(response, rpcName, request, timeoutMs, inScope) {
+    if (response.status !== 401 || !operationalRpcIsRead(rpcName) || !inScope()) return response;
+    const fresh = await recoverRejectedNativeAuthorization(request.headers.Authorization, inScope);
+    if (!inScope()) throw staleSupabaseReadScopeError();
+    if (!fresh?.Authorization) return response;
+    const replay = {...request,headers:{...request.headers,...fresh},cache:'no-store',
+        referrerPolicy:'no-referrer',recoverableRpcAttempt:true};
+    try {
+        return await window.GncDatabase.fetchRpc(SUPABASE_URL,rpcName,replay,timeoutMs,'Authenticated RPC retry');
+    } catch (error) {
+        if (inScope()) reportTerminalWatchdogFailure(error,{rpcName});
+        throw error;
+    }
+}
+
+/** @param {Response} response RPC response. @param {string} rpcName Operation name. @param {object} body Arguments. @param {object} request Request options. @param {number} timeoutMs Deadline. @param {Function} inScope Account predicate. @returns {Promise<unknown>} Verified payload. */
 export async function finishSupabaseRpc(response, rpcName, body, request, timeoutMs, inScope) {
-            if (response.status === 401 && inScope()) {
-                const failure = await response.clone().json().catch(() => null);
-                if (['PGRST301','PGRST303','AUTH_REQUIRED'].includes(failure?.code)) {
-                    const passive = getPassiveNativeAuthRequestHeaders();
-                    const fresh = passive?.Authorization && passive.Authorization !== request.headers.Authorization
-                        ? passive : await getNativeAuthRequestHeaders(true);
-                    if (!inScope()) throw staleSupabaseReadScopeError();
-                    if (fresh?.Authorization) response = await window.GncDatabase.fetchRpc(SUPABASE_URL, rpcName,
-                        { ...request, headers:{ ...request.headers, ...fresh }, cache:'no-store', referrerPolicy:'no-referrer' }, timeoutMs, 'Authenticated RPC retry');
-                }
-            }
+            response = await recoverRpcReadAuthorization(response,rpcName,request,timeoutMs,inScope);
             if (!inScope()) throw staleSupabaseReadScopeError();
-            if (!response.ok) {
-                let responseCode = '';
-                try { responseCode = String((await response.clone().json())?.code || '').trim().toUpperCase(); } catch { globalThis.reportHandledRuntimeIssue?.("supabaseRpc", 'HANDLED_OPERATION_FAILURE'); }
-                const error = new Error(await getResponseError(response, `${rpcName} failed (${response.status})`));
-                error.status = response.status;
-                if (responseCode) error.code = responseCode;
-                if (!(response.status === 409 && /^save_request_work/.test(rpcName))) window.GncRuntimeWatchdog?.observeError?.({rpcName}, responseCode + ' HTTP ' + response.status,false,'RPC_FAILURE',rpcName === 'save_drive_evidence_v3' ? body.p_idempotency_key : '');
-                error.hlOrderCommandDispatch = 'response_received';
-                throw error;
-            }
+            if (!response.ok) throw await terminalRpcResponseError(response,rpcName,body);
             if (rpcName === 'set_itemcode_default_owners_v1' && Object.prototype.hasOwnProperty.call(response, '__gncValidatedData')) {
                 return redactEvalSensitiveData(response.__gncValidatedData);
             }
@@ -108,6 +75,7 @@ export async function finishSupabaseRpc(response, rpcName, body, request, timeou
             return redactEvalSensitiveData(text ? JSON.parse(text) : null);
         }
 
+/** @param {string} functionName Operation name. @param {object} body Arguments. @param {object} requestOptions Scope and cancellation. @returns {Promise<unknown>} Verified payload. */
 export async function supabaseRpc(functionName, body = {}, requestOptions = {}) {
             const rpcName = String(functionName || '').trim();
             assertEvalDataSourceAllowed(rpcName);
@@ -144,6 +112,18 @@ export async function supabaseRpc(functionName, body = {}, requestOptions = {}) 
             return finishSupabaseRpc(response, rpcName, body, request, timeoutMs, inScope);
         }
 
+function rememberSuspendPageFreshness(data, identityScope, permissionVersion) {
+    const hasSourceFreshness = Object.prototype.hasOwnProperty.call(data, 'sourceFreshness');
+    const sourceFreshness = hasSourceFreshness && data.sourceFreshness && typeof data.sourceFreshness === 'object'
+        ? data.sourceFreshness : {};
+    suspendTagSourceFreshness = {
+        scope:identityScope, permissionVersion, loaded:hasSourceFreshness,
+        filename:String(firstNonEmptyValue(sourceFreshness.filename, sourceFreshness.FILENAME, '') || '').trim(),
+        lastUpdated:String(firstNonEmptyValue(sourceFreshness.last_updated, sourceFreshness.lastUpdated, sourceFreshness.LAST_UPDATED, '') || '').trim()
+    };
+}
+
+/** @param {string} table Authorized relation. @param {string} query Filters. @param {number} limit Page size. @param {number} offset Page offset. @param {object} options Transport options. @returns {Promise<object>} Verified dataset page. */
 export async function requestAuthorizedDatasetReadPage(table, query = '', limit = 500, offset = 0, options = {}) {
             const config = getAuthorizedDatasetRead(table);
             if (config.dataset === 'suspend_tag' && getCurrentVisibleViewId() === 'home') {
@@ -182,16 +162,7 @@ export async function requestAuthorizedDatasetReadPage(table, query = '', limit 
                 throw error;
             }
             if (config.dataset === 'suspend_tag' && params.offset === 0 && payload.data.retained !== true) {
-                const hasSourceFreshness = Object.prototype.hasOwnProperty.call(payload.data, 'sourceFreshness');
-                const sourceFreshness = hasSourceFreshness && payload.data.sourceFreshness && typeof payload.data.sourceFreshness === 'object'
-                    ? payload.data.sourceFreshness : {};
-                suspendTagSourceFreshness = {
-                    scope: identityScope,
-                    permissionVersion,
-                    loaded: hasSourceFreshness,
-                    filename: String(firstNonEmptyValue(sourceFreshness.filename, sourceFreshness.FILENAME, '') || '').trim(),
-                    lastUpdated: String(firstNonEmptyValue(sourceFreshness.last_updated, sourceFreshness.lastUpdated, sourceFreshness.LAST_UPDATED, '') || '').trim()
-                };
+                rememberSuspendPageFreshness(payload.data,identityScope,permissionVersion);
             }
             rememberAuthorizedPageEvidence(payload.data, config, cache, cacheKey, cacheable, identityScope, permissionVersion);
             return payload.data;
@@ -229,6 +200,7 @@ function rememberAuthorizedPageEvidence(data, config, cache, cacheKey, cacheable
             }
 }
 
+/** @param {string} table Communication relation. @param {string} query Submitted filters. @returns {boolean} Whether filters are valid. */
 export function hasValidCommunicationFilters(table, query) {
     if (!['ph_chat_conversations','ph_chat_participants','ph_chat_messages'].includes(table)) return true;
     for (const [key, value] of new URLSearchParams(query)) {
@@ -239,6 +211,7 @@ export function hasValidCommunicationFilters(table, query) {
     return true;
 }
 
+/** @param {string} table Communication relation. @param {string} query Filters. @param {string} label Request label. @param {object} options Transport options. @returns {Promise<unknown>} Verified chat rows. */
 export async function chatApiGet(table, query = 'select=*', label = 'Chat', options = {}) {
             const safeTable = normalizeAppTableName(table);
             if (!hasValidCommunicationFilters(safeTable, query)) return [];
@@ -248,88 +221,3 @@ export async function chatApiGet(table, query = 'select=*', label = 'Chat', opti
                 signal: readSignal
             }), { signal }));
         }
-
-
-function finishOwnerReplay(state, success, value, winner = null) {
-    if (state.settled) return;
-    state.settled = true;
-    clearTimeout(state.timer);
-    state.request.signal?.removeEventListener('abort', state.cancel);
-    state.controllers.forEach(controller => { if (controller !== winner) controller.abort(); });
-    (success ? state.resolve : state.reject)(value);
-}
-
-function rejectOwnerAttempt(state, error) {
-    if (state.settled) return;
-    state.failed += 1;
-    state.firstError ||= error;
-    if (state.controllers.length === 1 || state.failed === state.controllers.length) {
-        finishOwnerReplay(state, false, state.firstError);
-    }
-}
-
-function dispatchOwnerAttempt(state) {
-    if (state.settled) return;
-    if (state.request.signal?.aborted) return state.cancel();
-    if (!state.hedgeInScope()) return finishOwnerReplay(state, false, Object.assign(new Error('Owner save account changed.'), { code: 'REQUEST_SCOPE_CHANGED' }));
-    const controller = new AbortController();
-    state.controllers.push(controller);
-    const replay = state.controllers.length === 2;
-    const options = { ...state.request, signal:controller.signal, cache:'no-store', referrerPolicy:'no-referrer',
-        ownerReplayRelay:replay, ownerReplayRegion:replay ? 'us-east-1' : undefined };
-    state.bridge.fetchRpc(state.baseUrl, state.rpcName, options, state.timeoutMs, 'RPC ' + state.rpcName).then(value => {
-        if (!state.hedgeInScope()) return finishOwnerReplay(state, false, Object.assign(new Error('Owner save account changed.'), {code:'REQUEST_SCOPE_CHANGED'}));
-        if (replay && !value.ok) return rejectOwnerAttempt(state, Object.assign(new Error('Owner relay unavailable.'), { status: value.status }));
-        finishOwnerReplay(state, true, value, controller);
-    }, error => rejectOwnerAttempt(state, error));
-}
-
-function requestOwnerHedged(options) {
-    return new Promise((resolve, reject) => {
-        const state = { ...options, resolve, reject, controllers: [], settled: false, timer: null, failed: 0, firstError: null };
-        state.cancel = () => finishOwnerReplay(state, false, Object.assign(new Error('Owner save cancelled.'), { code: 'REQUEST_ABORTED' }));
-        state.request.signal?.addEventListener('abort', state.cancel, { once: true });
-        dispatchOwnerAttempt(state);
-        if (!state.settled) state.timer = setTimeout(() => dispatchOwnerAttempt(state), 75);
-    });
-}
-
-async function dispatchRpcAttemptWithRecovery(options) {
-    const { bridge, baseUrl, rpcName, body, requestOptions, timeoutMs, inScope } = options;
-    const request = {...options.request, recoverableRpcAttempt:true};
-    const replayable = ['save_drive_evidence_v3','set_itemcode_default_owners_v1'].includes(rpcName)
-        && operationalRpcIsReplaySafe(rpcName, body);
-    if (replayable && rpcName === 'set_itemcode_default_owners_v1' && requestOptions.singleWrite !== true
-        && Array.isArray(body.p_itemcodes) && typeof body.p_request_id === 'string') return requestOwnerHedged(options);
-    try {
-        const init = {...request, cache:'no-store', referrerPolicy:'no-referrer'};
-        const label = rpcName === 'save_drive_evidence_v3' ? 'Save row evidence' : 'RPC ' + rpcName;
-        const send = ()=>bridge.fetchRpc(baseUrl,rpcName,init,timeoutMs,label);
-        const photo = ['save_drive_evidence_v3','prepare_request_photo_upload_v3100','append_request_photo_intent_v3079'].includes(rpcName);
-        const response = photo ? await dispatchBloomscapesPhotoRpc(rpcName,body,send,requestOptions) : await send();
-        if (replayable && [408, 429, 500, 502, 503, 504, 546].includes(response.status)) {
-            throw Object.assign(new Error('Drive evidence transport unavailable.'), { status: response.status });
-        }
-        return response;
-    } catch (error) {
-        const status = Number(error && error.status || 0);
-        if (!replayable || !inScope() || [400, 401, 403, 404, 409, 422].includes(status)
-            || ['REQUEST_ABORTED', 'DRIVE_SAVE_ABORTED'].includes(error && error.code)) throw error;
-        return bridge.fetchRpc(baseUrl, rpcName, { ...request, cache:'no-store', referrerPolicy: 'no-referrer' }, timeoutMs, 'Idempotent RPC recovery');
-    }
-}
-
-export async function dispatchRpcWithRecovery(options) {
-    try {
-        return await retryOperationalRpc(() => dispatchRpcAttemptWithRecovery(options), {
-            safe: !['save_drive_evidence_v3','set_itemcode_default_owners_v1'].includes(options.rpcName)
-                && operationalRpcIsReplaySafe(options.rpcName, options.body),
-            current: options.inScope, signal: options.request.signal
-        });
-    } catch (error) {
-        if (options.inScope() && !options.request.signal?.aborted) {
-            globalThis.window?.GncRuntimeWatchdog?.observeError?.({rpcName:options.rpcName},error.code || 'TRANSPORT_FAILURE',false,'RPC_FAILURE');
-        }
-        throw error;
-    }
-}

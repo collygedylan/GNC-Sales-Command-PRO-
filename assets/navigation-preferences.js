@@ -83,9 +83,10 @@
         if (result?.ok === false) throw Object.assign(new Error(result.error || result.message || 'Unable to save settings.'), { code: result.code });
         return result && Object.prototype.hasOwnProperty.call(result, 'data') ? result.data : result;
     }
-    async function refresh() {
+    async function refresh(force = false) {
         if (!username() || root.document?.hidden === true) return null;
         if (inflight) return inflight;
+        if (!force && currentState() && Date.now() < retryNotBefore) return currentState();
         const token = generation, user = username();
         retryNotBefore = Date.now() + BACKGROUND_REFRESH_MS;
         inflight = call('get').then(value => {
@@ -153,12 +154,12 @@
         const user = username(), token = generation;
         shortcutWriter(shortcuts,container,()=>token===generation && user===username());
     }
-    async function renderShortcutEditor(container) {
+    async function renderShortcutEditor(container, force = false) {
         if (!container) return;
         container.classList.add('gnc-navigation-editor');
         container.innerHTML = '<p role="status">Loading shortcuts…</p>';
         try {
-            await refresh();
+            await refresh(force);
             const snapshot = currentState(); if (!snapshot) throw new Error('NAVIGATION_AUTH_REQUIRED');
             installShortcutEditor(container,snapshot);
         } catch { container.innerHTML = '<p role="alert">Unable to load shortcuts.</p><button type="button" data-nav-retry>Retry</button>'; container.querySelector('button').onclick = () => renderShortcutEditor(container); }
@@ -192,7 +193,7 @@
         const {selected,container,storageKey} = editor;
         if (button.hasAttribute('data-nav-reload')) {
             try { root.localStorage?.removeItem(storageKey); } catch { return; }
-            return void renderShortcutEditor(container);
+            return void renderShortcutEditor(container,true);
         }
         if (button.dataset.navSlot !== undefined || button.hasAttribute('data-nav-add')) {
             editor.selected = button.dataset.navSlot === undefined ? Math.min(next.length,3) : Number(button.dataset.navSlot);

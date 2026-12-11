@@ -62,7 +62,7 @@ function createWatchdogBannerInspector(selector,visible,report,owner) {
             seen.delete(node);
             return;
         }
-        if (node.closest?.('#runtime-watchdog-events,#runtime-watchdog-header-badge')) return;
+        if (node.hasAttribute?.('data-watchdog-observed') || node.closest?.('#runtime-watchdog-events,#runtime-watchdog-header-badge')) return;
         const value=String(node.textContent || '').trim().slice(0,1024);
         if (!value || (node.getClientRects && !node.getClientRects().length)) return;
         const content=node.firstChild || node, account=owner(), previous=seen.get(node);

@@ -137,12 +137,13 @@ function canStageArgosReclassRow(uid) {
     return authorizeArgosReclassRow(row, argosInventoryTransactionState?.sourceView || '', 'submit');
 }
 
-/** @param {object} entry @param {*} action @returns {boolean} */
-function canStageArgosReclassAction(entry, action) {
+/** @param {object} entry Inquiry row. @param {string} action Requested action.
+ * @param {string} sourceView Authorized origin. @returns {boolean} Whether the action is eligible. */
+function canStageArgosReclassAction(entry, action, sourceView = argosInventoryTransactionState?.sourceView || '') {
     if (!['move_up', 'move_down'].includes(action)) return true;
     const row = entry?.sourceRow?.__reclassIdentityRaw || entry?.sourceRow;
     if (String(row?.LOTCODE ?? row?.lotcode ?? '').trim().toUpperCase() !== 'Y') return true;
-    if (getSeasonYReclassAdministratorAccess(row, argosInventoryTransactionState?.sourceView || '') === true) return true;
+    if (getSeasonYReclassAdministratorAccess(row, sourceView) === true) return true;
     showToast('Move Unavailable', 'This physical source lot requires an active administrator to move inventory.', true);
     return false;
 }
@@ -174,7 +175,7 @@ function authorizeArgosReclassSubmissionRows(payload, state) {
         if (!authorizeArgosReclassRow(row, state.sourceView || '', 'submit')) {
             throw new Error('Reclass is not authorized for one of the selected source rows.');
         }
-        if (!canStageArgosReclassAction(entries.get(uid), getSubmittedPhysicalReclassAction(payload, uid))) {
+        if (!canStageArgosReclassAction(entries.get(uid), getSubmittedPhysicalReclassAction(payload, uid), state.sourceView)) {
             throw new Error('This physical Reclass source lot requires an active administrator.');
         }
     }
