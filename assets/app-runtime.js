@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.147';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.148';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -1291,58 +1291,22 @@
             const previousSessionActive = nativeAuthSessionActive === true;
             let sameAccount = false;
             try {
-                const signIn = () => client.auth.signInWithPasskey();
-                const { data, error } = await (window.GncLoginTrace?.measure('native-sign-in', signIn) ?? signIn());
-                if (error || !data || !data.session) throw error || new Error('Passkey sign-in failed.');
-                const sessionUserId = String(data.session.user?.id || '').trim();
+                const session = await readPasskeySession(client);
+                if (!session) {
+                    window.GncLoginTrace?.finish('cancelled');
+                    usernameInput?.focus?.();
+                    return false;
+                }
+                const sessionUserId = String(session.user?.id || '').trim();
                 sameAccount = !!sessionUserId && previousSessionActive && previousSessionId === sessionUserId
                     && String(previousProfile?.id || '').trim() === sessionUserId
                     && !!previousUsername && String(previousProfile?.username || '').trim().toLowerCase() === previousUsername;
-                nativeAuthReadRequired = true;
-                nativeAuthSessionActive = true;
-                nativeAuthSessionUserId = sessionUserId;
-                nativeAuthAccessToken = String(data.session.access_token || '').trim();
-                if (!sameAccount) {
-                    inventoryFieldCountingMode = false;
-                    destroyFieldCountingIsland();
-                    destroyHistoricalRequestsIsland();
-                    nativeAuthProfile = null;
-                    if (window.BunchNote) BunchNote.reset();
-                    window.BunchQueueShell?.reset();
-                    if (window.SalesWorkspace) SalesWorkspace.reset();
-                    if (typeof window.GncNavigationPreferences?.reset === 'function') window.GncNavigationPreferences.reset();
-                    navigationPreferencesAccount = '';
-                    if (window.LocationCode) LocationCode.reset();
-                }
-                const profile = await loadNativeAuthProfile(true);
-                if (!profile) {
-                    const denied = new Error('This account is not enabled for passkeys.');
-                    if (sameAccount) {
-                        await client.auth.signOut({ scope: 'local' }).catch(() => {});
-                        nativeAuthSessionActive = false;
-                        nativeAuthReadRequired = false;
-                        nativeAuthSessionUserId = '';
-                        nativeAuthAccessToken = '';
-                        nativeAuthProfile = null;
-                        clearCachedNativeAuthProfile();
-                        clearInMemorySessionIdentity({ confirmedBoundary: true });
-                        resetLoginUiState();
-                    }
-                    throw denied;
-                }
-                await (window.GncLoginTrace?.measure('session-bridge', () => ensureNativeAppSessionBridge(true)) ?? ensureNativeAppSessionBridge(true)).catch(() => null);
-                currentUser = String(profile.username || '').trim().toLowerCase();
-                if (currentUser) localStorage.setItem(LAST_PASSKEY_USERNAME_STORAGE_KEY, currentUser);
-                currentUserDisplay = String(profile.display_name || profile.username || '').trim();
-                currentRole = String(profile.role || 'User');
-                currentUserDivision = String(profile.division || '10');
-                currentUserLanguage = normalizeAppUserLanguage(profile.language || 'English');
-                safeRole = String(currentRole).toUpperCase().replace(/\s+/g, '');
-                beginInitialAppLoad('Signing in...', true);
-                await finalizeLogin(currentUser, '', false, { restoredSession: true, sessionSource: 'native-passkey' });
+                installPasskeySession(session, sameAccount);
+                const profile = await verifyPasskeyProfile(client, sameAccount);
+                await completePasskeySignIn(profile);
                 return false;
             } catch (error) {
-                try { window.GncLoginTrace?.finish('failed'); } catch (_) { globalThis.reportHandledRuntimeIssue?.("signInWithAppPasskey", 'HANDLED_OPERATION_FAILURE'); }
+                try { window.GncLoginTrace?.finish('failed'); } catch { globalThis.reportHandledRuntimeIssue?.("signInWithAppPasskey", 'HANDLED_OPERATION_FAILURE'); }
                 if (sameAccount && nativeAuthSessionActive && String(nativeAuthSessionUserId || '').trim() === String(previousProfile?.id || '').trim()) {
                     if (isNativeAuthSessionRevoked(error)) {
                         await clearRevokedNativeAuthSession(error);
@@ -20781,7 +20745,8 @@ let managerEvalReportAssignedToFilters=new Set(); let managerEvalReport2Assigned
             const itemcode = normalizeAvNoteItemcode(item ? firstNonEmptyValue(item.ITEMCODE, item.itemcode, '') : '');
             const commonName = String(item ? firstNonEmptyValue(item.COMMONNAME, item.commonname, '') : itemOrCommonName || '').trim().toUpperCase();
             const key = `${itemcode}|${commonName}`;
-            const serverOptions = avNoteServerOptionsCache.get(key)?.options || [];
+            const serverCache = avNoteServerOptionsCache.get(key);
+            const serverOptions = serverCache && serverCache.owner === getSupabaseReadIdentityScope() ? serverCache.options : [];
             return Array.from(new Set([
                 ...(avNotesItemcodeIndex.get(itemcode) || []),
                 ...(avNotesPlantPrefixIndex.get(getAvNotePlantPrefix(itemcode)) || []),
@@ -20795,25 +20760,38 @@ let managerEvalReportAssignedToFilters=new Set(); let managerEvalReport2Assigned
             const commonName = String(firstNonEmptyValue(item && item.COMMONNAME, item && item.commonname, '') || '').trim();
             if (!itemcode && !commonName) return Promise.resolve([]);
             const key = `${itemcode}|${commonName.toUpperCase()}`;
-            const cached = avNoteServerOptionsCache.get(key);
+            const owner = getSupabaseReadIdentityScope();
+            if (!owner) return Promise.resolve([]);
+            const previous = avNoteServerOptionsCache.get(key);
+            const cached = previous?.owner === owner ? previous : null;
             if (cached?.loaded) return Promise.resolve(cached.options);
             if (cached?.promise) return cached.promise;
-            const entry = cached || { options: [], loaded: false, verified: false, promise: null };
+            const entry = cached || { owner, options: [], loaded: false, verified: false, promise: null };
             entry.promise = postAppFunctionJson(APP_API_FUNCTION_URL, { action: 'av_note_options', itemcode, commonname: commonName }, { timeoutMs: 15000, label: 'AV Note options' })
                 .then((result) => {
+                    if (owner !== getSupabaseReadIdentityScope()) return [];
                     entry.options = Array.from(new Set((Array.isArray(result?.options) ? result.options : []).map(sanitizeAvNoteWithoutSpecCaliper).filter(Boolean))).slice(0, 120);
                     entry.loaded = true;
                     entry.verified = true;
                     avNoteFilterResultCache = new Map();
                     if (typeof onReady === 'function') onReady();
                     return entry.options;
-                }).catch(() => {
-                    entry.loaded = true;
+                }).catch(error => {
+                    if (owner !== getSupabaseReadIdentityScope()) return [];
+                    entry.loaded = !isBackgroundTransportDrop(error);
                     entry.verified = false;
+                    if (!entry.loaded) retryAvNoteOptionsOnReconnect(owner, item, onReady);
                     return entry.options;
                 }).finally(() => { entry.promise = null; });
             avNoteServerOptionsCache.set(key, entry);
             return entry.promise;
+        }
+
+        function retryAvNoteOptionsOnReconnect(owner, item, onReady) {
+            if (navigator.onLine !== false) return;
+            window.addEventListener('online', () => {
+                if (owner === getSupabaseReadIdentityScope() && activeItem === item) void ensureItemcodeAvNoteOptions(item, onReady);
+            }, {once:true});
         }
 
         function debouncedFilterAvNotes(prefix) {
@@ -21835,7 +21813,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.147';
+        const APP_VERSION = '3.1.148';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -102665,7 +102643,9 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 if (!response.ok) return null;
                 return response.json();
             },
-            resolveEvents: resolveReviewedWatchdogEvents,
+            resolveEvents: resolveReviewedWatchdogEvents, confirm: showAppConfirm,
+            productionReview: document.documentElement.hasAttribute('data-agmetric-shadow'),
+            canResolveBulk: () => isFullAppAdministrator(),
             getUsername: () => currentUser, getProfileId: () => typeof nativeAuthProfile !== 'undefined' ? nativeAuthProfile?.id : '',
             getAuthEpoch: () => typeof productionLiveSyncReadAuthEpoch !== 'undefined' ? productionLiveSyncReadAuthEpoch : 0,
             getCacheScope: () => typeof getCurrentLoginCacheScopeKey === 'function' ? getCurrentLoginCacheScopeKey() : '',
@@ -103545,30 +103525,19 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 }))) return;
                 if (scope !== getSupabaseReadIdentityScope()) return;
                 const idempotencyKey = crypto.randomUUID();
-                const command = { action: 'request_queue_remove', uid: id, idempotencyKey, expectedRowVersion, expectedUpdatedAt };
+                const production = document.documentElement.hasAttribute('data-agmetric-shadow');
+                const command = { action: 'request_queue_remove', uid: id, idempotencyKey, expectedRowVersion, expectedUpdatedAt, ...(production ? {farm:getBloomscapesFarm()} : {}) };
+                const url = production ? SUPABASE_URL + '/rest/v1/rpc/prod_request_queue_remove_v3148' : APP_API_FUNCTION_URL;
                 showToast('Removing', 'Waiting for Que to confirm the removal.');
-                let result = null;
-                for (let attempt = 0; attempt < 3; attempt++) {
-                    if (scope !== getSupabaseReadIdentityScope()) return;
-                    try {
-                        const payload = await postAppFunctionJson(APP_API_FUNCTION_URL, command, {
-                            timeoutMs: 20000, label: 'Remove request', idempotencyKey
-                        });
-                        if (scope !== getSupabaseReadIdentityScope()) return;
-                        const data = payload && payload.data;
-                        if (!payload || payload.ok !== true || !data || data.uid !== id || data.state !== 'removed'
-                            || data.idempotencyKey !== idempotencyKey || typeof data.replayed !== 'boolean') {
-                            throw createRequestArchiveError({ ...payload, error: payload && (payload.error || payload.message) || 'The removal response could not be verified.' });
-                        }
-                        result = data;
-                        break;
-                    } catch (error) {
-                        if (scope !== getSupabaseReadIdentityScope()) return;
-                        if (isRequestArchiveTerminalFailure(error) || attempt === 2) throw error;
-                        await waitForRequestArchiveRetry(600 * Math.pow(2, attempt));
-                    }
+                const payload = await postAppFunctionJson(url, command, {
+                    timeoutMs: 20000, label: 'Remove request', idempotencyKey
+                });
+                if (scope !== getSupabaseReadIdentityScope()) return;
+                const data = payload?.data;
+                if (payload?.ok !== true || data?.uid !== id || data.state !== 'removed'
+                    || data.idempotencyKey !== idempotencyKey || typeof data.replayed !== 'boolean') {
+                    throw createRequestArchiveError({...payload,error:'The removal response could not be verified.'});
                 }
-                if (!result || scope !== getSupabaseReadIdentityScope()) return;
                 const removed = requestQueueRemovedByScope.get(scope) || new Set();
                 removed.add(id);
                 requestQueueRemovedByScope.set(scope, removed);
@@ -125783,34 +125752,6 @@ ${folderNote ? `Folder Note: ${folderNote}
         }
 
         globalThis.persistConfirmedRowEvaluation = persistConfirmedRowEvaluation;
-
-        function getPendingEditsCache() {
-            if (pendingEditsCache && typeof pendingEditsCache === 'object') return pendingEditsCache;
-            try {
-                pendingEditsCache = JSON.parse(localStorage.getItem(PENDING_EDITS_STORAGE_KEY) || '{}') || {};
-            } catch (error) {
-                pendingEditsCache = {};
-            }
-            return pendingEditsCache;
-        }
-
-        function flushPendingEditsCache(immediate = false) {
-            const writeNow = () => {
-                pendingEditsPersistTimer = null;
-                try {
-                    localStorage.setItem(PENDING_EDITS_STORAGE_KEY, JSON.stringify(getPendingEditsCache()));
-                } catch (error) { window.GncRuntimeWatchdog?.capture?.(error, 'flushPendingEditsCache');}
-            };
-            if (pendingEditsPersistTimer) {
-                clearTimeout(pendingEditsPersistTimer);
-                pendingEditsPersistTimer = null;
-            }
-            if (immediate) {
-                writeNow();
-                return;
-            }
-            pendingEditsPersistTimer = setTimeout(writeNow, PENDING_EDITS_PERSIST_DEBOUNCE_MS);
-        }
 
         const REQUEST_WORK_CONFLICT_RETRY_LIMIT = 1;
 

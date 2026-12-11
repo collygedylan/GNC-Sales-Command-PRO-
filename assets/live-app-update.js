@@ -8,7 +8,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         if(reportedErrors.has(code))return;reportedErrors.add(code);root.reportHandledRuntimeIssue?.('live_app_update',code);
     };
     const workerVersions = new WeakMap(), workerWaiters = new Map(), watchedRegistrations = new WeakSet(), watchedInstallations = new WeakSet();
-    const normalize = value => String(value || '').trim().match(/^(?:AgData\s+v|v)?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/i)?.[1] || '';
+    const normalize = value => typeof value === 'string' ? value.trim().match(/^(?:AgData\s+v|v)?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/i)?.[1] || '' : '';
     const currentVersion = () => normalize(root.__APP_RELEASE_VERSION__ || root.__APP_SHELL_VERSION__);
     const newer = (a,b) => { const x=normalize(a).split('.').map(Number),y=normalize(b).split('.').map(Number); if(x.length!==3||y.length!==3)return false;for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i];}return false; };
     let targetVersion = '', inFlightCheck = null, applyFlight = null, registrationFlight = null, registration = null;
@@ -347,7 +347,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         const requestedVersion = new URL(root.location.href).searchParams.get('forceupgrade');
         if (requestedVersion) rememberTarget(requestedVersion);
         void ensureRegistration();void checkForLiveAppUpdate('boot',{force:true});
-        root.BloomscapesBatteryGovernor.schedule('shell-version', () => {
+        root.BloomscapesBatteryGovernor?.schedule?.('shell-version', () => {
             if (!visible() || reloading || inFlightCheck || Date.now() < retryNotBefore) return;
             void checkForLiveAppUpdate('interval',{force:true});
         },60000);

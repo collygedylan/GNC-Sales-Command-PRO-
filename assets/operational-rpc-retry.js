@@ -20,7 +20,7 @@ function operationalRpcIsRead(name) {
 
 /** @param {object} body Edge command. @returns {boolean} Whether the endpoint is read-only. */
 function isRecoverableOperationalRead(body = {}) {
-    return ['dataset_read','inventory_read','manual_sync_status'].includes(body.action)
+    return ['dataset_read','inventory_read','manual_sync_status','av_note_options'].includes(body.action)
         || body.action === 'db' && /^(GET|HEAD)$/i.test(body.method || '')
         || body.action === 'navigation_preferences' && body.operation === 'get'
         || body.action === 'customer-rep-map' && ['list','options'].includes(body.operation)

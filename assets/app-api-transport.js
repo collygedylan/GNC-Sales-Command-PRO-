@@ -65,8 +65,9 @@ function operationalFetchFailure(error, url, options, label, timeoutMs) {
     if (error?.name !== 'TimeoutError') {
         return error && typeof error === 'object' ? Object.assign(error, operation) : error;
     }
-    const readPage = isRecoverableRequestRead(url, options);
-    if (!readPage && !options.recoverableRpcAttempt && !/watchdog|Suspend Tag/i.test(label)) {
+    const quiet = typeof isBackgroundWatchdogDrop === 'function' && isBackgroundWatchdogDrop(error, operation);
+    if (!isRecoverableRequestRead(url, options) && !options.recoverableRpcAttempt && !quiet
+        && !/watchdog|Suspend Tag/i.test(label)) {
         window.GncRuntimeWatchdog?.observeError?.(operation, 'TIMEOUT', false, 'RPC_FAILURE');
     }
     return Object.assign(new Error(`${label} timed out after ${Math.ceil(timeoutMs / 1000)}s`),
@@ -246,13 +247,13 @@ async function postReclassCommand(body, options = {}) {
         return requestBloomscapesManagerTable(body.operation, filter, options.signal);
     }
     const scope = getSupabaseReadIdentityScope();
-    const request = body.action === 'inventory_reclass_move' ? { ...options, signal: undefined, detachedReclass: true } : options;
+    const request = body.action === 'inventory_reclass_move' ? { ...options, signal: undefined, detachedReclass: true }
+        : { ...options, reclassRecovery: body.action === 'drive_reclass_inquiry' };
     try {
         return await postAppFunctionJson(APP_API_FUNCTION_URL, body, request);
     } catch (error) {
-        if (request.signal?.aborted || scope !== getSupabaseReadIdentityScope() || !nativeAuthSessionActive
-            || !(Number(error.status) >= 500 || /failed to fetch|network|timed? ?out|load failed/i.test(error.message || ''))) throw error;
-        return await waitForReclassRecovery(body, request, scope);
+        if (request.signal?.aborted || scope !== getSupabaseReadIdentityScope()) throw error;
+        return await recoverReclassCommand(body, request, scope, error);
     }
 }
 
@@ -263,7 +264,7 @@ async function handleFailedAppFunctionAttempt(url, body, safeOptions, response, 
     const authenticatedAction = (bridgeOwner || callOwner) && (nativeHeaders?.Authorization || safeOptions.includeSession !== false);
     const read = bridgeOwner || isRecoverableOperationalRead(body);
     if (response.status === 401 && authenticatedAction && !safeOptions.nativeRecovery?.attempted
-        && (read || !responseCode || responseCode === 'AUTH_REQUIRED') && current() && !safeOptions.signal?.aborted) {
+        && (read || safeOptions.replaySafe || !responseCode || responseCode === 'AUTH_REQUIRED') && current() && !safeOptions.signal?.aborted) {
         safeOptions.nativeRecovery.attempted = true;
         const refreshed = await waitForOperationalPrerequisite(
             () => recoverRejectedNativeAuthorization(nativeHeaders?.Authorization, current), headerOptions);
@@ -283,7 +284,7 @@ function buildAppFunctionFetchRequest(body, options, headers, detached) {
         cache: 'no-store',
         signal: detached ? undefined : options.signal,
         keepalive: options.keepalive === true,
-        recoverableRpcAttempt:options.preferenceAttempt === true || isRecoverableOperationalRead(body)
+        recoverableRpcAttempt:options.preferenceAttempt === true || options.replaySafe === true || isRecoverableOperationalRead(body)
             || body.action === 'native_session_bridge'
     };
 }

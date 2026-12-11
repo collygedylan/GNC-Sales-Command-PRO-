@@ -297,17 +297,6 @@ function validateRequestCreateRows(requestSourceEntries, requestSource) {
     return true;
 }
 
-async function isRequestCreateSchemaReady() {
-    if (navigator.onLine !== false && !(await ensureRequestSchemaCompatible())) {
-        showToast('Request Entry Paused', 'The hosted request schema is not compatible with this app build. Your selections are still here; try again after the database update.', true);
-        if (window.__gncOpsPilot && typeof window.__gncOpsPilot.captureFailure === 'function') {
-            window.__gncOpsPilot.captureFailure('request_schema_mismatch', new Error('REQUEST_SCHEMA_MISMATCH'));
-        }
-        return false;
-    }
-    return true;
-}
-
 function findPendingRequestCreate(ownerKey, selectionSnapshot) {
     const selectedIds = new Set(selectionSnapshot.map(source => source.domId));
     return Array.from(requestSubmissionEntries.values()).find(entry => entry.ownerKey === ownerKey
@@ -340,7 +329,6 @@ async function submitRequestCreateBatch(existingFolderId, existingCust, itemsDat
     syncRequestEmailChainSelectionFromInputs();
     const requestCreatorAudit = selectedRepName ? buildRequestCreatorAuditInfo(selectedRepName) : null;
     const requestedBy = String(firstNonEmptyValue(requestCreatorAudit && requestCreatorAudit.creatorUsername, currentUser, '') || '').trim();
-
     const emailChainRecipients = canUseRequestEmailChainPicker() ? getRequestEmailChainSelectedRecipients() : [];
     const { requestSourceEntries, requestSource, selectionSnapshot } = captureRequestCreateRows(itemsDataObj, resolvedRequestEntriesOverride, formSnapshot);
     if (!validateRequestCreateRows(requestSourceEntries, requestSource)) return false;
@@ -360,10 +348,8 @@ async function submitRequestCreateBatch(existingFolderId, existingCust, itemsDat
     const folderId = existingFolder || createStandardRequestFolderName(cust, requestMappingPayload, selectedRepName);
     const requestRecipientEmails = emailChainRecipients.map(recipient => String(firstNonEmptyValue(recipient?.email, recipient?.address, '') || '').trim().toLowerCase()).filter(Boolean);
     const submission = { itemsDataObj, requestSource, requestedBy, folderId, cust, selectedRepName, requestMappingPayload, requestRecipientEmails, requestCreatorAudit };
-    const requests = requestSourceEntries.map(entry => buildRequestCreateRow(entry, submission));
-
-    return await submitRequestCreateWithBloomCleanup(makeRequestCreateOutboxEntry({ownerKey,requestSource,requests,
-        rejected,folderId,customer:cust,requestedBy,selectionSnapshot,formSnapshot,emailChainRecipients}));
+    return await submitValidatedRequestBatch(requestSourceEntries, submission, {ownerKey,requestSource,
+        rejected,folderId,customer:cust,requestedBy,selectionSnapshot,formSnapshot,emailChainRecipients});
 }
 
 let retainedRequestFolderSelection = null;

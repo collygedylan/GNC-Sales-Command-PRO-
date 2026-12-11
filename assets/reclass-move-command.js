@@ -1,3 +1,18 @@
+/** @param {object[]} moves Draft destination moves. @param {boolean} explained Verified role exemption. @returns {void} */
+function validateReclassDestinationDraft(moves, explained) {
+    if (!Array.isArray(moves) || !moves.length) throw new Error('Choose a destination and enter a positive Reclass Quantity.');
+    for (const move of moves) {
+        if (!explained && !String(move.reclass_explanation || '').trim()) {
+            throw new Error('Enter a Reclass Explanation before submitting.');
+        }
+        const lines = move.lines;
+        if (!Array.isArray(lines) || !lines.length || lines.some(line =>
+            !RECLASS_ACTION_WORKFLOW_V2_SEASONS.includes(line.destinationSeason)
+            || !Number.isSafeInteger(line.quantity) || line.quantity <= 0)) {
+            throw new Error('Choose a valid destination and enter a positive Reclass Quantity.');
+        }
+    }
+}
 
 const activeReclassMoveCommands = new Map();
 const reclassMoveRecovery = { timer: null, identityKey: '', attempts: 0, state: null };
@@ -132,8 +147,12 @@ function serializeReclassDestinationMoves(request, command) {
 async function transportReclassDestinationMove(request, options, command) {
     const status = request.operation === 'status';
     const body = { action:'drive_reclass_inquiry', operation:status ? 'status' : 'create', idempotencyToken:command.commandId };
-    if (!status) Object.assign(body, {workflowPolicyVersion:'agmetric-reclass-destination-v8',
-        transaction:{moves:serializeReclassDestinationMoves(request,command)}});
+    if (!status) {
+        const moves = serializeReclassDestinationMoves(request, command);
+        const exempt = /^(?:admin|super[-_ ]?admin)$/i.test(String(nativeAuthProfile?.role || '').trim());
+        validateReclassDestinationDraft(moves, exempt);
+        Object.assign(body, {workflowPolicyVersion:'agmetric-reclass-destination-v8', transaction:{moves}});
+    }
     const response = await postReclassCommand(body, options);
     if (!status || response.status === 'applied') assertReclassDestinationReceipt(status ? response.receipt : response, command);
     return response;

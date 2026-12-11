@@ -56,6 +56,16 @@ async function dispatchBloomscapesPhotoRpc(operation,command,send,options={}) {
     return new Response(JSON.stringify(receipt),{status:200,headers:{'Content-Type':'application/json'}});
 }
 
+/** @param {object} command App API body. @param {object} options Outer request options. @returns {boolean} Whether a server command key protects replay. */
+function isReceiptBackedAppCommand(command, options = {}) {
+    if (command.action === 'request_queue_remove') {
+        return typeof command.idempotencyKey === 'string' && command.idempotencyKey.length > 0
+            && command.idempotencyKey === options.idempotencyKey;
+    }
+    return command.action === 'drive_reclass_inquiry' && ['create','status'].includes(command.operation)
+        && typeof command.idempotencyToken === 'string' && command.idempotencyToken.length > 0;
+}
+
 /**
  * @param {string} url
  * @param {unknown} body
@@ -67,10 +77,11 @@ async function postAppFunctionJson(url, body, options = {}) {
     const bridgeOwner = command.action === 'native_session_bridge' ? getNativeSessionBridgeRequestOwner() : '';
     const owner = bridgeOwner ? null : getSupabaseReadIdentityScope();
     const epoch = nativeAuthRecoveryEpoch;
-    const attemptOptions = {...options,nativeRecovery:{attempted:false}};
+    const replaySafe = isReceiptBackedAppCommand(command, options);
+    const attemptOptions = {...options,replaySafe,nativeRecovery:{attempted:false}};
     try {
         const result = await retryOperationalRpc(async () => ({ok:true,value:await postAppFunctionAttempt(url,command,attemptOptions)}), {
-            safe:isRecoverableOperationalRead(command), signal:options.signal,
+            safe:replaySafe || isRecoverableOperationalRead(command), signal:options.signal,
             current:() => epoch === nativeAuthRecoveryEpoch && (bridgeOwner
                 ? bridgeOwner === getNativeSessionBridgeRequestOwner() : owner === getSupabaseReadIdentityScope())
         });
@@ -79,7 +90,9 @@ async function postAppFunctionJson(url, body, options = {}) {
         if (isBloomscapesPhotoAction(command) && owner === getSupabaseReadIdentityScope() && epoch === nativeAuthRecoveryEpoch && !options.signal?.aborted) {
             return {ok:true,data:await sendBloomscapesPhotoCommand(command.action,command,options)};
         }
-        if (error.status || isRecoverableOperationalRead(command) && isOperationalTransientError(error)) {
+        const terminal = error.status || (replaySafe || isRecoverableOperationalRead(command)) && isOperationalTransientError(error);
+        const quiet = typeof isBackgroundWatchdogDrop === 'function' && isBackgroundWatchdogDrop(error, command);
+        if (terminal && !options.reclassRecovery && !quiet) {
             reportAppFunctionFailure(String(command?.action || ''),command,{status:error.status || 0},error.code || '',error);
         }
         throw error;

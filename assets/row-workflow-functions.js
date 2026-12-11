@@ -1570,19 +1570,19 @@ function applySavedSuspendDisplay(mirror, source, patch) {
     }
 }
 
-async function resolveReviewedWatchdogEvents(ids) {
+async function resolveReviewedWatchdogEvents(ids, mode = 'individual') {
     const allowed = ['dylan_collyge','megan_kelly','jd_jones'];
     const actor = String(currentUser || '').trim().toLowerCase();
-    if (!allowed.includes(actor) || !Array.isArray(ids) || !ids.length || ids.length > 250 ||
+    const production = globalThis.document?.documentElement?.hasAttribute?.('data-agmetric-shadow');
+    if (!allowed.includes(actor) || !Array.isArray(ids) || !ids.length || (production ? ids.length > 10000 : ids.length > 250) ||
         ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw Error('WATCHDOG_REVIEW_DENIED');
     const scope = getSupabaseReadIdentityScope();
     const headers = await getNativeAuthRequestHeaders();
     if (!headers?.Authorization || scope !== getSupabaseReadIdentityScope()) throw Error('WATCHDOG_REVIEW_SESSION_REQUIRED');
-    // This remote-only procedure is absent from the pinned generated browser schema.
-    // Constrain both its request and receipt here just as the generated bridge does.
-    const response = await fetchWithTimeout(SUPABASE_URL + '/rest/v1/rpc/resolve_runtime_watchdog_events_v23158', {
+    const path = production ? '/rest/v1/rpc/prod_resolve_runtime_watchdog_events_v3148' : '/rest/v1/rpc/resolve_runtime_watchdog_events_v23158';
+    const response = await fetchWithTimeout(SUPABASE_URL + path, {
         method:'POST', referrerPolicy:'no-referrer', headers:{...headers,'Content-Type':'application/json','x-client-info':'agdata/'+APP_VERSION},
-        body:JSON.stringify({p_ids:ids})
+        body:JSON.stringify(production ? {p_ids:ids,p_mode:mode,p_version:APP_VERSION} : {p_ids:ids})
     },5000,'Watchdog review');
     if (!response.ok) throw Error('WATCHDOG_REVIEW_HTTP_' + response.status);
     const result = await response.json();

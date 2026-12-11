@@ -19,7 +19,10 @@ function batteryClearTimer(state) {
 function batteryArm(state) {
     batteryClearTimer(state);
     if (!batteryVisible(state) || !state.jobs.size) return;
-    const due = Math.min(...Array.from(state.jobs.values(), job => job.nextAt));
+    let due = Infinity;
+    for (const job of state.jobs.values()) {
+        if (Number.isFinite(job.nextAt)) due = Math.min(due, job.nextAt);
+    }
     if (!Number.isFinite(due)) return;
     state.timer = state.later(() => batteryTick(state), Math.max(1, due - state.now()));
 }
@@ -55,9 +58,10 @@ function batteryTick(state) {
 }
 
 function batterySchedule(state, name, run, interval = BATTERY_IDLE_MS) {
+    if (typeof name !== 'string' || !name.trim() || typeof run !== 'function') return null;
     const existing = state.jobs.get(name);
     if (existing) return existing.cancel;
-    const delay = Math.max(BATTERY_IDLE_MS, Number(interval) || BATTERY_IDLE_MS);
+    const delay = Number.isFinite(interval) ? Math.min(300000, Math.max(BATTERY_IDLE_MS, interval)) : BATTERY_IDLE_MS;
     const job = { run, interval: delay, nextAt: state.now() + delay, running: false, failures: 0 };
     job.cancel = () => { state.jobs.delete(name); batteryArm(state); };
     state.jobs.set(name, job);

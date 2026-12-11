@@ -160,3 +160,65 @@ async function submitRequestCreateWithBloomCleanup(entry) {
     }
     return true;
 }
+
+function normalizeRequestActor(value) {
+    return typeof value === 'string'
+        ? value.trim().toLowerCase().replace(/[\s-]+/g, '_') : '';
+}
+
+function normalizeRequestBatchRow(row) {
+    const normalized = { ...row };
+    for (const key of ['requested_by','request_created_by_username','created_by_username','request_selected_rep_username']) {
+        if (Object.hasOwn(row, key)) normalized[key] = normalizeRequestActor(row[key]);
+    }
+    for (const key of ['req_qty','request_qty','effective_qty','req_match','loc_match_pct','ptravailable',
+        'available_qty','review_qty','on_hand','open_stock','loc_on_hand','unit_list_price','line_dollar_value']) {
+        const value = row[key];
+        const number = typeof value === 'number' || typeof value === 'string' && value.trim()
+            ? Number(value) : NaN;
+        normalized[key] = Number.isFinite(number) ? number : null;
+    }
+    normalized.desired_spec = typeof row.desired_spec === 'string' && row.desired_spec.trim()
+        ? row.desired_spec.trim() : 'N/A';
+    normalized.request_spec = normalized.desired_spec;
+    for (const field of ['photo_date','photo_expires_at']) {
+        const value = row[field];
+        normalized[field] = typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+    }
+    return normalized;
+}
+
+function buildValidatedRequestBatch(entries, submission) {
+    const rows = new Map();
+    for (const entry of entries) {
+        const row = normalizeRequestBatchRow(buildRequestCreateRow(entry, submission));
+        if (![row.master_id, row.itemcode, row.locationcode].every(value => typeof value === 'string' && value.trim())) return [];
+        if (!/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(row.requested_by)
+            || !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(row.request_selected_rep_username)) return [];
+        if (!rows.has(row.master_id)) rows.set(row.master_id, row);
+    }
+    return [...rows.values()];
+}
+
+/** @returns {Promise<boolean>} Whether the installed Request schema is usable. */
+async function isRequestCreateSchemaReady() {
+    if (navigator.onLine !== false && !(await ensureRequestSchemaCompatible())) {
+        showToast('Request Entry Paused', 'The hosted request schema is not compatible with this app build. Your selections are still here; try again after the database update.', true);
+        if (window.__gncOpsPilot && typeof window.__gncOpsPilot.captureFailure === 'function') {
+            window.__gncOpsPilot.captureFailure('request_schema_mismatch', new Error('REQUEST_SCHEMA_MISMATCH'));
+        }
+        return false;
+    }
+    return true;
+}
+
+/** @param {object[]} requestSourceEntries Canonical physical rows. @param {object} submission Selected Request context. @param {object} fields Outbox context. @returns {Promise<boolean>} Result of the common submission command. */
+async function submitValidatedRequestBatch(requestSourceEntries, submission, fields) {
+    const requests = buildValidatedRequestBatch(requestSourceEntries, submission);
+    if (!requests.length) {
+        showToast('Review Request', 'Refresh the selected inventory rows and sales rep before submitting.', true, {requestInputGuidance:true});
+        return false;
+    }
+
+    return await submitRequestCreateWithBloomCleanup(makeRequestCreateOutboxEntry({...fields,requests}));
+}

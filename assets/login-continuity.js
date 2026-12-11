@@ -156,6 +156,109 @@ function verifiedNativeLoginResult(result) {
     };
 }
 
+function isPasskeyPromptDismissal(error) {
+    const names = ['NotAllowedError','AbortError','TimeoutError'];
+    return names.includes(error?.name) || names.includes(error?.cause?.name)
+        || error?.code === 'ERROR_CEREMONY_ABORTED';
+}
+
+/** @param {object} client Native Auth client. @returns {Promise<object|null>} Verified session or a dismissed prompt. */
+async function readPasskeySession(client) {
+    const signIn = () => client.auth.signInWithPasskey();
+    try {
+        const {data, error} = await (window.GncLoginTrace?.measure('native-sign-in', signIn) ?? signIn());
+        if (error || !data?.session) throw error || new Error('Passkey sign-in failed.');
+        return data.session;
+    } catch (error) {
+        if (isPasskeyPromptDismissal(error)) return null;
+        throw error;
+    }
+}
+
+/** @param {object} session Native session. @param {boolean} sameAccount Existing verified account match. @returns {void} */
+function installPasskeySession(session, sameAccount) {
+    const sessionUserId = String(session.user?.id || '').trim();
+    nativeAuthReadRequired = true;
+    nativeAuthSessionActive = true;
+    nativeAuthSessionUserId = sessionUserId;
+    nativeAuthAccessToken = String(session.access_token || '').trim();
+    if (!sameAccount) {
+        inventoryFieldCountingMode = false;
+        destroyFieldCountingIsland();
+        destroyHistoricalRequestsIsland();
+        nativeAuthProfile = null;
+        if (window.BunchNote) BunchNote.reset();
+        window.BunchQueueShell?.reset();
+        if (window.SalesWorkspace) SalesWorkspace.reset();
+        if (typeof window.GncNavigationPreferences?.reset === 'function') window.GncNavigationPreferences.reset();
+        navigationPreferencesAccount = '';
+        if (window.LocationCode) LocationCode.reset();
+    }
+}
+
+/** @param {object} client Native Auth client. @param {boolean} sameAccount Existing verified account match. @returns {Promise<object>} Active profile. */
+async function verifyPasskeyProfile(client, sameAccount) {
+    const profile = await loadNativeAuthProfile(true);
+    if (!profile) {
+        const denied = new Error('This account is not enabled for passkeys.');
+        if (sameAccount) {
+            await client.auth.signOut({ scope: 'local' }).catch(() => {});
+            nativeAuthSessionActive = false;
+            nativeAuthReadRequired = false;
+            nativeAuthSessionUserId = '';
+            nativeAuthAccessToken = '';
+            nativeAuthProfile = null;
+            clearCachedNativeAuthProfile();
+            clearInMemorySessionIdentity({ confirmedBoundary: true });
+            resetLoginUiState();
+        }
+        throw denied;
+    }
+    return profile;
+}
+
+/** @param {object} profile Verified active profile. @returns {Promise<void>} */
+async function completePasskeySignIn(profile) {
+    await (window.GncLoginTrace?.measure('session-bridge', () => ensureNativeAppSessionBridge(true)) ?? ensureNativeAppSessionBridge(true)).catch(() => null);
+    currentUser = String(profile.username || '').trim().toLowerCase();
+    if (currentUser) localStorage.setItem(LAST_PASSKEY_USERNAME_STORAGE_KEY, currentUser);
+    currentUserDisplay = String(profile.display_name || profile.username || '').trim();
+    currentRole = String(profile.role || 'User');
+    currentUserDivision = String(profile.division || '10');
+    currentUserLanguage = normalizeAppUserLanguage(profile.language || 'English');
+    safeRole = String(currentRole).toUpperCase().replace(/\s+/g, '');
+    beginInitialAppLoad('Signing in...', true);
+    await finalizeLogin(currentUser, '', false, { restoredSession: true, sessionSource: 'native-passkey' });
+}
+
+/** @param {Error} error Error from an optional transport. @returns {boolean} Whether connectivity interrupted the attempt. */
+function isBackgroundTransportDrop(error) {
+    if (!error || Number(error.status || 0) > 0) return false;
+    return ['TRANSPORT_TIMEOUT','TIMEOUT','57014'].includes(error.code)
+        || ['TimeoutError','NetworkError'].includes(error.name)
+        || /(?:failed to fetch|networkerror|network request failed|load failed|timed? ?out|^timeout$)/i.test(error.message || '');
+}
+
+/** @param {Error} error Transport failure. @param {object} operation Endpoint metadata. @returns {boolean} Whether to retain existing background state. */
+function isBackgroundWatchdogDrop(error, operation) {
+    const endpoint = String(operation?.rpcName || operation?.action || '').replace(/^prod_/, '');
+    return ['gnc_get_sync_revision_pulse','get_sync_revision_pulse','av_note_options',
+        'walkie_push_enrollment','report_app_health_event'].includes(endpoint) && isBackgroundTransportDrop(error);
+}
+
+/** @param {object} body Reclass command. @param {object} request Replay options. @param {string} scope Verified owner. @param {Error} initial Edge failure. @returns {Promise<object>} Confirmed receipt. */
+async function recoverReclassCommand(body, request, scope, initial) {
+    let failure = initial;
+    if (nativeAuthSessionActive && isOperationalTransientError(initial)) {
+        try { return await waitForReclassRecovery(body, request, scope); }
+        catch (error) { failure = error; }
+    }
+    if (request.reclassRecovery && !request.signal?.aborted && scope === getSupabaseReadIdentityScope()) {
+        reportAppFunctionFailure(body.action, body, {status:failure.status || 0}, failure.code || '', failure);
+    }
+    throw failure;
+}
+
 const pendingSupervisorResets = new Set();
 
 /** @returns {Promise<object>} A printable private code and its server verifier. */

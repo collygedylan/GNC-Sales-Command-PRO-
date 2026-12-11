@@ -45,6 +45,7 @@ function wasWatchdogFailureReported(error) {
 /** @param {unknown} error Terminal rejection. @param {object} operation Bounded endpoint metadata. @returns {boolean} Whether already or newly recorded. */
 function reportTerminalWatchdogFailure(error, operation) {
     if (wasWatchdogFailureReported(error)) return true;
+    if (typeof isBackgroundWatchdogDrop === 'function' && isBackgroundWatchdogDrop(error, operation)) return false;
     const watchdog = globalThis.window?.GncRuntimeWatchdog;
     const endpoint = operation?.rpcName;
     const handled = ['gnc_farm_access_rows','prod_list_aura_dispatch_calls_v1'].includes(endpoint)

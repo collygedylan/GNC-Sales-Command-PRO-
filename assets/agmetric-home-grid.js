@@ -175,8 +175,13 @@
 
   // src/core/prod-shadow-transport-dispatch.js
   var dispatchId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  function hasSignedDispatchGrant() {
+    if (typeof phShippingGrant !== "function") return false;
+    const grant = phShippingGrant();
+    return grant?.profile_id === nativeAuthProfile.id && ["FULL_EDIT", "VIEW_ONLY"].includes(grant.view_shipping);
+  }
   function dispatchCallScope() {
-    if (typeof nativeAuthProfile === "undefined" || typeof nativeAuthSessionActive === "undefined" || typeof borrowedHelpPreview !== "function" || typeof getAppAccessSnapshot !== "function" || typeof canAccessView !== "function" || typeof getSupabaseReadIdentityScope !== "function" || typeof getBloomscapesFarm !== "function" || !nativeAuthSessionActive || !nativeAuthProfile || window.__agdataSessionBoundary || borrowedHelpPreview() || getBloomscapesFarm() !== "10-PH" || !getAppAccessSnapshot() || !canAccessView("shipping")) return null;
+    if (typeof nativeAuthProfile === "undefined" || typeof nativeAuthSessionActive === "undefined" || typeof borrowedHelpPreview !== "function" || typeof getAppAccessSnapshot !== "function" || typeof canAccessView !== "function" || typeof getSupabaseReadIdentityScope !== "function" || typeof getBloomscapesFarm !== "function" || !nativeAuthSessionActive || !nativeAuthProfile || window.__agdataSessionBoundary || borrowedHelpPreview() || getBloomscapesFarm() !== "10-PH" || !getAppAccessSnapshot() || !canAccessView("shipping") || !hasSignedDispatchGrant()) return null;
     const owner = nativeAuthProfile.id, username = nativeAuthProfile.username, farm = getBloomscapesFarm();
     const key = JSON.stringify([getSupabaseReadIdentityScope(), owner, username, farm]);
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };

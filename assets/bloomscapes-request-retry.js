@@ -1,3 +1,69 @@
+function isPendingEditsQuotaError(error) {
+    return ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error?.name)
+        || (error?.name === 'DOMException' && [22, 1014].includes(error.code));
+}
+
+function readPendingEditsStorage(storage) {
+    const saved = JSON.parse(storage.getItem(PENDING_EDITS_STORAGE_KEY) ?? '{}');
+    const entries = saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.entries(saved) : [];
+    return Object.assign(Object.create(null), Object.fromEntries(entries.filter(([, entry]) =>
+        entry && typeof entry === 'object' && entry.data && typeof entry.data === 'object')));
+}
+
+function isSettledPendingRequestDraft(draft) {
+    return draft?.acknowledged === true && !Object.keys(draft.dirtyValues || {}).length && !draft.complete;
+}
+
+function writePendingEditsStorage(storage, cache) {
+    const content = JSON.stringify(cache);
+    try {
+        storage.setItem(PENDING_EDITS_STORAGE_KEY, content);
+    } catch (error) {
+        if (!isPendingEditsQuotaError(error)) throw error;
+        const entries = Object.entries(cache);
+        const retained = entries.filter(([, entry]) => !isSettledPendingRequestDraft(entry.requestWorkDraft));
+        if (retained.length === entries.length) return;
+        storage.setItem(PENDING_EDITS_STORAGE_KEY, JSON.stringify(Object.fromEntries(retained)));
+    }
+}
+
+/** @returns {object} The current in-memory drafts, hydrated once from available storage. */
+function getPendingEditsCache() {
+    if (pendingEditsCache) return pendingEditsCache;
+    try {
+        pendingEditsCache = readPendingEditsStorage(globalThis.localStorage);
+    } catch (error) {
+        pendingEditsCache = Object.create(null);
+        if (!(error instanceof SyntaxError) && error?.name !== 'SecurityError') {
+            globalThis.GncRuntimeWatchdog?.capture?.(error, 'getPendingEditsCache');
+        }
+    }
+    return pendingEditsCache;
+}
+
+function writePendingEditsNow() {
+    pendingEditsPersistTimer = null;
+    const cache = getPendingEditsCache();
+    try {
+        writePendingEditsStorage(globalThis.localStorage, cache);
+    } catch (error) {
+        if (!isPendingEditsQuotaError(error) && error?.name !== 'SecurityError') {
+            globalThis.GncRuntimeWatchdog?.capture?.(error, 'flushPendingEditsCache');
+        }
+    }
+}
+
+/** @param {boolean} immediate Persist now or coalesce the next write. @returns {void} */
+function flushPendingEditsCache(immediate = false) {
+    if (pendingEditsPersistTimer !== null) clearTimeout(pendingEditsPersistTimer);
+    if (immediate) {
+        writePendingEditsNow();
+        return;
+    }
+    pendingEditsPersistTimer = setTimeout(writePendingEditsNow, PENDING_EDITS_PERSIST_DEBOUNCE_MS);
+}
+
+/** @param {string} reason Retry trigger. @returns {Promise<number>} Confirmed saved drafts. */
 async function flushPendingRequestWorkEdits(reason = 'manual') {
     if (pendingRequestWorkFlushPromise) return pendingRequestWorkFlushPromise;
     const publishRetry = (context,patch) => publishRowEvaluationToMasterAndNotes(context.row,patch,{
@@ -25,7 +91,7 @@ async function flushBloomscapesRequestDrafts(reason,publishRetry) {
         if (!isRequestLikeLocalEditRow(entry?.data)
             || entry.requestWorkOwnerKey && entry.requestWorkOwnerKey!==getRequestSubmissionOwnerKey()) continue;
         const draft = entry.requestWorkDraft;
-        if (draft?.acknowledged && !Object.keys(draft.dirtyValues || {}).length && !draft.complete) {
+        if (isSettledPendingRequestDraft(draft)) {
             delete pending[id];changed = true;continue;
         }
         if (!draft) { quarantineBloomscapesLegacyDraft(id,entry);changed = true;continue; }
@@ -120,6 +186,7 @@ async function acknowledgeBloomscapesRetry(context,reconciliation) {
     return {saved:true,changed:false};
 }
 
+/** @param {string} source Delivery event source. @returns {boolean} Whether delivery can be woken. */
 function scheduleRequestDeliveryWake(source = 'request_action') {
     if (!currentUser || navigator.onLine === false) return false;
     // The native receipt commits its outbox event and the database trigger wakes the cloud worker.
