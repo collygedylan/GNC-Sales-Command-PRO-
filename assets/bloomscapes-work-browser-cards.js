@@ -427,6 +427,61 @@ function blockWalkSplitReviewHtml(receipt,id,missing) {
         <button type="button" data-bw-split-review="override" aria-pressed="${split.review_decision==='override'}">✎ Override %</button></fieldset>`).join('');
 }
 
+const walkHierarchyNumbers=new Intl.NumberFormat('en-US');
+
+/** @param {string} alpha Canonical alpha. @param {string} number Canonical number. @returns {string} Display block code. */
+function blockWalkLocationLabel(alpha,number) {
+    const normalized=String(Number(number));
+    const parsed=parseCanonicalBlockKey(alpha+'.'+normalized,'route');
+    return parsed?.block_code ?? alpha+'.'+String(number).padStart(2,'0');
+}
+
+function walkHierarchyBlockKey(identity) {
+    return identity.alpha+'.'+identity.number;
+}
+
+function walkHierarchyStatus(status) {
+    if (status==='locked') return 'Done';
+    if (status==='progress') return 'In Progress';
+    return 'Open';
+}
+
+function walkHierarchyAlphaRow(state,alpha,entries,quote) {
+    const blocks=new Set(entries.map(entry=>walkHierarchyBlockKey(entry.identity)));
+    const open=[...blocks].filter(key=>walkHierarchyStatus(state.statusByBlock.get(key))==='Open').length;
+    const status=state.executive ? ' • '+open+'/'+blocks.size+' OPEN' : '';
+    const summary=walkHierarchyNumbers.format(entries.length)+' ROWS • '+walkHierarchyNumbers.format(blocks.size)+' BLOCK NUMBERS'+status;
+    return drilldownRow({key:alpha,label:alpha,marker:alpha,summary},'data-bw-alpha',quote);
+}
+
+function walkHierarchyLocationRow(state,key,entries,quote) {
+    const {alpha,number}=entries[0].identity;
+    const count=new Set(entries.map(({identity})=>identity.item.trim().toUpperCase())).size;
+    const {available}=blockWalkTotals(entries);
+    const summary=[entries.length+' ROWS',count+' ITEMS',walkHierarchyNumbers.format(available)+' AVAILABLE'].join(' • ');
+    const badge=state.executive ? walkHierarchyStatus(state.statusByBlock.get(key)) : '';
+    return drilldownRow({key,label:blockWalkLocationLabel(alpha,number),marker:'',summary,badge},'data-bw-block',quote);
+}
+
+/** @param {object} state Filtered block assignments and selected alpha. @param {Function} quote Escapes labels. @returns {string} The exact drill level. */
+function renderBlockWalkHierarchy(state,quote) {
+    const entries=[...state.entries.values()].flat();
+    const rows=state.alpha ? [...state.entries].filter(([,items])=>items[0].identity.alpha===state.alpha)
+        .map(([key,items])=>walkHierarchyLocationRow(state,key,items,quote))
+        : [...drilldownGroups(entries,entry=>entry.identity.alpha)]
+            .map(([key,items])=>walkHierarchyAlphaRow(state,key,items,quote));
+    return rows.length ? '<div class="block-drilldown-list bw-hierarchy">'+rows.join('')+'</div>' : '<p>No matching blocks.</p>';
+}
+
+/** @param {object} entry Scoped inventory row and identity. @param {string} search Folded active query. @returns {boolean} Whether the row belongs to the visible search cohort. */
+function matchesBlockWalkHierarchySearch({identity,row},search) {
+    if (!search) return true;
+    const values=[identity.alpha,blockWalkLocationLabel(identity.alpha,identity.number),identity.location,
+        identity.item,identity.name,identity.owner,identity.season,identity.year,row?.lotcode ?? row?.LOTCODE];
+    const haystack=values.map(value=>String(value ?? '').toLowerCase()).join(' ');
+    return search.split(/\s+/).every(term=>haystack.includes(term));
+}
+
 function blockWalkFlagsText(name) {
     return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
         review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
@@ -486,32 +541,17 @@ function blockWalkHeader(state,label) {
     return '<header class="bw-block-header"><h2>'+escapeHtml(label)+'</h2><p role="status">'+escapeHtml(status)+
         (receipt?.locked?' · Finished · Locked':'')+'</p>'+executive+'</header>';
 }
-function blockWalkTile(state,key,entries,alphaLevel) {
-    const {alpha,number} = entries[0].identity;
-    const count = new Set(entries.map(({identity})=>identity.item.trim().toUpperCase())).size;
-    const {available} = blockWalkTotals(entries);
-    const blocks = alphaLevel ? new Set(entries.map(entry=>entry.identity.number)).size+' block numbers' : '';
-    const summary = [entries.length+' rows',blocks,count+' items',available.toLocaleString()+' available'].filter(Boolean).join(' · ');
-    const badge = !alphaLevel && state.executive ? (state.statusByBlock.get(key)==='locked'?'Finished':'Open') : '';
-    return drilldownRow({key,label:alphaLevel?alpha:drilldownBlockLabel(alpha,number),marker:alphaLevel?alpha:number,summary,badge},
-        alphaLevel?'data-bw-alpha':'data-bw-block',escapeHtml);
-}
-function renderBlockWalkTiles(state) {
-    const alphaLevel = !state.alpha;
-    const groups = alphaLevel ? drilldownGroups([...state.entries.values()].flat(),entry=>entry.identity.alpha)
-        : new Map([...state.entries].filter(([,entries])=>entries[0].identity.alpha===state.alpha));
-    const tiles = [...groups].map(([key,entries])=>blockWalkTile(state,key,entries,alphaLevel));
-    return tiles.length ? '<div class="block-drilldown-list">'+tiles.join('')+'</div>' : '<p>No matching blocks.</p>';
-}
 /** @param {object} state Current authorized Block Walks workspace. @returns {void} Paints its current drill level. */
 function renderBlockWalkGroup(state) {
     const body = state.panel.querySelector('[data-bw-result]');
     const entries = state.entries.get(state.block);
     const back = state.panel.querySelector('[data-bw-back]');
-    back.hidden = !state.alpha;
-    back.toggleAttribute('data-module-back',Boolean(state.alpha));
+    const hadBack=back.hasAttribute('data-module-back');
+    const hasBack=Boolean(state.alpha);
+    back.toggleAttribute('data-module-back',hasBack);
+    if (hadBack!==hasBack) updateGlobalBackButton();
     if (!entries) {
-        const tiles = renderBlockWalkTiles(state);
+        const tiles = renderBlockWalkHierarchy(state,escapeHtml);
         if (state.tileMarkup!==tiles) body.innerHTML = tiles;
         state.tileMarkup = tiles;
         return;
@@ -519,7 +559,7 @@ function renderBlockWalkGroup(state) {
     state.tileMarkup = null;
     const {alpha,number} = entries[0].identity;
     const items = aggregateBlockWalkItems(entries);
-    body.innerHTML = blockWalkHeader(state,drilldownBlockLabel(alpha,number))+items.map(item=>blockWalkItemMarkup(item,state)).join('');
+    body.innerHTML = blockWalkHeader(state,blockWalkLocationLabel(alpha,number))+items.map(item=>blockWalkItemMarkup(item,state)).join('');
 }
 
 const blockWalkExecutiveNames = new Set(['dylan_collyge','megan_kelly']);
@@ -550,7 +590,7 @@ function renderBlockWalkFilters(state) {
     const options = blockWalkFilters.map(filter=>blockWalkFilterHtml(state.rows,filter,state.filters[filter[0]]));
     if (state.executive) options.push(`<label>Walk Status<select data-bw-filter="status"><option value="">All</option>
         <option value="open" ${state.filters.status==='open'?'selected':''}>Open</option>
-        <option value="locked" ${state.filters.status==='locked'?'selected':''}>Finished</option></select></label>`);
+        <option value="progress" ${state.filters.status==='progress'?'selected':''}>In Progress</option><option value="locked" ${state.filters.status==='locked'?'selected':''}>Done</option></select></label>`);
     state.panel.querySelector('[data-bw-filters]').innerHTML = options.join('');
 }
 function currentBlockWalkVisit(state,block) {
@@ -568,15 +608,15 @@ async function selectBlockWalkGroup(state,block) {
         const receipt = await runBlockWalkCommand('read',state.entries.get(block)[0].identity);
         if (!currentBlockWalkVisit(state,block) || selection!==state.selection) return;
         state.receipt = receipt;
-        state.statusByBlock.set(block,receipt.locked?'locked':'open');
+        if (receipt.locked) state.statusByBlock.set(block,'locked');
     } catch (error) {
         if (currentBlockWalkVisit(state,block) && selection===state.selection) state.status = error.message;
     }
     if (currentBlockWalkVisit(state,block) && selection===state.selection) renderBlockWalkGroup(state);
 }
 function applyBlockWalkFilters(state) {
-    state.entries = blockWalkGroup(state.rows.filter(({identity})=>blockWalkFilters.every(([name])=>
-        !state.filters[name] || identity[name]===state.filters[name])));
+    state.entries = blockWalkGroup(state.rows.filter(entry=>matchesBlockWalkHierarchySearch(entry,state.search)
+        && blockWalkFilters.every(([name])=>!state.filters[name] || entry.identity[name]===state.filters[name])));
     if (state.filters.status) {
         for (const key of state.entries.keys()) {
             if ((state.statusByBlock.get(key) || 'open')!==state.filters.status) state.entries.delete(key);
@@ -603,6 +643,18 @@ function blockWalkReviewPayload(button) {
     if (button.dataset.bwSplitReview==='override' && !percentage) throw Error('Enter the override percentage.');
     return {row_unique_id:bwRowId,split_index:Number(bwSplitId),review_decision:button.dataset.bwSplitReview,override_pct:percentage || null};
 }
+function applyBlockWalkReview(state,receipt) {
+    state.receipt = receipt;
+    state.statusByBlock.set(state.block,receipt.locked?'locked':'progress');
+}
+async function finishBlockWalk(state,identity,block) {
+    const result = await runBlockWalkCommand('finish',identity);
+    if (!currentBlockWalkVisit(state,block)) return;
+    state.missing = result.missing || [];
+    if (!result.locked) return;
+    applyBlockWalkReview(state,{...state.receipt,locked:true});
+    state.status = 'Block locked. One Reclass PDF queued.';
+}
 async function blockWalkExecutiveCommand(state,button) {
     const {block} = state;
     const identity = state.entries.get(block)?.[0]?.identity;
@@ -611,17 +663,10 @@ async function blockWalkExecutiveCommand(state,button) {
     button.disabled = true;
     try {
         if (button.matches('[data-bw-finish]')) {
-            const result = await runBlockWalkCommand('finish',identity);
-            if (!currentBlockWalkVisit(state,block)) return;
-            state.missing = result.missing || [];
-            if (result.locked) {
-                state.receipt = {...state.receipt,locked:true};
-                state.status = 'Block locked. One Reclass PDF queued.';
-                state.statusByBlock.set(block,'locked');
-            }
+            await finishBlockWalk(state,identity,block);
         } else {
             const receipt = await runBlockWalkCommand('review',identity,{p_action:blockWalkReviewPayload(button)});
-            if (currentBlockWalkVisit(state,block)) state.receipt = receipt;
+            if (currentBlockWalkVisit(state,block)) applyBlockWalkReview(state,receipt);
         }
     } catch (error) { state.status = error.message; }
     finally { state.busy = false; }
@@ -633,7 +678,7 @@ function editBlockWalkRow(state,id) {
     if (!item) return;
     openBlockWalkDetail(resolveCanonicalInventoryRow(item.row) || item.row,item.identity,state.receipt,receipt=>{
         if (!currentBlockWalkVisit(state,block)) return;
-        state.receipt = receipt;
+        applyBlockWalkReview(state,receipt);
         renderBlockWalkGroup(state);
     });
 }
@@ -657,7 +702,7 @@ async function readBlockWalkStatuses(state) {
     try {
         const statuses = await runBlockWalkCommand('status');
         if (!blockWalkViewIsCurrent(state)) return;
-        state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+number,locked?'locked':'open']));
+        state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+String(Number(number)),locked?'locked':'progress']));
         refreshBlockWalkResults(state);
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
@@ -699,12 +744,16 @@ function renderBlockWalksView(panel) {
     if (previous?.owner===owner) { void hydrateBlockWalkWorkspace(previous); return; }
     previous?.controller.abort();
     const controller = new AbortController();
-    const state = {panel,owner,controller,filters:{},statusByBlock:new Map(),alpha:'',block:'',selection:0,
+    const state = {panel,owner,controller,filters:{},search:'',statusByBlock:new Map(),alpha:'',block:'',selection:0,
         executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
     blockWalkPanels.set(panel,state);
-    panel.innerHTML = '<div data-bw-filters></div><button type="button" data-bw-back data-secondary-back hidden>Back</button><div data-bw-result></div>';
+    panel.innerHTML = '<div data-bw-filters></div><label>Search Block Walks <input data-bw-search type="search"></label><button type="button" data-bw-back data-secondary-back hidden>Back</button><div data-bw-result></div>';
     panel.addEventListener('change',event=>blockWalkChange(state,event.target),{signal:controller.signal});
     panel.addEventListener('click',event=>blockWalkClick(state,event.target),{signal:controller.signal});
+    panel.querySelector('[data-bw-search]').addEventListener('input',event=>{
+        state.search=event.target.value.trim().toLowerCase();
+        refreshBlockWalkResults(state);
+    },{signal:controller.signal});
     state.rows = blockWalkRows();
     state.entries = blockWalkGroup(state.rows);
     state.allEntries = state.entries;

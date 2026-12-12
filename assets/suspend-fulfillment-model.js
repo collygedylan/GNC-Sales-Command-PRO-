@@ -28,6 +28,20 @@ function suspendPhysicalChoice(row) {
         description:suspendField(row,'description') || suspendField(row,'commonname')};
 }
 
+/** @param {object[]} rows Open order members. @returns {object[]} Visible exact order candidates. */
+function hideSupersededSuspendAnchors(rows) {
+    const realOrders = new Set(rows.filter(isRealSuspendCandidate).map(suspendOrderOrigin));
+    return rows.filter(row=>!isFalseBlockLocation(suspendField(row,'locationcode')) || !realOrders.has(suspendOrderOrigin(row)));
+}
+
+/** @param {object} row Order member. @returns {boolean} Whether it has an active physical location. */
+function isRealSuspendCandidate(row) {
+    const state = suspendField(row,'suspend_candidate_state').toLowerCase();
+    const location = suspendField(row,'locationcode');
+    return !['canceled','denied','replaced','removed','fulfilled'].includes(state)
+        && !!location && !isFalseBlockLocation(location);
+}
+
 function sameSuspendChoice(left,right) {
     return ['itemcode','locationcode','lotcode'].every(key =>
         suspendField(left,key).toUpperCase() === suspendField(right,key).toUpperCase());
@@ -60,7 +74,8 @@ function matchesSuspendFulfillmentReceipt(command,receipt) {
             && (input.mode==='add' ? row.unique_id==='sopt:'+id && row.suspend_candidate_state==='option' : row.unique_id===receipt.source_uid)
             && sameSuspendChoice(row,input);
     }
-    if (input.mode === 'remove') return matchesSuspendRemoval(source,input,receipt);
+    if (input.mode === 'remove') return command.promotion
+        ? matchesSuspendPromotion(command,receipt) : matchesSuspendRemoval(source,input,receipt);
     const removed = new Set(receipt.removed_ids);
     if (!Array.isArray(receipt.rows) || receipt.rows.length!==removed.size || !receipt.rows.every(row=>removed.has(row.unique_id)
         && suspendOrderGroup(row)===suspendOrderGroup(source)) || !Array.isArray(receipt.removed_ids) || !removed.has(receipt.source_uid) || !removed.has(receipt.origin_uid)
@@ -72,6 +87,16 @@ function matchesSuspendFulfillmentReceipt(command,receipt) {
             && sameSuspendChoice(row,allocation) && Number(row.quantityordered)===allocation.quantity
             && row.suspend_candidate_state==='fulfilled' && !row.suspend && !row.suspend_to;
     });
+}
+
+function matchesSuspendPromotion({source,promotion},receipt) {
+    const [root,removed] = receipt.rows || [];
+    const uid = getDockSuspendDcRequestSourceUid(promotion);
+    return receipt.rows?.length===2 && receipt.removed_ids?.length===1 && receipt.removed_ids[0]===uid
+        && receipt.dock_rows?.length===0 && root?.unique_id===receipt.origin_uid && removed?.unique_id===uid
+        && root.suspend_candidate_state==='candidate' && !!root.suspend && !root.suspend_completed
+        && removed.suspend_candidate_state==='removed' && suspendOrderQuantity(root)===suspendOrderQuantity(source)
+        && [root,removed].every(row=>sameSuspendChoice(row,promotion) && suspendOrderGroup(row)===suspendOrderGroup(source));
 }
 
 function matchesSuspendRemoval(source,input,receipt) {

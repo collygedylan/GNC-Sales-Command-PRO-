@@ -45,8 +45,8 @@ async function removeSuspendTagLocationFromCard(uniqueId) {
     if (!source) return;
     const scope = getSupabaseReadIdentityScope();
     try {
-        await submitSuspendCandidateRemoval(source);
-        if (scope===getSupabaseReadIdentityScope()) showToast('Location Removed');
+        const receipt = await submitSuspendCandidateRemoval(source);
+        if (receipt && scope===getSupabaseReadIdentityScope()) showToast('Location Removed');
     } catch (error) {
         if (scope===getSupabaseReadIdentityScope()) showToast('Location Not Removed',suspendTagErrorMessage(error),true);
     }
@@ -267,7 +267,7 @@ function renderSuspendCardMetrics(item, falseBlock) {
         knownLocationOnHand: falseBlock ? 0 : item.suspend_tag_metrics?.LOC_ON_HAND,
         knownLocationPhotoMatch: falseBlock ? 0 : undefined });
     return falseBlock
-        ? '<p class="app-suspend-tag-data-note" data-false-block="true">0.00.111 · Add/Choose a location to fill this tag</p>' + tiles
+        ? '<p class="app-suspend-tag-data-note" data-false-block="true">0.00.111 · False Block · Add a location to fill this tag</p>' + tiles
         : tiles;
 }
 
@@ -300,7 +300,9 @@ function buildSuspendTagActions(item, pressAttrs = '') {
     return '<div class="app-suspend-tag-status border-t" data-suspend-tag-status="' + esc(status) + '">' + (status === 'pending' ? '' : '<div class="app-suspend-tag-status-label font-bold">' + esc(labels[status] || status) + '</div>') + '<div class="app-suspend-tag-actions" style="display:flex;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box">'
         + action('Change / Add Location','fill-tag')
         + (!isFalseBlockLocation(item.LOCATIONCODE || item.locationcode) ? action('Pull From ' + esc(item.LOCATIONCODE || item.locationcode), 'final-location') : '')
-        + (!isFalseBlockLocation(item.LOCATIONCODE || item.locationcode) ? action('Remove Location','remove-location') : '')
+        + (isFalseBlockLocation(item.LOCATIONCODE || item.locationcode)
+            ? '<span class="app-suspend-tag-data-note">Add a real location first to replace False Block 0.00.111</span>'
+            : action('Remove Location','remove-location'))
         + (['pending','denied','completed'].includes(status) ? action('Email Rep','email-tag') : '')
         + (status === 'awaiting_rep' && (item.suspend_tag_delivery_status || item.SUSPEND_TAG_DELIVERY_STATUS) === 'failed' ? action('Retry Delivery','email-tag') : '')
         + (typeof usesScopedProductionSoc === 'function' && usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH' ? action('Split Locations','complete-tag') : '')

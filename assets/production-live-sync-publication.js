@@ -117,6 +117,7 @@ function commitProductionLiveSnapshots(snapshots, context, metadata) {
     if (core.length || Object.prototype.hasOwnProperty.call(payload, 'data')) processAndLoadData(payload);
     if (core.some(({ value }) => value.key === 'master' && value.rowCompleteness === 'complete')) {
         productionDisplayMasterReceipt = { rows: fullInventory, readScope: getSupabaseReadIdentityScope(), permission: metadata.permissionVersion };
+        window.GncScheduleDriveLinks?.refreshAfterDrivePublish(locOnHandSource?.revision);
     }
     replayHydratedRowPatches();
     refreshLiveLocMatchQuantityPreviews();

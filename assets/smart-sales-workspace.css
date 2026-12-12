@@ -1,0 +1,165 @@
+:root, [data-theme="light"], .theme-light {
+  --smart-sales-bar: #f3faf7;
+  --smart-sales-border: #84ad9b;
+  --smart-sales-text: #173c2d;
+  --smart-sales-field: #fff;
+}
+
+[data-theme="dark"], .theme-dark {
+  --smart-sales-bar: #12392b;
+  --smart-sales-border: #608f7a;
+  --smart-sales-text: #eefbf4;
+  --smart-sales-field: #153e30;
+}
+
+#view-smart-moves #smart-moves-intelligence-panel > .sales-intelligence-shell {
+  display: block;
+  max-height: none;
+  min-width: 0;
+  overflow: visible;
+  padding: 8px;
+}
+
+#view-smart-moves #smart-moves-intelligence-panel .sales-intelligence-cards {
+  max-height: none;
+  min-width: 0;
+  overflow: visible;
+}
+
+#view-smart-moves .smart-sales-toolbar {
+  align-items: start;
+  background: var(--smart-sales-bar);
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .65rem;
+  color: var(--smart-sales-text);
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-block: 4px 8px;
+  padding: 2px 4px;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+}
+
+#view-smart-moves .smart-sales-toolbar .sales-intelligence-mode-toggle {
+  background: var(--smart-sales-bar);
+  border-color: var(--smart-sales-border);
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  padding: 2px;
+  min-width: 0;
+  width: auto;
+}
+
+#view-smart-moves .smart-sales-toolbar button {
+  color: var(--smart-sales-text);
+  font-size: .75rem;
+  letter-spacing: normal;
+  line-height: 1.2;
+  min-height: 38px;
+  padding-block: 3px;
+  padding-inline: .35rem;
+}
+
+#view-smart-moves .smart-sales-toolbar button.active { color: #fff; }
+
+#view-smart-moves .smart-sales-filter-drawer {
+  min-width: 0;
+  padding: 0;
+}
+
+#view-smart-moves .smart-sales-filter-drawer[open] {
+  grid-column: 1 / -1;
+}
+
+#view-smart-moves .smart-sales-filter-drawer summary {
+  align-content: center;
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .5rem;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: block;
+  font-size: .8125rem;
+  font-weight: 700;
+  min-height: 42px;
+  padding: .25rem .55rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#view-smart-moves #smart-moves-intelligence-panel .smart-sales-filter-drawer .sales-intelligence-filters {
+  margin: 8px 0 4px;
+}
+
+#view-smart-moves #smart-moves-intelligence-panel .smart-sales-filter-drawer .sales-intelligence-filters :is(select,input) {
+  background: var(--smart-sales-field);
+  border-color: var(--smart-sales-border);
+  color: var(--smart-sales-text);
+}
+
+#view-smart-moves .smart-sales-filter-drawer summary:focus-visible {
+  outline: 2px solid var(--smart-sales-border);
+}
+
+.smart-sales-workspace {
+  min-width: 0;
+  padding: .65rem;
+  color: var(--smart-sales-text);
+  background: var(--smart-sales-bar);
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .75rem;
+}
+.smart-sales-workspace-tabs, .smart-sales-workspace form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .45rem;
+  min-width: 0;
+}
+.smart-sales-workspace :is(button,input,select) {
+  color: inherit;
+  background: var(--smart-sales-field);
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .45rem;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .25rem .55rem;
+}
+.smart-sales-workspace-tabs button {flex: 1 1 8.5rem; min-width: 0; white-space: normal;}
+.smart-sales-workspace button[aria-pressed="true"] {outline: 2px solid var(--smart-sales-text);font-weight: 700;}
+.smart-sales-workspace label {display: grid; gap: .2rem; min-width: 0; max-width: 100%;}
+.smart-sales-workspace-settings {margin-block: .65rem;}
+.smart-sales-workspace-settings form {margin-block: .5rem;}
+.smart-sales-data-card {
+  min-width: 0;
+  display: grid;
+  gap: .45rem;
+  background: var(--smart-sales-field);
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .6rem;
+  padding: .65rem;
+  margin-block: .65rem;
+  overflow-wrap: anywhere;
+}
+.smart-sales-data-card dl {
+  display: grid;
+  gap: .45rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+}
+.smart-sales-data-card dd {margin: 0;font-weight: 700;}
+.sales-intelligence-shell:has(> .smart-sales-workspace:not([data-tab="moves"])) > :not(.smart-sales-workspace) {
+  display: none;
+}
+
+[data-sales-restriction-item]:not([hidden]) {
+  display: inline-block;
+  color: #741d15;
+  background: #ffded8;
+  padding: .15rem .4rem;
+  border-radius: .25rem;
+  font-weight: 700;
+}
+:is([data-theme=dark],.theme-dark) [data-sales-restriction-item]:not([hidden]) {
+  color: #ffe5df;
+  background: #792d23;
+}

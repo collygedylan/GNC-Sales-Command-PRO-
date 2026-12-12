@@ -1,3 +1,456 @@
+const salesMoney=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const salesAmount=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+
+/** @param {number|null} value Signed amount. @param {boolean} [currency] Formats dollars. @returns {string} Display value. */
+function formatSmartSalesAmount(value,currency=false) {
+    return value===null || value===undefined ? '—' : (currency?salesMoney:salesAmount).format(value);
+}
+
+/** @param {string} start ISO start date. @returns {object} Exact seven-day date fence. */
+function smartSalesWeek(start) {
+    const day=new Date(start+'T00:00:00Z');
+    if (!Number.isFinite(day.getTime())) throw new Error('Choose the first day of the trip week.');
+    day.setUTCDate(day.getUTCDate()+7);
+    return {start,end:day.toISOString().slice(0,10)};
+}
+
+/** @param {object[]} trips Verified current trip totals. @param {Function} quote Escapes literal labels. @returns {string} Trip cards and drop summaries. */
+function renderSmartSalesWeeklyTrips(weekly,quote) {
+    const {trips,unbuilt=[]}=Array.isArray(weekly) ? {trips:weekly} : weekly;
+    const amount=formatSmartSalesAmount;
+    const drop=item=>`<li>Drop ${quote(item.name || '—')} · ${amount(item.weight)} weight · ${amount(item.volume)} volume</li>`;
+    const tripMarkup=trips.map(trip=>`<article class="smart-sales-data-card"><h3>Trip ${quote(trip.tripId)}</h3><dl>
+      <div><dt>$ Value</dt><dd>${amount(trip.value,true)}</dd></div><div><dt>Freight</dt><dd>${amount(trip.freight,true)}</dd></div>
+      <div><dt>Landed</dt><dd>${amount(trip.landed,true)}</dd></div><div><dt>Average discount %</dt><dd>${amount(trip.percentOff)}</dd></div>
+      <div><dt>Held</dt><dd>${amount(trip.held)}</dd></div><div><dt>Weight</dt><dd>${amount(trip.weight)}</dd></div>
+      <div><dt>Volume</dt><dd>${amount(trip.volume)}</dd></div><div><dt>Checker Copy %</dt><dd>${amount(trip.checkerCopyPct)}</dd></div>
+      </dl><ul>${trip.drops.map(drop).join('')}</ul></article>`).join('') || '<p>No current trips in the selected week.</p>';
+    const orders=unbuilt.map(row=>[quote(row.order_number || ''),quote(row.itemcode || ''),quote(row.customer_name || '')].join(' · ')
+        +' '+renderSmartSalesRestrictionBadge(row,quote)).map(html=>'<li>'+html+'</li>').join('');
+    return tripMarkup+(orders ? '<details class="smart-sales-data-card" ontoggle="loadSmartSalesCheckerRestrictions(this)"><summary>Unbuilt Orders</summary><ul>'+orders+'</ul></details>' : '');
+}
+
+/** @param {object[]} rows Item matches. @param {string[]} fields Ordered sort keys. @returns {object[]} Sorted item rows. */
+function salesFinderRows(rows,fields) {
+    const value=(row,key)=>key==='units' ? Number(row.ptronhand) : String(key==='location' ? row.locationcode : row.itemcode);
+    const compare=(a,b,key)=>key==='units' ? value(b,key)-value(a,key) : value(a,key).localeCompare(value(b,key),undefined,{numeric:true});
+    return rows.slice().sort((a,b)=>compare(a,b,fields[0]) || compare(a,b,fields[1]));
+}
+
+/** @param {object[]} rows Priority results. @param {Set} flagged Signed item flags. @returns {string} Results markup. */
+function renderSalesFinder(rows,flagged) {
+    return rows.map(row=>`<article class="smart-sales-data-card"><strong>${escapeHtml(row.itemcode)}</strong>
+      <span>${escapeHtml(row.locationcode)} · ${formatSmartSalesAmount(row.ptronhand)} On Hand</span>
+      <button type="button" data-sales-flag="${escapeHtml(row.itemcode)}" aria-pressed="${flagged.has(row.itemcode)}"
+        onclick="return flagSmartSalesItem(this)">★ Flag</button></article>`).join('') || '<p>No Priority 1 matches.</p>';
+}
+
+function smartSalesOpportunityGroups(rows,key) {
+    const groups=new Map();
+    for (const row of rows) {
+        const value=key(row);
+        if (!groups.has(value)) groups.set(value,[]);
+        groups.get(value).push(row);
+    }
+    return groups;
+}
+
+function smartSalesOpportunityMembership(facts,rep) {
+    const rows=facts.map(fact=>({...fact.row,salesrepname:fact.rep || fact.row?.salesrepname}));
+    const match=createSalesRepAttribution(rows,rows);
+    const name=String(rep).trim().toUpperCase();
+    const selected=['K','KO'].includes(name) ? 'KO' : match.selected(rep);
+    if (!selected) return fact=>normalizeRepMatchToken(fact.rep)===normalizeRepMatchToken(rep);
+    return fact=>matchesSmartSalesRep(selected,match.resolve({...fact.row,salesrepname:fact.rep || fact.row?.salesrepname}));
+}
+
+/** @param {object} model Existing Smart Moves domain model. @param {string} [repName] Exact representative or KO. @returns {object} Authorized opportunity cards. */
+function buildSalesRepIntelligenceCards(model, repName = '') {
+    const repKey = normalizeRepMatchToken(repName);
+    const territoryStates = new Set(model.repTerritories.get(repKey) || []);
+    const members=smartSalesOpportunityMembership(model.demandFacts,repName);
+    const ownDemand=model.demandFacts.filter(members);
+    ownDemand.forEach((fact) => { if (fact.state) territoryStates.add(fact.state); });
+    const ownItems = new Set(ownDemand.map((fact) => fact.itemCode).filter(Boolean));
+    const missedCards=buildSmartSalesPeerCards(model,ownItems,repName,territoryStates,members);
+    const customers=ownDemand.filter(fact=>['SOC','Reserves'].includes(fact.source) && fact.quantity>0);
+    const customerGroups=smartSalesOpportunityGroups(customers,fact=>JSON.stringify([fact.customer,fact.consignee,fact.itemCode]));
+    const customerCards = [];
+    customerGroups.forEach((facts) => {
+        const inventory = model.inventoryByItem.get(facts[0].itemCode) || [];
+        const openFacts = inventory.filter((fact) => fact.season === 'F1' && (fact.salesYear == null || fact.salesYear <= SALES_INTELLIGENCE_TARGET_YEAR) && fact.openStock > 0);
+        if (!openFacts.length) return;
+        const representative = openFacts.slice().sort((left, right) => right.openStock - left.openStock)[0];
+        const openUnits = openFacts.reduce((sum, fact) => sum + Math.max(0, fact.openStock), 0);
+        const demandUnits = facts.reduce((sum, fact) => sum + fact.quantity, 0);
+        const units = Math.min(openUnits, Math.max(1, demandUnits));
+        customerCards.push({ type: 'add-on', title: 'MY CUSTOMER ADD-ON', itemCode: representative.itemCode, group: representative.group, size: representative.size,
+            row: representative.row, units, value: units * representative.listPrice, states: new Set(facts.map((fact) => fact.state).filter(Boolean)), reps: new Set([repName]),
+            source: facts.some((fact) => fact.source === 'Reserves') ? 'Reserves + DriveAround' : 'SOC + DriveAround', timestamp: Math.max(representative.timestamp, ...facts.map((fact) => fact.timestamp)),
+            customer: `${facts[0].customer}${facts[0].consignee ? ` · ${facts[0].consignee}` : ''}`,
+            summary: `${Math.round(openUnits).toLocaleString()} <= 27.F1 Open Stock units can be added to an active ${facts[0].source.toLowerCase()} position.`,
+            calculation: `${Math.round(units).toLocaleString()} units × ${formatSalesIntelligenceMoney(representative.listPrice)} = ${formatSalesIntelligenceMoney(units * representative.listPrice)}` });
+    });
+    return { missed: missedCards.sort((left, right) => right.value - left.value), customers: customerCards.sort((left, right) => right.value - left.value), territoryStates };
+}
+
+function buildSmartSalesPeerCards(model,ownItems,repName,territoryStates,members) {
+    const missedCards = [];
+    const ready=model.inventoryFacts.filter(fact=>fact.season==='F1' && (fact.salesYear==null || fact.salesYear<=SALES_INTELLIGENCE_TARGET_YEAR)
+        && fact.available>0 && fact.listPrice>0);
+    const itemGroups=smartSalesOpportunityGroups(ready,fact=>JSON.stringify([fact.itemCode,fact.size]));
+    itemGroups.forEach((facts) => {
+        const representative = facts.slice().sort((left, right) => right.available - left.available)[0];
+        if (ownItems.has(representative.itemCode)) return;
+        const peerDemand = (model.demandByGroup.get(normalizeRepMatchToken(representative.group)) || []).filter((fact) => !members(fact)
+            && (!territoryStates.size || territoryStates.has(fact.state)));
+        if (!peerDemand.length && territoryStates.size) return;
+        const available = facts.reduce((sum, fact) => sum + Math.max(0, fact.available), 0);
+        const peerUnits = peerDemand.reduce((sum, fact) => sum + fact.quantity, 0);
+        const units = Math.min(available, Math.max(1, peerUnits || available));
+        missedCards.push({ type: 'missed', title: 'MISSED SALES & GEO OPPORTUNITY', itemCode: representative.itemCode, group: representative.group, size: representative.size,
+            row: representative.row, units, value: units * representative.listPrice, states: new Set(peerDemand.map((fact) => fact.state).filter(Boolean)), reps: new Set([repName]),
+            source: 'DriveAround + SOC / Reserves', timestamp: Math.max(representative.timestamp, ...peerDemand.map((fact) => fact.timestamp), 0),
+            summary: `${Math.round(available).toLocaleString()} ready <= 27.F1 units are available; peer customers in ${Array.from(new Set(peerDemand.map((fact) => fact.state).filter(Boolean))).join(', ') || 'the mapped territory'} are buying this plant group.`,
+            calculation: `${Math.round(units).toLocaleString()} units × ${formatSalesIntelligenceMoney(representative.listPrice)} = ${formatSalesIntelligenceMoney(units * representative.listPrice)}`,
+            status: `${representative.photoReady ? 'Photo ready' : 'Photo needed'} · ${representative.specReady ? 'Spec ready' : 'Spec needed'}` });
+    });
+    return missedCards;
+}
+
+/** @param {object[]} goals Visible period goals. @param {object[]} forecasts Visible forecasts. @param {Function} pace Computes elapsed pacing. @param {string} asOf Reporting day. @returns {string} Goal and forecast rows. */
+function renderSmartSalesGoals(goals,forecasts,pace,asOf) {
+    const amount=value=>formatSmartSalesAmount(value,true);
+    const goalRows=goals.map(row=>{
+        const result=pace({start:row.period_start,end:row.period_end,goal:row.goal_amount,provisional:row.is_provisional},asOf);
+        return `<article class="smart-sales-data-card"><strong>${row.period_start} to ${row.period_end}</strong>
+          <span>Goal ${amount(result?.fullGoal)} · To date ${amount(result?.periodToDate)} · Daily ${amount(result?.dailyGoal)}</span>
+          ${row.is_provisional ? '<span>Provisional</span>' : ''}</article>`;
+    });
+    const forecastRows=forecasts.map(row=>`<article class="smart-sales-data-card"><strong>Week of ${row.week_start}</strong>
+       <span>${amount(row.forecast_amount)}${row.is_provisional ? ' · Provisional' : ''}</span></article>`);
+    return `<h3>Period goals</h3>${goalRows.join('') || '<p>No period goals in your scope.</p>'}
+        <h3>Weekly forecasts</h3>${forecastRows.join('') || '<p>No forecasts in your scope.</p>'}`;
+}
+
+function shippedCycleList(rows) {
+    return rows.length ? '<ul>'+rows.map(row=>`<li>SY ${row.year} · ${formatSmartSalesAmount(row.units)} shipped</li>`).join('')+'</ul>'
+        : '<p>No shipped-cycle totals for this item.</p>';
+}
+
+/** @param {object} pricing Invoiced SOC pricing cohort. @param {object[]} shipped Shipped-cycle item totals. @param {Function} quote Escapes text. @returns {string} Pricing, periods and aggregate history. */
+function renderSmartSalesCustomerPricing(pricing,shipped,quote) {
+    const money=value=>formatSmartSalesAmount(value,true),price=pricing?.summary;
+    const range=price?.usualRange ? price.usualRange.map(money).join(' to ') : '—';
+    const recent=(pricing?.recent || []).map(row=>`<li>${quote(row.date)} · ${quote(row.order_number || '')} · ${money(row.netUnitPrice)}</li>`).join('');
+    const periods=(pricing?.periods || []).map(row=>`<li>${quote(row.period)} · ${money(row.median)}</li>`).join('');
+    return `<article class="smart-sales-data-card"><h3>Live SOC Customer/Price History (Accumulating Daily)</h3>
+      <dl><div><dt>Customer Median</dt><dd>${money(price?.median)}</dd></div><div><dt>Average</dt><dd>${money(price?.average)}</dd></div>
+      <div><dt>Usual Range</dt><dd>${range}</dd></div><div><dt>Highest Ever</dt><dd>${money(pricing?.highestEver)}</dd></div>
+      <div><dt>Lowest Ever</dt><dd>${money(pricing?.lowestEver)}</dd></div></dl>
+      <h4>Period medians</h4>${periods ? '<ul>'+periods+'</ul>' : '<p>No realized prices for this selection.</p>'}
+      <h4>Recent orders</h4>${recent ? '<ul>'+recent+'</ul>' : '<p>No invoiced orders for this selection.</p>'}</article>
+      <article class="smart-sales-data-card"><h3>Shipped-Cycle Aggregate (Item Totals)</h3>${shippedCycleList(shipped)}</article>`;
+}
+
+/** @param {object} row Physical SOC order line. @param {Function} quote Safe attribute encoder. @returns {string} State restriction placeholder. */
+function renderSmartSalesRestrictionBadge(row,quote) {
+    const item=String(row.ITEMCODE ?? row.itemcode ?? '').trim().toUpperCase();
+    const state=String(row.CONSIGNEESTATE ?? row.consignee_state ?? row.consigneestate ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9._-]{1,100}$/.test(item) || !/^[A-Z]{2}$/.test(state)) return '';
+    return `<small hidden data-sales-restriction-item="${quote(item)}" data-sales-restriction-state="${quote(state)}"></small>`;
+}
+
+function paintSmartSalesRestrictions(targets,rows) {
+    const keys=new Set(rows.map(row=>row.itemcode+'|'+row.state));
+    for (const node of targets) {
+        const {salesRestrictionItem,salesRestrictionState}=node.dataset;
+        const restricted=keys.has(salesRestrictionItem+'|'+salesRestrictionState);
+        node.hidden=!restricted;
+        node.textContent=restricted ? '🚫 STATE RESTRICTION ('+salesRestrictionState+')' : '';
+    }
+}
+
+/** @param {HTMLDetailsElement} details Owned Checker Copy disclosure. @returns {void} Starts a signed, bounded restriction lookup. */
+function loadSmartSalesCheckerRestrictions(details) {
+    if (!details.open || getBloomscapesFarm()!=='10-PH' || !document.documentElement.hasAttribute('data-agmetric-shadow')) return;
+    const targets=[...details.querySelectorAll('[data-sales-restriction-item]')];
+    if (!targets.length) return;
+    const owner=getSupabaseReadIdentityScope(), current=()=>details.open && details.isConnected && getSupabaseReadIdentityScope()===owner;
+    const port=createSmartSalesPort(current);
+    void readSmartSalesCheckerBatches(port,targets).then(rows=>{
+        if (current()) paintSmartSalesRestrictions(targets,rows);
+    },error=>{
+        if (current()) details.dataset.salesRestrictionRead=error.name==='AbortError' ? 'canceled' : 'unavailable';
+    });
+}
+
+async function readSmartSalesCheckerBatches(port,targets) {
+    const rows=[];
+    for (let offset=0;offset<targets.length;offset+=50) {
+        const batch=targets.slice(offset,offset+50);
+        const items=[...new Set(batch.map(node=>node.dataset.salesRestrictionItem))];
+        const states=[...new Set(batch.map(node=>node.dataset.salesRestrictionState))];
+        rows.push(...await port.restrictions(items,states));
+    }
+    return rows;
+}
+
+/** @param {object} coverage Exact inventory coverage inputs. @param {object} pacing Signed reserve comparisons. @param {Function} quote Safe markup. @returns {string} Oklahoma coverage and physical locations. */
+function renderSmartSalesCoverage(coverage,pacing,quote) {
+    const metrics=[['On Hand',coverage.onHand],['Inbound',coverage.inbound],
+        ['Remaining to Plant',coverage.scheduled],['Unshipped Orders',coverage.openOrders],
+        ['Open Reserves',coverage.reserves],['True Oklahoma Left to Sell',coverage.leftToSell],
+        ['Long / Short vs SY26',pacing.sy26],['Long / Short vs 3-Year Average',pacing.threeYear],['Long / Short vs 5-Year Average',pacing.fiveYear]];
+    const locations=coverage.locations.map(row=>`<li>${quote(row.location || '')} · ${quote(row.lot || '')} · ${formatSmartSalesAmount(row.onHand)} On Hand${row.reentryAt ? ` <strong>Spray REI · ${quote(row.reentryAt)}</strong>` : ''}</li>`).join('');
+    return `<article class="smart-sales-data-card"><h3>Reserves & Left to Sell</h3>
+      <dl>${metrics.map(([label,value])=>`<div><dt>${label}</dt><dd>${formatSmartSalesAmount(value)}</dd></div>`).join('')}</dl>
+      <p>Run-out month ${quote(pacing.runout?.slice(0,7) || '—')} · Next planned date ${quote(pacing.nextReady || '—')}</p>
+      ${coverage.missing.length ? `<p>Pending data for ${quote(coverage.missing.join(', '))}.</p>` : ''}
+      <ul>${locations}</ul></article>`;
+}
+
+const smartSalesWorkspaceTabs = [['moves','Smart Moves'],['trips','Weekly Trips & Orders'],['goals','Goals & Forecast'],
+    ['pricing','Customer Pricing'],['reserves','Reserves & Left to Sell']];
+let smartSalesWorkspaceState;
+
+function smartSalesIdentity() {
+    return getSupabaseReadIdentityScope()+':'+getBloomscapesFarm();
+}
+
+function currentSmartSalesWorkspace() {
+    const owner=smartSalesIdentity();
+    if (smartSalesWorkspaceState?.owner!==owner) {
+        smartSalesWorkspaceState={owner,tab:'moves',item:'',draft:{},output:'',status:'',revision:0,saved:[],flagged:new Set()};
+    }
+    return smartSalesWorkspaceState;
+}
+
+function isSmartSalesWorkspaceCurrent(state) {
+    return smartSalesWorkspaceState===state && state.owner===smartSalesIdentity() && isViewVisible('smart-moves');
+}
+
+function salesWorkspaceDate() {
+    return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+}
+
+function salesWorkspaceForm(state) {
+    const d=state.draft;
+    if (state.tab==='trips') return `<label>Week starting <input name="week" type="date" value="${escapeHtml(d.week || salesWorkspaceDate())}" required></label>`;
+    if (state.tab==='goals') return '<button name="goalMode" value="read">Load goals and forecasts</button>'+
+        '<label>Week starting (Monday) <input name="forecastWeek" type="date"></label>'+
+        '<label>Forecast <input name="forecast" type="number" min="0" step="0.01"></label><button name="goalMode" value="save">Save forecast</button>';
+    return `<label>Item code <input name="item" aria-label="Item code" value="${escapeHtml(state.item)}" required></label>
+      ${state.tab==='pricing' ? `<label>Customer ID <input name="customer" value="${escapeHtml(d.customer || '')}" required></label>` : ''}`;
+}
+
+function renderSalesWorkspacePresets(state) {
+    return `<form onsubmit="return saveSmartSalesPreset(this)"><label>Saved view name <input name="name" maxlength="100" required></label>
+      <button>Save View</button></form><button type="button" onclick="return showSmartSalesPresets()">Saved Views</button>
+      ${state.saved.map((row,index)=>`<button type="button" onclick="return applySmartSalesPreset(${index})">${escapeHtml(row.view_name)}</button>`).join('')}`;
+}
+
+function renderSalesWorkspaceFinder(state) {
+    return `<form onsubmit="return findSmartSalesPriority(this)"><label>Priority 1 item codes
+        <input name="items" value="${escapeHtml(state.draft.items || '')}" placeholder="Up to 20 item codes" required></label>
+      <label>Sort by <select name="first"><option value="itemcode">Item Code</option><option value="units">On Hand</option><option value="location">Location</option></select></label>
+      <label>Then by <select name="second"><option value="location">Location</option><option value="units">On Hand</option><option value="itemcode">Item Code</option></select></label>
+      <button>Find Priority 1</button></form>`;
+}
+
+function renderSmartSalesDataWorkspace(state) {
+    const tabs=smartSalesWorkspaceTabs.map(([key,title])=>`<button type="button" aria-pressed="${state.tab===key}"
+      onclick="return selectSmartSalesWorkspace('${key}')">${title}</button>`).join('');
+    const view=state.tab==='moves' ? '' : `<form onsubmit="return loadSmartSalesWorkspace(this,event)" oninput="rememberSmartSalesWorkspaceInputs(this)">
+        ${salesWorkspaceForm(state)}${state.tab==='goals' ? '' : '<button>Load</button>'}</form>`;
+    return `<section class="smart-sales-workspace" id="smart-sales-data-workspace" data-tab="${state.tab}">
+      <div class="smart-sales-workspace-tabs" aria-label="Smart Sales tabs">${tabs}</div>
+      ${view}<details class="smart-sales-workspace-settings"><summary>Priority Finder & Saved Views</summary>
+      ${renderSalesWorkspaceFinder(state)}${renderSalesWorkspacePresets(state)}</details>
+      <p role="status" data-smart-sales-result-status>${escapeHtml(state.status)}</p><div data-smart-sales-results>${state.output}</div></section>`;
+}
+
+function repaintSmartSalesWorkspace(state) {
+    const node=document.getElementById('smart-sales-data-workspace');
+    if (node && isSmartSalesWorkspaceCurrent(state)) node.outerHTML=renderSmartSalesDataWorkspace(state);
+}
+
+function updateSmartSalesWorkspaceStatus(state,message) {
+    state.status=message;
+    const panel=document.getElementById('smart-sales-data-workspace');
+    if (panel && isSmartSalesWorkspaceCurrent(state)) panel.querySelector('[data-smart-sales-result-status]').textContent=message;
+}
+
+function smartSalesWorkspacePort(state) {
+    return createSmartSalesPort(()=>isSmartSalesWorkspaceCurrent(state));
+}
+
+/** @param {string} tab Active Smart Sales route. @returns {boolean} Consumes the tab control. */
+function selectSmartSalesWorkspace(tab) {
+    const state=currentSmartSalesWorkspace();
+    if (!smartSalesWorkspaceTabs.some(([key])=>key===tab)) return false;
+    if (tab!==state.tab) Object.assign(state,{tab,output:'',status:'',revision:state.revision+1});
+    repaintSmartSalesWorkspace(state);
+    if (tab==='goals') runSmartSalesWorkspace(state,port=>readSmartSalesGoals(port,{}));
+    return false;
+}
+
+/** @param {HTMLFormElement} form Active report form. @returns {void} Records the active form draft. */
+function rememberSmartSalesWorkspaceInputs(form) {
+    const state=currentSmartSalesWorkspace();
+    Object.assign(state.draft,Object.fromEntries(new FormData(form)));
+    if (state.draft.item!==undefined) state.item=state.draft.item.trim().toUpperCase();
+}
+
+async function runSmartSalesWorkspace(state,operation) {
+    const revision=++state.revision;
+    updateSmartSalesWorkspaceStatus(state,'Loading…');
+    try {
+        const result=await operation(smartSalesWorkspacePort(state));
+        if (revision!==state.revision || !isSmartSalesWorkspaceCurrent(state)) return;
+        if (typeof result==='string') state.output=result;
+        state.status='';
+        repaintSmartSalesWorkspace(state);
+    } catch (error) {
+        if (revision===state.revision) updateSmartSalesWorkspaceStatus(state,error.message);
+    }
+}
+
+async function readSmartSalesGoals(port,input) {
+    if (input.mode==='save') {
+        if (!input.forecastWeek || input.forecast==='' || !Number.isFinite(Number(input.forecast)) || Number(input.forecast)<0) {
+            throw new Error('Enter a forecast and its Monday start date.');
+        }
+        await port.saveForecast(input.forecastWeek,Number(input.forecast));
+    }
+    const [goals,forecasts]=await Promise.all([port.read('goals'),port.read('forecasts')]);
+    return renderSmartSalesGoals(goals,forecasts,port.reportSales,salesWorkspaceDate());
+}
+
+async function readSmartSalesReport(port,state,input) {
+    if (state.tab==='trips') return renderSmartSalesWeeklyTrips(await port.trips(smartSalesWeek(input.week)),escapeHtml);
+    if (state.tab==='goals') return readSmartSalesGoals(port,input);
+    const item=state.item;
+    if (!/^[A-Z0-9._-]{1,100}$/.test(item)) throw new Error('Enter an exact item code.');
+    if (state.tab==='pricing') {
+        const [pricing,shipped]=await Promise.all([port.pricing(item,input.customer.trim()),port.shipped(item)]);
+        return renderSmartSalesCustomerPricing(pricing,shipped,escapeHtml);
+    }
+    const [coverage,shipped]=await Promise.all([port.coverage(item),port.shipped(item)]);
+    const mean=shipped.length===3 ? shipped.reduce((total,row)=>total+row.units,0)/3 : null;
+    const pacing=port.reportReserves(coverage,{asOf:salesWorkspaceDate(),sy26:shipped.find(row=>row.year===26)?.units,threeYear:mean,periods:coverage.periods});
+    return renderSmartSalesCoverage(coverage,pacing,escapeHtml);
+}
+
+/** @param {HTMLFormElement} form Active report filters. @param {SubmitEvent} event Clicked command. @returns {boolean} Prevents document navigation. */
+function loadSmartSalesWorkspace(form,event) {
+    const state=currentSmartSalesWorkspace();
+    rememberSmartSalesWorkspaceInputs(form);
+    runSmartSalesWorkspace(state,port=>readSmartSalesReport(port,state,{...state.draft,mode:event.submitter?.value}));
+    return false;
+}
+
+/** @param {HTMLFormElement} form Exact items and sort levels. @returns {boolean} Prevents document navigation. */
+function findSmartSalesPriority(form) {
+    const state=currentSmartSalesWorkspace();
+    const {items,first,second}=Object.fromEntries(new FormData(form));
+    const codes=[...new Set(items.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+    state.draft.items=items;
+    if (!codes.length || codes.length>20 || codes.some(code=>!/^[A-Z0-9._-]+$/.test(code))) {
+        updateSmartSalesWorkspaceStatus(state,'Enter up to 20 exact item codes.');
+        return false;
+    }
+    runSmartSalesWorkspace(state,async port=>{
+        const [rows,flags]=await Promise.all([port.read('stock',{itemcode:codes,priority:'1',is_drive_row:true}),port.read('flags',{itemcode:codes})]);
+        state.flagged=new Set(flags.map(row=>row.itemcode));
+        return renderSalesFinder(salesFinderRows(rows,[first,second]),state.flagged);
+    });
+    return false;
+}
+
+/** @param {HTMLButtonElement} control Exact item flag. @returns {boolean} Consumes the command. */
+function flagSmartSalesItem(control) {
+    const state=currentSmartSalesWorkspace(),item=control.dataset.salesFlag;
+    if (state.flagged.has(item)) return false;
+    const port=smartSalesWorkspacePort(state);
+    control.disabled=true;
+    port.flag(item).then(()=>{
+        state.flagged.add(item);
+        document.querySelectorAll('[data-sales-flag]').forEach(button=>{
+            if (button.dataset.salesFlag===item && isSmartSalesWorkspaceCurrent(state)) button.setAttribute('aria-pressed','true');
+        });
+    },error=>updateSmartSalesWorkspaceStatus(state,error.message)).finally(()=>{control.disabled=false;});
+    return false;
+}
+
+/** @param {HTMLFormElement} form Named preset. @returns {boolean} Prevents document navigation. */
+function saveSmartSalesPreset(form) {
+    const state=currentSmartSalesWorkspace(),name=String(new FormData(form).get('name') || '').trim();
+    if (name) runSmartSalesWorkspace(state,async port=>{
+        await port.saveView(name,{tab:state.tab,item:state.item,draft:state.draft});
+        state.saved=await port.read('saved');
+    });
+    return false;
+}
+
+/** @returns {boolean} Consumes the saved-view picker. */
+function showSmartSalesPresets() {
+    const state=currentSmartSalesWorkspace();
+    runSmartSalesWorkspace(state,async port=>{state.saved=await port.read('saved');});
+    return false;
+}
+
+/** @param {number} index Scoped saved-view position. @returns {boolean} Consumes the saved-view command. */
+function applySmartSalesPreset(index) {
+    const state=currentSmartSalesWorkspace(),saved=state.saved[index]?.settings;
+    if (!saved || !smartSalesWorkspaceTabs.some(([key])=>key===saved.tab)) return false;
+    Object.assign(state,{item:String(saved.item || ''),draft:saved.draft || {},output:'',status:''});
+    return selectSmartSalesWorkspace(saved.tab);
+}
+
+const smartSalesAdminMoves = [
+    {value:'all',label:'All Moves'},{value:'hold',label:'Hold'},{value:'photo',label:'Photo Bottleneck'},
+    {value:'geo',label:'Geo Surplus'},{value:'move-up',label:'Move Up'},{value:'hold-risk',label:'Hold Risk (GDD)'},
+    {value:'shear-guard',label:'Shear Load Guard'}
+];
+
+/** @param {string} mode Sales or inventory mode. @returns {string} Existing Smart Move reason buttons. */
+function renderSmartSalesReasonTabs(mode) {
+    return mode === 'admin' ? '<div class="smart-reason-tabs" role="group" aria-label="Reason views">' + smartSalesAdminMoves.map(entry => '<button type="button" aria-pressed="' + (salesIntelligenceFilters.move === entry.value) + '" onclick="return setSalesIntelligenceFilter(\'move\',\'' + entry.value + '\')">' + entry.label + '</button>').join('') + '</div>' : '';
+}
+
+function smartSalesFilterControls(model,mode,isAdmin,selectedRep) {
+    const repOptions = [...new Set([...model.repOptions.values(),...(isAdmin ? ['KO'] : [])])].sort((left,right)=>left.localeCompare(right));
+    const stateOptions = Array.from(model.stateOptions).sort();
+    const plantOptions = [...new Set(model.inventoryFacts.map(fact => fact.group))].sort().map(group => ({ key: group, label: group }));
+    const sizeOptions = [...new Set(model.inventoryFacts.map(fact => fact.size))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
+    const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+
+    const repMoves = [{ value: 'all', label: 'All Opportunities' }, { value: 'missed', label: 'Missed Sales' }, { value: 'add-on', label: 'Customer Add-On' }];
+    return `<div class="sales-intelligence-filters">
+        <label><span>Sales Rep</span><select onchange="return setSalesIntelligenceFilter('rep',this.value)" ${mode === 'rep' && !isAdmin ? 'disabled' : ''}>${option('', mode === 'rep' ? selectedRep || 'My Territory' : 'All Sales Reps', !salesIntelligenceFilters.rep)}${repOptions.map((rep) => option(rep, rep, normalizeRepMatchToken(salesIntelligenceFilters.rep || (mode === 'rep' ? selectedRep : '')) === normalizeRepMatchToken(rep))).join('')}</select></label>
+        <label><span>State / Geography</span><select onchange="return setSalesIntelligenceFilter('state',this.value)">${option('', 'All States', !salesIntelligenceFilters.state)}${stateOptions.map((state) => option(state, state, salesIntelligenceFilters.state === state)).join('')}</select></label>
+        <label><span>Plant Group</span><select onchange="return setSalesIntelligenceFilter('plant',this.value)">${option('', 'All Plant Groups', !salesIntelligenceFilters.plant)}${plantOptions.map((entry) => option(entry.key, entry.label, salesIntelligenceFilters.plant === entry.key)).join('')}</select></label>
+        <label><span>Container Size</span><select onchange="return setSalesIntelligenceFilter('size',this.value)">${option('','All Sizes',!salesIntelligenceFilters.size)}${sizeOptions.map(size=>option(size,size,salesIntelligenceFilters.size===size)).join('')}</select></label>
+        <label class="smart-move-type-filter"><span>Move Type</span><select onchange="return setSalesIntelligenceFilter('move',this.value)">${(mode === 'admin' ? smartSalesAdminMoves : repMoves).map((entry) => option(entry.value, entry.label, salesIntelligenceFilters.move === entry.value)).join('')}</select></label>
+        <label><span>Hold Reason</span><select onchange="return setSalesIntelligenceFilter('hold',this.value)">${option('','All Hold Reasons', !salesIntelligenceFilters.hold)}${globalThis.AgDataHoldIntelligence.reasonsFor(fullInventory, getSmartHoldContext().history).map(reason => option(reason,reason,salesIntelligenceFilters.hold === reason)).join('')}</select></label>
+        <label><span>Search</span><input aria-label="Search Smart Moves" value="${escapeHtml(salesIntelligenceFilters.search)}" onchange="return setSalesIntelligenceFilter('search',this.value)" placeholder="Item, name or location"></label>
+    </div>`;
+}
+
+/** @param {object} context Existing filter state and authorized shell mode. @returns {string} Inline modes and filter disclosure. */
+function renderSmartSalesToolbar({model,mode,isAdmin,selectedRep,filtersOpen}) {
+    const count = Object.entries(salesIntelligenceFilters).filter(([key,value])=>value && (key!=='move' || value!=='all')).length;
+    const controls = smartSalesFilterControls(model,mode,isAdmin,selectedRep);
+    const workspace=typeof document!=='undefined' && document.documentElement.hasAttribute('data-agmetric-shadow') && nativeAuthSessionActive && getBloomscapesFarm()==='10-PH'
+        ? renderSmartSalesDataWorkspace(currentSmartSalesWorkspace()) : '';
+    return workspace+`<div class="smart-sales-toolbar"><div class="sales-intelligence-mode-toggle">
+      <button type="button" aria-pressed="${mode==='admin'}" class="${mode==='admin'?'active':''}" ${isAdmin?'':'disabled'} onclick="return setSalesIntelligenceMode('admin')">Smart Moves</button>
+      <button type="button" aria-pressed="${mode==='rep'}" class="${mode==='rep'?'active':''}" onclick="return setSalesIntelligenceMode('rep')">Sales Rep</button>
+      </div><details class="smart-sales-filter-drawer"${filtersOpen?' open':''}><summary>Filters (${count}) ▾</summary>
+      ${controls}</details></div>`;
+}
+
 /** @param {object} model @param {Array<object>} cards @returns {object} */
 function getFilteredSmartMoveKpis(model, cards) {
             if (!['rep','state','plant','size','hold','search'].some(key=>salesIntelligenceFilters[key]) && salesIntelligenceFilters.move==='all') return model;
@@ -142,4 +595,3 @@ function buildSmartHoldCards(model) {
                 return { ...fact, type, title: type === 'shear-guard' ? 'SHEAR LOAD GUARD' : 'HOLD RISK (GDD)', value: fact.onHand * fact.listPrice, units: fact.onHand, states: new Set(demand.map(d=>d.state).filter(Boolean)), reps: new Set(demand.map(d=>d.rep).filter(Boolean)), source: 'DriveAround + SOC / Reserves', summary: H.holdReason(fact.row).exact + ' · ' + (H.field(fact.row,'locationcode') || 'Location unconfirmed') + ' · ' + H.field(fact.row,'lotcode'), rowCount: 1 };
             });
         }
-

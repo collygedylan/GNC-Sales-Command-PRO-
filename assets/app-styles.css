@@ -1927,7 +1927,6 @@ html body.agdata-pinned-results #app-wrapper .agdata-results-scroll {
 }
 html body.agdata-pinned-results #app-wrapper :is(.tm-scroll,.nursery-scroll).agdata-results-scroll { overflow-x:auto!important; touch-action:pan-x pan-y; }
 html body.agdata-pinned-results #app-wrapper .agdata-results-host,
-html body.agdata-pinned-results #app-wrapper #smart-moves-intelligence-panel > .sales-intelligence-shell,
 html body.agdata-pinned-results #app-wrapper #manager-table-management-root > :is(.tm-shell,.nursery-shell),
 html body.agdata-pinned-results #app-wrapper .agdata-results-bridge {
   display:flex!important; flex-direction:column!important; flex:1 1 0%!important;

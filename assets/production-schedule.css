@@ -56,6 +56,9 @@ body.performance-scroll-active #view-managers .ps-toolbar,body.performance-scrol
 #view-managers:has(.ps-drill) [data-module-subview-trigger] { min-inline-size: 8rem; white-space: nowrap; }
 #view-managers:has(.ps-drill) :is([data-module-subview-trigger],.ps-drill button) { text-overflow: clip; }
 .ps-drill .ps-toolbar, .ps-drill .ps-modes { display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0; }
+@media (max-width: 480px) {
+    #view-managers .ps-drill .ps-toolbar { position:static; }
+}
 .ps-drill .ps-toolbar label { display:flex;gap:6px;align-items:center; }
 .ps-drill .ps-modes > button, .ps-drill [data-plan-more] {
     padding:6px 9px;border:1px solid var(--drill-border);border-radius:8px;color:var(--drill-ink);background:var(--drill-surface);

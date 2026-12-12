@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.149';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.150';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21813,7 +21813,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.149';
+        const APP_VERSION = '3.1.150';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -56813,61 +56813,6 @@ function syncDriveReturnedSelectionToolbar() {
             return model;
         }
 
-        function buildSalesRepIntelligenceCards(model, repName = '') {
-            const repKey = normalizeRepMatchToken(repName);
-            const territoryStates = new Set(model.repTerritories.get(repKey) || []);
-            const ownDemand = model.demandFacts.filter((fact) => normalizeRepMatchToken(fact.rep) === repKey);
-            ownDemand.forEach((fact) => { if (fact.state) territoryStates.add(fact.state); });
-            const ownItems = new Set(ownDemand.map((fact) => fact.itemCode).filter(Boolean));
-            const missedCards = [];
-            const itemGroups = new Map();
-            model.inventoryFacts.filter((fact) => fact.season === 'F1' && (fact.salesYear == null || fact.salesYear <= SALES_INTELLIGENCE_TARGET_YEAR)
-                && fact.available > 0 && fact.listPrice > 0).forEach((fact) => {
-                const key = `${fact.itemCode}|||${fact.size}`;
-                if (!itemGroups.has(key)) itemGroups.set(key, []);
-                itemGroups.get(key).push(fact);
-            });
-            itemGroups.forEach((facts) => {
-                const representative = facts.slice().sort((left, right) => right.available - left.available)[0];
-                if (ownItems.has(representative.itemCode)) return;
-                const peerDemand = (model.demandByGroup.get(normalizeRepMatchToken(representative.group)) || []).filter((fact) => normalizeRepMatchToken(fact.rep) !== repKey
-                    && (!territoryStates.size || territoryStates.has(fact.state)));
-                if (!peerDemand.length && territoryStates.size) return;
-                const available = facts.reduce((sum, fact) => sum + Math.max(0, fact.available), 0);
-                const peerUnits = peerDemand.reduce((sum, fact) => sum + fact.quantity, 0);
-                const units = Math.min(available, Math.max(1, peerUnits || available));
-                missedCards.push({ type: 'missed', title: 'MISSED SALES & GEO OPPORTUNITY', itemCode: representative.itemCode, group: representative.group, size: representative.size,
-                    row: representative.row, units, value: units * representative.listPrice, states: new Set(peerDemand.map((fact) => fact.state).filter(Boolean)), reps: new Set([repName]),
-                    source: 'DriveAround + SOC / Reserves', timestamp: Math.max(representative.timestamp, ...peerDemand.map((fact) => fact.timestamp), 0),
-                    summary: `${Math.round(available).toLocaleString()} ready <= 27.F1 units are available; peer customers in ${Array.from(new Set(peerDemand.map((fact) => fact.state).filter(Boolean))).join(', ') || 'the mapped territory'} are buying this plant group.`,
-                    calculation: `${Math.round(units).toLocaleString()} units × ${formatSalesIntelligenceMoney(representative.listPrice)} = ${formatSalesIntelligenceMoney(units * representative.listPrice)}`,
-                    status: `${representative.photoReady ? 'Photo ready' : 'Photo needed'} · ${representative.specReady ? 'Spec ready' : 'Spec needed'}` });
-            });
-            const customerGroups = new Map();
-            ownDemand.filter((fact) => ['SOC','Reserves'].includes(fact.source) && fact.quantity > 0).forEach((fact) => {
-                const key = `${fact.customer}|||${fact.consignee}|||${fact.itemCode}`;
-                if (!customerGroups.has(key)) customerGroups.set(key, []);
-                customerGroups.get(key).push(fact);
-            });
-            const customerCards = [];
-            customerGroups.forEach((facts) => {
-                const inventory = model.inventoryByItem.get(facts[0].itemCode) || [];
-                const openFacts = inventory.filter((fact) => fact.season === 'F1' && (fact.salesYear == null || fact.salesYear <= SALES_INTELLIGENCE_TARGET_YEAR) && fact.openStock > 0);
-                if (!openFacts.length) return;
-                const representative = openFacts.slice().sort((left, right) => right.openStock - left.openStock)[0];
-                const openUnits = openFacts.reduce((sum, fact) => sum + Math.max(0, fact.openStock), 0);
-                const demandUnits = facts.reduce((sum, fact) => sum + fact.quantity, 0);
-                const units = Math.min(openUnits, Math.max(1, demandUnits));
-                customerCards.push({ type: 'add-on', title: 'MY CUSTOMER ADD-ON', itemCode: representative.itemCode, group: representative.group, size: representative.size,
-                    row: representative.row, units, value: units * representative.listPrice, states: new Set(facts.map((fact) => fact.state).filter(Boolean)), reps: new Set([repName]),
-                    source: facts.some((fact) => fact.source === 'Reserves') ? 'Reserves + DriveAround' : 'SOC + DriveAround', timestamp: Math.max(representative.timestamp, ...facts.map((fact) => fact.timestamp)),
-                    customer: `${facts[0].customer}${facts[0].consignee ? ` · ${facts[0].consignee}` : ''}`,
-                    summary: `${Math.round(openUnits).toLocaleString()} <= 27.F1 Open Stock units can be added to an active ${facts[0].source.toLowerCase()} position.`,
-                    calculation: `${Math.round(units).toLocaleString()} units × ${formatSalesIntelligenceMoney(representative.listPrice)} = ${formatSalesIntelligenceMoney(units * representative.listPrice)}` });
-            });
-            return { missed: missedCards.sort((left, right) => right.value - left.value), customers: customerCards.sort((left, right) => right.value - left.value), territoryStates };
-        }
-
         function buildSalesIntelligenceTraceHtml(card = {}) {
             const context = card.context || `Season ${card.row ? getAvSalesSeasonValue(card.row) || 'F1' : 'F1'}, SY ${card.row ? getAvSalesYearNumber(card.row) ?? '<= 27' : '<= 27'}`;
             const units = Math.max(0, Number(card.units) || 0);
@@ -56977,23 +56922,8 @@ function syncDriveReturnedSelectionToolbar() {
                 ? prioritizeSalesIntelligenceCards(filteredCards)
                 : filteredCards.slice().sort((left, right) => right.value - left.value).slice(0, 30);
             warmSmartHoldContext(cards.map(card => card.row));
-            const repOptions = Array.from(model.repOptions.values()).sort((left, right) => left.localeCompare(right));
-            const stateOptions = Array.from(model.stateOptions).sort();
-            const plantOptions = [...new Set(model.inventoryFacts.map(fact => fact.group))].sort().map(group => ({ key: group, label: group }));
-            const sizeOptions = [...new Set(model.inventoryFacts.map(fact => fact.size))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
-            const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-            const adminMoves = [{ value: 'all', label: 'All Moves' }, { value: 'hold', label: 'Hold' }, { value: 'photo', label: 'Photo Bottleneck' }, { value: 'geo', label: 'Geo Surplus' }, { value: 'move-up', label: 'Move Up' }, { value: 'hold-risk', label: 'Hold Risk (GDD)' }, { value: 'shear-guard', label: 'Shear Load Guard' }];
-            const reasonTabs = mode === 'admin' ? '<div class="smart-reason-tabs" role="group" aria-label="Reason views">' + adminMoves.map(entry => '<button type="button" aria-pressed="' + (salesIntelligenceFilters.move === entry.value) + '" onclick="return setSalesIntelligenceFilter(\'move\',\'' + entry.value + '\')">' + entry.label + '</button>').join('') + '</div>' : '';
-            const repMoves = [{ value: 'all', label: 'All Opportunities' }, { value: 'missed', label: 'Missed Sales' }, { value: 'add-on', label: 'Customer Add-On' }];
-            const filtersHtml = `<div class="sales-intelligence-filters">
-                <label><span>Sales Rep</span><select onchange="return setSalesIntelligenceFilter('rep',this.value)" ${mode === 'rep' && !isAdmin ? 'disabled' : ''}>${option('', mode === 'rep' ? selectedRep || 'My Territory' : 'All Sales Reps', !salesIntelligenceFilters.rep)}${repOptions.map((rep) => option(rep, rep, normalizeRepMatchToken(salesIntelligenceFilters.rep || (mode === 'rep' ? selectedRep : '')) === normalizeRepMatchToken(rep))).join('')}</select></label>
-                <label><span>State / Geography</span><select onchange="return setSalesIntelligenceFilter('state',this.value)">${option('', 'All States', !salesIntelligenceFilters.state)}${stateOptions.map((state) => option(state, state, salesIntelligenceFilters.state === state)).join('')}</select></label>
-                <label><span>Plant Group</span><select onchange="return setSalesIntelligenceFilter('plant',this.value)">${option('', 'All Plant Groups', !salesIntelligenceFilters.plant)}${plantOptions.map((entry) => option(entry.key, entry.label, salesIntelligenceFilters.plant === entry.key)).join('')}</select></label>
-                <label><span>Container Size</span><select onchange="return setSalesIntelligenceFilter('size',this.value)">${option('','All Sizes',!salesIntelligenceFilters.size)}${sizeOptions.map(size=>option(size,size,salesIntelligenceFilters.size===size)).join('')}</select></label>
-                <label class="smart-move-type-filter"><span>Move Type</span><select onchange="return setSalesIntelligenceFilter('move',this.value)">${(mode === 'admin' ? adminMoves : repMoves).map((entry) => option(entry.value, entry.label, salesIntelligenceFilters.move === entry.value)).join('')}</select></label>
-                <label><span>Hold Reason</span><select onchange="return setSalesIntelligenceFilter('hold',this.value)">${option('','All Hold Reasons', !salesIntelligenceFilters.hold)}${globalThis.AgDataHoldIntelligence.reasonsFor(fullInventory, getSmartHoldContext().history).map(reason => option(reason,reason,salesIntelligenceFilters.hold === reason)).join('')}</select></label>
-                <label><span>Search</span><input aria-label="Search Smart Moves" value="${escapeHtml(salesIntelligenceFilters.search)}" onchange="return setSalesIntelligenceFilter('search',this.value)" placeholder="Item, name or location"></label>
-            </div>`;
+            const filtersOpen = !!root.querySelector('.smart-sales-filter-drawer[open]');
+            const toolbar = renderSmartSalesToolbar({model,mode,isAdmin,selectedRep,filtersOpen});
             const kpiModel = getFilteredSmartMoveKpis(model, filteredCards);
             const kpis = mode === 'admin' ? `<div class="sales-intelligence-kpi-strip" aria-label="13-Week Live Rolling Position">
                 ${renderSalesIntelligenceKpi('F1 OPEN STOCK (27.F1)', kpiModel.totals.f1Units, kpiModel.totals.f1Value, 'DriveAround', model.timestamps.drive, { rowCount: kpiModel.traceRows.f1, context: '<= 27.F1 Open Stock' })}
@@ -57001,7 +56931,7 @@ function syncDriveReturnedSelectionToolbar() {
                 ${renderSalesIntelligenceKpi('TRAPPED ON HOLD', kpiModel.totals.trappedUnits, kpiModel.totals.trappedValue, 'DriveAround', model.timestamps.drive, { rowCount: kpiModel.traceRows.trapped, context: 'Hold/Stop inventory across the active horizon' })}
                 ${renderSalesIntelligenceKpi('ACTIVE SOC + RESERVES', kpiModel.totals.coverageUnits, kpiModel.totals.coverageValue, kpiModel.coverage.source, Math.max(model.timestamps.soc, model.timestamps.reserves, model.timestamps.drive), { rowCount: kpiModel.traceRows.coverage, context: kpiModel.coverage.context })}
             </div>` : `<div class="sales-intelligence-rep-summary"><strong>${escapeHtml(selectedRep || 'Sales Rep')}</strong><span>${escapeHtml(Array.from(repCards.territoryStates).sort().join(', ') || 'Mapped customer geography')}</span></div>`;
-            root.innerHTML = `<section class="sales-intelligence-shell" data-sales-intelligence-mode="${escapeHtml(mode)}"><div class="sales-intelligence-heading"><div><span>Smart Sales & Inventory Move Intelligence</span><h2>${mode === 'admin' ? 'Make the Correct Move' : 'Missed Sales & Geographical Leverage'}</h2><p>Live 13-week rolling position · ${escapeHtml(SALES_INTELLIGENCE_HORIZON.join(' → '))}</p></div><div class="sales-intelligence-mode-toggle"><button type="button" class="${mode === 'admin' ? 'active' : ''}" ${isAdmin ? '' : 'disabled'} onclick="return setSalesIntelligenceMode('admin')">ADMIN / INVENTORY COMMAND</button><button type="button" class="${mode === 'rep' ? 'active' : ''}" onclick="return setSalesIntelligenceMode('rep')">SALES REP VIEW</button></div></div><details class="smart-nursery-lifecycle"><summary>12-stage nursery lifecycle</summary><ol>${globalThis.AgDataHoldIntelligence.nurseryStages.map(stage => '<li>'+escapeHtml(stage.label+' · '+stage.timing)+'</li>').join('')}</ol><p>Clear the whole Location + ItemCode + SaleYear bed before Can Filling. Season Y shift lots are reserved for Planting.</p></details>${reasonTabs}${filtersHtml}${kpis}${specialView ? renderSmartWeatherBar() : ''}
+            root.innerHTML = `<section class="sales-intelligence-shell" data-sales-intelligence-mode="${escapeHtml(mode)}"><div class="sales-intelligence-heading"><h2>${mode==='admin'?'Smart Moves':'Sales Rep Opportunities'}</h2></div>${toolbar}<details class="smart-nursery-lifecycle"><summary>12-stage nursery lifecycle</summary><ol>${globalThis.AgDataHoldIntelligence.nurseryStages.map(stage => '<li>'+escapeHtml(stage.label+' · '+stage.timing)+'</li>').join('')}</ol><p>Clear the whole Location + ItemCode + SaleYear bed before Can Filling. Season Y shift lots are reserved for Planting.</p></details>${renderSmartSalesReasonTabs(mode)}${kpis}${specialView ? renderSmartWeatherBar() : ''}
                 <div class="sales-intelligence-section-title"><strong>${mode === 'admin' ? 'Prioritized Smart Move Cards' : 'MISSED SALES & GEO OPPORTUNITIES · MY CUSTOMERS, RESERVES & OPEN ORDERS'}</strong><span>${cards.length} prioritized</span></div>
                 <div class="sales-intelligence-cards">${cards.map((card) => renderSalesIntelligenceCard(card, mode)).join('') || '<div class="sales-intelligence-empty">No verified opportunities match the active filters.</div>'}</div></section>`;
             syncRequestSalesImpactEntrypoints();
@@ -85960,17 +85890,8 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 && Array.isArray(dockSuspendDcRequestMirrorRowsCache)) {
                 return dockSuspendDcRequestMirrorRowsCache.slice();
             }
-            const buildCurrentRows = () => {
-                const seen = new Set();
-                return sourceRows.map(buildDockSuspendDcRequestMirrorRow).filter((row) => {
-                    const id = String(firstNonEmptyValue(row && row.UNIQUE_ID, row && row.unique_id, '') || '').trim();
-                    if (!id || seen.has(id)) return false;
-                    seen.add(id);
-                    return true;
-                });
-            };
             if (sourceRows.length <= DOCK_SUSPEND_MIRROR_PREPARATION_CHUNK_SIZE) {
-                const rows = buildCurrentRows();
+                const rows = buildSuspendMirrorSnapshot(sourceRows);
                 dockSuspendDcRequestMirrorRowsCacheKey = cacheKey;
                 dockSuspendDcRequestMirrorRowsCacheSource = sourceRows;
                 dockSuspendDcRequestMirrorRowsCacheOwner = owner;
@@ -85985,7 +85906,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const prior = dockSuspendDcRequestMirrorRowsPreparation;
             if (prior && prior.timer != null) clearTimeout(prior.timer);
             dockSuspendDcRequestMirrorRowsPreparation = null;
-            const rows = buildCurrentRows();
+            const rows = buildSuspendMirrorSnapshot(sourceRows);
             dockSuspendDcRequestMirrorRowsCacheKey = cacheKey;
             dockSuspendDcRequestMirrorRowsCacheSource = sourceRows;
             dockSuspendDcRequestMirrorRowsCacheOwner = owner;
@@ -86052,25 +85973,26 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
 
         let requestSuspendTagStatusFilter = 'active';
         function getSuspendTagRequestItems(items = [], statusFilter = 'active') {
-    return (Array.isArray(items) ? items : []).filter(isDockSuspendDcRequestMirrorRow).filter(isDockSuspendDcRequestSource)
-        .filter(item => (!queueAccessScope('suspend-tag').exact || isQueueOwnerVisible(item, 'suspend-tag'))
-            && !getQueueCompletionState()?.completedSuspendTagKeys?.has(getDockSuspendDcRequestSourceUid(item)))
-        .filter(item => statusFilter !== 'completed' || ['completed','awaiting_rep','approved'].includes(getSuspendTagStatus(item)));
-}
+            const visible = (Array.isArray(items) ? items : []).filter(isDockSuspendDcRequestMirrorRow).filter(isDockSuspendDcRequestSource)
+                .filter(item => (!queueAccessScope('suspend-tag').exact || isQueueOwnerVisible(item,'suspend-tag'))
+                    && !getQueueCompletionState()?.completedSuspendTagKeys?.has(getDockSuspendDcRequestSourceUid(item)));
+            return (typeof usesScopedProductionSoc==='function' && usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH'
+                ? hideSupersededSuspendAnchors(visible) : visible)
+                .filter(item => statusFilter !== 'completed' || ['completed','awaiting_rep','approved'].includes(getSuspendTagStatus(item)));
+        }
 
         function countPendingSuspendTagQueueItems(items = [], sourceRows = [], visible = isQueueOwnerVisible) {
             const latest = getLatestSocSuspendTagSourceRows(sourceRows);
             const mirrors = new Map(getSuspendTagRequestItems(items).map(row => [getPhysicalSuspendTagKey(row), row]));
-            let count = 0;
-            for (const source of latest) {
+            const parkHill = typeof usesScopedProductionSoc==='function' && usesScopedProductionSoc() && getBloomscapesFarm()==='10-PH';
+            const eligible = latest.filter(source=>{
                 const row = mirrors.get(getPhysicalSuspendTagKey(source)) || source;
-                if (!visible(row) || !isDockSuspendDcRequestSource(source)) continue;
+                if (!visible(row) || !isDockSuspendDcRequestSource(source)) return false;
                 const uid = getDockSuspendDcRequestSourceUid(source);
                 const completion = getQueueCompletionState();
-                if (completion?.completedSuspendTagKeys?.has(uid)) continue;
-                count++;
-            }
-            return count;
+                return !completion?.completedSuspendTagKeys?.has(uid);
+            });
+            return (parkHill ? hideSupersededSuspendAnchors(eligible) : eligible).length;
         }
 
         function getRequestSuspendTagDockRaw(item = null, sourceLookup = null) {

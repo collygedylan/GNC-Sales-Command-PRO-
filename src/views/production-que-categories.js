@@ -1,5 +1,6 @@
 const productionQueTabs = [
     ['pending','REQUEST'], ['suspend-tag','SUSPEND'], ['ta-list','TA List'], ['projects','Work Projects'],
+    ['inventory-consolidation','Inventory Consolidation'],
     ['moves','Location Moves'], ['recount','Recount'], ['shear-list','Shear List'], ['eval-work','Eval Work'],
     ['bunch-notes','BUNCH NOTES'], ['bunch-count-review','Count Review'], ['work-field-work','Field Work'],
     ['work-bunch-notes','Field Bunch Notes'], ['work-can-filling','Can Filling'], ['work-shearing','Shear'],

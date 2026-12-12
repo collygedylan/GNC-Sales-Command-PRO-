@@ -36,6 +36,17 @@ function suspendGroupMirrors(source) {
         && suspendOrderGroup(row)===key && canCurrentUserViewDockSuspendDcRequests(row))];
 }
 
+/** @param {object[]} sourceRows Current authorized order rows. @returns {object[]} Unique queue mirrors. */
+function buildSuspendMirrorSnapshot(sourceRows) {
+    const seen = new Set();
+    return sourceRows.map(buildDockSuspendDcRequestMirrorRow).filter(row=>{
+        const id = String(firstNonEmptyValue(row?.UNIQUE_ID,row?.unique_id,'') || '').trim();
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
+
 function repaintSuspendFulfillment() {
     invalidateDockSuspendDcSourceRowLookup();
     requestScopedItemsCacheKey = '';
@@ -123,6 +134,9 @@ function previewSuspendCandidateRemoval(command) {
     if (!raw || getDockSuspendDcRequestSourceUid(raw) !== getDockSuspendDcRequestSourceUid(command.source)) {
         throw new Error('Refresh the Suspend order before removing its location.');
     }
+    if (command.promotion) return {
+        confirm(receipt) { applySuspendCandidateRows(receipt.rows,{preview:true}); }
+    };
     const snapshot = Object.fromEntries(Object.entries(raw).map(([key,value])=>[key.toLowerCase(),value]));
     const root = snapshot.unique_id === command.input.order_line_key;
     const last_updated = new Date().toISOString();
@@ -200,7 +214,7 @@ async function executeSuspendFulfillment(command) {
         if (command.scope!==suspendWorkspaceScope()) throw staleSupabaseReadScopeError();
         return await finishSuspendFulfillment(command,preview);
     } catch (error) {
-        if (command.scope===suspendWorkspaceScope()) preview?.rollback();
+        if (command.scope===suspendWorkspaceScope()) preview?.rollback?.();
         else preview?.dispose?.();
         throw error;
     } finally {
@@ -229,20 +243,29 @@ function submitSuspendCandidate(source,target,mode,manual=false) {
     const choice = suspendPhysicalChoice(target);
     if (!choice.itemcode || !choice.locationcode || isFalseBlockLocation(choice.locationcode))
         throw new Error('Choose a real location and item.');
-    const input = {mode,itemcode:choice.itemcode,locationcode:choice.locationcode,lotcode:choice.lotcode,
-        inventory_uid:manual ? null : getRequestItemCodeOptionMasterId(target),manual};
+    const current = findDockSuspendDcRequestSourceRow(source) || source;
+    const anchor = isFalseBlockLocation(suspendPhysicalChoice(current).locationcode);
+    const firstLocation = mode==='add' && usesScopedProductionSoc() && anchor
+        && !suspendGroupMirrors(source).some(isRealSuspendCandidate);
+    const input = {mode:firstLocation ? 'replace' : mode,itemcode:choice.itemcode,locationcode:choice.locationcode,
+        lotcode:choice.lotcode,inventory_uid:manual ? null : getRequestItemCodeOptionMasterId(target),manual};
     return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{target:choice}));
 }
 
 /**
- * @param {object} source Exact candidate. @returns {Promise<object>} Durable removal or original-line reset.
+ * @param {object} source Exact candidate. @returns {Promise<object>|null} Durable removal when a location can be removed.
  */
 function submitSuspendCandidateRemoval(source) {
     const {itemcode,locationcode,lotcode} = suspendPhysicalChoice(source);
-    if (!canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations
-        || !locationcode || isFalseBlockLocation(locationcode)) throw new Error('Choose an assigned Suspend location to remove.');
+    if (!canReadSuspendQueue() || !resolveCanonicalRowAccess(currentUser,source).canManageLocations || !locationcode) {
+        throw new Error('Choose an assigned Suspend location to remove.');
+    }
     const input = {mode:'remove',order_line_key:suspendOrderOrigin(source),itemcode,locationcode,lotcode};
-    return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{}));
+    if (!isFalseBlockLocation(locationcode)) return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{}));
+    const promotion = suspendGroupMirrors(source).find(isRealSuspendCandidate);
+    if (!promotion) return null;
+    input.promote_uid = getDockSuspendDcRequestSourceUid(promotion);
+    return executeSuspendFulfillment(createSuspendFulfillmentCommand(source,input,{promotion,group:[source,promotion]}));
 }
 
 /** @param {object} source Exact tag. @param {Map} selected Quantities by source ID. @param {string} mode Allocation mode.

@@ -60,8 +60,9 @@ function renderDockCheckerRow(row,splits) {
     const location = row.__dockChoosingLocation ? 'SUSPEND / Choosing Location' : row.LOCATIONCODE;
     const cells = [item,row.CONTSIZE,location,row.LOTCODE,getDockOrderedQtyDisplay(row),row.PICKNOTE];
     const allocation = formatDockSplitQuantity(splits.get(getDockSuspendDcRequestSourceUid(row)));
+    const restriction=typeof renderSmartSalesRestrictionBadge==='function' ? renderSmartSalesRestrictionBadge(row,pullHtml) : '';
     return '<tr>' + cells.map((value,index) =>
-        `<td data-label="${checkerCopyColumns[index]}">${index===4 && allocation || pullHtml(value === '' ? '—' : value ?? '—')}</td>`).join('') + '</tr>';
+        `<td data-label="${checkerCopyColumns[index]}">${index===4 && allocation || pullHtml(value === '' ? '—' : value ?? '—')}${index===0 ? restriction : ''}</td>`).join('') + '</tr>';
 }
 
 function renderDockCheckerTrip(rows,splits) {
@@ -82,7 +83,7 @@ function renderDockBrowseCheckerCopy(label,drop,rows,splits=new Map()) {
         trips.get(key).push(row);
     }
     const title = `Checker Copy · ${label} · Drop ${drop}`;
-    return `<details data-dock-checker-copy><summary>Checker Copy</summary>
+    return `<details data-dock-checker-copy ontoggle="typeof loadSmartSalesCheckerRestrictions===&apos;function&apos; &amp;&amp; loadSmartSalesCheckerRestrictions(this)"><summary>Checker Copy</summary>
         <div data-dock-checker-document aria-label="${pullHtml(title)}">
         <p>${pullHtml(label)} · Drop ${pullHtml(drop)} · ${rows.length} order rows</p>
         ${Array.from(trips.values(),rows=>renderDockCheckerTrip(rows,splits)).join('')}</div>

@@ -1,3 +1,517 @@
+const keyAccountTokens = new Set(['K','KO']);
+const smartSalesCompact = value=>String(value ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
+const smartSalesValueOf = (row,key)=>row?.[key] ?? row?.[key.toUpperCase()] ?? '';
+
+function smartSalesNameAliases(raw) {
+    const name = String(raw ?? '').split('@')[0].split(/\s+[-â€“â€”]\s+/)[0].trim();
+    const [family,given] = name.split(',').map(value=>value.trim());
+    return [smartSalesCompact(name),given && smartSalesCompact(given+family)].filter(Boolean);
+}
+
+function smartSalesAddAlias(index,alias,identity) {
+    if (!alias) return;
+    const current = index.get(alias);
+    if (current && current!==identity) index.set(alias,null);
+    else if (current!==null) index.set(alias,identity);
+}
+
+function smartSalesCustomerKey(row) {
+    return String(smartSalesValueOf(row,'customeridentityid')).trim();
+}
+
+function smartSalesConsigneeKey(row) {
+    return String(smartSalesValueOf(row,'consigneeidentityid') || smartSalesValueOf(row,'consigneeid')).trim();
+}
+
+function smartSalesHasKeyAccountMark(row) {
+    return ['customergroup','desigcust','nationalaccount','customer_designator','salesrepid'].some(field=>
+        keyAccountTokens.has(String(smartSalesValueOf(row,field)).trim().toUpperCase()));
+}
+
+function smartSalesRepAliases(row) {
+    const code = smartSalesCompact(smartSalesValueOf(row,'salesrepid') || smartSalesValueOf(row,'salesrep_id'));
+    const username = smartSalesCompact(smartSalesValueOf(row,'salesrep_username') || smartSalesValueOf(row,'rep_username') || smartSalesValueOf(row,'username'));
+    const name = smartSalesValueOf(row,'salesrepname') || smartSalesValueOf(row,'salesrep_name') || smartSalesValueOf(row,'display_name') || smartSalesValueOf(row,'sales_rep');
+    return {code,username,names:smartSalesNameAliases(name),label:String(name || username || code).trim()};
+}
+
+function smartSalesResolveAliases(index,{code,username,names}) {
+    return [code,username,...names].reduce((identity,alias)=>identity || index.get(alias),null);
+}
+
+function smartSalesBuildRepAliases(roster) {
+    const index = new Map();
+    for (const row of roster) {
+        const rep = smartSalesRepAliases(row);
+        const id = rep.username || rep.code || rep.names[0];
+        const existing = rep.code || rep.username
+            ? index.get(rep.code) || index.get(rep.username) : smartSalesResolveAliases(index,rep);
+        if (!id || keyAccountTokens.has(id.toUpperCase())) continue;
+        const identity = existing || {id,label:rep.label};
+        for (const alias of [rep.code,rep.username,...rep.names]) smartSalesAddAlias(index,alias,identity);
+    }
+    return index;
+}
+
+/** @param {object[]} roster Signed rep identities and known aliases. @param {object[]} directory Sales customer directory.
+ * @param {object[]} history Customer history, used for backdated key-account attribution. @returns {object} Exact rep and KO resolver. */
+function createSalesRepAttribution(roster,directory,history=[]) {
+    const aliases = smartSalesBuildRepAliases(roster);
+    const direct = new Map();
+    const byCustomer = new Map();
+    const keys = new Set();
+    for (const row of [...directory,...history]) {
+        const customer = smartSalesCustomerKey(row);
+        if (customer && smartSalesHasKeyAccountMark(row)) keys.add(customer);
+    }
+    for (const row of directory) {
+        const customer = smartSalesCustomerKey(row);
+        if (!customer) continue;
+        const attributed = smartSalesResolveAliases(aliases,smartSalesRepAliases(row));
+        if (!attributed) continue;
+        smartSalesAddAlias(byCustomer,customer,attributed);
+        const consignee = smartSalesConsigneeKey(row);
+        if (consignee) smartSalesAddAlias(direct,JSON.stringify([customer,consignee]),attributed);
+    }
+    return {
+        resolve(row) {
+            const customer = smartSalesCustomerKey(row);
+            const rep = smartSalesResolveAliases(aliases,smartSalesRepAliases(row)) || direct.get(JSON.stringify([customer,smartSalesConsigneeKey(row)]))
+                || byCustomer.get(customer) || null;
+            return {rep,keyAccount:smartSalesHasKeyAccountMark(row) || keys.has(customer)};
+        },
+        selected(value) {
+            return smartSalesResolveAliases(aliases,{code:smartSalesCompact(value),username:'',names:smartSalesNameAliases(value)});
+        }
+    };
+}
+
+/** @param {object} selection A canonical identity or the KO selection. @param {object} attribution Exact row attribution. @returns {boolean} */
+function matchesSmartSalesRep(selection,attribution) {
+    if (selection==='KO') return attribution.keyAccount;
+    return !!selection?.id && selection.id===attribution.rep?.id;
+}
+
+function smartSalesQuantity(value) {
+    if (value===null || value===undefined || value==='') return null;
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount>=0 ? amount : null;
+}
+
+function smartSalesSumKnown(rows,field) {
+    if (!Array.isArray(rows)) return null;
+    const counted = new Map();
+    let total = 0;
+    for (const row of rows) {
+        const amount = smartSalesQuantity(row[field]);
+        if (amount===null || !row.id) return null;
+        if (counted.has(row.id)) {
+            if (counted.get(row.id)!==amount) return null;
+            continue;
+        }
+        counted.set(row.id,amount);
+        total += amount;
+    }
+    return total;
+}
+
+function smartSalesItemRows(rows,item,selectedLots) {
+    return Array.isArray(rows) ? rows.filter(row=>row.itemcode===item
+        && (!selectedLots.size || !row.lotcode || selectedLots.has(row.lotcode))) : null;
+}
+
+function smartSalesPhysicalFacts(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows.map(row=>({location:row.locationcode,lot:row.lotcode,onHand:smartSalesQuantity(row.onHand),
+        priority:row.priority,designators:[row.desigitem,row.desigcust,row.desigloc],
+        managerRideComment:row.managerRideComment,lastShear:row.lastShear,lastSpray:row.lastSpray,reentryAt:row.reentryAt}));
+}
+
+/** @param {object} ledgers Signed cohorts of physical, inbound, future, order and reserve rows.
+ * @param {object} selection Exact item, source mode and selected lots. @returns {object} Oklahoma coverage or missing operands. */
+function computeOklahomaCoverage(ledgers,selection) {
+    const lots = new Set(selection.lots || []);
+    const pick = name=>smartSalesItemRows(ledgers[name],selection.itemcode,lots);
+    const physical = pick(selection.mode==='ground' ? 'groundDrive' : 'trueSales');
+    const plan = pick('schedule');
+    const nextCropReady = plan?.filter(row=>row.cropReadyDate && row.status!=='NEEDS_REVIEW')
+        .map(row=>row.cropReadyDate).sort()[0] || null;
+    const parts = {
+        onHand:smartSalesSumKnown(physical,'onHand'),inbound:smartSalesSumKnown(pick('inbound'),'remainingQty'),
+        scheduled:smartSalesSumKnown(plan?.filter(row=>row.status!=='NEEDS_REVIEW'),'remainingToPlant'),
+        openOrders:smartSalesSumKnown(pick('orders'),'unshippedQty'),reserves:smartSalesSumKnown(pick('reserves'),'remainingQty')
+    };
+    const {onHand,inbound,scheduled,openOrders,reserves} = parts;
+    const missing = Object.keys(parts).filter(key=>parts[key]===null);
+    if (plan?.some(row=>row.status==='NEEDS_REVIEW')) missing.push('schedule review');
+    return {...parts,missing,nextCropReady,locations:smartSalesPhysicalFacts(physical),
+        stockAfterReserves:onHand===null || reserves===null ? null : onHand-reserves,
+        leftToSell:missing.length ? null : onHand+inbound+scheduled-openOrders-reserves};
+}
+
+function smartSalesFirstRunout(baseline,balances,currentDate) {
+    if (!Array.isArray(balances) || baseline===null) return null;
+    let remaining = baseline;
+    if (remaining<=0) return currentDate;
+    for (const period of balances) {
+        const demand = smartSalesQuantity(period.demand);
+        const arrivals = smartSalesQuantity(period.arrivals);
+        if (demand===null || arrivals===null) return null;
+        remaining += arrivals-demand;
+        if (remaining<=0) return period.start;
+    }
+    return null;
+}
+
+/** @param {object} coverage Verified inventory coverage. @param {object} comparisons Historical and projected demand inputs.
+ * @returns {object} Signed Long/Short values and first verified run-out period. */
+function reserveCoveragePacing(coverage,comparisons) {
+    const balance = coverage.stockAfterReserves;
+    const against = value=>balance===null || smartSalesQuantity(value)===null ? null : balance-Number(value);
+    return {sy26:against(comparisons.sy26),threeYear:against(comparisons.threeYear),fiveYear:against(comparisons.fiveYear),
+        runout:smartSalesFirstRunout(balance,comparisons.periods,comparisons.asOf),nextReady:coverage.nextCropReady};
+}
+
+const smartSalesDayMs = 86400000;
+function smartSalesUtcDay(value) {
+    const day = Date.parse(String(value ?? '')+'T00:00:00Z');
+    return Number.isFinite(day) ? day : null;
+}
+
+function smartSalesMetricValue(value) {
+    return value===null || value===undefined || value==='' || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+/** @param {object} period Sales calendar with a confirmed or provisional goal. @param {string} asOf Report date.
+ * @returns {object|null} Elapsed-period goal, daily pacing and full goal. */
+function calculateSalesGoalPacing(period,asOf) {
+    const start = smartSalesUtcDay(period.start);
+    const end = smartSalesUtcDay(period.end);
+    const now = smartSalesUtcDay(asOf);
+    const goal = smartSalesMetricValue(period.goal);
+    if ([start,end,now,goal].includes(null) || end<start || goal<0) return null;
+    const days = (end-start)/smartSalesDayMs+1;
+    const elapsed = Math.min(days,Math.max(0,(now-start)/smartSalesDayMs+1));
+    return {fullGoal:goal,dailyGoal:goal/days,periodToDate:goal*elapsed/days,elapsed,days,provisional:period.provisional===true};
+}
+
+function smartSalesQuantile(sorted,position) {
+    const index = (sorted.length-1)*position;
+    const low = Math.floor(index);
+    return sorted[low]+(sorted[Math.ceil(index)]-sorted[low])*(index-low);
+}
+
+function smartSalesSummaries(values) {
+    const sorted = values.slice().sort((a,b)=>a-b);
+    return sorted.length ? {median:smartSalesQuantile(sorted,.5),average:sorted.reduce((total,n)=>total+n,0)/sorted.length,
+        usualRange:[smartSalesQuantile(sorted,.25),smartSalesQuantile(sorted,.75)],observedHigh:sorted.at(-1),observedLow:sorted[0]} : null;
+}
+
+/** @param {object[]} orders Verified realized prices. @param {object} scope Authoritative SKU, buyer and history coverage.
+ * @returns {object} Pricing distribution, period medians and recent sales. */
+function summarizeCustomerPricing(orders,scope) {
+    const observed = orders.filter(order=>order.itemcode===scope.itemcode && order.customerId===scope.customerId
+        && order.invoiced===true && smartSalesMetricValue(order.netUnitPrice)>0);
+    const selected = observed.filter(order=>(!scope.from || order.date>=scope.from) && (!scope.to || order.date<=scope.to));
+    const grouped = Map.groupBy(selected.filter(order=>order.period),order=>order.period);
+    const summary = smartSalesSummaries(selected.map(order=>Number(order.netUnitPrice)));
+    const allTime = scope.historyComplete===true ? smartSalesSummaries(observed.map(order=>Number(order.netUnitPrice))) : null;
+    return {summary,highestEver:allTime?.observedHigh ?? null,lowestEver:allTime?.observedLow ?? null,
+        periods:[...grouped].map(([period,rows])=>({period,median:smartSalesSummaries(rows.map(order=>Number(order.netUnitPrice))).median})),
+        recent:selected.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10),historyComplete:scope.historyComplete===true};
+}
+
+function smartSalesAggregate(entries,field) {
+    const numbers = entries.map(entry=>smartSalesMetricValue(entry[field]));
+    return numbers.includes(null) ? null : numbers.reduce((sum,n)=>sum+n,0);
+}
+
+/** @param {object[]} lines Scoped SOC or Checker Copy facts for the requested day/week. @returns {object[]} Exact trip totals. */
+function summarizeWeeklyTrips(lines) {
+    const groups = Map.groupBy(lines.filter(line=>line.tripId && line.orderLineId),line=>line.tripId);
+    return [...groups].map(([tripId,rows])=>{
+        const unique = [...new Map(rows.map(row=>[row.orderLineId,row])).values()];
+        const discount = smartSalesAggregate(unique,'discountPct');
+        const drop = Map.groupBy(unique,row=>row.drop);
+        return {tripId,value:smartSalesAggregate(unique,'value'),freight:smartSalesAggregate(unique,'freight'),landed:smartSalesAggregate(unique,'landed'),
+            percentOff:discount===null ? null : discount/unique.length,held:unique.filter(row=>row.held===true).length,
+            weight:smartSalesAggregate(unique,'weight'),volume:smartSalesAggregate(unique,'volume'),
+            drops:[...drop].map(([name,orders])=>({name,weight:smartSalesAggregate(orders,'weight'),volume:smartSalesAggregate(orders,'volume')})),
+            checkerCopyPct:Math.round(100*unique.filter(row=>row.checked===true).length/unique.length)};
+    });
+}
+
+const salesReads = {
+    orders:['v_ph_soc_customer_pricing_history','line_key,farm_code,order_number,customer_id,customer_name,consignee_id,sales_rep_code,sales_rep,itemcode,lotcode,ordered_qty,shipped_qty,unit_price,list_price,realized_price,freight,landed,drop_weight,trip_number,dock_number,drop_number,plan_start,ship_date,hold_reason,is_live','line_key'],
+    reserves:['v_ph_reserves_longitudinal_history','line_key,farm_code,order_number,itemcode,lotcode,reserved_qty,open_qty,plan_start,is_live','line_key'],
+    stock:['prod_gnc_effective_inventory','unique_id,warehouse_id,itemcode,lotcode,locationcode,ptronhand,available,priority,desigitem,desigcust,desigloc,holdstopreason,holdstopcode,holdstopenddate','unique_id'],
+    schedule:['v_ph_production_schedule_reconciled','schedule_row_id,farm_code,itemcode,target_date,remaining_to_plant_reconciled,planting_status','schedule_row_id'],
+    inbound:['prod_ph_hl_po_master','id,farm_code,itemcode,remaining_po_qty,needed_on','id'],
+    shipped:['prod_gnc_10_ph_shipped_cycle','row_id,farm_code,payload','row_id'],
+    goals:['ph_sales_period_goals','farm_code,rep_auth_id,period_start,period_end,goal_amount,is_provisional','period_start'],
+    forecasts:['ph_sales_weekly_forecasts','farm_code,rep_auth_id,week_start,forecast_amount,is_provisional','week_start'],
+    destinations:['prod_ph_soc_master','unique_id,itemcode,consigneestate,wingdingunits','unique_id'],
+    checker:['prod_ph_dock_item_status','unique_id,farm_code,checker_done','unique_id'],
+    saved:['ph_user_saved_views','farm_code,view_name,settings','view_name'],
+    flags:['ph_user_item_watchlists','farm_code,itemcode,group_name','itemcode']
+};
+
+function salesReadQuery(client,name,filters,cursor) {
+    const [table,columns,key]=salesReads[name];
+    let query=client.from(table).select(columns);
+    if (name!=='destinations') query=query.eq(name==='stock' ? 'warehouse_id' : 'farm_code','10-PH');
+    for (const [field,value] of Object.entries(filters)) {
+        if (Array.isArray(value)) query=query.in(field,value);
+        else if (value && typeof value==='object') query=query.gte(field,value.start).lt(field,value.end);
+        else query=query.eq(field,value);
+    }
+    return query.order(key).range(cursor,cursor+249);
+}
+
+async function readSmartSalesRows(client,name,filters,signal) {
+    const rows=[];
+    for (let offset=0;offset<1000;offset+=250) {
+        const {error,data}=await salesReadQuery(client,name,filters,offset).abortSignal(signal);
+        if (error) throw new Error(error.message || 'Smart Sales data is unavailable.');
+        rows.push(...data);
+        if (data.length<250) return rows;
+    }
+    const last=await salesReadQuery(client,name,filters,1000).range(1000,1000).abortSignal(signal);
+    if (last.error || last.data?.length) throw new Error('Narrow the Smart Sales selection to load the complete result.');
+    return rows;
+}
+
+function salesDataPort(scope) {
+    const current=()=>scope() && getBloomscapesFarm()==='10-PH';
+    return async operation=>{
+        const {client,owner}=await requireBloomscapesSession();
+        if (!current()) throw new DOMException('Smart Sales scope changed','AbortError');
+        const result=await operation(client,AbortSignal.timeout(12000));
+        await requireBloomscapesOwner(owner);
+        if (!current()) throw new DOMException('Smart Sales scope changed','AbortError');
+        return result;
+    };
+}
+
+async function smartSalesCommand(client,table,values,signal,onConflict) {
+    const {error}=await client.from(table).upsert({farm_code:'10-PH',...values},{onConflict,defaultToNull:false}).abortSignal(signal);
+    if (error) throw new Error(error.message || 'Smart Sales changes could not be confirmed.');
+}
+
+function smartSalesCycleSummary(rows) {
+    return rows.map(({payload})=>({itemcode:String(payload.item || ''),year:Number(payload.sy),units:Number(payload.gt_shipped)}))
+        .filter(row=>row.itemcode && Number.isFinite(row.units)).sort((a,b)=>b.year-a.year);
+}
+
+/** @param {object[]} rows Native SOC pricing rows. @returns {object[]} Verified invoice facts consumed by the pricing engine. */
+function mapSmartSalesPricingLines(rows) {
+    return rows.filter(row=>row.ship_date && Number(row.shipped_qty)>0 && Number(row.realized_price)>0).map(row=>({
+        ...row,customerId:row.customer_id,netUnitPrice:row.realized_price,invoiced:true,date:row.ship_date,period:row.ship_date.slice(0,7)
+    }));
+}
+
+function smartSalesNullableNumber(value) {
+    return value===null || value===undefined || value==='' || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+function smartSalesOrderUnshipped(row) {
+    const ordered=smartSalesNullableNumber(row.ordered_qty),shipped=smartSalesNullableNumber(row.shipped_qty);
+    return ordered===null || shipped===null ? null : Math.max(0,ordered-shipped);
+}
+
+function smartSalesInventoryInput(item,ledgers) {
+    const [stock,schedule,inbound,orders,reserves]=ledgers;
+    const id=(row,key)=>({...row,id:row[key],itemcode:item});
+    const drive=stock?.map(row=>({...id(row,'unique_id'),onHand:row.ptronhand,
+        reentryAt:smartSalesReportedReentry(row)}));
+    return {groundDrive:drive,trueSales:drive,
+        schedule:schedule?.map(row=>({...id(row,'schedule_row_id'),status:row.planting_status,remainingToPlant:row.remaining_to_plant_reconciled,cropReadyDate:row.target_date})),
+        inbound:inbound?.map(row=>({...id(row,'id'),remainingQty:row.remaining_po_qty})),
+        orders:orders?.map(row=>({...id(row,'line_key'),unshippedQty:smartSalesOrderUnshipped(row)})),
+        reserves:reserves?.map(row=>({...id(row,'line_key'),remainingQty:row.open_qty}))};
+}
+
+function smartSalesReportedReentry(row) {
+    const hold=String(row.holdstopcode || '').trim().toUpperCase();
+    const reported=String(row.holdstopenddate || '').trim();
+    return ['REI','SPRAY_REI','SPRAY REI'].includes(hold) && reported ? reported : null;
+}
+
+function smartSalesMonthPeriods(ledgers) {
+    const [,schedule,inbound,orders]=ledgers;
+    if (!schedule || !inbound || !orders) return null;
+    const rows=[...schedule.map(row=>[row.target_date,row.remaining_to_plant_reconciled,0]),
+        ...inbound.map(row=>[row.needed_on,row.remaining_po_qty,0]),
+        ...orders.map(row=>[row.plan_start,0,smartSalesOrderUnshipped(row)])];
+    const totals=new Map();
+    for (const [date,arrivals,demand] of rows) {
+        const a=smartSalesNullableNumber(arrivals),d=smartSalesNullableNumber(demand);
+        if (a===null || d===null) return null;
+        if (a===0 && d===0) continue;
+        if (!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}/.test(date || '')) return null;
+        const start=date.slice(0,7)+'-01';
+        const month=totals.get(start) || {start,arrivals:0,demand:0};
+        month.arrivals+=a;
+        month.demand+=d;
+        totals.set(start,month);
+    }
+    return [...totals.values()].sort((a,b)=>a.start.localeCompare(b.start));
+}
+
+async function readSmartSalesCoverage(client,item,signal) {
+    const filters={itemcode:item};
+    const loads=await Promise.allSettled(['stock','schedule','inbound','orders','reserves'].map(name=>
+        readSmartSalesRows(client,name,['orders','reserves'].includes(name) ? {...filters,is_live:true}
+            : name==='stock' ? {...filters,is_drive_row:true} : filters,signal)));
+    const ledgers=loads.map(result=>result.status==='fulfilled' ? result.value : null);
+    const coverage=computeOklahomaCoverage(smartSalesInventoryInput(item,ledgers),{itemcode:item});
+    return {...coverage,periods:smartSalesMonthPeriods(ledgers)};
+}
+
+async function readSmartSalesWeekEvidence(client,rows,signal,checkerAllowed) {
+    const native=new Map(),checker=new Map();
+    const keys=[...new Set(rows.map(row=>row.line_key))];
+    for (let offset=0;offset<keys.length;offset+=40) {
+        const filters={unique_id:keys.slice(offset,offset+40)};
+        const [orders,checks]=await Promise.all([readSmartSalesRows(client,'destinations',filters,signal),
+            checkerAllowed ? readSmartSalesRows(client,'checker',filters,signal) : []]);
+        for (const order of orders) native.set(order.unique_id,order);
+        for (const result of checks) checker.set(result.unique_id,result.checker_done);
+    }
+    return {native,checker};
+}
+
+async function readSmartSalesWeekly(client,period,signal) {
+    const rows=await readSmartSalesRows(client,'orders',{plan_start:period,is_live:true},signal);
+    const checkerAllowed=canAccessView('docks');
+    const evidence=await readSmartSalesWeekEvidence(client,rows,signal,checkerAllowed);
+    const facts=mapSmartSalesWeeklyLines(rows,evidence);
+    const trips=summarizeWeeklyTrips(facts).map(trip=>({...trip,checkerCopyPct:checkerAllowed ? trip.checkerCopyPct : null}));
+    const unbuilt=rows.filter(row=>!row.trip_number).map(row=>({...row,consigneestate:evidence.native.get(row.line_key)?.consigneestate || ''}));
+    return {trips,unbuilt};
+}
+function mapSmartSalesWeeklyLines(rows,evidence) {
+    return rows.map(row=>{
+        const ordered=smartSalesNullableNumber(row.ordered_qty),rate=smartSalesNullableNumber(row.unit_price);
+        const freight=smartSalesNullableNumber(row.freight),landed=smartSalesNullableNumber(row.landed);
+        const list=smartSalesNullableNumber(row.list_price);
+        const wingding=smartSalesNullableNumber(evidence.native.get(row.line_key)?.wingdingunits);
+        return {tripId:row.trip_number,orderLineId:row.line_key,drop:row.drop_number,
+            value:ordered===null || rate===null ? null : ordered*rate,
+            freight:ordered===null || freight===null ? null : ordered*freight,
+            landed:ordered===null || landed===null ? null : ordered*landed,
+            discountPct:list>0 && rate!==null ? 100*(list-rate)/list : null,held:!!row.hold_reason,
+            weight:row.drop_weight,volume:wingding===null || ordered===null ? null : wingding*ordered,
+            checked:evidence.checker.get(row.line_key)===true};
+    });
+}
+
+/** @param {Function} scope Current workspace ownership. @returns {object} Signed Smart Sales data and receipt commands. */
+function createSmartSalesPort(scope) {
+    const request=salesDataPort(scope);
+    const read=(name,filters={})=>request((client,signal)=>readSmartSalesRows(client,name,filters,signal));
+    const save=(table,values,index)=>request((client,signal)=>smartSalesCommand(client,table,values,signal,index));
+    return {
+        read,
+        restrictions:(items,states)=>request(async(client,signal)=>{
+            const result=await client.rpc('smart_sales_order_restrictions_v1',{p_farm:'10-PH',p_items:items,p_states:states,p_at:new Date().toISOString()})
+                .abortSignal(signal);
+            if (result.error) throw new Error(result.error.message || 'State restrictions could not be verified.');
+            return result.data;
+        }),
+        coverage:item=>request((client,signal)=>readSmartSalesCoverage(client,item,signal)),
+        shipped:async item=>smartSalesCycleSummary(await read('shipped',{'payload->>item':item})),
+        pricing:async (item,customer)=>summarizeCustomerPricing(mapSmartSalesPricingLines(await read('orders',{itemcode:item,customer_id:customer})),
+            {itemcode:item,customerId:customer,historyComplete:false}),
+        trips:period=>request((client,signal)=>readSmartSalesWeekly(client,period,signal)),
+        reportSales:calculateSalesGoalPacing,
+        reportReserves:reserveCoveragePacing,
+        repMatcher:(roster,directory,history)=>createSalesRepAttribution(roster,directory,history),
+        matchesRep:matchesSmartSalesRep,
+        saveView:(view_name,settings)=>save('ph_user_saved_views',{view_name,settings},'owner_id,farm_code,view_name'),
+        flag:itemcode=>save('ph_user_item_watchlists',{itemcode},'owner_id,farm_code,itemcode,group_name'),
+        saveForecast:(week_start,forecast_amount)=>save('ph_sales_weekly_forecasts',{week_start,forecast_amount},'farm_code,rep_auth_id,week_start')
+    };
+}
+
+const consolidationRelations = {
+    carryover: {name:'v_ph_consolidation_carryover',columns:'farm_code,unique_id,itemcode,commonname,contsize,lotcode,locationcode,blockalpha,blocknumber,sales_year,on_hand',sort:['locationcode','unique_id']},
+    current: {name:'v_ph_consolidation_current_sy',columns:'farm_code,unique_id,itemcode,commonname,contsize,lotcode,locationcode,blockalpha,blocknumber,sales_year,on_hand',sort:['locationcode','unique_id']},
+    capacity: {name:'v_ph_block_bed_occupancy',columns:'farm_code,block_alpha,block_number,total_beds,live_units,occupied_beds,planting_beds,rows_missing_cpb,open_beds',sort:['block_alpha','block_number']},
+    cpb: {name:'ph_item_cans_per_bed',columns:'farm_code,itemcode,cans_per_bed',sort:['itemcode']},
+    queue: {name:'ph_consolidation_queue_lines',columns:'farm_code,id,itemcode,lotcode,sales_year,from_locationcode,to_locationcode,requested_qty',sort:['from_locationcode','id']}
+};
+
+/** @returns {boolean} Whether the current native farm can open this workflow. */
+function canOpenNativeConsolidation() {
+    return document.documentElement.hasAttribute('data-agmetric-shadow') && nativeAuthSessionActive
+        && getBloomscapesFarm()==='10-PH' && canViewFieldWorkConsolidation() && !borrowedHelpPreview();
+}
+
+function buildConsolidationReadQuery(client,contract,kind,{page,block,item}) {
+    let query=client.from(contract.name).select(contract.columns).eq('farm_code','10-PH');
+    if (kind==='queue') query=query.is('completed_at',null);
+    if (kind==='queue' && block) query=query.like('from_locationcode',block+'.%');
+    if (kind==='capacity' && block) query=query.eq('block_alpha',block[0]).eq('block_number',block[1]);
+    if (kind==='cpb' && item) query=query.eq('itemcode',item);
+    for (const column of contract.sort) query=query.order(column,{ascending:true});
+    return query.range(page*50,page*50+49);
+}
+
+function readConsolidationWingding(client,uniqueId) {
+    return client.from('prod_gnc_effective_inventory').select('unique_id,warehouse_id,wingdingunits,ptronhand')
+        .eq('warehouse_id','10-PH').eq('is_drive_row',true).eq('unique_id',uniqueId).limit(1);
+}
+
+function createConsolidationCapacityService({session,verifyOwner,current}) {
+    async function perform(operation,signal) {
+        const {client,owner}=await session();
+        if (!current()) throw new DOMException('Consolidation scope changed','AbortError');
+        const result=await operation(client).abortSignal(signal ?? AbortSignal.timeout(12000));
+        await verifyOwner(owner);
+        if (!current()) throw new DOMException('Consolidation scope changed','AbortError');
+        if (result.error) throw new Error(result.error.message || 'Consolidation is temporarily unavailable.');
+        return result.data;
+    }
+
+    async function read(kind,{page=0,block,item,signal}={}) {
+        const contract=consolidationRelations[kind];
+        if (!contract || !Number.isSafeInteger(page) || page<0) throw new Error('Invalid consolidation page.');
+        const rows=await perform(client=>buildConsolidationReadQuery(client,contract,kind,{page,block,item}),signal);
+        if (!Array.isArray(rows) || rows.some(row=>row.farm_code!=='10-PH')) throw new Error('Invalid consolidation read receipt.');
+        return rows;
+    }
+
+    async function command(route,input,status) {
+        const result=await perform(client=>client.rpc(route,input));
+        if (result?.status!==status) throw new Error('Consolidation command did not return a matching receipt.');
+        return result;
+    }
+
+    return {
+        read,
+        wingding:uniqueId=>perform(client=>readConsolidationWingding(client,uniqueId)),
+        async dispatch(id,items) {
+            const result=await command('dispatch_consolidation_to_queue_v1',{p_command:id,p_items:items},'queued');
+            if (result.command_id!==id || result.lines?.length!==items.length) throw new Error('Dispatch receipt does not match.');
+            return result;
+        },
+        async complete(id,block,lines) {
+            const result=await command('complete_block_consolidation_v1',{p_command:id,p_block:block,p_lines:lines},'completed');
+            if (result.requestId!==id || result.block!==block || result.deliveryState!=='pending'
+                || !lines.every(line=>result.line_ids?.includes(line.id))) throw new Error('Completion receipt does not match.');
+            return result;
+        },
+        saveCapacity:(item,block,value)=>command('set_consolidation_capacity_v1',{p_itemcode:item,p_block:block,p_value:value},'saved')
+    };
+}
+
+/** @param {Function} current Scope fence. @param {object} [ports] Native session and verification ports. @returns {object} Consolidation reads and commands. */
+function createNativeConsolidationService(current,ports) {
+    const {session,verifyOwner}=ports ?? {session:requireBloomscapesSession,verifyOwner:requireBloomscapesOwner};
+    return createConsolidationCapacityService({session,verifyOwner,current});
+}
+
 const consolidationUsers = new Set(['dylan_collyge','megan_kelly']);
 
 function canViewFieldWorkConsolidation(effectiveUser = activeConsolidationUser()) {

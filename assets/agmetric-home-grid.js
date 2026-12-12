@@ -888,6 +888,202 @@
     else mountDispatchCalls();
   }
 
+  // src/core/farm-weather-forecast-service.js
+  var forecastTtl = 20 * 60 * 1e3;
+  var retryDelay = 5 * 60 * 1e3;
+  var defaultZip = { "10-PH": "74451", "60-HL": "74464" };
+  function homeWeatherZip(farm) {
+    return defaultZip[farm] || "";
+  }
+  function numbers(value) {
+    return value.every(Number.isFinite);
+  }
+  function weatherDay(daily, date, index) {
+    const day = {
+      date,
+      code: daily.weather_code?.[index],
+      high: daily.temperature_2m_max?.[index],
+      low: daily.temperature_2m_min?.[index],
+      rain: daily.precipitation_probability_max?.[index],
+      gust: daily.wind_gusts_10m_max?.[index]
+    };
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day.code, day.high, day.low, day.rain, day.gust]) ? day : null;
+  }
+  function peakPrecipitation(hourly, date, current) {
+    const entries = Array.isArray(hourly?.time) ? hourly.time : [];
+    return entries.reduce((peak, time, index) => {
+      if (typeof time !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) || !time.startsWith(date) || time < current) return peak;
+      const chance = hourly.precipitation_probability?.[index];
+      return Number.isFinite(chance) && chance > (peak?.chance ?? 0) ? { time: time.slice(11, 16), chance } : peak;
+    }, null);
+  }
+  function normalizeFarmWeather(payload, farm) {
+    if (payload?.farm !== farm || !/^\d{5}$/.test(payload.zipcode)) return null;
+    const { current, daily, hourly } = payload.forecast || {};
+    const temperature = current?.temperature_2m;
+    const code = current?.weather_code;
+    const wind = current?.wind_speed_10m;
+    if (!numbers([temperature, code, wind]) || !Array.isArray(daily?.time) || !Number.isFinite(Date.parse(payload.forecast_at))) return null;
+    const days = daily.time.slice(0, 5).map((date, index) => weatherDay(daily, date, index));
+    if (days.length !== 5 || days.some((day) => day === null)) return null;
+    return {
+      farm,
+      zip: payload.zipcode,
+      temperature,
+      code,
+      wind,
+      days,
+      fetchedAt: Date.parse(payload.forecast_at),
+      hold: payload.active_hold === true,
+      peak: peakPrecipitation(hourly, days[0].date, current.time)
+    };
+  }
+  async function readFarmForecast(farm) {
+    const { client, owner } = await requireBloomscapesSession();
+    const response = await client.rpc("prod_read_home_farm_weather_v1", { p_farm: farm }).abortSignal(AbortSignal.timeout(3500));
+    if (response.error || nativeAuthProfile?.id !== owner) return null;
+    return response.data;
+  }
+  function readStoredForecast(storage, key) {
+    try {
+      return JSON.parse(storage?.getItem(key) || "null");
+    } catch {
+      return null;
+    }
+  }
+  function retainForecast(storage, key, payload) {
+    try {
+      storage?.setItem(key, JSON.stringify(payload));
+    } catch {
+      return;
+    }
+  }
+  function createHomeForecastReader({ read = readFarmForecast, now = Date.now, storage } = {}) {
+    const pending = /* @__PURE__ */ new Map();
+    const receipts = /* @__PURE__ */ new Map();
+    const expires = /* @__PURE__ */ new Map();
+    const key = (owner, farm) => "agmetric-home-weather-v1:" + owner + ":" + farm;
+    const cached = (owner, farm) => normalizeFarmWeather(receipts.get(key(owner, farm)) || readStoredForecast(storage, key(owner, farm)), farm);
+    function refresh(owner, farm) {
+      const id = key(owner, farm);
+      const retained = cached(owner, farm);
+      if ((expires.get(id) || 0) > now()) return Promise.resolve(retained);
+      const age = retained ? now() - retained.fetchedAt : forecastTtl;
+      if (!expires.has(id) && age >= 0 && age < forecastTtl) return Promise.resolve(retained);
+      if (pending.has(id)) return pending.get(id);
+      const request = Promise.resolve().then(() => read(farm)).then((payload) => {
+        const report = normalizeFarmWeather(payload, farm);
+        if (!report) return retained;
+        receipts.set(id, payload);
+        retainForecast(storage, id, payload);
+        expires.set(id, now() + forecastTtl);
+        return report;
+      }).catch(() => retained).finally(() => {
+        if ((expires.get(id) || 0) <= now()) expires.set(id, now() + retryDelay);
+        pending.delete(id);
+      });
+      pending.set(id, request);
+      return request;
+    }
+    return { cached, refresh };
+  }
+
+  // src/views/home-weather-widget.js
+  var degree = (value) => Math.round(value) + "\xB0";
+  var descriptions = /* @__PURE__ */ new Map([
+    [0, ["\u2600", "Clear"]],
+    [1, ["\u2600", "Mostly clear"]],
+    [2, ["\u26C5", "Partly cloudy"]],
+    [3, ["\u2601", "Overcast"]],
+    [45, ["\u224B", "Fog"]],
+    [48, ["\u224B", "Freezing fog"]]
+  ]);
+  function conditions(code) {
+    if (descriptions.has(code)) return descriptions.get(code);
+    if (code >= 95) return ["\u03DF", "Thunderstorms"];
+    if (code >= 85 || code >= 71 && code <= 77) return ["\u2744", "Snow"];
+    if (code >= 80 || code >= 51) return ["\u2602", "Rain"];
+    return ["\u2601", "Cloudy"];
+  }
+  function farmWeatherAlerts(report) {
+    return [
+      Math.min(report.temperature, report.days[0].low) <= 34 ? "Freeze risk" : "",
+      report.wind >= 20 || report.days[0].gust >= 30 ? "High wind" : "",
+      report.hold ? "Weather Hold" : ""
+    ].filter(Boolean);
+  }
+  function miniDay(day, index) {
+    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+    const [icon, name] = conditions(day.code);
+    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day.high) + "/" + degree(day.low) + "</span><span>" + Math.round(day.rain) + "%</span></span>";
+  }
+  function primaryBand(report) {
+    const [icon, name] = conditions(report.code);
+    const { high, low, rain } = report.days[0];
+    const alerts = farmWeatherAlerts(report).map((alert) => '<span class="home-weather-alert">' + alert + "</span>").join("");
+    return '<span class="home-weather-primary"><strong><span aria-hidden="true">' + icon + "</span> " + degree(report.temperature) + "</strong><span>" + name + '</span><span class="home-weather-farm">' + report.farm + " \xB7 " + report.zip + "</span>" + alerts + '<span class="home-weather-readings">H ' + degree(high) + " / L " + degree(low) + " \xB7 Rain " + Math.round(rain) + "% \xB7 Wind " + Math.round(report.wind) + " mph</span></span>";
+  }
+  function detailMarkup(report) {
+    const precipitation = report.peak ? "Peak rain chance " + Math.round(report.peak.chance) + "% at " + report.peak.time + " local time." : "No rain timing is available for the rest of today.";
+    const freeze = report.days[0].low <= 34 ? "Overnight freeze risk." : "No overnight freeze forecast.";
+    return "<h2>Nursery forecast</h2><p>" + precipitation + "</p><p>Peak gusts " + Math.round(report.days[0].gust) + " mph. " + freeze + "</p><p>Forecast updated " + new Date(report.fetchedAt).toLocaleString() + '.</p><form method="dialog"><button>Close</button></form>';
+  }
+  function renderHomeForecast(report) {
+    return '<button type="button" data-weather-expand aria-label="Nursery forecast details" aria-haspopup="dialog">' + primaryBand(report) + '<span class="home-weather-days">' + report.days.map(miniDay).join("") + '</span></button><dialog data-home-weather-detail aria-label="Nursery forecast details">' + detailMarkup(report) + "</dialog>";
+  }
+  function showForecast(host, farm, report) {
+    const receipt = farm + "|" + (report ? String(report.fetchedAt) + "|" + String(report.hold) : "unavailable");
+    if (host.dataset.weatherReceipt === receipt) return;
+    const zip = homeWeatherZip(farm);
+    host.querySelector("dialog[open]")?.close();
+    host.hidden = !report && !zip;
+    host.dataset.weatherReceipt = receipt;
+    host.innerHTML = report ? renderHomeForecast(report) : zip ? '<p class="home-weather-unavailable">' + farm + " \xB7 " + zip + " \xB7 Forecast unavailable</p>" : "";
+  }
+  function mountForecastControls(host) {
+    host.addEventListener("click", (event) => {
+      if (event.target.closest("[data-weather-expand]")) host.querySelector("dialog")?.showModal();
+    });
+  }
+  function localForecastStorage() {
+    try {
+      return window.localStorage;
+    } catch {
+      return void 0;
+    }
+  }
+  function mountHomeWeatherWidget(grid) {
+    const host = document.createElement("section");
+    grid.before(host);
+    host.dataset.homeWeather = "";
+    host.setAttribute("aria-label", "Farm weather");
+    host.hidden = true;
+    const forecast = createHomeForecastReader({ storage: localForecastStorage() });
+    let active = "";
+    mountForecastControls(host);
+    function refresh() {
+      if (typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id) {
+        host.hidden = true;
+        delete host.dataset.weatherReceipt;
+        active = "";
+        return;
+      }
+      const owner = nativeAuthProfile.id;
+      const farm = getBloomscapesFarm();
+      if (host.closest("#view-home").classList.contains("hidden")) return;
+      const key = owner + "|" + farm;
+      if (active !== key) {
+        active = key;
+        showForecast(host, farm, forecast.cached(owner, farm));
+      }
+      if (navigator.onLine === false || document.hidden) return;
+      forecast.refresh(owner, farm).then((report) => {
+        if (active === key && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
+      });
+    }
+    return { host, refresh };
+  }
+
   // src/ui/agmetric-home-grid.js
   function setDimension(element2, name, value) {
     if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
@@ -897,6 +1093,7 @@
     const bottom = Math.min(document.documentElement.clientHeight, nav.getBoundingClientRect().top);
     const height = Math.max(0, bottom - home.getBoundingClientRect().top);
     setDimension(home, "--home-stage-height", height + "px");
+    setDimension(grid, "--home-stage-height", Math.max(0, bottom - grid.getBoundingClientRect().top) + "px");
     grid.dataset.homeLayout = "adaptive";
     setDimension(grid, "--agmetric-home-columns", String(homeTileColumns(visibleHomeTiles(grid).length, innerWidth, innerHeight)));
     markVerifiedHomeGridReady(grid);
@@ -917,21 +1114,27 @@
     if (!home || !nav) return;
     mountMenuDrawerLayout(document);
     const reorder = mountHomeTileReorder(grid);
+    const weather = mountHomeWeatherWidget(grid);
     let frame = 0;
     function schedule() {
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
+        weather.refresh();
         layout(home, grid, nav);
         reorder();
       });
     }
     const visibility = new MutationObserver(schedule);
     visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count", "hidden"], childList: true, subtree: true });
+    visibility.observe(home, { attributes: true, attributeFilter: ["class"] });
     const resize = new ResizeObserver(schedule);
-    for (const element2 of [grid, nav, document.getElementById("app-top-chrome")]) {
+    for (const element2 of [grid, weather.host, nav, document.getElementById("app-top-chrome")]) {
       if (element2) resize.observe(element2);
     }
     window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("bloomscapes-farm-ready", schedule);
+    window.addEventListener("online", schedule);
+    document.addEventListener("visibilitychange", schedule);
     schedule();
   }
   if (typeof document !== "undefined") {
