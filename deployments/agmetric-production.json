@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "252eddcb85c323ff8a0bdf37c2208d85803b0145",
-  "rollbackMainCommit": "fed6e5f37a1932131073c38711791d765d1c7e9c",
-  "liveBaseCommit": "480854b9beef347035bb7762272dba9b83802bdc",
-  "version": "3.1.149",
-  "pagesTree": "e56ec0ab844b26b73f22b330d9948f851ef4aff7",
-  "sealSha256": "e0fe608eba5b0562388c908b2667960a1cd89429c22cc7a3ff470ad446fd7be4",
-  "release": "AgMetric v3.1.149",
+  "engineSourceCommit": "ad620a23d89764ca225ae4e3c649c154b661259a",
+  "rollbackMainCommit": "8a4fb9a6a5680172e88ac339e87cff4027790d23",
+  "liveBaseCommit": "77d54e8f3e3c2899cc229a5dfa55c8520064a458",
+  "version": "3.1.150",
+  "pagesTree": "8a457dbcc2dea64cd1a70f01fa48ea922fda8c39",
+  "sealSha256": "515e4e0b0c5dd2d23004e6b51e6b5fc4b2a1401983610e172141bd1faf0f7c12",
+  "release": "AgMetric v3.1.150",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -69,7 +69,7 @@
     "version": "20261210190618",
     "invariant": 1073
   },
-  "qualificationCommit": "252eddcb85c323ff8a0bdf37c2208d85803b0145",
+  "qualificationCommit": "ad620a23d89764ca225ae4e3c649c154b661259a",
   "mondayCutover": {
     "name": "agmetric_v31141_tagging_block_walks_cutover",
     "version": "20261211014713",
@@ -103,5 +103,47 @@
   "boundedShippingReadsMigration": {
     "name": "suspend_candidate_docks_isolation_and_urgency_bounded_reads",
     "version": "20261211222710"
-  }
+  },
+  "v31150AdditiveMigrations": [
+    {
+      "version": "20261211232021",
+      "name": "suspend_remove_false_block_and_promote_candidate",
+      "sha256": "826251e31b37418ff525385f1334274ecf8761ebfca893f10b3e6f74d5ad7bac"
+    },
+    {
+      "version": "20261211232945",
+      "name": "prod_schedule_drive_line_linker",
+      "sha256": "34dca31bfee58cf25ed219d47902c34d1f87077c4fc0725aa6da0e6ab4e923e3"
+    },
+    {
+      "version": "20261211233652",
+      "name": "prod_schedule_drive_line_linker",
+      "sha256": "6b4d43eb8eab5e7762415acaf135f821f651c788a2ce6c4562166809ee7583e0"
+    },
+    {
+      "version": "20261211234327",
+      "name": "farm_weather_zipcode_config",
+      "sha256": "6120bf4be874219bebaa3c802042407b31a9f2e7dfc0fd8fd483f2a0ca10453c"
+    },
+    {
+      "version": "20261212032110",
+      "name": "anti_balloon_existing_ledgers_and_order_snapshot_views",
+      "sha256": "71a19202d9110f83c0f79996bc65656a80786420880d2b4c600e9d61d4ab23f8"
+    },
+    {
+      "version": "20261212033208",
+      "name": "consolidation_cpb_bed_capacity_and_queue",
+      "sha256": "18ed687232d3f47c7b704cf167d0359b6f113cb318172b01e034a38ace6ba503"
+    },
+    {
+      "version": "20261212034439",
+      "name": "smart_sales_goals_restrictions_presets_and_left_to_sell",
+      "sha256": "4681604b74a77536a9501f0756c4dc8b50fa66b192903467ee9b8ac6c1dbd644"
+    },
+    {
+      "version": "20261212040031",
+      "name": "smart_sales_goals_restrictions_presets_and_left_to_sell",
+      "sha256": "01734d78c7308595b5f90fbeb3ca9c4dd66924fa243c216c9784169c69278e55"
+    }
+  ]
 }
