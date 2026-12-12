@@ -1,5 +1,5 @@
 const dockHandoffLabels = {send_to_tagging:'Send to Tagging',tag:'Tagging Done',mta_done:'MARK MTA DONE',
-    mta_yes:'Mark MTA customer',mta_no:'Clear MTA flag',racks:'Save rack count'};
+    mta_yes:'Mark MTA customer',mta_no:'Clear MTA flag',racks:'Save rack count',complete_loading:'Loaded / Done'};
 
 function handoffButton(action,id) {
     return '<button type="button" data-dock-pipeline-action="'+action+'" data-order-id="'+escapeHtml(id)
@@ -14,6 +14,7 @@ function renderDockHandoffControls(view,snapshot,readOnly) {
     let controls = '';
     if (record?.drop_status === 'mta_hold') controls += '<strong>MTA HOLD · LOADING STOPPED</strong>';
     if (record?.drop_status === 'tagged_waiting') controls += '<strong>Waiting for higher MTA drop</strong>';
+    if (record?.drop_status === 'loaded') controls += '<strong>Loaded</strong>';
     if (paperwork || record?.paperwork_changes_ready) controls += '<span>Paperwork Changes Ready</span>';
     if (needsMta || record?.is_mta_customer) controls += '<span>MTA customer</span>';
     if (readOnly) return controls;
@@ -23,7 +24,7 @@ function renderDockHandoffControls(view,snapshot,readOnly) {
     if (record?.drop_status === 'mta_hold' && reviewer) controls += handoffButton('mta_done',anchor);
     if (record?.drop_status === 'ready_to_load' && view === 'docks_loading_crew') controls +=
         '<label>Racks <input data-dock-racks type="number" min="0" max="1000" step="1" inputmode="numeric" value="'
-        +record.rack_count+'"></label>'+handoffButton('racks',anchor);
+        +record.rack_count+'"></label>'+handoffButton('racks',anchor)+handoffButton('complete_loading',anchor);
     return controls;
 }
 

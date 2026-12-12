@@ -165,8 +165,7 @@ async function hydrateAtomicFarmSwitch(state,farm,sequence,retry) {
         state.confirmed = true;
         const snapshot = getBloomscapesWarmFarm(farm) || await ensureBloomscapesWarmFarm(farm);
         if (!current()) return false;
-        const commit = () => current() && state.allowed.includes(farm) && commitAtomicFarmSwitch(state,farm,snapshot,sequence);
-        return await commitFarmFrame(commit);
+        return await publishAtomicFarmFrame(state,farm,sequence,snapshot,current);
     } catch (error) {
         const obsolete = error.name === 'AbortError' || ['REQUEST_ABORTED','FARM_SNAPSHOT_SCOPE_CHANGED',
             'DATASET_READ_SCOPE_CHANGED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code);
@@ -178,6 +177,18 @@ async function hydrateAtomicFarmSwitch(state,farm,sequence,retry) {
         throw error;
     } finally {
         if (current()) Object.assign(state,{pendingFarm:'',busy:false,selection:null});
+    }
+}
+
+async function publishAtomicFarmFrame(state,farm,sequence,snapshot,current) {
+    const publish=receipt=>commitFarmFrame(()=>current() && state.allowed.includes(farm)
+        && commitAtomicFarmSwitch(state,farm,receipt,sequence));
+    try {
+        return await publish(snapshot);
+    } catch (error) {
+        if (error.code!=='FARM_SNAPSHOT_SCOPE_CHANGED' || !current() || !state.allowed.includes(farm)) throw error;
+        const replacement=getBloomscapesWarmFarm(farm) || await ensureBloomscapesWarmFarm(farm);
+        return publish(replacement);
     }
 }
 

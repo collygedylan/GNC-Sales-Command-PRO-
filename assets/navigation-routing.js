@@ -43,7 +43,7 @@ function mountPrimaryNavigation(context) {
     const targetView = getViewElementById(nextViewId);
     if (targetView) {
         showOnlyPrimaryView(nextViewId);
-        ({__proto__:null,shipping:()=>renderPhShipping(currentViewId!==nextViewId),tagging:openAgMetricTaggingWorkspace})[nextViewId]?.();
+        mountPrimaryOperationalView(nextViewId,currentViewId);
         if (nextViewId === 'home') renderPhPullerHome();
         if (nextViewId === 'request' && currentViewId === 'home') mountHomeQueueCategoryControl();
         else if (nextViewId === 'request') mountQueCategoryControl();
@@ -72,6 +72,18 @@ function mountPrimaryNavigation(context) {
     lastViewSwitchAt = Date.now();
     if (nextViewId !== 'home') ensureNativeBackGuard();
     Object.assign(context, { targetView, nextState });
+}
+
+/** @param {string} nextView Requested workspace. @param {string} previousView Prior workspace.
+ * @returns {void} Mounts feature routes with an immediate first paint. */
+function mountPrimaryOperationalView(nextView,previousView) {
+    cancelAgMetricTrafficOnExit(nextView);
+    if (nextView !== previousView) window.GncEnterpriseShellPoll?.cancelRoute('view_navigation');
+    const mounts = {
+        __proto__:null,shipping:()=>renderPhShipping(previousView!==nextView),
+        traffic:renderAgMetricTraffic,tagging:openAgMetricTaggingWorkspace
+    };
+    mounts[nextView]?.();
 }
 
 /** @param {object} context Pending navigation and origin state. @returns {boolean} Whether navigation may continue. */

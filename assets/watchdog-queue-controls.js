@@ -36,6 +36,22 @@ function watchdogOperationMetadata(operation, error) {
         httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0 };
 }
 
+/** @param {object|string} operation Endpoint metadata. @returns {boolean} Whether this is Watchdog's own telemetry or review traffic. */
+function isWatchdogTelemetryEndpoint(operation) {
+    const {rpcName,tableName,action} = watchdogOperationMetadata(operation);
+    return [rpcName,tableName,action].some(name =>
+        /(?:^|_)watchdog(?:_|$)/i.test(name) || /^(?:prod_)?report_app_health_event$/i.test(name));
+}
+
+/** @param {Request|string} url Request resource. @param {object} options Transport overrides.
+ * @param {Function} describe Endpoint metadata reader. @returns {object} Observed transport options. */
+function normalizeObservedFetchOptions(url, options, describe) {
+    const init = options && typeof options === 'object' ? options : {};
+    const keepalive = init.keepalive === true && isWatchdogTelemetryEndpoint(describe(url,init));
+    return {...init, keepalive, method:init.method ?? url?.method,
+        signal:init.signal ?? url?.signal, headers:init.headers ?? url?.headers};
+}
+
 
 /** @param {unknown} error Original rejection. @returns {boolean} Whether the sensor accepted it. */
 function wasWatchdogFailureReported(error) {
@@ -44,6 +60,7 @@ function wasWatchdogFailureReported(error) {
 
 /** @param {unknown} error Terminal rejection. @param {object} operation Bounded endpoint metadata. @returns {boolean} Whether already or newly recorded. */
 function reportTerminalWatchdogFailure(error, operation) {
+    if (isWatchdogTelemetryEndpoint(operation)) return false;
     if (wasWatchdogFailureReported(error)) return true;
     if (typeof isBackgroundWatchdogDrop === 'function' && isBackgroundWatchdogDrop(error, operation)) return false;
     const watchdog = globalThis.window?.GncRuntimeWatchdog;
@@ -165,9 +182,10 @@ function reportWatchdogField(deps, type, scope, code, driveCommand, operation) {
  */
 function captureWatchdogOperation(deps, error, operation) {
     const { document, state, isIgnorableRuntimeNoise, FIELD_CODES, reportField, record } = deps;
+    const metadata = watchdogOperationMetadata(operation, error);
+    if (isWatchdogTelemetryEndpoint(metadata)) return false;
     if (wasWatchdogFailureReported(error)) return true;
     if (error?.name === 'AbortError' || ['ABORT_ERR', 'REQUEST_ABORTED', 'FARM_PREPARATION_PAUSED'].includes(error?.code)) return false;
-    const metadata = watchdogOperationMetadata(operation, error);
     if ((document.hidden || document.visibilityState === 'hidden') && !metadata.httpStatus) return false;
     if (isIgnorableRuntimeNoise(error?.code || error?.message)) return false;
     const owner = metadata.rpcName || metadata.tableName || metadata.action || 'unknown';
@@ -210,7 +228,7 @@ function reportSupabaseAccessFailure(url, options, response, operational) {
     if (!operational || options?.recoverableRpcAttempt || !isSupabaseAccessFailure(response)) return response;
     const operation = describeWatchdogRequest(url, options);
     const endpoint = operation.rpcName || operation.tableName || operation.action;
-    if (!endpoint || /watchdog/i.test(endpoint)) return response;
+    if (!endpoint || isWatchdogTelemetryEndpoint(operation)) return response;
     window.GncRuntimeWatchdog?.capture?.(Object.assign(new Error('Endpoint failed'),
         {status:response.status, code:'HTTP_' + response.status}), operation);
     return response;
@@ -253,8 +271,9 @@ function watchdogFailureScope(value, kind, view, scopes) {
  */
 function observeWatchdogError(deps, title, message, shown, kind, driveCommand) {
     const { document, isIgnorableRuntimeNoise, FIELD_SCOPES, view, reportField } = deps;
-    if (wasWatchdogFailureReported(message)) return true;
     const metadata = watchdogOperationMetadata(title, message);
+    if (isWatchdogTelemetryEndpoint(metadata)) return false;
+    if (wasWatchdogFailureReported(message)) return true;
     const label = metadata.rpcName || metadata.tableName || metadata.action || String(title || '');
     const value = (label.slice(0,160) + ' ' + String(message?.message || message || '').slice(0,900)).trim();
     if ((document.hidden || document.visibilityState === 'hidden') && !metadata.httpStatus) return false;

@@ -62,6 +62,97 @@ async function saveBloomscapesPersonalScopeEditor(form,status,username,owner) {
     finally { if (form.isConnected) button.disabled=false; }
 }
 
+/** Mount the dock workflow controls for one directory subject.
+ * @param {HTMLElement} host Editor container.
+ * @param {string} type Subject type.
+ * @param {string} subject Subject identifier.
+ * @returns {void}
+ */
+function mountDockPipelineAccess(host,type,subject) {
+    if (!subject || borrowedHelpPreview()) return;
+    const identity = getSupabaseReadIdentityScope();
+    const root = document.createElement('fieldset');
+    root.dataset.dockPipelineAccess = subject;
+    root.innerHTML = '<legend>Docks workflow access</legend><p role="status">Loading access…</p>';
+    host.append(root);
+    const current = () => root.isConnected && identity === getSupabaseReadIdentityScope() && !borrowedHelpPreview();
+    const status = root.querySelector('[role="status"]');
+    if (usesScopedProductionSoc() && currentUser === 'dylan_collyge' && subject !== currentUser) {
+        appendTrafficGrantField(root,type,subject,current);
+    }
+    void requestDockPipelineSettings(type,subject).then(receipt=>{
+        if (!current()) return;
+        status.textContent = '';
+        for (const field of dockPipelineViews) appendDockPipelineAccessField(root,field,receipt,status,current);
+        if (type === 'USER' && receipt.view_shipping) {
+            const capability = root.appendChild(document.createElement('output'));
+            capability.textContent = 'Shipping · '+receipt.view_shipping;
+        }
+    }).catch(error=>{if (current()) status.textContent = error.message;});
+}
+
+function appendTrafficGrantField(root,type,subject,current) {
+    const label = root.appendChild(document.createElement('label'));
+    label.textContent = 'Traffic';
+    const select = label.appendChild(document.createElement('select'));
+    select.setAttribute('aria-label','Traffic access');
+    select.add(new Option('Set Traffic access',''));
+    select.options[0].disabled = true;
+    select.add(new Option('Y','Y'));
+    select.add(new Option('N','N'));
+    const status = label.appendChild(document.createElement('output'));
+    status.setAttribute('role','status');
+    select.onchange = () => void saveTrafficGrantField(select,status,type,subject,current);
+}
+
+async function saveTrafficGrantField(select,status,type,subject,current) {
+    select.disabled = true;
+    try {
+        const saved = await saveTrafficDirectoryGrant(type,subject,select.value);
+        if (current()) status.textContent = 'Traffic access saved: '+saved;
+    } catch (error) {
+        if (current()) {
+            select.value = '';
+            status.textContent = error.message;
+        }
+    } finally {
+        if (current()) select.disabled = false;
+    }
+}
+
+function appendDockPipelineAccessField(root,[key,name],receipt,status,current) {
+    const label = document.createElement('label');
+    label.textContent = name;
+    const select = document.createElement('select');
+    select.name = key;
+    select.add(new Option('N','N'));
+    select.add(new Option('Y','Y'));
+    select.value = receipt.permissions[key] === 'Y' ? 'Y' : 'N';
+    select.disabled = !receipt.editable;
+    label.append(select);
+    root.append(label);
+    select.addEventListener('change',()=>void saveDockPipelineAccessField(select,key,receipt,status,current));
+}
+
+async function saveDockPipelineAccessField(select,key,receipt,status,current) {
+    const former = receipt.permissions[key] === 'Y' ? 'Y' : 'N';
+    const value = select.value;
+    select.disabled = true;
+    try {
+        const saved = await requestDockPipelineSettings(receipt.subject_type,receipt.subject_key,{[key]:value});
+        if (!current()) return;
+        receipt.permissions[key] = saved.permissions[key];
+        select.value = saved.permissions[key] === 'Y' ? 'Y' : 'N';
+        status.textContent = 'Saved';
+    } catch (error) {
+        if (!current()) return;
+        select.value = former;
+        status.textContent = error.message;
+    } finally {
+        if (current()) select.disabled = false;
+    }
+}
+
 /** Mount the user and role access editor for the signed-in administrator.
  * @param {HTMLElement} host Editor container.
  * @returns {Promise<void>} Resolves after the permissions are displayed.
@@ -154,65 +245,6 @@ async function dispatchConsolidationGrant(select,status,key,current) {
 }
 
 Object.assign(globalThis,{mountConsolidationGrantControl});
-
-/** Mount the dock workflow controls for one directory subject.
- * @param {HTMLElement} host Editor container.
- * @param {string} type Subject type.
- * @param {string} subject Subject identifier.
- * @returns {void}
- */
-function mountDockPipelineAccess(host,type,subject) {
-    if (!subject || borrowedHelpPreview()) return;
-    const identity = getSupabaseReadIdentityScope();
-    const root = document.createElement('fieldset');
-    root.dataset.dockPipelineAccess = subject;
-    root.innerHTML = '<legend>Docks workflow access</legend><p role="status">Loading access…</p>';
-    host.append(root);
-    const current = () => root.isConnected && identity === getSupabaseReadIdentityScope() && !borrowedHelpPreview();
-    const status = root.querySelector('[role="status"]');
-    void requestDockPipelineSettings(type,subject).then(receipt=>{
-        if (!current()) return;
-        status.textContent = '';
-        for (const field of dockPipelineViews) appendDockPipelineAccessField(root,field,receipt,status,current);
-        if (type === 'USER' && receipt.view_shipping) {
-            const capability = root.appendChild(document.createElement('output'));
-            capability.textContent = 'Shipping · '+receipt.view_shipping;
-        }
-    }).catch(error=>{if (current()) status.textContent = error.message;});
-}
-
-function appendDockPipelineAccessField(root,[key,name],receipt,status,current) {
-    const label = document.createElement('label');
-    label.textContent = name;
-    const select = document.createElement('select');
-    select.name = key;
-    select.add(new Option('N','N'));
-    select.add(new Option('Y','Y'));
-    select.value = receipt.permissions[key] === 'Y' ? 'Y' : 'N';
-    select.disabled = !receipt.editable;
-    label.append(select);
-    root.append(label);
-    select.addEventListener('change',()=>void saveDockPipelineAccessField(select,key,receipt,status,current));
-}
-
-async function saveDockPipelineAccessField(select,key,receipt,status,current) {
-    const former = receipt.permissions[key] === 'Y' ? 'Y' : 'N';
-    const value = select.value;
-    select.disabled = true;
-    try {
-        const saved = await requestDockPipelineSettings(receipt.subject_type,receipt.subject_key,{[key]:value});
-        if (!current()) return;
-        receipt.permissions[key] = saved.permissions[key];
-        select.value = saved.permissions[key] === 'Y' ? 'Y' : 'N';
-        status.textContent = 'Saved';
-    } catch (error) {
-        if (!current()) return;
-        select.value = former;
-        status.textContent = error.message;
-    } finally {
-        if (current()) select.disabled = false;
-    }
-}
 
 function renderLegacyPermissionMatrix(container,users,deps) {
     const mode=container.dataset.accessEditMode||'user';

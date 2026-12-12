@@ -1,3 +1,276 @@
+const trafficDockStatuses = {
+    SCHEDULED:'Scheduled',CHECKED_IN:'Checked In',TRAILER_DROPPED:'Trailer Dropped',
+    AT_DOCK_LOADING:'At Dock / Loading',LOADED_READY:'Loaded / Ready',DEPARTED:'Departed',HOLD:'Hold'
+};
+
+function trafficCheckinOptions(choices,selected) {
+    return Object.entries(choices).map(([key,label])=>'<option value="'+key+'"'+(selected===key?' selected':'')+'>'+label+'</option>').join('');
+}
+
+function trafficCheckinMarkup(row) {
+    return '<form method="dialog"><h2>Check In Driver / Trailer</h2><label>Trip <input name="trip_number" required maxlength="80" value="'+pullHtml(row.trip_number)+'"></label>'+
+        '<label>Dock # <input name="dock_number" inputmode="numeric" pattern="[1-9][0-9]{0,3}" value="'+pullHtml(row.dock_number)+'"></label>'+
+        '<label>Check-in type <select name="checkin_type">'+trafficCheckinOptions({DRIVER:'Driver',TRAILER:'Trailer Drop',BOTH:'Driver and Trailer'},row.checkin_type)+'</select></label>'+
+        '<label>Status <select name="dock_status">'+trafficCheckinOptions(trafficDockStatuses,row.dock_status || 'CHECKED_IN')+'</select></label>'+
+        '<label>Driver Name <input name="driver_name" maxlength="120" value="'+pullHtml(row.driver_name)+'"></label>'+
+        '<label>Phone <input name="driver_phone" type="tel" maxlength="40" value="'+pullHtml(row.driver_phone)+'"></label>'+
+        '<label>Carrier <input name="carrier_name" maxlength="120" value="'+pullHtml(row.carrier_name)+'"></label>'+
+        '<label>Trailer # <input name="trailer_number" maxlength="40" value="'+pullHtml(row.trailer_number)+'"></label>'+
+        '<output role="status"></output><div class="traffic-actions"><button type="submit">Save check-in</button>'+
+        '<button type="button" data-traffic-cancel>Cancel</button></div></form>';
+}
+
+function trafficDockStatusCard(row,index) {
+    return '<article class="traffic-card"><header><strong>Trip '+pullHtml(row.trip_number)+'</strong> · '+(row.dock_number?'Dock '+pullHtml(row.dock_number):'No dock assigned')+
+        ' <span class="traffic-pill">'+pullHtml(trafficDockStatuses[row.dock_status] || 'Scheduled')+'</span></header>'+
+        '<p>'+[row.driver_name,row.carrier_name,row.trailer_number].filter(Boolean).map(pullHtml).join(' · ')+'</p>'+
+        '<button type="button" data-traffic-checkin="'+index+'">Check-in / status</button></article>';
+}
+
+async function submitTrafficCheckin(event,dialog,scope,current,refresh) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    if (button.disabled || !current()) return;
+    const {trip_number,...payload} = Object.fromEntries(new FormData(form));
+    button.disabled = true;
+    try {
+        await saveTrafficCheckin(scope,trip_number.trim(),payload);
+        if (!current()) return;
+        dialog.close();
+        refresh();
+    } catch (error) {
+        if (current()) form.querySelector('output').textContent = error.message || 'The check-in could not be saved.';
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** @param {HTMLElement} host Traffic board. @param {object[]} rows Signed trips. @param {object} scope Farm scope.
+ * @param {Function} current Current route fence. @param {Function} refresh Reloads the active board. @returns {void} */
+function renderTrafficDockStatusPanel(host,rows,scope,current,refresh) {
+    host.innerHTML = '<p role="status"></p><button type="button" data-traffic-checkin="-1">+ Check In Driver / Trailer</button>'+
+        (rows.length ? rows.map(trafficDockStatusCard).join('') : '<p>No active trips or docks for '+pullHtml(scope.farm)+'.</p>')+
+        '<dialog class="traffic-dialog" aria-label="Check In Driver / Trailer"></dialog>';
+    const dialog = host.querySelector('dialog');
+    host.onclick = event=>{
+        const button = event.target.closest('[data-traffic-checkin]');
+        if (!button || !current()) return;
+        dialog.innerHTML = trafficCheckinMarkup(rows[Number(button.dataset.trafficCheckin)] || {});
+        dialog.querySelector('[data-traffic-cancel]').onclick = () => dialog.close();
+        dialog.querySelector('form').onsubmit = event=>void submitTrafficCheckin(event,dialog,scope,current,refresh);
+        dialog.showModal();
+    };
+}
+
+function trafficCheckerItem(item) {
+    const identity = [item.itemcode,item.commonname,item.container].filter(Boolean).map(pullHtml).join(' · ');
+    const restriction = item.restriction && !['N','false','0'].includes(item.restriction);
+    return '<li>'+identity+' · Qty '+pullHtml(item.quantity ?? '—')+
+        (restriction?'<span class="traffic-alert"> STATE RESTRICTION</span>':'')+'</li>';
+}
+
+function trafficCheckerDrop(drop) {
+    return '<details class="traffic-card"><summary>Drop '+pullHtml(drop.drop_number)+' · '+pullHtml(drop.rows)+' rows · Weight '+
+        pullHtml(drop.drop_weight ?? 'Unavailable')+'</summary><ul>'+(drop.items || []).map(trafficCheckerItem).join('')+'</ul></details>';
+}
+
+function trafficCheckerPacket(row,index) {
+    return '<article class="traffic-card"><h2>Trip '+pullHtml(row.trip_number)+' · Dock '+pullHtml(row.dock_number)+'</h2>'+
+        '<p>Checker '+pullHtml(row.checker || 'Unassigned')+' · Inspector '+pullHtml(row.inspector || 'Unassigned')+
+        ' · Mistake Guy '+pullHtml(row.mistake_guy || 'Unassigned')+'</p>'+
+        '<p>'+pullHtml(row.total_drops)+' drops · '+pullHtml(row.total_rows)+' rows · Trip Weight '+pullHtml(row.total_weight ?? 'Unavailable')+
+        (row.state_restriction_count?'<strong class="traffic-alert"> STATE RESTRICTION</strong>':'')+'</p>'+
+        (row.drops || []).map(trafficCheckerDrop).join('')+'<div class="traffic-actions">'+
+        '<button type="button" data-traffic-print>Print Checker Copy</button>'+
+        (row.traffic_status==='RELEASED'?'<span class="traffic-pill">Released</span>'
+            :'<button type="button" data-traffic-release="'+index+'">Mark Verified &amp; Release Truck</button>')+'</div></article>';
+}
+
+function printTrafficCheckerPacket(article) {
+    const opened = [...article.querySelectorAll('details:not([open])')];
+    for (const section of opened) section.open = true;
+    article.setAttribute('data-traffic-printing','');
+    try { window.print(); }
+    finally {
+        article.removeAttribute('data-traffic-printing');
+        for (const section of opened) section.open = false;
+    }
+}
+
+async function releaseTrafficPacket(host,button,row,scope,current,refresh) {
+    button.disabled = true;
+    try {
+        await releaseTrafficCheckerCopy(scope,row.trip_number,row.dock_number);
+        if (current()) refresh();
+    } catch (error) {
+        if (current()) host.querySelector('[role="status"]').textContent = error.message || 'The truck release could not be saved.';
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** @param {HTMLElement} host Checker Copy workspace. @param {object[]} rows Signed packets. @param {object} scope Farm scope.
+ * @param {Function} current Current route fence. @param {Function} refresh Reloads the active board. @returns {void} */
+function renderTrafficCheckerCopyPanel(host,rows,scope,current,refresh) {
+    host.innerHTML = '<p role="status"></p>'+(rows.length?rows.map(trafficCheckerPacket).join(''):'<p>No Checker Copies received for '+pullHtml(scope.farm)+'.</p>');
+    host.onclick = event=>{
+        if (!current()) return;
+        const print = event.target.closest('[data-traffic-print]');
+        if (print) return printTrafficCheckerPacket(print.closest('article'));
+        const release = event.target.closest('[data-traffic-release]');
+        if (!release || release.disabled) return;
+        const row = rows[Number(release.dataset.trafficRelease)];
+        if (row) void releaseTrafficPacket(host,release,row,scope,current,refresh);
+    };
+}
+
+const trafficEntryRoles = new Set(['super-admin','admin','manager','traffic','shipping']);
+let trafficGrant;
+let trafficGrantFlight;
+let trafficTab = 'docks';
+let trafficPendingCopies;
+let trafficPanel;
+
+function trafficSessionKey() {
+    return nativeAuthSessionActive && nativeAuthProfile?.id && !borrowedHelpPreview() && usesScopedProductionSoc()
+        ? getSupabaseReadIdentityScope() : '';
+}
+
+/** @param {string} [key] Workspace capability. @returns {boolean} Whether to show the signed workspace entry. */
+function canOpenAgMetricTraffic(key = 'traffic') {
+    const owner = trafficSessionKey();
+    if (!owner) return false;
+    const farm = getBloomscapesFarm();
+    if (trafficGrant?.owner === owner && (trafficGrant.farm === farm || farm === '60-HL')) return trafficGrant[key] === true;
+    return trafficEntryRoles.has(nativeAuthProfile.role);
+}
+
+/** @returns {Promise<void>|undefined} Coalesced refresh of the current signed Traffic grant. */
+function refreshAgMetricTrafficGrant() {
+    const owner = trafficSessionKey();
+    const farm = getBloomscapesFarm();
+    if (!owner || !farmShippingConfig(farm) || (trafficGrant?.owner === owner && trafficGrant.farm === farm)) return;
+    if (trafficGrantFlight?.owner === owner && trafficGrantFlight.farm === farm) return trafficGrantFlight.promise;
+    const flight = {owner,farm};
+    trafficGrantFlight = flight;
+    flight.promise = loadTrafficNavigationGrant(flight);
+    return flight.promise;
+}
+
+async function loadTrafficNavigationGrant(flight) {
+    try {
+        const scope = await openTrafficServiceScope(flight.farm);
+        if (!scope) return;
+        const grant = await readTrafficAccess(scope);
+        if (trafficGrantFlight !== flight || flight.owner !== trafficSessionKey() || flight.farm !== getBloomscapesFarm()) return;
+        trafficGrant = {...grant,owner:flight.owner,farm:flight.farm};
+        syncRoleAccessUi(getRoleAccessState());
+    } catch (error) {
+        if (trafficGrantFlight === flight && flight.farm === getBloomscapesFarm() && error.name !== 'AbortError') {
+            globalThis.GncRuntimeWatchdog?.capture?.(error,{rpcName:'get_traffic_access_v1'});
+        }
+    } finally {
+        if (trafficGrantFlight === flight) trafficGrantFlight = null;
+    }
+}
+
+/** @param {HTMLElement} host Shipping or Traffic panel. @returns {boolean} Whether Hidden Lake was rendered. */
+function renderTrafficNonShipping(host) {
+    if (getBloomscapesFarm() !== '60-HL') return false;
+    const choices = shippingFarmCodes().filter(farm=>getBloomscapesAllowedFarms().includes(farm));
+    host.innerHTML = '<section class="traffic-panel"><p>60-HL Hidden Lake does not ship customer trucks directly. Switch to 10-PH, 20-TX, or 40-NC to manage Docks, Dock Set Up, and Traffic.</p>'+
+        '<div class="traffic-actions">'+choices.map(farm=>'<button type="button" data-traffic-farm="'+farm+'">'+farm+'</button>').join('')+'</div></section>';
+    host.querySelector('[data-traffic-farm]')?.parentElement.addEventListener('click',event=>{
+        const farm = event.target.closest('[data-traffic-farm]')?.dataset.trafficFarm;
+        const select = document.getElementById('bloomscapes-farm-selector');
+        if (!select || !choices.includes(farm)) return;
+        select.value = farm;
+        changeBloomscapesFarmSelection(select);
+    });
+    return true;
+}
+
+function trafficPanelState(host,view) {
+    const owner = trafficSessionKey();
+    const farm = getBloomscapesFarm();
+    const state = {host,view,owner,farm,controller:new AbortController()};
+    state.current = () => host.isConnected && trafficPanel === state && owner === trafficSessionKey()
+        && farm === getBloomscapesFarm() && getCurrentVisibleViewId() === 'traffic';
+    return state;
+}
+
+async function loadTrafficPanel(state) {
+    if (state.pending || !state.current()) return;
+    const host = state.host;
+    state.pending = true;
+    try {
+        const scope = await openTrafficServiceScope(state.farm);
+        if (!scope || !state.current()) return;
+        await refreshAgMetricTrafficGrant();
+        if (!state.current()) return;
+        if (trafficGrant?.owner !== state.owner || trafficGrant.farm !== state.farm || !trafficGrant.traffic) {
+            host.textContent = 'Traffic access is unavailable.';
+            return;
+        }
+        const result = await readTrafficWorkspace(scope,state.view,{signal:state.controller.signal});
+        if (!state.current()) return;
+        if (state.view === 'checker') trafficPendingCopies = {owner:state.owner,farm:state.farm,count:result.total};
+        const count = host.parentElement.querySelector('[data-traffic-pending]');
+        count.textContent = trafficPendingLabel(state);
+        (state.view === 'checker' ? renderTrafficCheckerCopyPanel : renderTrafficDockStatusPanel)
+            (host,result.rows,scope,()=>state.current(),()=>void loadTrafficPanel(state));
+    } catch (error) {
+        if (state.current() && error.name !== 'AbortError') {
+            const status = host.querySelector('[role="status"]');
+            if (status) status.textContent = 'Traffic could not refresh. Try Refresh again.';
+        }
+    } finally {
+        state.pending = false;
+    }
+}
+
+function trafficPendingLabel(panel) {
+    const pending = trafficPendingCopies;
+    return pending?.owner === panel.owner && pending.farm === panel.farm && pending.count ? ' ('+pending.count+')' : '';
+}
+
+/** @returns {boolean} Whether the selected Traffic workspace mounted. */
+function renderAgMetricTraffic() {
+    const root = document.getElementById('view-traffic');
+    if (!root || getCurrentVisibleViewId() !== 'traffic') return false;
+    trafficPanel?.controller.abort('view_navigation');
+    trafficPanel = null;
+    if (renderTrafficNonShipping(root)) return true;
+    root.innerHTML = '<section class="traffic-panel"><nav class="traffic-actions" aria-label="Traffic views">'+
+        '<button type="button" data-traffic-tab="docks">Dock Status</button><button type="button" data-traffic-tab="checker">Checker Copy<span data-traffic-pending></span></button>'+
+        '<button type="button" data-traffic-refresh>Refresh</button></nav><section data-traffic-board><p role="status">Loading Traffic…</p></section></section>';
+    const panel = trafficPanelState(root.querySelector('[data-traffic-board]'),trafficTab);
+    trafficPanel = panel;
+    root.querySelector('[data-traffic-pending]').textContent = trafficPendingLabel(panel);
+    for (const button of root.querySelectorAll('[data-traffic-tab]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.trafficTab===trafficTab));
+        button.onclick = () => { trafficTab = button.dataset.trafficTab; renderAgMetricTraffic(); };
+    }
+    root.querySelector('[data-traffic-refresh]').onclick = () => void loadTrafficPanel(panel);
+    void loadTrafficPanel(panel);
+    return true;
+}
+
+/** @param {string} view Newly mounted route. @returns {void} Cancels obsolete Traffic reads. */
+function cancelAgMetricTrafficOnExit(view) {
+    if (view === 'traffic' || !trafficPanel) return;
+    trafficPanel.controller.abort('view_navigation');
+    trafficPanel.host.closest('#view-traffic')?.replaceChildren();
+    trafficPanel = null;
+}
+
+if (typeof window !== 'undefined') window.addEventListener('bloomscapes-farm-ready',()=>{
+    void refreshAgMetricTrafficGrant();
+    if (getCurrentVisibleViewId() === 'shipping') renderPhShipping(true);
+    else renderAgMetricTraffic();
+});
+
 const bloomscapesDockProgressFlights = new Set();
 
 /** @param {string} uid Physical order identity. @param {string} type Dock stage. @returns {Promise<boolean>} Whether the action navigates. */

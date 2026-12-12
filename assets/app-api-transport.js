@@ -74,8 +74,7 @@ function operationalFetchFailure(error, url, options, label, timeoutMs) {
         operation, {code:'TRANSPORT_TIMEOUT'});
 }
 async function fetchWithTimeout(url, options = {}, timeoutMs = SUPABASE_WRITE_TIMEOUT_MS, label = 'Request', consumeResponse) {
-    options = options && typeof options === 'object' ? options : {};
-    options = {...options, keepalive:false, method:options.method ?? url?.method, signal:options.signal ?? url?.signal, headers:options.headers ?? url?.headers};
+    options = normalizeObservedFetchOptions(url,options,describeWatchdogRequest);
     if (isDirectOperationalTransport(url)) options = {...options, cache:'no-store', referrerPolicy:'no-referrer'};
     if (options.signal?.aborted) throw Object.assign(new Error(`${label} cancelled.`), { code: 'REQUEST_ABORTED' });
     const startedView = typeof document !== 'undefined' ? document.body?.dataset?.currentView : '';
@@ -145,7 +144,7 @@ async function fetchObservedSupabaseRequest(input, init) {
     const label = operation.rpcName || operation.tableName || operation.action || 'Supabase SDK';
     try {
         const response = await fetchWithTimeout(input, init, SUPABASE_WRITE_TIMEOUT_MS, label);
-        if (!response.ok && !isSupabaseAccessFailure(response) && !/watchdog/i.test(label)) {
+        if (!response.ok && !isSupabaseAccessFailure(response) && !isWatchdogTelemetryEndpoint(operation)) {
             reportTerminalWatchdogFailure(Object.assign(new Error('Endpoint failed'),
                 operation, {status:response.status, code:'HTTP_' + response.status}), operation);
         }

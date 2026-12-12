@@ -43,53 +43,60 @@ function compactDockTripStatus(saved,workflow) {
     return status || (workflow?.truck === 'trailer' ? 'DROP TRAILER' : '—');
 }
 
-function dockCompactFact(label,value,style = 'bloomscapes-dock-fact') {
-    return `<span class="${style}"><strong>${label}</strong><span>${pullHtml(value || '—')}</span></span>`;
+function dockCompactFact(label,value,fallback = '—') {
+    return `<div><dt>${label}</dt><dd${value ? '' : ' class="dock-level1-missing"'}>${pullHtml(value || fallback)}</dd></div>`;
 }
 
-function renderBloomscapesCompactTrip(card, trip, canEdit, workflow) {
+function renderBloomscapesCompactTrip(card, trip, canEdit, workflow, showTripHeading) {
     const {tripNumber,savedInfo,count} = trip;
     const edit = workflow ? pullAllowed(workflow,'set_team') || pullAllowed(workflow,'set_truck') : canEdit;
     const attrs = edit ? buildFastInvokeAttrs(workflow ? 'openBloomscapesDockTrip' : 'openDockInfoModal',
         workflow ? [workflow.dock,tripNumber,'Team & Status'] : [card.dockNum,tripNumber],'Edit Trip Team & Status') : '';
     const team = dockCompactTripTeam.map(([key,label]) => {
         const name = workflow ? workflow[key] : savedInfo[key === 'mistake_guy' ? 'mistake' : key];
-        return dockCompactFact(label.toUpperCase(),name);
+        return dockCompactFact(label,name,'Unassigned');
     }).join('');
-    return `<section class="bloomscapes-dock-trip" data-dock-trip-strip>
-        <div class="bloomscapes-dock-heading">
-            <strong>TRIP ${pullHtml(tripNumber)}</strong>
-            <span class="bloomscapes-dock-pill">${pullHtml(compactDockTripStatus(savedInfo,workflow))}</span>
+    return `<section class="dock-level1-trip" data-dock-trip-strip aria-label="Trip ${pullHtml(tripNumber)} team">
+        ${showTripHeading ? `<div class="dock-level1-badges">
+            <strong class="dock-level1-pill">TRIP ${pullHtml(tripNumber)}</strong>
+            <span class="dock-level1-pill dock-level1-status">${pullHtml(compactDockTripStatus(savedInfo,workflow))}</span>
             <span>${count ?? card.count} ROWS</span>
-        </div>
-        <div class="bloomscapes-dock-facts bloomscapes-dock-team">${team}</div>
-        ${edit ? `<button type="button" class="bloomscapes-dock-edit" ${attrs}>✏️ Edit Trip Team &amp; Status</button>` : ''}
+        </div>` : ''}
+        <dl class="dock-level1-facts dock-level1-team">${team}</dl>
+        ${edit ? `<button type="button" class="dock-level1-edit" ${attrs}>✏️ Edit Trip Team &amp; Status</button>` : ''}
     </section>`;
+}
+
+function dockLevelOneHeaderBadges(trip,workflow) {
+    return `<span class="dock-level1-pill">TRIP ${pullHtml(trip.tripNumber)}</span>
+        <span class="dock-level1-pill dock-level1-status">${pullHtml(compactDockTripStatus(trip.savedInfo,workflow))}</span>`;
 }
 
 /** @param {object} card Dock summary and trips. @param {boolean} canEdit Team-edit permission.
  * @param {Map} tripIndex Workflows keyed by dock and trip. @returns {string} Dock card markup. */
 function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) {
     const {summary} = card;
-    const pills = [
-        dockCompactFact('CONSIGNEE:',card.consigneeSummary,'bloomscapes-dock-pill'),
-        dockCompactFact('REP:',card.repSummary,'bloomscapes-dock-pill'),
-        summary.suspended ? dockCompactFact('SUSPENDED',summary.suspended,'bloomscapes-dock-pill') : ''
-    ].join('');
-    const trips = card.trips.map(trip=>renderBloomscapesCompactTrip(card,trip,canEdit,
-        tripIndex.get(pullTripIdentity(card.dockNum,trip.tripNumber)))).join('');
-    return `<article data-docks-dock-card="${pullHtml(card.dockNum)}" class="bloomscapes-dock-card mb-2 p-3">
-        <button type="button" class="bloomscapes-dock-heading w-full text-left"
+    const workflowFor = trip => tripIndex.get(pullTripIdentity(card.dockNum,trip.tripNumber));
+    const singleTrip = card.trips.length === 1 ? card.trips[0] : null;
+    const trips = card.trips.map(trip=>renderBloomscapesCompactTrip(card,trip,canEdit,workflowFor(trip),!singleTrip)).join('');
+    return `<article data-docks-dock-card="${pullHtml(card.dockNum)}" class="bloomscapes-dock-card dock-level1-card">
+        <button type="button" class="dock-level1-open"
             ${buildFastInvokeAttrs('selectDock',[card.dockNum],`Open ${card.dockLabel}`)}>
-            <strong><i class="ph-bold ph-truck" aria-hidden="true"></i> ${pullHtml(card.dockLabel)}</strong>
-            <span>${summary.dropCount} DROPS · ${summary.rowCount} ROWS · QTY ${pullHtml(summary.quantity)}</span>
+            <span class="dock-level1-badges">
+                <strong class="dock-level1-title">${pullHtml(card.dockLabel)}</strong>
+                ${singleTrip ? dockLevelOneHeaderBadges(singleTrip,workflowFor(singleTrip)) : ''}
+                <span class="dock-level1-pill">${summary.dropCount} DROPS · ${summary.rowCount} ROWS · QTY ${pullHtml(summary.quantity)}</span>
+                ${summary.suspended ? `<span class="dock-level1-pill">SUSPENDED ${pullHtml(summary.suspended)}</span>` : ''}
+                ${agMetricDockTaggingSlot(card.dockNum)}
+            </span>
             <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
         </button>
-        <div class="bloomscapes-dock-pills">${pills}${agMetricDockTaggingSlot(card.dockNum)}</div>
-        <div class="bloomscapes-dock-facts">
-            ${dockCompactFact('📍 STATES:',card.states.join(', '))}
-            ${dockCompactFact('📅 PLAN START:',card.planStartDates.join(', '))}
-        </div>
+        <dl class="dock-level1-facts">
+            ${dockCompactFact('Consignee(s)',card.consigneeSummary)}
+            ${dockCompactFact('Sales Rep(s)',card.repSummary)}
+            ${dockCompactFact('States',card.states.join(', '))}
+            ${dockCompactFact('<i class="ph-bold ph-calendar-blank" aria-hidden="true"></i> Plan Start',card.planStartDates.join(', '))}
+        </dl>
         ${trips}
     </article>`;
 }

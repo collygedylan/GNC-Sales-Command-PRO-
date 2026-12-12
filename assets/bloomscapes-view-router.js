@@ -1,3 +1,78 @@
+const agMetricRebuildableLists = {
+    __proto__:null,drive:['#drive-content','master'],av:['#av-content','master'],docks:['#docks-content','soc']
+};
+
+function hasUnsubmittedViewInput(root) {
+    if (root.querySelector('dialog[open],[contenteditable="true"],[aria-busy="true"]')) return true;
+    return [...root.querySelectorAll('form input,form select,form textarea')].some(control=>{
+        if (control.matches('select')) return [...control.options].some(option=>option.selected!==option.defaultSelected)
+            && (control.selectedIndex!==0 || [...control.options].some(option=>option.defaultSelected));
+        if (control.matches('[type="checkbox"],[type="radio"]')) return control.checked!==control.defaultChecked;
+        return control.value!==control.defaultValue;
+    });
+}
+
+function releaseAgMetricProjection(root,view) {
+    const [selector,dataset]=agMetricRebuildableLists[view] || [];
+    const list=selector && root.querySelector(selector);
+    if (!list?.firstChild || !isDatasetLoaded(dataset,'full') || hasUnsubmittedViewInput(list)) return false;
+    releaseBloomscapesScrollWindows(list);
+    releaseUnmountedDeferredCardPhotos(list);
+    setContainerHtml(list,'');
+    markViewDirty(view);
+    return true;
+}
+
+function releaseAgMetricConsolidationPanel(root) {
+    const frame=root.querySelector(':scope > [data-department-workspace="bloomscapes-consolidation"]');
+    if (!frame) return;
+    unmountFieldWorkConsolidation(frame);
+    frame.remove();
+    markViewDirty('production');
+}
+
+function releaseAgMetricBlockProjection(root) {
+    const list=root.querySelector(':scope > [data-bw-result]');
+    if (!list?.firstChild || hasUnsubmittedViewInput(root)) return;
+    setContainerHtml(list,'');
+}
+
+function releaseAgMetricShippingMarkup(root) {
+    const roster=typeof mountedAgMetricShipping==='undefined' ? null : mountedAgMetricShipping;
+    const ownsRoster=roster && root.contains(roster.host);
+    if (ownsRoster && roster.writing || hasUnsubmittedViewInput(root)) return;
+    if (ownsRoster) {
+        Object.assign(roster,{rows:[],roster:{units:[],profiles:[],shifts:[]}});
+        roster.receipts.clear();
+        mountedAgMetricShipping=null;
+    }
+    releaseBloomscapesScrollWindows(root);
+    root.onclick=null;
+    root.replaceChildren();
+    markViewDirty('shipping');
+}
+
+/** @param {string} view Departed view. @returns {boolean} Whether this owner retired its mounted projection. */
+function releaseAgMetricViewMemory(view) {
+    if (!nativeAuthSessionActive || !usesScopedProductionSoc()) return false;
+    const root=getViewElementById(view);
+    if (!root?.classList.contains('hidden')) return false;
+    if (view==='production') releaseAgMetricConsolidationPanel(root);
+    if (view==='block-walks') releaseAgMetricBlockProjection(root);
+    if (view==='shipping') {
+        cancelAgMetricDockSetupOnExit();
+        releaseAgMetricShippingMarkup(root);
+    }
+    return releaseAgMetricProjection(root,view);
+}
+
+/** @param {string} view Entering route. @param {HTMLElement} root Mounted view shell. @returns {void} Restores a parked Block Walks projection. */
+function repaintAgMetricDepartedList(view,root) {
+    if (view!=='block-walks' || !nativeAuthSessionActive || !usesScopedProductionSoc()) return;
+    const state=blockWalkPanels.get(root);
+    const list=root.querySelector(':scope > [data-bw-result]');
+    if (list && !list.firstChild && state?.owner===getSupabaseReadIdentityScope()) renderBlockWalkGroup(state);
+}
 
 /** @param {string} viewId Active route. @param {boolean} forceReset Reset view state. @param {boolean} forceRender Render even when warm. @param {boolean} syncHeader Synchronize the header immediately. @returns {void} Renders the current view. */
 function renderViewContent(viewId, forceReset = false, forceRender = false, syncHeader = false) {
@@ -76,7 +151,8 @@ function mountBloomscapesPrimaryView(viewId, previous) {
     if (target.style.display === 'none') target.style.removeProperty('display');
     if (viewId !== previous) {
         if (viewId==='inventory' || viewId==='block-walks') markViewDirty(viewId);
-        releaseBloomscapesInactiveList(previous);
+        if (!releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
+        repaintAgMetricDepartedList(viewId,target);
         observeBloomscapesFilterViewport(target);
         observeBloomscapesPhotoView(target);
     }
@@ -185,5 +261,5 @@ function observeMobileFilterVisualViewport(schedule) {
 
 /** @returns {string[]} Primary route IDs. */
 function getPrimaryViewIds() {
-    return ['home', 'inventory', 'block-walks', 'tagging', ...TRACKED_VIEW_IDS, 'detail'];
+    return ['home', 'inventory', 'block-walks', 'tagging', 'traffic', ...TRACKED_VIEW_IDS, 'detail'];
 }

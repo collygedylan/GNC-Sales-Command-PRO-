@@ -4,7 +4,8 @@ const dockHandoffRpc = Object.freeze({
     mta_done:'prod_resolve_mta_drop_gate_v1',
     mta_yes:'prod_resolve_mta_drop_gate_v1',
     mta_no:'prod_resolve_mta_drop_gate_v1',
-    racks:'prod_update_drop_loading_and_racks_v1'
+    racks:'prod_update_drop_loading_and_racks_v1',
+    complete_loading:'prod_update_drop_loading_and_racks_v1'
 });
 
 /** @param {string} farm Active authorized farm. @param {object} query Exact Docks stage and drop query. @returns {Promise<object>} Handoff groups or drop receipt. */
@@ -20,7 +21,9 @@ function dockHandoffCommandArgs(farm,action,data) {
     const {id,record,racks} = data;
     if (action.startsWith('mta_')) return {p_farm:farm,p_dock:record.dock_number,p_trip:record.trip_number,
         p_stop:record.stop_number,p_mta:action === 'mta_done' ? null : action === 'mta_yes'};
-    if (action === 'racks') return {p_farm:farm,p_id:id,p_racks:racks,p_loaded:false};
+    if (action === 'racks' || action === 'complete_loading') {
+        return {p_farm:farm,p_id:id,p_racks:racks,p_loaded:action==='complete_loading'};
+    }
     return {p_farm:farm,p_id:id};
 }
 
@@ -34,6 +37,9 @@ async function writeDockDropHandoff(farm,action,data) {
     await requireBloomscapesOwner(owner);
     if (receipt?.farm_code !== farm || !receipt.trip_number || !Number.isInteger(receipt.stop_number)) {
         throw Error('The Docks handoff response did not match this drop.');
+    }
+    if (action === 'complete_loading' && (receipt.drop_status !== 'loaded' || !receipt.loaded_at)) {
+        throw Error('The server did not confirm loading for this drop.');
     }
     return receipt;
 }

@@ -71,6 +71,28 @@ function restoreWatchdogDiagnostic(event) {
     ? watchdogDiagnosticFields(message,frame) : null;
 }
 
+function sourceLocation(origin,file,line=0,column=0) {
+  let path = String(file || '').split(/[?#]/)[0];
+  if (/^https?:\/\//i.test(path)) {
+    try {
+      const url = new URL(path);
+      if (!origin || url.origin !== origin) return '';
+      path = url.pathname;
+    } catch { return ''; }
+  }
+  if (path.includes('..')) return '';
+  const source = path.match(/(?:^|\/)(assets\/[a-z0-9_./-]+\.(?:m?js)|index\.html)$/i)?.[1];
+  const clamp = value => Math.min(9999999,Math.max(0,Number(value)||0));
+  return source ? source.slice(0,140)+':'+clamp(line)+':'+clamp(column) : '';
+}
+
+function sanitizeQueuedEvent(event,runtimeDiagnostic,fingerprint) {
+  const diagnostic = restoreWatchdogDiagnostic(event) ?? runtimeDiagnostic(event);
+  const sanitized = {...event,...diagnostic};
+  return {...sanitized,fingerprint:fingerprint(sanitized)};
+}
+
 window.GncWatchdogLocalDiagnostics = Object.freeze({
-  isHandledWatchdogEvent,routeWatchdogCapture,runtimeWatchdogDiagnostic,restoreWatchdogDiagnostic
+  isHandledWatchdogEvent,routeWatchdogCapture,runtimeWatchdogDiagnostic,restoreWatchdogDiagnostic,
+  sourceLocation,sanitizeQueuedEvent
 });

@@ -281,13 +281,18 @@ async function readSmartSalesRows(client,name,filters,signal) {
     return rows;
 }
 
-function salesDataPort(scope) {
+function salesDataPort(scope,routeSignal) {
     const current=()=>scope() && getBloomscapesFarm()==='10-PH';
-    return async operation=>{
+    return async (operation,routeRead=true)=>{
+        const deadline=AbortSignal.timeout(12000);
+        const signal=routeRead && routeSignal ? AbortSignal.any([routeSignal,deadline]) : deadline;
+        signal.throwIfAborted();
         const {client,owner}=await requireBloomscapesSession();
         if (!current()) throw new DOMException('Smart Sales scope changed','AbortError');
-        const result=await operation(client,AbortSignal.timeout(12000));
+        signal.throwIfAborted();
+        const result=await operation(client,signal);
         await requireBloomscapesOwner(owner);
+        signal.throwIfAborted();
         if (!current()) throw new DOMException('Smart Sales scope changed','AbortError');
         return result;
     };
@@ -406,11 +411,11 @@ function mapSmartSalesWeeklyLines(rows,evidence) {
     });
 }
 
-/** @param {Function} scope Current workspace ownership. @returns {object} Signed Smart Sales data and receipt commands. */
-function createSmartSalesPort(scope) {
-    const request=salesDataPort(scope);
+/** @param {Function} scope Current workspace ownership. @param {AbortSignal} [routeSignal] Active tab read lifetime. @returns {object} Signed Smart Sales data and receipt commands. */
+function createSmartSalesPort(scope,routeSignal) {
+    const request=salesDataPort(scope,routeSignal);
     const read=(name,filters={})=>request((client,signal)=>readSmartSalesRows(client,name,filters,signal));
-    const save=(table,values,index)=>request((client,signal)=>smartSalesCommand(client,table,values,signal,index));
+    const save=(table,values,index)=>request((client,signal)=>smartSalesCommand(client,table,values,signal,index),false);
     return {
         read,
         restrictions:(items,states)=>request(async(client,signal)=>{
@@ -434,12 +439,204 @@ function createSmartSalesPort(scope) {
     };
 }
 
+const consolidationLocationPattern = /^[A-Z0-9]{1,4}\.[0-9]{2,3}\.[0-9]{3}$/;
+const consolidationLocationOrder = new Intl.Collator('en-US',{numeric:true});
+
+function suggestionNumber(value) {
+    if (value===null || value===undefined || value==='') return null;
+    const number=Number(typeof value==='string' ? value.replaceAll(',','').trim() : value);
+    return Number.isFinite(number) ? number : null;
+}
+
+function suggestionBlock(location) {
+    return String(location).split('.').slice(0,2).join('.');
+}
+
+function consolidationPoolIncludes(year,pool,appSalesYear) {
+    const value=Number(year);
+    return Number.isInteger(value) && value>0 && (pool==='current' ? value===appSalesYear : value<appSalesYear);
+}
+
+function groupSuggestionStock(stock,pool,appSalesYear) {
+    const groups=new Map();
+    for (const row of stock) {
+        if (row.farm_code!=='10-PH' || !row.itemcode
+            || !consolidationPoolIncludes(row.sales_year,pool,appSalesYear) || !(Number(row.on_hand)>0)) continue;
+        const rows=groups.get(row.itemcode) ?? [];
+        rows.push(row);
+        groups.set(row.itemcode,rows);
+    }
+    return groups;
+}
+
+function suggestionLocations(rows) {
+    const locations=new Map();
+    for (const row of rows) {
+        const location=row.locationcode ?? '';
+        const entry=locations.get(location) ?? {location,block:suggestionBlock(location),units:0,rows:[]};
+        entry.units+=Number(row.on_hand);
+        entry.rows.push(row);
+        locations.set(location,entry);
+    }
+    return [...locations.values()].sort((a,b)=>consolidationLocationOrder.compare(a.location,b.location));
+}
+
+function suggestionCompatibility(source,destination) {
+    return ['hydro_zone','shade_class','permanent_shade','fresh_water'].every(key=>{
+        const left=source?.[key],right=destination?.[key];
+        return left===null || left===undefined || left==='' || right===null || right===undefined || right===''
+            || String(left).trim().toLowerCase()===String(right).trim().toLowerCase();
+    });
+}
+
+function buildSuggestionReferences({stockDetails,capacities,locations,cpb,queue}) {
+    const beds=new Map(capacities.map(row=>[row.block_alpha+'.'+row.block_number,row]));
+    const cans=new Map(cpb.map(row=>[row.itemcode,suggestionNumber(row.cans_per_bed)]));
+    const bays=new Map(locations.filter(row=>row.active!==false && consolidationLocationPattern.test(row.locationcode))
+        .map(row=>[row.locationcode,row]));
+    const stock=new Map();
+    const physical=new Map();
+    for (const row of stockDetails) {
+        if (row.warehouse_id!=='10-PH') continue;
+        stock.set(row.unique_id,suggestionNumber(row.wingdingunits));
+        if (!(suggestionNumber(row.ptronhand)>0)) continue;
+        const key=JSON.stringify([row.itemcode,row.locationcode]);
+        const ids=physical.get(key) ?? [];
+        ids.push(row.unique_id);
+        physical.set(key,ids);
+    }
+    const reserved=new Map();
+    const pendingSources=new Set();
+    for (const row of queue) {
+        const block=suggestionBlock(row.to_locationcode);
+        pendingSources.add(JSON.stringify([row.itemcode,row.lotcode,row.from_locationcode]));
+        const capacity=cans.get(row.itemcode);
+        const quantity=suggestionNumber(row.requested_qty);
+        const prior=reserved.get(block);
+        const count=capacity>0 && quantity>0 && prior!==null ? (prior ?? 0)+quantity/capacity : null;
+        reserved.set(block,count);
+    }
+    return {beds,cans,bays,stock,physical,reserved,pendingSources};
+}
+
+function consolidationMoveItems(donors,itemcode,destination) {
+    const lines=new Map();
+    for (const donor of donors) {
+        for (const row of donor.rows) {
+            const key=JSON.stringify([donor.location,row.lotcode]);
+            const line=lines.get(key) ?? {itemcode,lotcode:row.lotcode,from_locationcode:donor.location,
+                to_locationcode:destination,requested_qty:0};
+            line.requested_qty+=Number(row.on_hand);
+            lines.set(key,line);
+        }
+    }
+    return [...lines.values()].sort((a,b)=>consolidationLocationOrder.compare(a.from_locationcode,b.from_locationcode)
+        || consolidationLocationOrder.compare(a.lotcode,b.lotcode));
+}
+
+function consolidationWingdings(donors,stock) {
+    let total=0;
+    for (const row of donors.flatMap(donor=>donor.rows)) {
+        const units=stock.get(row.unique_id);
+        if (units===null || units===undefined || units<0) return null;
+        total+=Number(row.on_hand)*units;
+    }
+    return total;
+}
+
+function createDestinationPlan(group,donors,destination,refs,kind) {
+    const block=suggestionBlock(destination);
+    const capacity=refs.beds.get(block);
+    const open=suggestionNumber(capacity?.open_beds);
+    const total=suggestionNumber(capacity?.total_beds);
+    const pending=refs.reserved.get(block);
+    const reserved=pending ?? 0;
+    const incoming=donors.reduce((sum,row)=>sum+row.units,0)/group.cpb;
+    if (pending===null || open===null || !(total>0) || capacity?.rows_missing_cpb>0 || incoming>open-reserved) return null;
+    if (donors.some(row=>!suggestionCompatibility(refs.bays.get(row.location),refs.bays.get(destination)))) return null;
+    const samePool=group.ids.has(destination) ? group.ids.get(destination) : new Set();
+    const occupied=refs.physical.get(JSON.stringify([group.itemcode,destination])) ?? [];
+    if (occupied.some(id=>!samePool.has(id))) return null;
+    const items=consolidationMoveItems(donors,group.itemcode,destination);
+    if (!items.length || items.length>100 || items.some(row=>refs.pendingSources.has(
+        JSON.stringify([row.itemcode,row.lotcode,row.from_locationcode])))) return null;
+    const bedsFreed=donors.filter(row=>row.block!==block).reduce((sum,row)=>sum+row.units/group.cpb,0);
+    const before=total-open+reserved;
+    return {kind,destination,block,items,bedsFreed,wingdings:consolidationWingdings(donors,refs.stock),
+        donors:donors.map(({location,units})=>({location,units,beds:units/group.cpb})),
+        beforePercent:100*before/total,afterPercent:100*(before+bedsFreed)/total,openBeds:open-reserved-bedsFreed};
+}
+
+function compareSuggestionDistance(a,b,source) {
+    const [alpha,number]=source.split('.');
+    const score=plan=>{
+        const [targetAlpha,targetNumber]=plan.block.split('.');
+        return (targetAlpha===alpha ? 0 : 1000)+Math.abs(Number(number)-Number(targetNumber));
+    };
+    return score(a)-score(b) || b.openBeds-a.openBeds
+        || consolidationLocationOrder.compare(a.destination,b.destination);
+}
+
+function rankSuggestionOptions(group,refs,clearBlock) {
+    const rows=group.locations;
+    if (!(group.cpb>0) || rows.some(row=>!consolidationLocationPattern.test(row.location)
+        || row.rows.some(stock=>!stock.lotcode))) return [];
+    if (rows.length<2 && group.beds>=1 && !clearBlock) return [];
+    const anchorPlans=clearBlock ? [] : rows.map(anchor=>({
+        units:anchor.units,plan:createDestinationPlan(group,rows.filter(row=>row!==anchor),anchor.location,refs,'anchor'),
+    })).filter(option=>option.plan).sort((a,b)=>b.units-a.units
+        || (a.plan.wingdings ?? Number.MAX_VALUE)-(b.plan.wingdings ?? Number.MAX_VALUE)
+        || consolidationLocationOrder.compare(a.plan.destination,b.plan.destination)).map(option=>option.plan);
+    const donorBlocks=new Set(rows.map(row=>row.block));
+    const largest=[...rows].sort((a,b)=>b.units-a.units)[0];
+    const openPlans=[...refs.bays.keys()].filter(location=>!donorBlocks.has(suggestionBlock(location)))
+        .map(location=>createDestinationPlan(group,rows,location,refs,'open')).filter(Boolean)
+        .sort((a,b)=>compareSuggestionDistance(a,b,clearBlock || largest.block));
+    return [...anchorPlans,...openPlans];
+}
+
+function describeSuggestionGroup(itemcode,rows,refs,clearBlock) {
+    const locations=suggestionLocations(rows);
+    const units=locations.reduce((sum,row)=>sum+row.units,0);
+    const cpb=refs.cans.get(itemcode);
+    const ids=new Map(locations.map(row=>[row.location,new Set(row.rows.map(stock=>stock.unique_id))]));
+    const {commonname,contsize}=rows[0];
+    const group={itemcode,commonname,contsize,locations,ids,units,cpb,beds:cpb>0 ? units/cpb : null};
+    return {...group,options:rankSuggestionOptions(group,refs,clearBlock)};
+}
+
+/** @param {object} input Complete native farm inputs and selected sales-year pool. @returns {object[]} Ranked plans and truthful unavailable reasons. */
+function buildConsolidationSuggestions(input) {
+    const {stock,pool,appSalesYear,clearBlock=''}=input;
+    const refs=buildSuggestionReferences(input);
+    return [...groupSuggestionStock(stock,pool,appSalesYear)]
+        .filter(([,rows])=>!clearBlock || rows.some(row=>suggestionBlock(row.locationcode)===clearBlock))
+        .map(([itemcode,rows])=>describeSuggestionGroup(itemcode,rows,refs,clearBlock));
+}
+
+/** @param {object[]} groups Computed plan groups. @param {string} sort Selected sort. @param {string} search Item code or common name. @returns {object[]} Visible ranked groups. */
+function filterConsolidationSuggestions(groups,sort,search) {
+    const term=search.trim().toLowerCase();
+    const comparison={
+        beds:(a,b)=>(b.options[0]?.bedsFreed ?? -1)-(a.options[0]?.bedsFreed ?? -1),
+        wingdings:(a,b)=>(a.options[0]?.wingdings ?? Number.MAX_VALUE)-(b.options[0]?.wingdings ?? Number.MAX_VALUE),
+        scattered:(a,b)=>b.locations.length-a.locations.length,
+        total:(a,b)=>b.units-a.units
+    };
+    const rank=Object.hasOwn(comparison,sort) ? comparison[sort] : comparison.beds;
+    return groups.filter(group=>[group.itemcode,group.commonname].some(value=>String(value ?? '').toLowerCase().includes(term)))
+        .sort((a,b)=>rank(a,b) || b.locations.length-a.locations.length
+            || b.units-a.units || consolidationLocationOrder.compare(a.itemcode,b.itemcode));
+}
+
 const consolidationRelations = {
     carryover: {name:'v_ph_consolidation_carryover',columns:'farm_code,unique_id,itemcode,commonname,contsize,lotcode,locationcode,blockalpha,blocknumber,sales_year,on_hand',sort:['locationcode','unique_id']},
     current: {name:'v_ph_consolidation_current_sy',columns:'farm_code,unique_id,itemcode,commonname,contsize,lotcode,locationcode,blockalpha,blocknumber,sales_year,on_hand',sort:['locationcode','unique_id']},
     capacity: {name:'v_ph_block_bed_occupancy',columns:'farm_code,block_alpha,block_number,total_beds,live_units,occupied_beds,planting_beds,rows_missing_cpb,open_beds',sort:['block_alpha','block_number']},
     cpb: {name:'ph_item_cans_per_bed',columns:'farm_code,itemcode,cans_per_bed',sort:['itemcode']},
-    queue: {name:'ph_consolidation_queue_lines',columns:'farm_code,id,itemcode,lotcode,sales_year,from_locationcode,to_locationcode,requested_qty',sort:['from_locationcode','id']}
+    queue: {name:'ph_consolidation_queue_lines',columns:'farm_code,id,itemcode,lotcode,sales_year,from_locationcode,to_locationcode,requested_qty',sort:['from_locationcode','id']},
+    stock: {name:'prod_gnc_effective_inventory',columns:'warehouse_id,unique_id,itemcode,locationcode,ptronhand,wingdingunits',scope:'warehouse_id',sort:['unique_id']},
+    locations: {name:'prod_ph_location_beds',columns:'locationcode,permanent_shade,fresh_water,active',scope:null,sort:['locationcode']}
 };
 
 /** @returns {boolean} Whether the current native farm can open this workflow. */
@@ -448,19 +645,46 @@ function canOpenNativeConsolidation() {
         && getBloomscapesFarm()==='10-PH' && canViewFieldWorkConsolidation() && !borrowedHelpPreview();
 }
 
-function buildConsolidationReadQuery(client,contract,kind,{page,block,item}) {
-    let query=client.from(contract.name).select(contract.columns).eq('farm_code','10-PH');
+function buildConsolidationReadQuery(client,contract,kind,{page,size,block,item,count}) {
+    let query=client.from(contract.name).select(contract.columns,count ? {count:'exact'} : undefined);
+    if (contract.scope!==null) query=query.eq(contract.scope || 'farm_code','10-PH');
     if (kind==='queue') query=query.is('completed_at',null);
+    if (kind==='stock') query=query.eq('is_drive_row',true);
+    if (kind==='locations') query=query.eq('active',true);
     if (kind==='queue' && block) query=query.like('from_locationcode',block+'.%');
     if (kind==='capacity' && block) query=query.eq('block_alpha',block[0]).eq('block_number',block[1]);
     if (kind==='cpb' && item) query=query.eq('itemcode',item);
     for (const column of contract.sort) query=query.order(column,{ascending:true});
-    return query.range(page*50,page*50+49);
+    return query.range(page*size,(page+1)*size-1);
 }
 
-function readConsolidationWingding(client,uniqueId) {
-    return client.from('prod_gnc_effective_inventory').select('unique_id,warehouse_id,wingdingunits,ptronhand')
-        .eq('warehouse_id','10-PH').eq('is_drive_row',true).eq('unique_id',uniqueId).limit(1);
+async function readCompleteConsolidationRelation(read,kind,signal) {
+    const size=1000;
+    const {rows,count}=await read(kind,{page:0,size,signal,count:true});
+    if (!Number.isSafeInteger(count) || count<0 || count>25000) {
+        throw new Error('The exact consolidation total could not be verified within the workspace read limit.');
+    }
+    const output=[...rows];
+    const pages=Math.ceil(count/size);
+    for (let start=1;start<pages;start+=4) {
+        const batch=Array.from({length:Math.min(4,pages-start)},(_,offset)=>read(kind,{page:start+offset,size,signal}));
+        for (const page of await Promise.all(batch)) output.push(...page);
+    }
+    if (output.length!==count || (['carryover','current','stock'].includes(kind)
+        && new Set(output.map(row=>row.unique_id)).size!==count)) {
+        throw new Error('Consolidation stock changed during the read. Refresh to calculate exact totals.');
+    }
+    return output;
+}
+
+async function readConsolidationSuggestionInputs(read,pool,signal) {
+    const collect=kind=>readCompleteConsolidationRelation(read,kind,signal);
+    const [stock,cpb]=await Promise.all([collect(pool),collect('cpb')]);
+    if (!cpb.length) return {stock,cpb,capacities:[],stockDetails:[],locations:[],queue:[]};
+    const capacities=await collect('capacity');
+    if (!capacities.some(row=>row.open_beds>0)) return {stock,cpb,capacities,stockDetails:[],locations:[],queue:[]};
+    const [stockDetails,locations,queue]=await Promise.all([collect('stock'),collect('locations'),collect('queue')]);
+    return {stock,cpb,capacities,stockDetails,locations,queue};
 }
 
 function createConsolidationCapacityService({session,verifyOwner,current}) {
@@ -471,26 +695,29 @@ function createConsolidationCapacityService({session,verifyOwner,current}) {
         await verifyOwner(owner);
         if (!current()) throw new DOMException('Consolidation scope changed','AbortError');
         if (result.error) throw new Error(result.error.message || 'Consolidation is temporarily unavailable.');
-        return result.data;
+        return result;
     }
 
-    async function read(kind,{page=0,block,item,signal}={}) {
+    async function read(kind,{page=0,size=50,block,item,signal,count=false}={}) {
         const contract=consolidationRelations[kind];
-        if (!contract || !Number.isSafeInteger(page) || page<0) throw new Error('Invalid consolidation page.');
-        const rows=await perform(client=>buildConsolidationReadQuery(client,contract,kind,{page,block,item}),signal);
-        if (!Array.isArray(rows) || rows.some(row=>row.farm_code!=='10-PH')) throw new Error('Invalid consolidation read receipt.');
-        return rows;
+        if (!Object.hasOwn(consolidationRelations,kind) || !Number.isSafeInteger(page) || page<0 || ![50,1000].includes(size)) {
+            throw new Error('Invalid consolidation page.');
+        }
+        const {data:rows,count:total}=await perform(client=>buildConsolidationReadQuery(client,contract,kind,{page,size,block,item,count}),signal);
+        if (!Array.isArray(rows) || rows.length>size || (contract.scope!==null
+            && rows.some(row=>row[contract.scope || 'farm_code']!=='10-PH'))) throw new Error('Invalid consolidation read receipt.');
+        return count ? {rows,count:total} : rows;
     }
 
     async function command(route,input,status) {
-        const result=await perform(client=>client.rpc(route,input));
+        const {data:result}=await perform(client=>client.rpc(route,input));
         if (result?.status!==status) throw new Error('Consolidation command did not return a matching receipt.');
         return result;
     }
 
     return {
         read,
-        wingding:uniqueId=>perform(client=>readConsolidationWingding(client,uniqueId)),
+        suggestionInputs:(pool,signal)=>readConsolidationSuggestionInputs(read,pool,signal),
         async dispatch(id,items) {
             const result=await command('dispatch_consolidation_to_queue_v1',{p_command:id,p_items:items},'queued');
             if (result.command_id!==id || result.lines?.length!==items.length) throw new Error('Dispatch receipt does not match.');

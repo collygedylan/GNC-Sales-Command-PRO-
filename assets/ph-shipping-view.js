@@ -496,6 +496,9 @@ function phShippingGrant() {
  * @returns {boolean} Whether Shipping is available for the current operator and farm.
  */
 function canOpenPhShipping() {
+    return canOpenPhNativeShipping() || canOpenAgMetricTraffic('setup');
+}
+function canOpenPhNativeShipping() {
     if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive || !nativeAuthProfile
         || nativeAuthProfile.username !== currentUser || getBloomscapesFarm() !== '10-PH') return false;
     const preview = borrowedHelpPreview();
@@ -515,7 +518,7 @@ function resetPhShippingView() {
  * @returns {object|null} Current Shipping workspace state.
  */
 function currentPhShippingState() {
-    if (!canOpenPhShipping()) return null;
+    if (!canOpenPhNativeShipping()) return null;
     const preview = borrowedHelpPreview();
     const profile = effectivePhShippingProfile();
     const owner = getSupabaseReadIdentityScope();
@@ -539,23 +542,6 @@ function currentPhShippingState() {
  */
 function phShippingIsCurrent(state) {
     return getCurrentVisibleViewId() === 'shipping' && currentPhShippingState() === state;
-}
-function paintPhShippingToolbar(root,state,count) {
-    const toolbar = root.querySelector('[data-shipping-tools]');
-    let buttons = '';
-    if (state.manager) {
-        buttons = state.selected && state.tab === 'loads' ? renderCompactToolbarButton('data-shipping-action','back','← All Active Loads ('+count+')')
-            : renderCompactToolbarButton('data-shipping-action','loads','Active Loads ('+count+')',state.tab === 'loads')
-            +(state.edit ? renderCompactToolbarButton('data-shipping-action','teams','Teams & Dispatch',state.tab === 'teams')+renderCompactToolbarButton('data-shipping-action','signs','QR Signs',state.tab === 'signs') : '');
-        if (state.tab === 'loads') buttons += renderCompactToolbarButton('data-shipping-action','filters','⚙ Filters',state.filterOpen);
-    } else buttons = state.tab==='daily' ? renderCompactToolbarButton('data-shipping-action','loads','Native Loads')
-        : '<strong>My WingDing load</strong>'+renderCompactToolbarButton('data-shipping-action','refresh','Refresh');
-    if (!state.preview && usesScopedProductionSoc() && agMetricShippingPanelAccess(nativeAuthProfile,phShippingGrant()).canOpen) {
-        buttons+=renderCompactToolbarButton('data-shipping-action','daily','Daily Shipping',state.tab==='daily');
-    }
-    toolbar.innerHTML = buttons;
-    if (state.teamOnly && state.edit) paintPhQrScanHeader(state);
-    root.querySelector('[data-shipping-filters]').hidden = !state.manager || state.tab !== 'loads' || !state.filterOpen;
 }
 function paintPhShippingStops(root,state,load) {
     const list = root.querySelector('[data-shipping-list]');
@@ -651,6 +637,10 @@ function changePhShippingTab(root,state,tab) {
     root.querySelector('[data-shipping-board]').hidden = tab !== 'loads';
     if (tab === 'daily') mountAgMetricShippingPanel(panel,agMetricShippingPanelAccess(nativeAuthProfile,phShippingGrant()),
         ()=>phShippingIsCurrent(state) && state.tab==='daily');
+    if (tab === 'dock-setup') mountAgMetricDockSetup(panel,count=>{
+        state.setupTotal = count;
+        redrawPhShippingView();
+    });
     if (tab === 'teams') mountPhBuildWorkOrderPulling(panel);
     if (tab === 'signs') {
         panel.innerHTML = '<div data-ph-status></div>';
@@ -665,7 +655,7 @@ function handlePhShippingClick(root,state,event) {
     if (!button || button.disabled) return;
     const action = button.dataset.shippingAction || button.dataset.pullAction;
     const key = button.dataset.pullKey;
-    if (action==='daily' || action==='loads' && state.tab==='daily') {
+    if (action==='daily' || action==='dock-setup' || action==='loads' && ['daily','dock-setup'].includes(state.tab)) {
         changePhShippingTab(root,state,action);
         return redrawPhShippingView();
     }
@@ -707,6 +697,7 @@ function renderPhShipping(entering = false) {
     const root = document.getElementById('view-shipping');
     if (!root) return false;
     const state = currentPhShippingState();
+    if (!state && renderAgMetricRegionalShipping(root)) return true;
     if (!state) { resetPhShippingView(); return false; }
     const mount = entering || !root.querySelector('[data-shipping-tools]');
     if (!mount && state.navigation === navTransitionSeq) return true;

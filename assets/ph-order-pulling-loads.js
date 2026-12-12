@@ -1,3 +1,166 @@
+const dockSetupMounts = new WeakMap();
+
+function dockSetupContainerPills(containers) {
+    return (containers || []).map(item=>'<span class="traffic-pill">'+pullHtml(item.printed_container_code)+
+        ' · Qty '+pullHtml(item.qty_sum ?? '—')+' · '+pullHtml(item.line_count)+' lines</span>').join('');
+}
+
+function dockSetupDrop(row,config) {
+    const instructions = (row.load_instructions || []).map(item=>'<p>'+pullHtml(item)+'</p>').join('');
+    return '<section class="traffic-card"><h3>Drop '+pullHtml(row.drop_number)+'</h3><p>Drop Weight: '+
+        pullHtml(row.drop_weight ?? 'Unavailable')+'</p><dl><dt>Customer Name</dt><dd>'+
+        pullHtml(row.customer_names?.join(', ') || 'Unavailable')+'</dd><dt>Consignee Name</dt><dd>'+
+        pullHtml(row.consignee_names?.join(', ') || 'Unavailable')+'</dd></dl><div class="traffic-actions">'+
+        dockSetupContainerPills(row.containers)+'</div>'+(instructions?'<aside class="traffic-instructions"><strong>'+
+        config.instructions+'</strong>'+instructions+'</aside>':'')+'</section>';
+}
+
+function dockSetupTrip(trip,rows,config) {
+    const first = rows[0];
+    return '<article class="traffic-card"><header><h2>Trip '+pullHtml(trip)+'</h2><p>Total Trip Weight: '+
+        pullHtml(first.trip_weight ?? 'Unavailable')+' · '+pullHtml(first.trip_line_count)+' lines</p></header>'+
+        '<div class="traffic-actions">'+dockSetupContainerPills(first.trip_containers)+'</div>'+
+        rows.map(row=>dockSetupDrop(row,config)).join('')+'<form data-dock-assignment="'+pullHtml(trip)+'" class="traffic-actions">'+
+        '<label>Dock # <input name="dock" inputmode="numeric" pattern="[1-9][0-9]{0,3}" required maxlength="4"></label>'+
+        '<button type="submit">Assign Dock</button></form></article>';
+}
+
+function groupDockSetupTrips(rows) {
+    const trips = new Map();
+    for (const row of rows) {
+        if (!trips.has(row.trip_number)) trips.set(row.trip_number,[]);
+        trips.get(row.trip_number).push(row);
+    }
+    return trips;
+}
+
+function paintDockSetup(state) {
+    const trips = groupDockSetupTrips(state.rows);
+    state.host.querySelector('[data-setup-list]').innerHTML = trips.size
+        ? [...trips].map(([trip,rows])=>dockSetupTrip(trip,rows,state.config)).join('')
+        : '<p>No unassigned trips currently synced for '+pullHtml(state.farm)+'.</p>';
+    state.host.querySelector('[data-setup-more]').hidden = trips.size >= state.total;
+    state.setCount(state.total);
+}
+
+async function refreshDockSetup(state,append = false) {
+    if (!state.current() || state.pending) return;
+    state.pending = true;
+    try {
+        state.scope ??= await openTrafficServiceScope(state.farm);
+        if (!state.scope || !state.current()) return;
+        if (!state.permitted) state.permitted = (await readTrafficAccess(state.scope)).setup;
+        if (!state.current()) return;
+        if (!state.permitted) { state.status.textContent = 'Dock Set Up access is unavailable.'; return; }
+        const result = await readTrafficWorkspace(state.scope,'setup',{
+            after:append ? state.rows.at(-1)?.trip_number : '',signal:state.controller.signal
+        });
+        if (!state.current()) return;
+        state.rows = append ? state.rows.concat(result.rows) : result.rows;
+        state.total = result.total;
+        state.status.textContent = '';
+        paintDockSetup(state);
+    } catch (error) {
+        if (state.current()) state.status.textContent = error.message || 'Dock Set Up could not refresh.';
+    } finally {
+        state.pending = false;
+    }
+}
+
+async function submitDockSetup(event,state) {
+    const form = event.target.closest('[data-dock-assignment]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled || !state.current() || !state.permitted) return;
+    button.disabled = true;
+    try {
+        await assignTrafficDock(state.scope,form.dataset.dockAssignment,new FormData(form).get('dock'));
+        if (!state.current()) return;
+        markViewDirty('docks');
+        queueVisibleDatasetCatchup(0);
+        await refreshDockSetup(state);
+    } catch (error) {
+        if (state.current()) state.status.textContent = error.message || 'The dock assignment could not be saved.';
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** @param {HTMLElement} host Shipping Dock Set Up panel. @param {Function} setCount Updates its waiting-trip indicator.
+ * @returns {void} Opens the farm-scoped setup workspace. */
+function mountAgMetricDockSetup(host,setCount = () => {}) {
+    if (renderTrafficNonShipping(host)) return;
+    const farm = getBloomscapesFarm();
+    const config = farmShippingConfig(farm);
+    if (!config) return;
+    const owner = getSupabaseReadIdentityScope();
+    if (dockSetupMounts.get(host)?.owner === owner && dockSetupMounts.get(host)?.farm === farm
+        && host.querySelector('[data-setup-list]')) return;
+    host.innerHTML = '<section class="traffic-panel"><div class="traffic-actions"><button type="button" data-setup-refresh>Refresh</button></div>'+
+        '<p role="status">Loading Dock Set Up…</p><section data-setup-list></section><button type="button" data-setup-more hidden>Load more trips</button></section>';
+    const state = {host,setCount,farm,owner,config,controller:new AbortController(),status:host.querySelector('[role="status"]'),rows:[]};
+    state.current = () => host.isConnected && dockSetupMounts.get(host) === state && getCurrentVisibleViewId() === 'shipping'
+        && farm === getBloomscapesFarm() && owner === getSupabaseReadIdentityScope() && !host.closest('[hidden]');
+    dockSetupMounts.set(host,state);
+    host.querySelector('[data-setup-refresh]').onclick = () => void refreshDockSetup(state);
+    host.querySelector('[data-setup-more]').onclick = () => void refreshDockSetup(state,true);
+    host.onsubmit = event => void submitDockSetup(event,state);
+    void refreshDockSetup(state);
+}
+
+/** @returns {void} Releases the departed Shipping Dock Set Up visit. */
+function cancelAgMetricDockSetupOnExit() {
+    const host=document.querySelector('#view-shipping [data-shipping-panel], #view-shipping [data-regional-setup]');
+    const state=host && dockSetupMounts.get(host);
+    if (!state) return;
+    state.controller.abort('view_navigation');
+    state.rows=[];
+    dockSetupMounts.delete(host);
+    if (!host.querySelector('[data-setup-list]')) return;
+    host.onsubmit=null;
+    host.replaceChildren();
+}
+
+/** @param {HTMLElement} root Shipping view. @returns {boolean} Whether the farm's setup panel opened. */
+function renderAgMetricRegionalShipping(root) {
+    if (!canOpenAgMetricTraffic('setup')) return false;
+    root.onclick = null;
+    if (!root.querySelector('[data-regional-setup]')) {
+        root.innerHTML = '<section class="traffic-panel"><nav aria-label="Shipping views">'+
+            '<button type="button" aria-pressed="true">Dock Set Up<span data-setup-count></span></button></nav>'+
+            '<div data-regional-setup></div></section>';
+    }
+    mountAgMetricDockSetup(root.querySelector('[data-regional-setup]'),count=>{
+        root.querySelector('[data-setup-count]').textContent = ' ('+count+')';
+    });
+    return true;
+}
+
+/** @param {HTMLElement} root Shipping view. @param {object} state Current visit. @param {number} count Active loads.
+ * @returns {void} Renders the existing Shipping and Dock Set Up controls. */
+function paintPhShippingToolbar(root,state,count) {
+    const toolbar = root.querySelector('[data-shipping-tools]');
+    let buttons = '';
+    if (state.manager) {
+        buttons = state.selected && state.tab === 'loads' ? renderCompactToolbarButton('data-shipping-action','back','← All Active Loads ('+count+')')
+            : renderCompactToolbarButton('data-shipping-action','loads','Active Loads ('+count+')',state.tab === 'loads')
+            +(state.edit ? renderCompactToolbarButton('data-shipping-action','teams','Teams & Dispatch',state.tab === 'teams')+renderCompactToolbarButton('data-shipping-action','signs','QR Signs',state.tab === 'signs') : '');
+        if (state.tab === 'loads') buttons += renderCompactToolbarButton('data-shipping-action','filters','⚙ Filters',state.filterOpen);
+    } else buttons = state.tab==='daily' ? renderCompactToolbarButton('data-shipping-action','loads','Native Loads')
+        : '<strong>My WingDing load</strong>'+renderCompactToolbarButton('data-shipping-action','refresh','Refresh');
+    if (!state.preview && usesScopedProductionSoc() && agMetricShippingPanelAccess(nativeAuthProfile,phShippingGrant()).canOpen) {
+        buttons+=renderCompactToolbarButton('data-shipping-action','daily','Daily Shipping',state.tab==='daily');
+    }
+    if (!state.preview && canOpenAgMetricTraffic('setup')) {
+        const countLabel = Number.isInteger(state.setupTotal) ? ' ('+state.setupTotal+')' : '';
+        buttons+=renderCompactToolbarButton('data-shipping-action','dock-setup','Dock Set Up'+countLabel,state.tab==='dock-setup');
+    }
+    toolbar.innerHTML = buttons;
+    if (state.teamOnly && state.edit) paintPhQrScanHeader(state);
+    root.querySelector('[data-shipping-filters]').hidden = !state.manager || state.tab !== 'loads' || !state.filterOpen;
+}
+
 /** @param {object} state Dispatch form. @param {string} action Requested edit. @param {HTMLElement} target Command control. @returns {Array} RPC and parameters. */
 function phWorkTeamCommand(state,action,target) {
     const id = action === 'release' ? target.dataset.teamId : state.draft.id;

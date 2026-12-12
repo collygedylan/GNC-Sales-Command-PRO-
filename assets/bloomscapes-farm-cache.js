@@ -331,7 +331,9 @@ async function loadBloomscapesWarmFarm(cache,farm,refresh,flight) {
 function activateBloomscapesWarmFarm(snapshot) {
     const cache = getBloomscapesFarmCache();
     assertBloomscapesFarmCache(cache,snapshot.farm);
-    if (snapshot.owner!==cache.owner || cache.snapshots.get(snapshot.farm)!==snapshot) throw new Error('Stale farm snapshot rejected.');
+    if (snapshot.owner!==cache.owner || cache.snapshots.get(snapshot.farm)!==snapshot) {
+        throw Object.assign(new Error('Farm snapshot was replaced before publication.'),{code:'FARM_SNAPSHOT_SCOPE_CHANGED'});
+    }
     publishPreparedBloomscapesFarm(snapshot);
     snapshot.active = true;
     restoreIndexedFarmNotes(snapshot);
@@ -583,6 +585,35 @@ function hasPendingBloomscapesFarmMaster() {
     return !!state.pending || state.confirmed && (state.busy || state.loaded && state.selectionToken===undefined);
 }
 
+function bootFarmStillSelected(state,farm,account) {
+    return nativeAuthSessionActive && nativeAuthProfile?.id===account && nativeAuthSessionUserId===account
+        && state===bloomscapesFarmState && state.confirmed && state.allowed.includes(farm)
+        && farm===getBloomscapesFarm();
+}
+
+async function hydrateVerifiedBootFarm(state,farm,account) {
+    if (!bootFarmStillSelected(state,farm,account)) return;
+    if (!hasVerifiedBloomscapesFarmPermission()) {
+        await (appAccessSnapshotLoadPromise || initializeAppAccessSnapshot({reason:'farm-boot'}));
+    }
+    if (!bootFarmStillSelected(state,farm,account) || !hasVerifiedBloomscapesFarmPermission()
+        || state.selection || !bloomscapesFarmNeedsHydration()) return;
+    await selectBloomscapesFarm(farm);
+}
+
+function startBloomscapesBootHydration(farm) {
+    if (!usesScopedProductionSoc()) {
+        void selectBloomscapesFarm(farm).catch(error=>{
+            if (farm===getBloomscapesFarm()) window.GncRuntimeWatchdog?.capture?.(error,'farm-boot');
+        });
+        return;
+    }
+    const state=bloomscapesFarmState,account=nativeAuthProfile?.id;
+    void hydrateVerifiedBootFarm(state,farm,account).catch(error=>{
+        if (bootFarmStillSelected(state,farm,account)) window.GncRuntimeWatchdog?.capture?.(error,'farm-boot');
+    });
+}
+
 /** @returns {Promise<void>} Starts the verified farm owner before legacy cold hydration. */
 async function restoreConfirmedBloomscapesBootFarm() {
     if (usesScopedProductionSoc() && nativeAuthSessionActive && nativeAuthProfile?.id === nativeAuthSessionUserId) {
@@ -594,13 +625,8 @@ async function restoreConfirmedBloomscapesBootFarm() {
     if (!bloomscapesFarmState.confirmed) return;
     if (usesScopedProductionSoc() && getCurrentVisibleViewId()==='drive') warmColdDriveFirstPage();
     hydrateBloomscapesReferenceSnapshot();
-    if (bloomscapesFarmNeedsHydration()) {
-        const farm = getBloomscapesFarm();
-        void selectBloomscapesFarm(farm).catch(error => {
-            if (farm===getBloomscapesFarm()) window.GncRuntimeWatchdog?.capture?.(error,'farm-boot');
-        });
-    }
     const farm = getBloomscapesFarm();
+    if (bloomscapesFarmNeedsHydration()) startBloomscapesBootHydration(farm);
     if (!await hasIndexedFarmBootViewport(farm,bloomscapesFarmCacheOwner())) await restoreBloomscapesBootMaster();
 }
 

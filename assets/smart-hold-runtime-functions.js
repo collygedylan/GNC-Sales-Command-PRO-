@@ -118,6 +118,53 @@ function buildSmartSalesPeerCards(model,ownItems,repName,territoryStates,members
     return missedCards;
 }
 
+/** @returns {string} Current Park Hill report date. */
+function salesWorkspaceDate() {
+    return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+}
+
+/** @param {object} state Saved finder draft. @returns {string} Finder form. */
+function renderSalesWorkspaceFinder(state) {
+    return `<form onsubmit="return findSmartSalesPriority(this)"><label>Priority 1 item codes
+        <input name="items" value="${escapeHtml(state.draft.items || '')}" placeholder="Up to 20 item codes" required></label>
+      <label>Sort by <select name="first"><option value="itemcode">Item Code</option><option value="units">On Hand</option><option value="location">Location</option></select></label>
+      <label>Then by <select name="second"><option value="location">Location</option><option value="units">On Hand</option><option value="itemcode">Item Code</option></select></label>
+      <button>Find Priority 1</button></form>`;
+}
+
+/** @param {HTMLFormElement} form Finder inputs. @param {object} state Current draft. @param {Function} run Signed read launcher.
+ * @param {Function} update Shows validation feedback. @returns {boolean} Consumes the form. */
+function runSmartSalesPriorityFinder(form,state,run,update) {
+    const {items,first,second}=Object.fromEntries(new FormData(form));
+    const codes=[...new Set(items.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+    state.draft.items=items;
+    if (!codes.length || codes.length>20 || codes.some(code=>!/^[A-Z0-9._-]+$/.test(code))) {
+        update(state,'Enter up to 20 exact item codes.');
+        return false;
+    }
+    run(async port=>{
+        const [rows,flags]=await Promise.all([port.read('stock',{itemcode:codes,priority:'1',is_drive_row:true}),port.read('flags',{itemcode:codes})]);
+        state.flagged=new Set(flags.map(row=>row.itemcode));
+        return renderSalesFinder(salesFinderRows(rows,[first,second]),state.flagged);
+    });
+    return false;
+}
+
+/** @param {HTMLButtonElement} control Exact item flag. @param {object} state Scoped flags. @param {object} port Signed command owner.
+ * @param {Function} current Verifies the visit. @param {Function} update Shows command feedback. @returns {boolean} Consumes the command. */
+function flagSmartSalesPriorityItem(control,state,port,current,update) {
+    const item=control.dataset.salesFlag;
+    if (state.flagged.has(item)) return false;
+    control.disabled=true;
+    port.flag(item).then(()=>{
+        state.flagged.add(item);
+        document.querySelectorAll('[data-sales-flag]').forEach(button=>{
+            if (button.dataset.salesFlag===item && current()) button.setAttribute('aria-pressed','true');
+        });
+    },error=>update(state,error.message)).finally(()=>{control.disabled=false;});
+    return false;
+}
+
 /** @param {object[]} goals Visible period goals. @param {object[]} forecasts Visible forecasts. @param {Function} pace Computes elapsed pacing. @param {string} asOf Reporting day. @returns {string} Goal and forecast rows. */
 function renderSmartSalesGoals(goals,forecasts,pace,asOf) {
     const amount=value=>formatSmartSalesAmount(value,true);
@@ -131,6 +178,18 @@ function renderSmartSalesGoals(goals,forecasts,pace,asOf) {
        <span>${amount(row.forecast_amount)}${row.is_provisional ? ' · Provisional' : ''}</span></article>`);
     return `<h3>Period goals</h3>${goalRows.join('') || '<p>No period goals in your scope.</p>'}
         <h3>Weekly forecasts</h3>${forecastRows.join('') || '<p>No forecasts in your scope.</p>'}`;
+}
+
+/** @param {object} port Signed goals transport. @param {object} input Active goal form. @returns {Promise<string>} Current goals and forecasts. */
+async function readSmartSalesGoals(port,input) {
+    if (input.mode==='save') {
+        if (!input.forecastWeek || input.forecast==='' || !Number.isFinite(Number(input.forecast)) || Number(input.forecast)<0) {
+            throw new Error('Enter a forecast and its Monday start date.');
+        }
+        await port.saveForecast(input.forecastWeek,Number(input.forecast));
+    }
+    const [goals,forecasts]=await Promise.all([port.read('goals'),port.read('forecasts')]);
+    return renderSmartSalesGoals(goals,forecasts,port.reportSales,salesWorkspaceDate());
 }
 
 function shippedCycleList(rows) {
@@ -210,10 +269,157 @@ function renderSmartSalesCoverage(coverage,pacing,quote) {
       <ul>${locations}</ul></article>`;
 }
 
+const smartSalesKpiDetails=[
+    ['f1','DriveAround','<= 27.F1 Open Stock'],['s1','DriveAround','27.S1 Available'],
+    ['trapped','DriveAround','Hold/Stop inventory across the active horizon'],['coverage']
+];
+
+/** @param {object} model Canonical totals context. @param {object[]} cards Filtered cards. @param {string} mode Inventory or sales mode.
+ * @param {string} rep Selected representative. @param {object} repCards Authorized territory cards. @param {string[]} labels KPI labels. @returns {string} Totals or territory. */
+function renderSmartSalesMoveKpis(model,cards,mode,rep,repCards,labels) {
+    if (mode!=='admin') return '<div class="sales-intelligence-rep-summary"><strong>'+escapeHtml(rep || 'Sales Rep')+
+        '</strong><span>'+escapeHtml(Array.from(repCards.territoryStates).sort().join(', ') || 'Mapped customer geography')+'</span></div>';
+    const {totals,traceRows,coverage}=getFilteredSmartMoveKpis(model,cards);
+    const {drive,soc,reserves}=model.timestamps;
+    const entries=smartSalesKpiDetails.map(([key,source,context],index)=>renderSalesIntelligenceKpi(labels[index],
+        totals[key+'Units'],totals[key+'Value'],source || coverage.source,key==='coverage' ? Math.max(drive,soc,reserves) : drive,
+        {rowCount:traceRows[key],context:context || coverage.context}));
+    return '<div class="sales-intelligence-kpi-strip" aria-label="13-Week Live Rolling Position">'+entries.join('')+'</div>';
+}
+
+const smartMoveKeys=['master','soc','reserves'];
+let smartMovesVisit;
+
+/** @param {HTMLElement} root Active Smart Sales root. @returns {object|null} First-paint owner. */
+function currentNativeSmartSalesMoves(root) {
+    const visit=smartMovesVisit;
+    if (visit?.root!==root || !visit.ports.current()) return null;
+    return visit.state.tab==='moves' ? visit : {paintReady:false};
+}
+
+function prepareSmartSalesVisit(root,state,ports) {
+    if (smartMovesVisit?.root===root && smartMovesVisit.state===state) return smartMovesVisit;
+    retireNativeSmartSalesView();
+    const visit={root,state,ports,controller:new AbortController(),paintReady:false,read:null,moveRead:null,cards:[],shown:0};
+    smartMovesVisit=visit;
+    state.tab='moves';
+    state.output='';
+    state.status='';
+    root.innerHTML='<section class="sales-intelligence-shell">'+ports.render()
+        +'<div data-smart-sales-moves><p role="status">Preparing live inventory and orders…</p></div></section>';
+    afterNavigationPaint('smart-moves',navTransitionSeq,()=>{
+        if (visit.controller.signal.aborted) return;
+        visit.paintReady=true;
+        if (salesIntelligenceRequiredDataReady()) renderSmartMovesIntelligence();
+    });
+    return visit;
+}
+
+/** @param {HTMLElement} root Active root. @param {object} state Scoped tab state. @param {object} ports Workspace operations. @returns {Promise|undefined} Shared canonical inventory reads. */
+function openNativeSmartSalesMoves(root,state,ports) {
+    const visit=prepareSmartSalesVisit(root,state,ports);
+    if (visit.state.tab!=='moves' || visit.read || salesIntelligenceRequiredDataReady()) return visit.read;
+    const missing=smartMoveKeys.filter(key=>!isDatasetLoaded(key,'full'));
+    if (!missing.length) return;
+    visit.moveRead=new AbortController();
+    const signal=AbortSignal.any([visit.controller.signal,visit.moveRead.signal]);
+    visit.read=Promise.allSettled(missing.map(key=>ensureDatasetLoaded(key,'full',{signal,preserveRequestedMode:true})))
+        .then(()=>{
+            if (!signal.aborted && visit.paintReady && salesIntelligenceRequiredDataReady()) renderSmartMovesIntelligence();
+        });
+    return visit.read;
+}
+
+/** @returns {void} Releases only the departed Smart Sales panels and read lifetimes. */
+function retireNativeSmartSalesView() {
+    if (!smartMovesVisit) return;
+    const {root,state,ports,controller}=smartMovesVisit;
+    smartMovesVisit=null;
+    controller.abort('view_navigation');
+    ports.cancel();
+    state.output='';
+    state.reports.clear();
+    root.replaceChildren();
+    salesIntelligenceActionRows.clear();
+    salesIntelligenceCache={key:'',model:null};
+}
+
+function smartSalesMoveSummary(mode,cards) {
+    const name=mode==='admin' ? 'Prioritized Smart Move Cards' : 'MISSED SALES & GEO OPPORTUNITIES · MY CUSTOMERS, RESERVES & OPEN ORDERS';
+    return '<div class="sales-intelligence-section-title"><strong>'+name+'</strong><span>'+cards.length+' prioritized</span></div>';
+}
+
+function smartSalesMoveBody({mode,toolbar,kpis,specialView,cards,reasonTabs},visible) {
+    const lifecycle=globalThis.AgDataHoldIntelligence.nurseryStages.map(stage=>'<li>'+escapeHtml(stage.label+' · '+stage.timing)+'</li>').join('');
+    const markup=visible.map(card=>renderSalesIntelligenceCard(card,mode)).join('');
+    return '<div class="sales-intelligence-heading"><h2>'+(mode==='admin'?'Smart Moves':'Sales Rep Opportunities')+'</h2></div>'+toolbar+
+        '<details class="smart-nursery-lifecycle"><summary>12-stage nursery lifecycle</summary><ol>'+lifecycle+'</ol>'+
+        '<p>Clear the whole Location + ItemCode + SaleYear bed before Can Filling. Season Y shift lots are reserved for Planting.</p></details>'+
+        reasonTabs(mode)+kpis+(specialView?renderSmartWeatherBar():'')+smartSalesMoveSummary(mode,cards)+
+        '<div class="sales-intelligence-cards">'+(markup || '<div class="sales-intelligence-empty">No verified opportunities match the active filters.</div>')+'</div>';
+}
+
+/** @param {HTMLElement} root Active view. @param {object} results Canonical model projection. @returns {void} Paints the bounded visible slice. */
+function paintSmartSalesMoveResults(root,results) {
+    const {native,cards,mode}=results;
+    const ports=native?.ports ?? results.ports;
+    results.toolbar=ports.toolbar({...results,filtersOpen:!!root.querySelector('.smart-sales-filter-drawer[open]'),includeWorkspace:!native});
+    results.reasonTabs=ports.reasonTabs;
+    if (!native) {
+        root.innerHTML='<section class="sales-intelligence-shell" data-sales-intelligence-mode="'+escapeHtml(mode)+'">'+smartSalesMoveBody(results,cards)+'</section>';
+        return;
+    }
+    const target=root.querySelector('[data-smart-sales-moves]');
+    if (!target) return;
+    const shown=Math.min(native.shown || 20,cards.length);
+    Object.assign(native,{cards,shown,mode});
+    target.parentElement.dataset.salesIntelligenceMode=mode;
+    target.innerHTML=smartSalesMoveBody(results,cards.slice(0,shown))+(shown<cards.length
+        ? '<button type="button" class="ui-action" onclick="return loadMoreSmartSalesMoves(this)">Load more</button>' : '');
+}
+
+/** @param {HTMLButtonElement} control Visible results button. @returns {boolean} Consumes the in-place action. */
+function loadMoreSmartSalesMoves(control) {
+    const visit=smartMovesVisit;
+    if (!visit || !visit.ports.current() || !visit.root.contains(control)) return false;
+    const next=visit.cards.slice(visit.shown,visit.shown+20);
+    const list=control.parentElement.querySelector('.sales-intelligence-cards');
+    list.insertAdjacentHTML('beforeend',next.map(card=>renderSalesIntelligenceCard(card,visit.mode)).join(''));
+    visit.shown+=next.length;
+    if (visit.shown>=visit.cards.length) control.remove();
+    return false;
+}
+
+/** @param {object} state Selected Smart Sales tab. @returns {void} Releases the hidden Moves results. */
+function scopeSmartSalesMoveTab(state) {
+    const visit=smartMovesVisit;
+    if (visit?.state!==state) return;
+    const pane=visit.root.querySelector('[data-smart-sales-moves]');
+    if (!pane) return;
+    pane.hidden=state.tab!=='moves';
+    if (pane.hidden) {
+        visit.moveRead?.abort('view_navigation');
+        Object.assign(visit,{read:null,moveRead:null,cards:[],shown:0});
+        salesIntelligenceActionRows.clear();
+        salesIntelligenceCache={key:'',model:null};
+        pane.replaceChildren();
+        return;
+    }
+    if (!pane.children.length) pane.innerHTML='<p role="status">Preparing live inventory and orders…</p>';
+    renderSmartMovesIntelligence();
+}
+
+/** @param {object} port Authorized report transport. @param {string} item Exact item code. @returns {Promise<string>} Current reserves and pacing. */
+async function readSmartSalesReserveReport(port,item) {
+    const [coverage,shipped]=await Promise.all([port.coverage(item),port.shipped(item)]);
+    const mean=shipped.length===3 ? shipped.reduce((total,row)=>total+row.units,0)/3 : null;
+    const pacing=port.reportReserves(coverage,{asOf:salesWorkspaceDate(),sy26:shipped.find(row=>row.year===26)?.units,threeYear:mean,periods:coverage.periods});
+    return renderSmartSalesCoverage(coverage,pacing,escapeHtml);
+}
+
 const smartSalesWorkspaceTabs = [['moves','Smart Moves'],['trips','Weekly Trips & Orders'],['goals','Goals & Forecast'],
     ['pricing','Customer Pricing'],['reserves','Reserves & Left to Sell']];
 let smartSalesWorkspaceState;
-
 function smartSalesIdentity() {
     return getSupabaseReadIdentityScope()+':'+getBloomscapesFarm();
 }
@@ -221,17 +427,13 @@ function smartSalesIdentity() {
 function currentSmartSalesWorkspace() {
     const owner=smartSalesIdentity();
     if (smartSalesWorkspaceState?.owner!==owner) {
-        smartSalesWorkspaceState={owner,tab:'moves',item:'',draft:{},output:'',status:'',revision:0,saved:[],flagged:new Set()};
+        smartSalesWorkspaceState={owner,tab:'moves',item:'',draft:{},output:'',status:'',revision:0,saved:[],flagged:new Set(),reports:new Map(),read:null};
     }
     return smartSalesWorkspaceState;
 }
 
 function isSmartSalesWorkspaceCurrent(state) {
     return smartSalesWorkspaceState===state && state.owner===smartSalesIdentity() && isViewVisible('smart-moves');
-}
-
-function salesWorkspaceDate() {
-    return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 }
 
 function salesWorkspaceForm(state) {
@@ -250,12 +452,10 @@ function renderSalesWorkspacePresets(state) {
       ${state.saved.map((row,index)=>`<button type="button" onclick="return applySmartSalesPreset(${index})">${escapeHtml(row.view_name)}</button>`).join('')}`;
 }
 
-function renderSalesWorkspaceFinder(state) {
-    return `<form onsubmit="return findSmartSalesPriority(this)"><label>Priority 1 item codes
-        <input name="items" value="${escapeHtml(state.draft.items || '')}" placeholder="Up to 20 item codes" required></label>
-      <label>Sort by <select name="first"><option value="itemcode">Item Code</option><option value="units">On Hand</option><option value="location">Location</option></select></label>
-      <label>Then by <select name="second"><option value="location">Location</option><option value="units">On Hand</option><option value="itemcode">Item Code</option></select></label>
-      <button>Find Priority 1</button></form>`;
+/** @returns {boolean} Whether the authorized Park Hill workspace owns the route. */
+function usesNativeSmartSales() {
+    return typeof document!=='undefined' && document.documentElement.hasAttribute('data-agmetric-shadow')
+        && nativeAuthSessionActive && getBloomscapesFarm()==='10-PH';
 }
 
 function renderSmartSalesDataWorkspace(state) {
@@ -281,17 +481,57 @@ function updateSmartSalesWorkspaceStatus(state,message) {
     if (panel && isSmartSalesWorkspaceCurrent(state)) panel.querySelector('[data-smart-sales-result-status]').textContent=message;
 }
 
-function smartSalesWorkspacePort(state) {
-    return createSmartSalesPort(()=>isSmartSalesWorkspaceCurrent(state));
+function smartSalesWorkspacePort(state,signal) {
+    return createSmartSalesPort(()=>isSmartSalesWorkspaceCurrent(state),signal);
+}
+
+function cancelSmartSalesRead(state) {
+    state.read?.abort('view_navigation');
+    state.read=null;
+}
+
+function smartSalesReportKey(state,input=state.draft) {
+    const period=state.tab==='trips' ? input.week || salesWorkspaceDate() : '';
+    const item=['pricing','reserves'].includes(state.tab) ? state.item : '';
+    const customer=state.tab==='pricing' ? String(input.customer || '').trim() : '';
+    return JSON.stringify([state.tab,period,item,customer,...['master','soc','reserves'].map(getDatasetLoadSignature)]);
+}
+
+/** @param {HTMLElement} root Active panel. @returns {Promise|undefined} Active native inventory load. */
+function warmNativeSmartSalesMoves(root) {
+    if (!root || !isViewVisible('smart-moves')) return;
+    const state=currentSmartSalesWorkspace();
+    return openNativeSmartSalesMoves(root,state,{
+        current:()=>isSmartSalesWorkspaceCurrent(state),cancel:()=>cancelSmartSalesRead(state),
+        render:()=>renderSmartSalesDataWorkspace(state),toolbar:renderSmartSalesToolbar,reasonTabs:renderSmartSalesReasonTabs
+    });
+}
+
+function runSmartSalesReport(state,input) {
+    const {tab}=state;
+    const key=smartSalesReportKey(state,input);
+    runSmartSalesWorkspace(state,async port=>{
+        const result=await readSmartSalesReport(port,state,input);
+        if (isSmartSalesWorkspaceCurrent(state) && smartSalesReportKey(state)===key) state.reports.set(tab,{key,result});
+        return result;
+    });
 }
 
 /** @param {string} tab Active Smart Sales route. @returns {boolean} Consumes the tab control. */
 function selectSmartSalesWorkspace(tab) {
     const state=currentSmartSalesWorkspace();
     if (!smartSalesWorkspaceTabs.some(([key])=>key===tab)) return false;
-    if (tab!==state.tab) Object.assign(state,{tab,output:'',status:'',revision:state.revision+1});
+    const changed=tab!==state.tab;
+    if (changed) {
+        cancelSmartSalesRead(state);
+        Object.assign(state,{tab,output:'',status:'',revision:state.revision+1});
+    }
+    const cached=state.reports.get(tab);
+    const reusable=cached?.key===smartSalesReportKey(state);
+    if (reusable) state.output=cached.result;
     repaintSmartSalesWorkspace(state);
-    if (tab==='goals') runSmartSalesWorkspace(state,port=>readSmartSalesGoals(port,{}));
+    if (changed) scopeSmartSalesMoveTab(state);
+    if (tab==='goals' && !reusable && !state.read) runSmartSalesReport(state,{});
     return false;
 }
 
@@ -303,28 +543,22 @@ function rememberSmartSalesWorkspaceInputs(form) {
 }
 
 async function runSmartSalesWorkspace(state,operation) {
+    cancelSmartSalesRead(state);
+    const read=new AbortController();
+    state.read=read;
     const revision=++state.revision;
     updateSmartSalesWorkspaceStatus(state,'Loading…');
     try {
-        const result=await operation(smartSalesWorkspacePort(state));
-        if (revision!==state.revision || !isSmartSalesWorkspaceCurrent(state)) return;
+        const result=await operation(smartSalesWorkspacePort(state,read.signal));
+        if (read.signal.aborted || revision!==state.revision || !isSmartSalesWorkspaceCurrent(state)) return;
         if (typeof result==='string') state.output=result;
         state.status='';
         repaintSmartSalesWorkspace(state);
     } catch (error) {
-        if (revision===state.revision) updateSmartSalesWorkspaceStatus(state,error.message);
+        if (!read.signal.aborted && revision===state.revision) updateSmartSalesWorkspaceStatus(state,error.message);
+    } finally {
+        if (state.read===read) state.read=null;
     }
-}
-
-async function readSmartSalesGoals(port,input) {
-    if (input.mode==='save') {
-        if (!input.forecastWeek || input.forecast==='' || !Number.isFinite(Number(input.forecast)) || Number(input.forecast)<0) {
-            throw new Error('Enter a forecast and its Monday start date.');
-        }
-        await port.saveForecast(input.forecastWeek,Number(input.forecast));
-    }
-    const [goals,forecasts]=await Promise.all([port.read('goals'),port.read('forecasts')]);
-    return renderSmartSalesGoals(goals,forecasts,port.reportSales,salesWorkspaceDate());
 }
 
 async function readSmartSalesReport(port,state,input) {
@@ -336,51 +570,30 @@ async function readSmartSalesReport(port,state,input) {
         const [pricing,shipped]=await Promise.all([port.pricing(item,input.customer.trim()),port.shipped(item)]);
         return renderSmartSalesCustomerPricing(pricing,shipped,escapeHtml);
     }
-    const [coverage,shipped]=await Promise.all([port.coverage(item),port.shipped(item)]);
-    const mean=shipped.length===3 ? shipped.reduce((total,row)=>total+row.units,0)/3 : null;
-    const pacing=port.reportReserves(coverage,{asOf:salesWorkspaceDate(),sy26:shipped.find(row=>row.year===26)?.units,threeYear:mean,periods:coverage.periods});
-    return renderSmartSalesCoverage(coverage,pacing,escapeHtml);
+    return readSmartSalesReserveReport(port,item);
 }
 
 /** @param {HTMLFormElement} form Active report filters. @param {SubmitEvent} event Clicked command. @returns {boolean} Prevents document navigation. */
 function loadSmartSalesWorkspace(form,event) {
     const state=currentSmartSalesWorkspace();
     rememberSmartSalesWorkspaceInputs(form);
-    runSmartSalesWorkspace(state,port=>readSmartSalesReport(port,state,{...state.draft,mode:event.submitter?.value}));
+    const mode=event.submitter?.value;
+    if (mode==='save') state.reports.delete(state.tab);
+    runSmartSalesReport(state,{...state.draft,mode});
     return false;
 }
 
 /** @param {HTMLFormElement} form Exact items and sort levels. @returns {boolean} Prevents document navigation. */
 function findSmartSalesPriority(form) {
     const state=currentSmartSalesWorkspace();
-    const {items,first,second}=Object.fromEntries(new FormData(form));
-    const codes=[...new Set(items.toUpperCase().split(/[\s,]+/).filter(Boolean))];
-    state.draft.items=items;
-    if (!codes.length || codes.length>20 || codes.some(code=>!/^[A-Z0-9._-]+$/.test(code))) {
-        updateSmartSalesWorkspaceStatus(state,'Enter up to 20 exact item codes.');
-        return false;
-    }
-    runSmartSalesWorkspace(state,async port=>{
-        const [rows,flags]=await Promise.all([port.read('stock',{itemcode:codes,priority:'1',is_drive_row:true}),port.read('flags',{itemcode:codes})]);
-        state.flagged=new Set(flags.map(row=>row.itemcode));
-        return renderSalesFinder(salesFinderRows(rows,[first,second]),state.flagged);
-    });
-    return false;
+    return runSmartSalesPriorityFinder(form,state,operation=>runSmartSalesWorkspace(state,operation),updateSmartSalesWorkspaceStatus);
 }
 
 /** @param {HTMLButtonElement} control Exact item flag. @returns {boolean} Consumes the command. */
 function flagSmartSalesItem(control) {
-    const state=currentSmartSalesWorkspace(),item=control.dataset.salesFlag;
-    if (state.flagged.has(item)) return false;
-    const port=smartSalesWorkspacePort(state);
-    control.disabled=true;
-    port.flag(item).then(()=>{
-        state.flagged.add(item);
-        document.querySelectorAll('[data-sales-flag]').forEach(button=>{
-            if (button.dataset.salesFlag===item && isSmartSalesWorkspaceCurrent(state)) button.setAttribute('aria-pressed','true');
-        });
-    },error=>updateSmartSalesWorkspaceStatus(state,error.message)).finally(()=>{control.disabled=false;});
-    return false;
+    const state=currentSmartSalesWorkspace();
+    return flagSmartSalesPriorityItem(control,state,smartSalesWorkspacePort(state),
+        ()=>isSmartSalesWorkspaceCurrent(state),updateSmartSalesWorkspaceStatus);
 }
 
 /** @param {HTMLFormElement} form Named preset. @returns {boolean} Prevents document navigation. */
@@ -439,11 +652,10 @@ function smartSalesFilterControls(model,mode,isAdmin,selectedRep) {
 }
 
 /** @param {object} context Existing filter state and authorized shell mode. @returns {string} Inline modes and filter disclosure. */
-function renderSmartSalesToolbar({model,mode,isAdmin,selectedRep,filtersOpen}) {
+function renderSmartSalesToolbar({model,mode,isAdmin,selectedRep,filtersOpen,includeWorkspace=true}) {
     const count = Object.entries(salesIntelligenceFilters).filter(([key,value])=>value && (key!=='move' || value!=='all')).length;
     const controls = smartSalesFilterControls(model,mode,isAdmin,selectedRep);
-    const workspace=typeof document!=='undefined' && document.documentElement.hasAttribute('data-agmetric-shadow') && nativeAuthSessionActive && getBloomscapesFarm()==='10-PH'
-        ? renderSmartSalesDataWorkspace(currentSmartSalesWorkspace()) : '';
+    const workspace=includeWorkspace && usesNativeSmartSales() ? renderSmartSalesDataWorkspace(currentSmartSalesWorkspace()) : '';
     return workspace+`<div class="smart-sales-toolbar"><div class="sales-intelligence-mode-toggle">
       <button type="button" aria-pressed="${mode==='admin'}" class="${mode==='admin'?'active':''}" ${isAdmin?'':'disabled'} onclick="return setSalesIntelligenceMode('admin')">Smart Moves</button>
       <button type="button" aria-pressed="${mode==='rep'}" class="${mode==='rep'?'active':''}" onclick="return setSalesIntelligenceMode('rep')">Sales Rep</button>

@@ -204,6 +204,7 @@ function assignDockTaggingBadges(slots,rows) {
         const key=dockTaggingGroupKey(slot.dataset.agmetricTagDock,slot.dataset.agmetricTagStop);
         const display=dockTaggingRollup(groups.get(key) || []);
         slot.textContent=display;
+        slot.classList.toggle('dock-tag-pending',display==='Tags Pending');
         slot.hidden=!display;
     }
 }

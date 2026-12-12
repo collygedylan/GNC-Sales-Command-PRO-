@@ -1,4 +1,4 @@
-import { make } from "./primitives.js?v=AgData%20v3.1.150";
+import { make } from "./primitives.js?v=AgData%20v3.1.151";
 
 function newSignal(widget, { inventory = false, deadlineMs = inventory ? 5000 : null, operation = "inventory" } = {}) {
   widget.commandController?.abort();

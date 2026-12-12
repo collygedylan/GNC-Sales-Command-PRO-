@@ -1029,7 +1029,7 @@
     return "<h2>Nursery forecast</h2><p>" + precipitation + "</p><p>Peak gusts " + Math.round(report.days[0].gust) + " mph. " + freeze + "</p><p>Forecast updated " + new Date(report.fetchedAt).toLocaleString() + '.</p><form method="dialog"><button>Close</button></form>';
   }
   function renderHomeForecast(report) {
-    return '<button type="button" data-weather-expand aria-label="Nursery forecast details" aria-haspopup="dialog">' + primaryBand(report) + '<span class="home-weather-days">' + report.days.map(miniDay).join("") + '</span></button><dialog data-home-weather-detail aria-label="Nursery forecast details">' + detailMarkup(report) + "</dialog>";
+    return '<button type="button" data-weather-expand aria-label="Nursery forecast details" aria-haspopup="dialog" style="box-sizing:border-box;min-inline-size:0;padding-inline:8px">' + primaryBand(report) + '<span class="home-weather-days">' + report.days.map(miniDay).join("") + '</span></button><dialog data-home-weather-detail aria-label="Nursery forecast details">' + detailMarkup(report) + "</dialog>";
   }
   function showForecast(host, farm, report) {
     const receipt = farm + "|" + (report ? String(report.fetchedAt) + "|" + String(report.hold) : "unavailable");

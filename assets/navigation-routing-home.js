@@ -9,6 +9,7 @@ const BLOOMSCAPES_HOME_MODULES = Object.freeze([
     {view:'disease-pest', label:'QC', icon:'ph-shield-check', action:"switchView('disease-pest')"},
     {view:'inventory-office', label:'Inventory Office', icon:'ph-buildings', action:'openInventoryOfficeView()'},
     {view:'shipping', label:'Shipping', icon:'ph-truck-trailer', action:"switchView('shipping')"},
+    {view:'traffic', label:'Traffic', icon:'ph-traffic-sign', action:"switchView('traffic')"},
     {view:'docks', label:'Docks', icon:'ph-truck', action:"switchView('docks')"},
     {view:'tagging', label:'Tagging', icon:'ph-tag', action:"switchView('tagging')"},
     {view:'hl-order', label:'PO Management', icon:'ph-package', action:"openBloomscapesDepartmentModule('hl-order','bloomscapes-replenishment')"},

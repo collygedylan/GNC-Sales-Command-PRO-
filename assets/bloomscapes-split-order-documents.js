@@ -1,3 +1,4 @@
+/** @param {HTMLElement} host Feature root. @param {string} audience Current order documents surface. @returns {void} Mounts the scoped document browser. */
 function mountBloomscapesOrderDocuments(host,audience) {
     if (!host || !nativeAuthSessionActive) return;
     const scope=getSupabaseReadIdentityScope(),farm=getBloomscapesFarm();
@@ -80,9 +81,11 @@ function mountBloomscapesDockShell(doc) {
 <div id="view-pull-tags" class="hidden" aria-label="Pull Tags"></div>
 <div id="view-borrowed-work" class="hidden" aria-label="Borrowed Work"></div>
 <div id="view-mistake-fix" class="hidden" aria-label="Mistake Fix"></div>
+<div id="view-traffic" class="hidden" aria-label="Traffic"></div>
 <div id="view-traffic-office" class="hidden" aria-label="Traffic Office"></div>`);
 }
 
+/** @param {HTMLElement} drawer Shared Menu. @returns {void} Mounts permitted workflow entry buttons. */
 function mountBloomscapesDockDrawerLinks(drawer) {
     const menu=drawer?.querySelector('#drawer-docks-btn');
     if (!menu || drawer.querySelector('[data-drawer-view="time-cards"]')) return;
@@ -92,6 +95,7 @@ function mountBloomscapesDockDrawerLinks(drawer) {
 <button type="button" class="drawer-item hidden" hidden data-drawer-view="time-cards" onclick="return openDrawerView('time-cards')">Time Cards</button>
 <button type="button" class="drawer-item hidden" hidden data-drawer-view="borrowed-work" onclick="return openDrawerView('borrowed-work')">Borrowed Work</button>
 <button type="button" class="drawer-item hidden" hidden data-drawer-view="mistake-fix" onclick="return openDrawerView('mistake-fix')">Mistake Fix</button>
+<button type="button" class="drawer-item hidden" hidden data-drawer-view="traffic" onclick="return openDrawerView('traffic')"><i class="ph-duotone ph-traffic-sign" aria-hidden="true"></i> Traffic</button>
 <button type="button" class="drawer-item hidden" hidden data-drawer-view="traffic-office" onclick="return openDrawerView('traffic-office')">Traffic Office</button>`);
 }
 

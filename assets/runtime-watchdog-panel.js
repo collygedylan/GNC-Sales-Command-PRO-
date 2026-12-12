@@ -169,7 +169,21 @@ class RuntimeWatchdogPanel {
         const time = this.incidentTimes(row);
         const stamp = Number(row.occurrence_count) > 1
             ? 'First seen ' + time.first + '<br>Last seen ' + time.last : time.last;
-        return `<li class="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-slate-50 p-2 text-xs"><span class="w-full rounded-lg px-2 py-1 font-bold" style="background:#064e3b;color:#fff">🕒 ${stamp}</span><span class="min-w-0 [overflow-wrap:anywhere]"><b>${this.deps.escape(row.severity)} · ${this.deps.escape(row.username)} · ${this.deps.escape(row.normalized_role || 'unknown')}</b> <strong class="watchdog-version">${this.deps.escape('v' + String(row.app_version || '').replace(/^(?:AgData )?v/i,''))}</strong> · ${this.deps.escape(row.event_type)} · ${Number(row.duration_ms) || 0}ms<br>${this.deps.escape(row.error_message || '')}<br><span class="text-slate-500">${this.deps.escape(row.cluster_id)} / ${this.deps.escape(row.owning_skill)} / ${this.deps.escape((row.suspected_functions || []).join(', '))}</span></span>${resolved ? '<span class="font-bold text-emerald-700">Resolved</span>' : `<button type="button" class="${controlClass}" data-watchdog-resolve="${Number(row.id)}">✓ Mark Resolved</button>`}</li>`;
+        return `<li class="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-slate-50 p-2 text-xs"><span class="w-full rounded-lg px-2 py-1 font-bold" style="background:#064e3b;color:#fff">🕒 ${stamp}</span><span class="min-w-0 [overflow-wrap:anywhere]"><b>${this.deps.escape(row.severity)} · ${this.deps.escape(row.username)} · ${this.deps.escape(row.normalized_role || 'unknown')}</b> <strong class="watchdog-version">${this.deps.escape('v' + String(row.app_version || '').replace(/^(?:AgData )?v/i,''))}</strong> · ${this.deps.escape(row.event_type)} · ${Number(row.duration_ms) || 0}ms<br>${this.deps.escape(row.error_message || '')}<br><span class="text-slate-500">${this.deps.escape(row.cluster_id)} / ${this.deps.escape(row.owning_skill)} / ${this.deps.escape((row.suspected_functions || []).join(', '))}</span></span>${resolved ? '<span class="font-bold text-emerald-700">Resolved</span>' : `<button type="button" class="${controlClass}" data-watchdog-resolve="${Number(row.id)}">✓ Mark Resolved</button>`}${this.renderEnterpriseContext(row)}</li>`;
+    }
+
+    renderEnterpriseContext(row) {
+        const details = row.dataset_revisions_snapshot?.watchdog_enterprise;
+        const text = row.enterprise_triage === 'P0_REGRESSION' ? 'P0 · REGRESSION' :
+            row.enterprise_triage === 'stale_client_version' ? 'Stale client version' : details?.severity==='P0' ? 'P0' : '';
+        const badge = text ? '<strong class="rounded px-2 py-1" style="background:#ffefc4;color:#4c2f00">'+text+'</strong>' : '';
+        const rows = Array.isArray(row.enterprise_breadcrumbs) ? row.enterprise_breadcrumbs.slice(-10) : [];
+        if (!rows.length) return badge;
+        const entries = rows.map(entry=>'<li>'+this.incidentTime(entry.timestamp)+' · '+this.deps.escape(entry.category)+
+            ' · '+this.deps.escape(entry.summary)+' · '+(Number(entry.duration_ms)||0)+'ms</li>');
+        const repeats = Math.max(0,Number(details?.suppressed_repeat_count)||0);
+        return badge+'<details class="w-full"><summary>Breadcrumbs'+(repeats?' · '+repeats+' repeats suppressed':'')+
+            '</summary><ol>'+entries.join('')+'</ol></details>';
     }
 
     syncPanelTab(host) {

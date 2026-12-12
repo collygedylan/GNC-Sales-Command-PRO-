@@ -292,6 +292,19 @@ body.current-view-production #view-wrapper:has(> #view-production > [data-depart
   padding-inline: .5rem;
 }
 
+#app-wrapper #view-request .app-request-compact-card .app-drive-card-title {
+  --request-title-ink: #163e2d;
+  --request-title-surface: #edf8ef;
+  color: var(--request-title-ink) !important;
+  background: var(--request-title-surface) !important;
+}
+
+:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"])
+#app-wrapper #view-request .app-request-compact-card .app-drive-card-title {
+  --request-title-ink: #f1fff5;
+  --request-title-surface: #153b2a;
+}
+
 #app-wrapper .historical-archive__search,
 #app-wrapper .historical-requests__header {
   display: none;

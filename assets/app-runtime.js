@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.150';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.151';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -13101,6 +13101,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             if (!safeViewId) return null;
             if (safeViewId !== 'detail') window.BunchQueueShell?.closeDetail();
             const previousViewId = getCurrentVisibleViewId();
+            if (previousViewId === 'smart-moves' && safeViewId !== previousViewId) retireNativeSmartSalesView();
             const leavingDetail = safeViewId !== 'detail' && isViewVisible('detail');
             if (leavingDetail && typeof teardownDetailPresentation === 'function') {
                 teardownDetailPresentation('primary-view-change', { preserveDraft: true });
@@ -21813,7 +21814,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.150';
+        const APP_VERSION = '3.1.151';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -56524,6 +56525,9 @@ function syncDriveReturnedSelectionToolbar() {
 
         function warmSalesIntelligenceData() {
             if (!currentUser) return null;
+            if (typeof warmNativeSmartSalesMoves === 'function' && getCurrentVisibleViewId() === 'smart-moves' && usesNativeSmartSales()) {
+                return warmNativeSmartSalesMoves(document.getElementById('smart-moves-intelligence-panel'));
+            }
             if (salesIntelligenceWarmPromise) return salesIntelligenceWarmPromise;
             const required = ['master', 'soc', 'reserves'];
             const optional = ['customerRepMap', 'requests'];
@@ -56905,7 +56909,10 @@ function syncDriveReturnedSelectionToolbar() {
             const root = document.getElementById('smart-moves-intelligence-panel');
             if (!root) return;
             warmSalesIntelligenceData();
+            const native = usesNativeSmartSales() ? currentNativeSmartSalesMoves(root) : null;
+            if (native && !native.paintReady) return;
             if (!salesIntelligenceRequiredDataReady()) {
+                if (native) return;
                 setTimeout(syncRequestSalesImpactEntrypoints, 0);
                 root.innerHTML = '<section class="sales-intelligence-shell"><div class="sales-intelligence-empty" role="status">Hydrating live inventory, SOC, and reserves values…</div></section>';
                 return;
@@ -56922,18 +56929,10 @@ function syncDriveReturnedSelectionToolbar() {
                 ? prioritizeSalesIntelligenceCards(filteredCards)
                 : filteredCards.slice().sort((left, right) => right.value - left.value).slice(0, 30);
             warmSmartHoldContext(cards.map(card => card.row));
-            const filtersOpen = !!root.querySelector('.smart-sales-filter-drawer[open]');
-            const toolbar = renderSmartSalesToolbar({model,mode,isAdmin,selectedRep,filtersOpen});
-            const kpiModel = getFilteredSmartMoveKpis(model, filteredCards);
-            const kpis = mode === 'admin' ? `<div class="sales-intelligence-kpi-strip" aria-label="13-Week Live Rolling Position">
-                ${renderSalesIntelligenceKpi('F1 OPEN STOCK (27.F1)', kpiModel.totals.f1Units, kpiModel.totals.f1Value, 'DriveAround', model.timestamps.drive, { rowCount: kpiModel.traceRows.f1, context: '<= 27.F1 Open Stock' })}
-                ${renderSalesIntelligenceKpi('S1 PULL-FORWARD (27.S1)', kpiModel.totals.s1Units, kpiModel.totals.s1Value, 'DriveAround', model.timestamps.drive, { rowCount: kpiModel.traceRows.s1, context: '27.S1 Available' })}
-                ${renderSalesIntelligenceKpi('TRAPPED ON HOLD', kpiModel.totals.trappedUnits, kpiModel.totals.trappedValue, 'DriveAround', model.timestamps.drive, { rowCount: kpiModel.traceRows.trapped, context: 'Hold/Stop inventory across the active horizon' })}
-                ${renderSalesIntelligenceKpi('ACTIVE SOC + RESERVES', kpiModel.totals.coverageUnits, kpiModel.totals.coverageValue, kpiModel.coverage.source, Math.max(model.timestamps.soc, model.timestamps.reserves, model.timestamps.drive), { rowCount: kpiModel.traceRows.coverage, context: kpiModel.coverage.context })}
-            </div>` : `<div class="sales-intelligence-rep-summary"><strong>${escapeHtml(selectedRep || 'Sales Rep')}</strong><span>${escapeHtml(Array.from(repCards.territoryStates).sort().join(', ') || 'Mapped customer geography')}</span></div>`;
-            root.innerHTML = `<section class="sales-intelligence-shell" data-sales-intelligence-mode="${escapeHtml(mode)}"><div class="sales-intelligence-heading"><h2>${mode==='admin'?'Smart Moves':'Sales Rep Opportunities'}</h2></div>${toolbar}<details class="smart-nursery-lifecycle"><summary>12-stage nursery lifecycle</summary><ol>${globalThis.AgDataHoldIntelligence.nurseryStages.map(stage => '<li>'+escapeHtml(stage.label+' · '+stage.timing)+'</li>').join('')}</ol><p>Clear the whole Location + ItemCode + SaleYear bed before Can Filling. Season Y shift lots are reserved for Planting.</p></details>${renderSmartSalesReasonTabs(mode)}${kpis}${specialView ? renderSmartWeatherBar() : ''}
-                <div class="sales-intelligence-section-title"><strong>${mode === 'admin' ? 'Prioritized Smart Move Cards' : 'MISSED SALES & GEO OPPORTUNITIES · MY CUSTOMERS, RESERVES & OPEN ORDERS'}</strong><span>${cards.length} prioritized</span></div>
-                <div class="sales-intelligence-cards">${cards.map((card) => renderSalesIntelligenceCard(card, mode)).join('') || '<div class="sales-intelligence-empty">No verified opportunities match the active filters.</div>'}</div></section>`;
+            const kpis = renderSmartSalesMoveKpis(model,filteredCards,mode,selectedRep,repCards,[
+                'F1 OPEN STOCK (27.F1)','S1 PULL-FORWARD (27.S1)','TRAPPED ON HOLD','ACTIVE SOC + RESERVES']);
+            paintSmartSalesMoveResults(root,{native,mode,model,isAdmin,selectedRep,kpis,specialView,cards,
+                ports:{toolbar:renderSmartSalesToolbar,reasonTabs:renderSmartSalesReasonTabs}});
             syncRequestSalesImpactEntrypoints();
         }
 
