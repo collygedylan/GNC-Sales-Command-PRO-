@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "ad620a23d89764ca225ae4e3c649c154b661259a",
-  "rollbackMainCommit": "8a4fb9a6a5680172e88ac339e87cff4027790d23",
-  "liveBaseCommit": "77d54e8f3e3c2899cc229a5dfa55c8520064a458",
-  "version": "3.1.150",
-  "pagesTree": "8a457dbcc2dea64cd1a70f01fa48ea922fda8c39",
-  "sealSha256": "515e4e0b0c5dd2d23004e6b51e6b5fc4b2a1401983610e172141bd1faf0f7c12",
-  "release": "AgMetric v3.1.150",
+  "engineSourceCommit": "fd188f84b94c75fab480ba5313ce95e383144683",
+  "rollbackMainCommit": "3d1d9c34c9b2c493a0b88cada0c0d1f1c971fedb",
+  "liveBaseCommit": "e695b1235fa969ece9f59a342d4ccd134b68dc08",
+  "version": "3.1.151",
+  "pagesTree": "c6d91797f6ef032ecd6f9e95d22cc55af62de40c",
+  "sealSha256": "0f5bb92f671ac15f545f9ec38b050adbf522edf84a2af9837e54ba88672dffed",
+  "release": "AgMetric v3.1.151",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -69,7 +69,7 @@
     "version": "20261210190618",
     "invariant": 1073
   },
-  "qualificationCommit": "ad620a23d89764ca225ae4e3c649c154b661259a",
+  "qualificationCommit": "fd188f84b94c75fab480ba5313ce95e383144683",
   "mondayCutover": {
     "name": "agmetric_v31141_tagging_block_walks_cutover",
     "version": "20261211014713",
@@ -144,6 +144,18 @@
       "version": "20261212040031",
       "name": "smart_sales_goals_restrictions_presets_and_left_to_sell",
       "sha256": "01734d78c7308595b5f90fbeb3ca9c4dd66924fa243c216c9784169c69278e55"
+    }
+  ],
+  "v31151AdditiveMigrations": [
+    {
+      "version": "20261212060952",
+      "name": "traffic_dock_status_checker_copy_and_dock_setup",
+      "sha256": "b71c1f57d9e5b52f4ec833fc353452f030367ec7c76c0d2a8f5a3a9b38ea6e74"
+    },
+    {
+      "version": "20261212063113",
+      "name": "watchdog_enterprise_triage_and_stale_client_filter",
+      "sha256": "73f91c803ca50af9d7e231e784ac933f13647a131535af86faf863524de928ad"
     }
   ]
 }
