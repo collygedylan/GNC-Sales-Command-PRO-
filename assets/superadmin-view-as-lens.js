@@ -103,6 +103,11 @@ function selectSuperAdminChoice(host,state,profile) {
         applySuperAdminLens(state,profile.id === 'self' ? null : profile);
         return;
     }
+    if (profile.inactive) {
+        closeSuperAdminPicker(host);
+        applySuperAdminLens(state,profile);
+        return;
+    }
     state.selection = {profile};
     paintSuperAdminChoices(host,state);
     void resolveSuperAdminChoice(host,state,state.selection);
@@ -164,7 +169,8 @@ function rebaseScopedSuperAdminLens(state,owner) {
 }
 
 function superAdminPreviewRoles(receipt) {
-    return previewRoleOptions.map(([role,label,routes,borrowed])=>({
+    const options = globalThis.GncUserRosterAccess?.rosterPreviewOptions(previewRoleOptions) ?? previewRoleOptions;
+    return options.map(([role,label,routes,borrowed])=>({
         id:'role:'+role,role,label,borrowed,queue_scope:'assigned',loans:[],
         area_access:receipt?.roles?.[role] || Object.fromEntries(routes.map(key=>[key,'VIEW_ONLY']))
     }));
@@ -241,6 +247,7 @@ function openSuperAdminPicker(host,state) {
     state.query = '';
     state.searchText = '';
     paintSuperAdminLens(host,state);
+    void globalThis.GncUserRosterAccess?.warmRosterPreviewPolicy();
     host.querySelector('input').focus();
 }
 
@@ -256,7 +263,7 @@ function paintSuperAdminChoices(host,state) {
     const input = host.querySelector('input');
     const query = state.query || '';
     if (input.value !== (state.searchText || '')) input.value = state.searchText || '';
-    const users = [...(state.roster?.users || [])].sort((left,right)=>left.label.localeCompare(right.label));
+    const users = (globalThis.GncUserRosterAccess?.rosterPreviewPeople(state.roster?.users || []) ?? [...(state.roster?.users || [])]).sort((left,right)=>left.label.localeCompare(right.label));
     const self = {id:'self',label:'Myself — dylan_collyge (Super-Admin)'};
     host.querySelector('[data-lens-self]').replaceChildren(superAdminChoiceButton(host,state,self));
     const profiles = isBloomscapesDriveTour() ? [] : [...superAdminPreviewRoles(state.roster),...users];
@@ -331,6 +338,7 @@ function applySuperAdminLens(state,profile) {
     refreshHomeGrowerPreview(grid);
     if (!shippingTransition) {
         syncBloomscapesHomeTileVisibility(grid);
+        syncBloomscapesDrawerAreaHubs();
         updateFooterNavState();
         updateGlobalBackButton();
     }
@@ -343,7 +351,6 @@ function applySuperAdminLens(state,profile) {
 
 function finishSuperAdminLens(state,profile,grid) {
     if (state !== superAdminLens || state.selected !== (profile || null) || state.owner !== borrowedHelpIdentity()) return;
-    syncBloomscapesDrawerAreaHubs();
     syncNavigationVisibilityUi(getRoleAccessState(),'',grid);
     if (typeof syncBloomscapesFarmSelector==='function') void syncBloomscapesFarmSelector();
     const view = getCurrentVisibleViewId();

@@ -142,7 +142,7 @@ function canDisplayNavigationView(viewId = '', userOverride = '') {
     const view = String(viewId || '').trim();
     if (window.__agdataSessionBoundary === true || hasExplicitLogoutMarker() || hasConfirmedCurrentAccountRevocation()) return false;
     const identity = getNavigationVisibilityIdentity(userOverride);
-    if (!identity || !view || ['crop-roll', 'manager-crop-roll'].includes(view)) return false;
+    if (!identity || !view || ['crop-roll', 'manager-crop-roll'].includes(view) || globalThis.GncUserRosterAccess?.rosterModuleDenied(view)) return false;
     if (view==='grower-inspections') return (!userOverride || userOverride===currentUser) && canEnterHomeGrowerRoute()
         && navigationPreferencesAllowed(view,true);
     if (view==='tagging') return (!userOverride || userOverride===currentUser) && currentAgMetricTaggingGrant().open;

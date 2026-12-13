@@ -257,6 +257,9 @@ function mountBloomscapesFarmWorkspace(root,selected) {
         root.dataset.nativeFarmWorkspace='true';
         root.dataset.owner=getSupabaseReadIdentityScope();
         root.dataset.selected=selected;
+        if (isAgMetricManagerWorkspace() && globalThis.GncUserRosterAccess?.mountUserRosterAccessView) {
+            return globalThis.GncUserRosterAccess.mountUserRosterAccessView(root);
+        }
         if (selected==='user-role-access' && isAgMetricManagerWorkspace()) return mountAgMetricUserAccessMatrix(root);
         const directory=mountBloomscapesUserDirectory(root);
         if (selected==='user-role-access' && APP_API_FUNCTION_URL.endsWith('/prod-app-api')) mountGrowerPermissionMatrix(root);

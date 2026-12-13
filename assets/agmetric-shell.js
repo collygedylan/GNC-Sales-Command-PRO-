@@ -92,7 +92,8 @@ function renderManagerDirectoryWorkspace(content, selected) {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow')) return renderManagerTableManagementWorkspace(content,selected);
     const items = managerTableItemsWithConsolidation(getManagerTableManagementItems());
     const available = items.filter(item => item.id === selected || showAgMetricTable(item.id));
-    return renderManagerTableWorkspaceMarkup(consolidationWorkspaceContent(content,selected),selected,available,managersSearchTerm,esc);
+    const visible = globalThis.GncUserRosterAccess?.rosterTableItems(available,selected) ?? available;
+    return renderManagerTableWorkspaceMarkup(consolidationWorkspaceContent(content,selected),selected,visible,managersSearchTerm,esc);
 }
 
 /** @param {string} id Directory entry identity. @returns {boolean} Whether the entry belongs in the current app’s Table Management menu. */

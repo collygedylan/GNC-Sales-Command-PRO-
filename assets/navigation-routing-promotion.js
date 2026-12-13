@@ -9,9 +9,11 @@ function clearPendingNavigationDisplay() {
 /**
  * @param {string} viewId Visible view identifier.
  * @param {object} options Configuration for this operation.
+ * @param {string} requestedView Original route before shell alias resolution.
  * @returns {boolean|Promise<void>} Navigation result or the signed Grower access probe.
  */
-function openDisplayOnlyNavigation(viewId, options = {}) {
+function openDisplayOnlyNavigation(viewId, options = {}, requestedView = viewId) {
+    if (globalThis.GncUserRosterAccess?.rosterModuleDenied(requestedView)) return false;
     if (viewId===HOME_GROWER_VIEW) return openHomeGrowerInspections(options);
     if (options.boot === true && shouldPreserveMountedBootView()) return false;
     const previous = getCurrentVisibleViewId();

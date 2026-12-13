@@ -20,7 +20,7 @@ const departments = Object.freeze([
         ['Grower','grower-inspections','grower'],['Pest Control','grower-inspections','pest']]},
     {id:'managers',label:'Managers',icon:'ph-users-three',links:[
         ['Smart Sales & Move Intelligence','smart-moves'],['Production Schedule','production-schedule'],
-        ['Table Management','managers','table-management'],['User & Role Access','managers','access-control'],
+        ['Table Management','managers','table-management'],['User Roster & Access','managers','access-control'],
         ['Eval Reports #2','managers','eval-reports-2'],['Time Cards','time-cards'],
         ['Borrowed Help','borrowed-work'],['Messages','messages'],['Watchdog Monitor','managers','runtime-watchdog']]}
 ]);
@@ -435,6 +435,7 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
 }
 /** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
+    if (globalThis.GncUserRosterAccess?.rosterModuleDenied(view)) return false;
     if (view===fieldTaggingRoute) return canOpenFieldTagging();
     if (view==='tagging') return currentAgMetricTaggingGrant().open;
     if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
@@ -470,6 +471,7 @@ function syncBloomscapesHomeTileVisibility(grid) {
     synchronizeHistoricalArchiveLens();
     grid.dataset.authorizedModuleCount = String(visibleCount);
     grid.dataset.renderedModuleCount = String(visibleCount);
+    if (document.documentElement.hasAttribute('data-agmetric-shadow')) grid.dispatchEvent(new Event('agmetric-home-visibility'));
     const drawerStudio = queryBloomscapesStaticBody('side-drawer','#drawer-field-work-studio-btn');
     if (drawerStudio) drawerStudio.hidden = !canShowBloomscapesHomeTile('studio');
 }

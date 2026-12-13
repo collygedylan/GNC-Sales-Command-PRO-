@@ -7,7 +7,8 @@ function mountModuleSubviewDropdown(host, { label = 'View', choices, value, sele
         picker = createModuleSubviewDropdown(host);
         moduleSubviewPickers.set(host, picker);
     }
-    Object.assign(picker, { label, choices, value, select, onOpen });
+    const scoped = choices.filter(([key])=>!deniesRosterSubview(host,key));
+    Object.assign(picker, { label, choices:scoped, value, select, onOpen });
     if (search && !picker.search) addModuleSubviewSearch(picker,search);
     if (tools && !picker.tools) {
         picker.tools = document.createElement("div");
@@ -17,9 +18,12 @@ function mountModuleSubviewDropdown(host, { label = 'View', choices, value, sele
     if (picker.tools) mountModuleSubviewSelect(picker.tools,tools);
     const shown = picker.pending?.value ?? value;
     updateModuleSubviewTrigger(picker, shown);
-    picker.trigger.disabled = !choices.length;
-    paintModuleSubviewOptions(picker, choices, shown);
+    picker.trigger.disabled = !scoped.length;
+    paintModuleSubviewOptions(picker, scoped, shown);
     return picker.trigger;
+}
+function deniesRosterSubview(host,key) {
+    return globalThis.GncUserRosterAccess?.rosterSubviewDenied(host.closest('[id^="view-"]')?.id.slice(5),key) === true;
 }
 function updateModuleSubviewTrigger(picker, value) {
     const selected = picker.choices.find(([key]) => key === value);
@@ -109,7 +113,7 @@ function dispatchModuleSubview(picker, selection) {
         && selection.view === getCurrentVisibleViewId() && selection.navigation === navTransitionSeq;
     try {
         closeModuleSubviewDropdown(picker);
-        if (active && picker.choices.some(([key]) => key === selection.value)) picker.select(selection.value);
+        if (active && !deniesRosterSubview(picker.trigger,selection.value) && picker.choices.some(([key]) => key === selection.value)) picker.select(selection.value);
         else updateModuleSubviewTrigger(picker, picker.value);
     } finally {
         if (!picker.pending) picker.trigger.removeAttribute('aria-busy');

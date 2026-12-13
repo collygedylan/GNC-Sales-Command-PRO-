@@ -56,7 +56,7 @@ function getManagerModuleMeta(tab = activeHomeTab) {
     if (safeTab === MANAGER_HISTORICAL_REPORT_VIEW) return { label: 'Historical Report', description: 'Search Common Name and ContSize history with selectable columns.', icon: 'ph-clock-counter-clockwise' };
     if (safeTab === MANAGER_SHORTAGE_CANCEL_VIEW) return { label: 'Shortage/Cancel', description: 'Review SOC rows where ordered and shipped quantities do not match.', icon: 'ph-warning-circle' };
     if (safeTab === MANAGER_BLOCK_CLEARING_VIEW) return { label: 'Block Clearing', description: 'Email grouped clearing instructions from Drive Mode rows.', icon: 'ph-broom' };
-    if (safeTab === MANAGER_ACCESS_CONTROL_VIEW) return { label: 'User & Role Access', description: 'Set inherited role permissions and individual feature overrides.', icon: 'ph-shield-checkered' };
+    if (safeTab === MANAGER_ACCESS_CONTROL_VIEW) return { label: 'User Roster & Access', description: 'Manage employee information, access and role defaults.', icon: 'ph-shield-checkered' };
     if (safeTab === MANAGER_CODEX_OPERATIONS_VIEW) return { label: 'Codex Operations', description: 'Report a defect, review the repair, and approve one exact commit.', icon: 'ph-terminal-window' };
     if (safeTab === MANAGER_SALES_REPS_VIEW) return { label: 'Request History', description: 'Search assigned requests and completed history.', icon: 'ph-users-three' };
     if (safeTab === MANAGER_DELIVERY_RECOVERY_VIEW) return { label: 'Delivery Recovery', description: 'Review and retry stalled request deliveries.', icon: 'ph-lifebuoy' };

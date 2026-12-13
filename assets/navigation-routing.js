@@ -5,9 +5,9 @@ function switchView(viewId, options = {}) {
         viewId!=='field-work-consolidation' && showToast('Access unavailable', 'You do not have permission to open this view.', true);
         return false;
     }
-    if (!canAccessView(target)) return openDisplayOnlyNavigation(target, options);
+    if (!canAccessView(target)) return openDisplayOnlyNavigation(target, options, viewId);
     if (target==='grower-inspections' && !getViewElementById(target)?.dataset.growerOpen) return openHomeGrowerInspections(options);
-    if (denyFieldWorkConsolidationRoute(viewId,options.studioPhase)) return false;
+    if (globalThis.GncUserRosterAccess?.rosterModuleDenied(viewId) || denyFieldWorkConsolidationRoute(viewId,options.studioPhase)) return false;
     if (target==='time-cards' && borrowedHelpPreview()) return false;
     if (typeof closeBloomscapesDockCapacity === 'function') closeBloomscapesDockCapacity();
     if (typeof closeActiveModuleSubview === 'function') closeActiveModuleSubview();

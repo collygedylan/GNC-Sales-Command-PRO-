@@ -258,14 +258,14 @@ function bloomscapesFarmRowIsVisible(row) {
 function selectBloomscapesFarm(farm) {
     getBloomscapesFarm();
     const state = bloomscapesFarmState;
+    if (state.loaded && !getBloomscapesAllowedFarms().includes(farm)) return Promise.reject(new Error('Choose one of your permitted farms.'));
     if (typeof preferAtomicFarmSwitch === 'function' && preferAtomicFarmSwitch()) return switchFarmAtomic(farm,state);
-    if (state.loaded && !state.allowed.includes(farm)) return Promise.reject(new Error('Choose one of your permitted farms.'));
     if (state.busy && farm===state.farm) return state.selection;
     const sequence = ++warehouseSwitchSeq;
     state.selectionToken = sequence;
     if (!state.loaded) return ensureBloomscapesFarmAccess().then(()=>{
         if (!isBloomscapesWarehouseSwitchCurrent(state,sequence)) return false;
-        if (!state.allowed.includes(farm)) throw new Error('Choose one of your permitted farms.');
+        if (!getBloomscapesAllowedFarms().includes(farm)) throw new Error('Choose one of your permitted farms.');
         return startBloomscapesFarmSelection(state,farm,sequence);
     });
     return startBloomscapesFarmSelection(state,farm,sequence);
@@ -333,7 +333,7 @@ function bloomscapesFarmNeedsHydration() {
 /** @returns {string[]} The active account's permitted farms. */
 function getBloomscapesAllowedFarms() {
     getBloomscapesFarm();
-    return [...bloomscapesFarmState.allowed];
+    return globalThis.GncUserRosterAccess?.filterRosterFarms(bloomscapesFarmState.allowed) ?? [...bloomscapesFarmState.allowed];
 }
 /** @returns {boolean} Whether the active farm still needs confirmation. */
 function bloomscapesFarmNeedsConfirmation() {
