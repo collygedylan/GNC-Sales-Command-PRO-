@@ -18,9 +18,41 @@ function clearLogoutUpdateLocks() {
     }
     rowSaveCoordinatorState.clear();
 }
+async function signOutLocal(auth) {
+    if (!auth) return;
+    const deadline = AbortSignal.timeout(1500);
+    const elapsed = new Promise(resolve=>deadline.addEventListener('abort',resolve,{once:true}));
+    const signOut = Promise.resolve().then(()=>auth.signOut({scope:'local'})).catch(()=>null);
+    await Promise.race([signOut,elapsed]);
+}
+
+function clearLogoutBrowserState() {
+    nativeAuthSessionActive = false;
+    nativeAuthReadRequired = false;
+    nativeAuthAccessToken = '';
+    nativeAuthSessionUserId = '';
+    nativeAuthSessionSnapshot = null;
+    nativeAuthProfileRestorePending = false;
+    clearNativeRoleAuthOwner();
+    if (window.BunchNote) BunchNote.reset();
+    window.BunchQueueShell?.reset();
+    window.SalesWorkspace?.reset();
+    window.GncNavigationPreferences?.reset?.();
+    navigationPreferencesAccount = '';
+    if (window.LocationCode) LocationCode.reset();
+    try { localStorage.removeItem('gnc_supabase_auth_v1'); }
+    catch { globalThis.safeIgnoreProbeError?.('logout-native-storage'); }
+    try { sessionStorage.clear(); }
+    catch { globalThis.safeIgnoreProbeError?.('logout-tab-storage'); }
+    setMenuOpenState(false);
+    resetLoginUiState(true);
+}
+
 /** Sign out and release the account's mounted views and cached authentication state. @returns {Promise<void>} */
 async function performLogout() {
+    if (hasExplicitLogoutMarker()) return;
     setExplicitLogoutMarker();
+    window.dispatchEvent(new Event('agmetric:logout'));
     clearLogoutUpdateLocks();
     inventoryFieldCountingMode = false;
     destroyFieldCountingIsland();
@@ -38,20 +70,6 @@ async function performLogout() {
     clearChatBackgroundPoll();
     clearManualSyncStatusPoll();
     manualSyncStatusState = null;
-    const client = getSupabaseBrowserClient();
-    if (client?.auth) await client.auth.signOut().catch(() => {});
-    nativeAuthSessionActive = false;
-    nativeAuthAccessToken = '';
-    destroyHistoricalRequestsIsland();
-    nativeAuthProfile = null;
-    if (window.BunchNote) BunchNote.reset();
-    window.BunchQueueShell?.reset();
-    window.SalesWorkspace?.reset();
-    window.GncNavigationPreferences?.reset?.();
-    navigationPreferencesAccount = '';
-    if (window.LocationCode) LocationCode.reset();
-    clearCachedNativeAuthProfile();
-    clearPersistedLoginSession();
-    sessionStorage.clear();
-    location.reload();
+    await signOutLocal(getSupabaseBrowserClient()?.auth);
+    clearLogoutBrowserState();
 }

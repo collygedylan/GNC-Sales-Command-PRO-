@@ -889,11 +889,17 @@
   }
 
   // src/core/farm-weather-forecast-service.js
-  var forecastTtl = 20 * 60 * 1e3;
+  var forecastTtl = 12 * 60 * 1e3;
   var retryDelay = 5 * 60 * 1e3;
-  var defaultZip = { "10-PH": "74451", "60-HL": "74464" };
+  var stations = Object.freeze({
+    __proto__: null,
+    "10-PH": { zip: "74451", key: "park_hill_ok", timeZone: "America/Chicago" },
+    "60-HL": { zip: "74464", key: "tahlequah_ok", timeZone: "America/Chicago" },
+    "20-TX": { zip: "77437", key: "el_campo_tx", timeZone: "America/Chicago" },
+    "40-NC": { zip: "27886", key: "tarboro_nc", timeZone: "America/New_York" }
+  });
   function homeWeatherZip(farm) {
-    return defaultZip[farm] || "";
+    return stations[farm]?.zip || "";
   }
   function numbers(value) {
     return value.every(Number.isFinite);
@@ -918,7 +924,8 @@
     }, null);
   }
   function normalizeFarmWeather(payload, farm) {
-    if (payload?.farm !== farm || !/^\d{5}$/.test(payload.zipcode)) return null;
+    const station = stations[farm];
+    if (!station || payload?.farm !== farm || payload.zipcode !== station.zip) return null;
     const { current, daily, hourly } = payload.forecast || {};
     const temperature = current?.temperature_2m;
     const code = current?.weather_code;
@@ -928,7 +935,9 @@
     if (days.length !== 5 || days.some((day) => day === null)) return null;
     return {
       farm,
-      zip: payload.zipcode,
+      zip: station.zip,
+      stationKey: station.key,
+      timeZone: station.timeZone,
       temperature,
       code,
       wind,
@@ -938,9 +947,11 @@
       peak: peakPrecipitation(hourly, days[0].date, current.time)
     };
   }
-  async function readFarmForecast(farm) {
+  async function readFarmForecast(farm, signal) {
     const { client, owner } = await requireBloomscapesSession();
-    const response = await client.rpc("prod_read_home_farm_weather_v1", { p_farm: farm }).abortSignal(AbortSignal.timeout(3500));
+    signal.throwIfAborted();
+    const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(3500)]);
+    const response = await client.rpc("prod_read_home_farm_weather_v1", { p_farm: farm }).abortSignal(bounded2);
     if (response.error || nativeAuthProfile?.id !== owner) return null;
     return response.data;
   }
@@ -959,19 +970,26 @@
     }
   }
   function createHomeForecastReader({ read = readFarmForecast, now = Date.now, storage } = {}) {
-    const pending = /* @__PURE__ */ new Map();
     const receipts = /* @__PURE__ */ new Map();
     const expires = /* @__PURE__ */ new Map();
     const key = (owner, farm) => "agmetric-home-weather-v1:" + owner + ":" + farm;
     const cached = (owner, farm) => normalizeFarmWeather(receipts.get(key(owner, farm)) || readStoredForecast(storage, key(owner, farm)), farm);
+    let pending;
+    function cancel(reason) {
+      const request = pending;
+      pending = void 0;
+      request?.controller.abort(reason);
+    }
     function refresh(owner, farm) {
       const id = key(owner, farm);
+      if (pending?.id === id) return pending.result;
+      if (pending) cancel("superseded_poll");
       const retained = cached(owner, farm);
-      if ((expires.get(id) || 0) > now()) return Promise.resolve(retained);
-      const age = retained ? now() - retained.fetchedAt : forecastTtl;
-      if (!expires.has(id) && age >= 0 && age < forecastTtl) return Promise.resolve(retained);
-      if (pending.has(id)) return pending.get(id);
-      const request = Promise.resolve().then(() => read(farm)).then((payload) => {
+      if (!stations[farm] || forecastIsFresh(expires.get(id), retained, now())) return Promise.resolve(retained);
+      const controller = new AbortController();
+      const { signal } = controller;
+      const result = Promise.resolve().then(() => read(farm, signal)).then((payload) => {
+        if (signal.aborted) return retained;
         const report = normalizeFarmWeather(payload, farm);
         if (!report) return retained;
         receipts.set(id, payload);
@@ -979,13 +997,19 @@
         expires.set(id, now() + forecastTtl);
         return report;
       }).catch(() => retained).finally(() => {
+        if (pending?.controller !== controller) return;
+        pending = void 0;
         if ((expires.get(id) || 0) <= now()) expires.set(id, now() + retryDelay);
-        pending.delete(id);
       });
-      pending.set(id, request);
-      return request;
+      pending = { id, controller, result };
+      return result;
     }
-    return { cached, refresh };
+    return { cached, refresh, cancel };
+  }
+  function forecastIsFresh(expires, retained, now) {
+    if (expires !== void 0) return expires > now;
+    const age = retained ? now - retained.fetchedAt : forecastTtl;
+    return age >= 0 && age < forecastTtl;
   }
 
   // src/views/home-weather-widget.js
@@ -1026,7 +1050,7 @@
   function detailMarkup(report) {
     const precipitation = report.peak ? "Peak rain chance " + Math.round(report.peak.chance) + "% at " + report.peak.time + " local time." : "No rain timing is available for the rest of today.";
     const freeze = report.days[0].low <= 34 ? "Overnight freeze risk." : "No overnight freeze forecast.";
-    return "<h2>Nursery forecast</h2><p>" + precipitation + "</p><p>Peak gusts " + Math.round(report.days[0].gust) + " mph. " + freeze + "</p><p>Forecast updated " + new Date(report.fetchedAt).toLocaleString() + '.</p><form method="dialog"><button>Close</button></form>';
+    return "<h2>Nursery forecast</h2><p>" + precipitation + "</p><p>Peak gusts " + Math.round(report.days[0].gust) + " mph. " + freeze + "</p><p>Forecast updated " + new Date(report.fetchedAt).toLocaleString("en-US", { timeZone: report.timeZone }) + '.</p><form method="dialog"><button>Close</button></form>';
   }
   function renderHomeForecast(report) {
     return '<button type="button" data-weather-expand aria-label="Nursery forecast details" aria-haspopup="dialog" style="box-sizing:border-box;min-inline-size:0;padding-inline:8px">' + primaryBand(report) + '<span class="home-weather-days">' + report.days.map(miniDay).join("") + '</span></button><dialog data-home-weather-detail aria-label="Nursery forecast details">' + detailMarkup(report) + "</dialog>";
@@ -1059,26 +1083,33 @@
     host.setAttribute("aria-label", "Farm weather");
     host.hidden = true;
     const forecast = createHomeForecastReader({ storage: localForecastStorage() });
-    let active = "";
+    let active;
     mountForecastControls(host);
+    function clearSessionWeather() {
+      forecast.cancel("user_logout");
+      host.hidden = true;
+      delete host.dataset.weatherReceipt;
+      active = void 0;
+    }
+    window.addEventListener("agmetric:logout", clearSessionWeather);
     function refresh() {
-      if (typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id) {
-        host.hidden = true;
-        delete host.dataset.weatherReceipt;
-        active = "";
+      const exiting = typeof hasExplicitLogoutMarker === "function" && hasExplicitLogoutMarker();
+      if (exiting || typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id) {
+        clearSessionWeather();
         return;
       }
       const owner = nativeAuthProfile.id;
       const farm = getBloomscapesFarm();
-      if (host.closest("#view-home").classList.contains("hidden")) return;
       const key = owner + "|" + farm;
-      if (active !== key) {
-        active = key;
+      if (active?.key !== key) {
+        forecast.cancel("superseded_poll");
+        active = { key };
         showForecast(host, farm, forecast.cached(owner, farm));
       }
-      if (navigator.onLine === false || document.hidden) return;
+      if (host.closest("#view-home").classList.contains("hidden") || navigator.onLine === false || document.hidden) return;
+      const scope = active;
       forecast.refresh(owner, farm).then((report) => {
-        if (active === key && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
+        if (active === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
       });
     }
     return { host, refresh };
@@ -1089,8 +1120,10 @@
     if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
   }
   function layout(home, grid, nav) {
+    const viewport = document.documentElement;
+    const bottom = Math.min(viewport.clientHeight, nav.getBoundingClientRect().top);
+    if (nav.getClientRects().length) setDimension(viewport, "--agmetric-menu-nav-clearance", Math.max(0, viewport.clientHeight - bottom) + "px");
     if (!grid.getClientRects().length) return;
-    const bottom = Math.min(document.documentElement.clientHeight, nav.getBoundingClientRect().top);
     const height = Math.max(0, bottom - home.getBoundingClientRect().top);
     setDimension(home, "--home-stage-height", height + "px");
     setDimension(grid, "--home-stage-height", Math.max(0, bottom - grid.getBoundingClientRect().top) + "px");

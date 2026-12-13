@@ -1,4 +1,5 @@
-const BLOOMSCAPES_SHELL_ROUTE_ALIASES = Object.freeze({__proto__:null, office:'moves', 'inventory-office':'moves', qc:'request'});
+const BLOOMSCAPES_SHELL_ROUTE_ALIASES = Object.freeze({__proto__:null, office:'moves', 'inventory-office':'moves', qc:'request',
+    'department-managers':'managers','#view-managers':'managers','#department-managers':'managers'});
 const BLOOMSCAPES_FIELD_ENTRY_ROLES = Object.freeze({__proto__:null,manager:true,supervisor:true,foreman:true,crew:true});
 const BLOOMSCAPES_HOME_MODULES = Object.freeze([
     {view:'drive', label:'Drive Mode', icon:'ph-car', action:"switchView('drive')"},
@@ -60,7 +61,6 @@ function mountBloomscapesFarmSelector() {
     header.appendChild(label);
     select.disabled = choices.length === 1;
 }
-
 
 /** @param {HTMLSelectElement} select @returns {void} Dispatches the selected permitted farm. */
 function changeBloomscapesFarmSelection(select) {
@@ -235,7 +235,6 @@ function beginPrimaryViewNavigation(viewId, options, navigationSeq) {
     const currentViewId = getCurrentVisibleViewId();
     return { navigationSeq, viewSwitchStartedAt, switchOptions, fromHistory, requestedViewId, nextViewId, currentViewId };
 }
-
 
 /** @param {string} view @param {string} user @returns {boolean} Whether the effective account can open the communications route. */
 function canOpenCommunicationView(view, user) {

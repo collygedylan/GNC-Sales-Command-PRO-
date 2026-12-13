@@ -37,7 +37,10 @@ function goBackUniversal() {
     }
     if (typeof backBloomscapesDockCreditVault==='function' && backBloomscapesDockCreditVault()) return false;
     if (typeof backBloomscapesDepartmentWorkspace==='function' && backBloomscapesDepartmentWorkspace(currentView)) return false;
-    if (currentView==='managers') return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
+    if (currentView==='managers') {
+        if (backFromManagerHubTable()) return false;
+        return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
+    }
     const parent=Array.isArray(viewHistoryStack)?viewHistoryStack.at(-1):null;
     if (currentView==='drive' && driveViewLevel===0 && parent?.directDriveEntry && restorePreviousViewFromHistory()) return false;
     if (currentView==='bunch-note') return backGlobalBunchNoteSurface({restoreViewBack:restoreGlobalViewBack,currentView});
@@ -50,6 +53,17 @@ function goBackUniversal() {
         if (!restoreGlobalViewBack()) fastBackHome();
     }
     return false;
+}
+
+
+/** @returns {boolean} Whether the active table was entered directly from the Managers dashboard. */
+function backFromManagerHubTable() {
+    const origin=typeof quickAccessNestedBackState!=='undefined' ? quickAccessNestedBackState : null;
+    if (!origin?.table || origin.origin!=='managers' || origin.account!==currentUser ||
+        origin.tab!==activeHomeTab || origin.table!==managerTableManagementSelection) return false;
+    quickAccessNestedBackState=null;
+    openManagersModules();
+    return true;
 }
 
 function restoreGlobalViewBack() {

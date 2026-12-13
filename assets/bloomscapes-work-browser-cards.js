@@ -1305,9 +1305,31 @@ function renderDirectManagerTile(label,view) {
         '<span class="manager-module-title">'+esc(label)+'</span></button>';
 }
 
+function renderRestoredManagerEvalTile(cards,renderCard,search) {
+    const id='eval-reports';
+    if (cards.some(card=>card.id===id) || !(typeof canViewManagerEvalReports==='function' && canViewManagerEvalReports())) return '';
+    const meta=getManagerModuleMeta(id);
+    return !search || managerTextMatchesSearch([meta.label,meta.description,id]) ? renderCard({id,...meta},true) : '';
+}
+
+function renderManagerAccessTile(label) {
+    return '<button type="button" class="department-hub-tile manager-module-card" data-manager-module="access-control" '+
+        'onclick="return openAgMetricManagerAccessTile()">'+departmentHubIcon('access-control','managers')+
+        '<span class="manager-module-title">'+esc(label)+'</span></button>';
+}
+
+/** @returns {unknown} Opens the existing access matrix and records its dashboard origin. */
+function openAgMetricManagerAccessTile() {
+    const result=setHomeTab('access-control');
+    if (activeHomeTab==='table-management' && managerTableManagementSelection==='user-role-access') {
+        quickAccessNestedBackState={account:currentUser,origin:'managers',parent:'managers',tab:activeHomeTab,table:managerTableManagementSelection};
+    }
+    return result;
+}
 function renderManagerHubLink([label,view,section],cards,renderCard,search) {
     if (!section) return !search || label.toLowerCase().includes(search) ? renderDirectManagerTile(label,view) : '';
     const card=cards.find(option=>option.id===section);
+    if (card && section==='access-control' && typeof setHomeTab==='function') return renderManagerAccessTile(label);
     return card ? renderCard({...card,label},true) : '';
 }
 
@@ -1333,12 +1355,13 @@ globalThis.window?.addEventListener?.('gnc-user-access-change',refreshMountedAgM
 function renderAgMetricExecutiveDepartmentPicker(cards,renderCard,search) {
     const links=agMetricDepartmentHubs(()=>true).find(hub=>hub.id==='managers').links;
     const primary=links.map(link=>renderManagerHubLink(link,cards,renderCard,search)).join('');
+    const evalReports=renderRestoredManagerEvalTile(cards,renderCard,search);
     const primaryIds=new Set(links.flatMap(([,view,section])=>[section ?? view]));
     const secondary=cards.filter(card=>!primaryIds.has(card.id)).map(card=>renderCard(card,true)).join('');
-    const extra=secondary ? '<div class="manager-module-grid" data-agmetric-manager-hub>'+secondary+'</div>' : '';
-    if (!primary && !secondary) return '<p role="status">No manager modules match that search.</p>';
-    return '<div class="manager-module-grid" data-agmetric-manager-hub>'+primary+'</div>'+
-        (search || !extra ? extra : '<details class="department-manager-more"><summary>More manager tools</summary>'+extra+'</details>');
+    const otherTools=evalReports+secondary;
+    if (!primary && !otherTools) return '<p role="status">No manager modules match that search.</p>';
+    const tiles=markup=>markup ? '<div class="manager-module-grid" data-agmetric-manager-hub>'+markup+'</div>' : '';
+    return '<nav aria-label="Managers tools">'+tiles(primary)+tiles(otherTools)+'</nav>';
 }
 
 

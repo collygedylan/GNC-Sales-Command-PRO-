@@ -156,7 +156,7 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
   --department-focus: #b6f4cf;
   --department-active: #20543c;
 }
-.department-hub-view, .department-manager-more {
+.department-hub-view {
   box-sizing: border-box;
   width: min(100%, 68rem);
   margin-inline: auto;
@@ -213,11 +213,7 @@ html body #app-wrapper #view-managers [data-agmetric-manager-hub] > .department-
   outline: 2px solid var(--department-focus);
   outline-offset: 2px;
 }
-.department-manager-more summary {
-  min-height: 44px;
-  cursor: pointer;
-  font-weight: 700;
-}
+
 
 
 .field-tagging-toolbar,.field-tagging-actions {
@@ -241,3 +237,122 @@ html body #app-wrapper #view-managers [data-agmetric-manager-hub] > .department-
 }
 .field-tagging-card { margin-block:.8rem; min-width:0; overflow-wrap:anywhere; }
 .field-tagging-actions button[aria-pressed="true"] { background:var(--department-active); }
+
+html[data-agmetric-shadow] {
+  --agmetric-body-size: clamp(11px, .82rem + .18vw, 16px);
+  --agmetric-title-size: clamp(16px, .88rem + .55vw, 22px);
+  --agmetric-control-size: 44px;
+  --agmetric-drawer-size: min(86vw, 340px);
+  --agmetric-workspace-size: 100%;
+  --agmetric-signout-bg: #eef7f0;
+  --agmetric-signout-text: #173d2b;
+  --agmetric-signout-border: #608b6b;
+}
+
+html[data-agmetric-shadow]:is(.dark, [data-theme="dark"]) {
+  --agmetric-signout-bg: #173c2b;
+  --agmetric-signout-text: #ebf9ef;
+  --agmetric-signout-border: #7db090;
+}
+
+html[data-agmetric-shadow] #view-wrapper {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--agmetric-workspace-size);
+  min-inline-size: 0;
+  margin-inline: auto;
+}
+
+html[data-agmetric-shadow] #view-wrapper > :not(#view-home) {
+  font-size: var(--agmetric-body-size);
+}
+
+html[data-agmetric-shadow] #view-wrapper :is(h1, [data-workspace-title]) {
+  font-size: var(--agmetric-title-size);
+  overflow-wrap: anywhere;
+}
+
+html[data-agmetric-shadow] #view-wrapper :is(.input-field, textarea, .workspace-command),
+html[data-agmetric-shadow] #side-drawer :is(.drawer-close-btn, [data-ops-theme-mode]) {
+  min-block-size: var(--agmetric-control-size);
+}
+
+html[data-agmetric-shadow] #view-managers #manager-subview-rail {
+  display: none !important;
+}
+
+html[data-agmetric-shadow] dialog[open] {
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: calc(100dvh - 24px);
+  overflow: auto;
+}
+
+html[data-agmetric-shadow] body #app-wrapper #side-drawer {
+  --drawer-nav-clearance: max(76px, var(--agmetric-menu-nav-clearance, 0px), var(--mobile-bottom-nav-height, 0px));
+  box-sizing: border-box;
+  top: env(safe-area-inset-top);
+  bottom: var(--drawer-nav-clearance);
+  left: calc(-1 * var(--agmetric-drawer-size));
+  width: var(--agmetric-drawer-size) !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  z-index: 10020 !important;
+}
+
+html[data-agmetric-shadow] body #app-wrapper #side-drawer.open {
+  left: 0;
+}
+
+html[data-agmetric-shadow] #side-drawer #drawer-scroll-area {
+  overscroll-behavior: contain;
+}
+
+html[data-agmetric-shadow] #drawer-footer {
+  padding: 4px 12px max(4px, env(safe-area-inset-bottom));
+}
+
+html[data-agmetric-shadow] #drawer-footer .drawer-logout {
+  padding: 0;
+}
+
+html[data-agmetric-shadow] #side-drawer #drawer-footer #drawer-logout-btn {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--agmetric-control-size);
+  border: 1px solid var(--agmetric-signout-border);
+  background: var(--agmetric-signout-bg);
+  color: var(--agmetric-signout-text);
+}
+
+html[data-agmetric-shadow] #side-drawer #drawer-logout-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+html[data-agmetric-shadow] body:has(#side-drawer.open) #toast-notification[data-kind="input-guidance"] {
+  visibility: hidden !important;
+}
+@media (width < 768px) {
+  html[data-agmetric-shadow] :is(#view-wrapper, #view-login, #side-drawer, dialog[open])
+  :is(input:not([type=checkbox],[type=radio],[type=range]), textarea) {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+@media (width >= 768px) {
+  html[data-agmetric-shadow] {
+    --agmetric-workspace-size: 960px;
+    --agmetric-drawer-size: clamp(320px, 28vw, 360px);
+  }
+}
+
+@media (width >= 1024px) {
+  html[data-agmetric-shadow] {
+    --agmetric-workspace-size: 1360px;
+    --agmetric-control-size: 40px;
+  }
+}

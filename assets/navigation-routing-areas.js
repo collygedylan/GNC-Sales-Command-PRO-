@@ -1,7 +1,16 @@
+function openManagersDeepLink() {
+    if (BLOOMSCAPES_SHELL_ROUTE_ALIASES[location.hash]!=='managers' || !usesAgMetricDepartmentHubs() || !canAccessView('managers')) return;
+    history.replaceState(history.state,'',location.pathname+location.search);
+    switchView('managers');
+}
+
+globalThis.window?.addEventListener?.('hashchange',openManagersDeepLink);
+globalThis.window?.addEventListener?.('gnc-user-access-change',openManagersDeepLink);
 const bloomscapesHomeAreaOverrides = Object.freeze({
     INVENTORY:area => [...area.views.flatMap(view=>view[0] === 'assigned-items' ? []
         : [view[0] === 'eval2' ? ['reports','Reports','reports'] : view]),['queue','Que','request']],
-    SALES:area => [...area.views,['sales-av','AV','av']]
+    SALES:area => [...area.views,['sales-av','AV','av']],
+    ADMIN:area => [['managers','Managers','managers'],...area.views]
 });
 const bloomscapesHomeAreas = BLOOMSCAPES_BUSINESS_AREAS.map(area=>({...area,
     views:bloomscapesHomeAreaOverrides[area.id]?.(area) || area.views
@@ -14,7 +23,7 @@ function openBloomscapesAreaView(area, key) {
     if (key === 'reports' && getActiveEvalReportsAccess().scope === 'legacy') return openBloomscapesAreaManagerView('eval2');
     if (view === 'sales') return openBloomscapesAreaSalesSection(key.slice('sales-'.length));
     if (key === 'sales-av') return switchView('av');
-    if (view === 'managers') return openBloomscapesAreaManagerView(key);
+    if (view === 'managers') return key==='managers' ? openDrawerView('managers') : openBloomscapesAreaManagerView(key);
     if (key === 'inventory-office') return openInventoryOfficeView();
     if (['docks','load-maximizer','dock-credit-vault'].includes(key)) return openBloomscapesAreaDockSubview(key);
     if (key === 'studio') return openBloomscapesFieldWorkStudio();
@@ -122,6 +131,7 @@ function mountBloomscapesAreaHubs(grid) {
     if (!nativeAuthSessionActive || !grid) return;
     syncBloomscapesHomeTileVisibility(grid);
     syncBloomscapesDrawerAreaHubs();
+    if (BLOOMSCAPES_SHELL_ROUTE_ALIASES[location.hash]==='managers') queueMicrotask(openManagersDeepLink);
 }
 
 /** @returns {void} Refreshes the drawer for the current farm and permissions. */
