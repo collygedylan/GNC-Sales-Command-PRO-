@@ -290,7 +290,8 @@ function openBloomscapesCompanyContacts() {
 }
 /** Resolve the farm administration workspace for the active navigation tab. @param {string} tab @returns {string} */
 function bloomscapesFarmWorkspaceSelection(tab=activeHomeTab) {
-    if (currentUser!=='dylan_collyge') return '';
+    const roster=isAgMetricManagerWorkspace() && managerTableManagementSelection==='user-role-access';
+    if (!roster && currentUser!=='dylan_collyge') return '';
     if (isAgMetricManagerWorkspace() && !canEnterManagerTableDestination(managerTableManagementSelection)) return '';
     if (tab===MANAGER_ACCESS_CONTROL_VIEW) return 'user-role-access';
     return tab===MANAGER_TABLE_MANAGEMENT_VIEW && ['user-role-access','user-controls','company-directory'].includes(managerTableManagementSelection)

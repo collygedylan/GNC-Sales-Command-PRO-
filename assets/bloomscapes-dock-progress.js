@@ -175,11 +175,11 @@ async function loadTrafficNavigationGrant(flight) {
     }
 }
 
-/** @param {HTMLElement} host Shipping or Traffic panel. @returns {boolean} Whether Hidden Lake was rendered. */
+/** @param {HTMLElement} host Shipping or Traffic panel. @returns {boolean} Whether the HL notice was rendered. */
 function renderTrafficNonShipping(host) {
     if (getBloomscapesFarm() !== '60-HL') return false;
     const choices = shippingFarmCodes().filter(farm=>getBloomscapesAllowedFarms().includes(farm));
-    host.innerHTML = '<section class="traffic-panel"><p>60-HL Hidden Lake does not ship customer trucks directly. Switch to 10-PH, 20-TX, or 40-NC to manage Docks, Dock Set Up, and Traffic.</p>'+
+    host.innerHTML = '<section class="traffic-panel"><p>60-HL · HL, OK (Farm 60) does not ship customer trucks directly. Switch to 10-PH, 20-TX, or 40-NC to manage Docks, Dock Set Up, and Traffic.</p>'+
         '<div class="traffic-actions">'+choices.map(farm=>'<button type="button" data-traffic-farm="'+farm+'">'+farm+'</button>').join('')+'</div></section>';
     host.querySelector('[data-traffic-farm]')?.parentElement.addEventListener('click',event=>{
         const farm = event.target.closest('[data-traffic-farm]')?.dataset.trafficFarm;

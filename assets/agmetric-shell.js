@@ -7,8 +7,9 @@ function agMetricManagerNavGrants(profile,matrix,username) {
         && matrix.username===name && matrix.active!==false && !profile.disabled_at && !profile.must_change_password;
     return {
         canViewTableManagement:verified && matrix.manage_tables==='Y',
-        canManageAccessControl:verified && name==='dylan_collyge' && profile.role==='super-admin'
-            && matrix.manage_user_access==='Y'
+        canManageAccessControl:verified && matrix.manage_user_access==='Y'
+            && ((name==='dylan_collyge' && profile.role==='super-admin')
+                || (profile.role==='admin' && matrix.profile_id===profile.id))
     };
 }
 
@@ -23,6 +24,7 @@ function applyManagerEntryGrants(access) {
 /** @param {string} key Table destination. @returns {boolean} Whether the current account can enter it. */
 function canEnterManagerTableDestination(key) {
     if (!isAgMetricManagerWorkspace()) return true;
+    if (key==='user-controls' && currentUser!=='dylan_collyge') return false;
     if (key==='assigned-items') return canViewAssignedItemsExport();
     if (getManagerTableManagementLegacyTab(key) || managerTableArchiveRoute(key)) return true;
     const access=applyManagerEntryGrants(getManagersToolAccess());
@@ -36,6 +38,40 @@ function getManagerTableManagementLegacyTab(key='') {
     return {'assigned-items':'assigned-items-export','customer-assignments':'customer-rep-map',
         'user-role-access':'access-control','production-schedule':'production-schedule','av-note-users':'av-blanks-photo-bypass',
         'season':'season-settings','season-priority':'season-priority'}[key] || '';
+}
+
+/** @param {object} access Current Managers permissions. @returns {Array} Tool tabs, including the signed roster grant. */
+function managerNavigationTabs(access) {
+    const tabs = [];
+    if (access.canViewApproval) tabs.push({ id: MANAGER_APPROVAL_HOME_VIEW, label: 'Approval' });
+    if (access.canViewMoves) tabs.push({ id: 'moves', label: 'Move' });
+    if (access.canManageSeasonSettings) tabs.push({ id: APP_SEASON_SETTINGS_VIEW, label: 'Season' });
+    if (access.canViewSeasonPriority) tabs.push({ id: MANAGER_SEASON_PRIORITY_VIEW, label: 'Season Priority' });
+    if (access.canViewProductionSchedule) tabs.push({ id: MANAGER_PRODUCTION_SCHEDULE_VIEW, label: 'Production Schedule' });
+    if (access.canViewHrCommand) tabs.push({ id: MANAGER_HR_COMMAND_VIEW, label: 'HR & Labor' });
+    if (access.canManageCompanyDirectory) tabs.push({ id: MANAGER_COMPANY_DIRECTORY_VIEW, label: 'Company Directory' });
+    if (access.canManageAvBlanksPhotoBypass) tabs.push({ id: AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW, label: 'AV Note Users' });
+    if (access.canManageItemInquiryCoverage) tabs.push({ id: ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW, label: 'Inquiry Coverage' });
+    if (access.canViewInventoryTransactions) tabs.push({ id: INVENTORY_TRANSACTION_HISTORY_VIEW, label: 'Transaction History' });
+    if (access.canViewTransactionsKeyed) tabs.push({ id: MANAGER_TRANSACTIONS_KEYED_VIEW, label: 'Transactions Keyed' });
+    if (access.canViewOrders) tabs.push({ id: MANAGER_ORDERS_VIEW, label: 'Orders' });
+    if (access.canViewTableManagement) {
+        tabs.push({ id: MANAGER_TABLE_MANAGEMENT_VIEW, label: 'Table Management' });
+        tabs.push({ id: 'action-discrepancy', label: 'Action Discrepancy' });
+    }
+    if (access.canViewAssignedItemsExport) tabs.push({ id: MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW, label: 'Assigned Items' });
+    if (access.canManageCustomerRepMappings) tabs.push({ id: MANAGER_CUSTOMER_REP_MAP_VIEW, label: 'Customer Assignments' });
+    if (access.canViewEvalReports) tabs.push({ id: MANAGER_EVAL_REPORTS_VIEW, label: 'Eval Reports' });
+    if (access.canViewEvalReports2) tabs.push({ id: MANAGER_EVAL_REPORTS_2_VIEW, label: 'Reports' });
+    if (access.canViewHistoricalReport) tabs.push({ id: MANAGER_HISTORICAL_REPORT_VIEW, label: 'Historical Report' });
+    if (access.canViewShortageCancel) tabs.push({ id: MANAGER_SHORTAGE_CANCEL_VIEW, label: 'Shortage/Cancel' });
+    if (access.canViewBlockClearing) tabs.push({ id: MANAGER_BLOCK_CLEARING_VIEW, label: 'Block Clearing' });
+    if (applyManagerEntryGrants(access).canManageAccessControl) tabs.push({ id: MANAGER_ACCESS_CONTROL_VIEW, label: 'User & Role Access' });
+    if (access.canViewCodexOperations) tabs.push({ id: MANAGER_CODEX_OPERATIONS_VIEW, label: 'Codex Operations' });
+
+    if (access.canManageDeliveryRecovery) tabs.push({ id: MANAGER_DELIVERY_RECOVERY_VIEW, label: 'Delivery Recovery' });
+    if (access.canViewLaborHours) tabs.push({ id: 'hours', label: 'Labor Hours' });
+    return tabs;
 }
 
 /** @returns {string} Build token associated with the rendered Home badge. */
