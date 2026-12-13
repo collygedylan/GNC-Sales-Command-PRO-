@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "fd188f84b94c75fab480ba5313ce95e383144683",
-  "rollbackMainCommit": "3d1d9c34c9b2c493a0b88cada0c0d1f1c971fedb",
-  "liveBaseCommit": "e695b1235fa969ece9f59a342d4ccd134b68dc08",
-  "version": "3.1.151",
-  "pagesTree": "c6d91797f6ef032ecd6f9e95d22cc55af62de40c",
-  "sealSha256": "0f5bb92f671ac15f545f9ec38b050adbf522edf84a2af9837e54ba88672dffed",
-  "release": "AgMetric v3.1.151",
+  "engineSourceCommit": "cc3178ee2e82ef0b6a3fa090087d24d9e1ed1118",
+  "rollbackMainCommit": "cf6c8599b381398c5e8383806a3ceb91218b1a25",
+  "liveBaseCommit": "88ad0543506c574d7602f504ece19e9e811f102b",
+  "version": "3.1.152",
+  "pagesTree": "5bf5e652dc08188401f21baabf15937678084b4f",
+  "sealSha256": "5e492be86d65f6a9660119a1b0056992cb7a843f41617a7c4d310823e22dba96",
+  "release": "AgMetric v3.1.152",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -69,7 +69,7 @@
     "version": "20261210190618",
     "invariant": 1073
   },
-  "qualificationCommit": "fd188f84b94c75fab480ba5313ce95e383144683",
+  "qualificationCommit": "cc3178ee2e82ef0b6a3fa090087d24d9e1ed1118",
   "mondayCutover": {
     "name": "agmetric_v31141_tagging_block_walks_cutover",
     "version": "20261211014713",
@@ -156,6 +156,26 @@
       "version": "20261212063113",
       "name": "watchdog_enterprise_triage_and_stale_client_filter",
       "sha256": "73f91c803ca50af9d7e231e784ac933f13647a131535af86faf863524de928ad"
+    }
+  ],
+  "v31152AdditiveMigrations": [
+    {
+      "version": "20261212165438",
+      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand",
+      "source": "supabase/migrations/agmetric/20261212164500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
+      "sha256": "7a8210db5dd770961ad3832bdd8063a3adb3910b5012434858fcb5455a5639da"
+    },
+    {
+      "version": "20261212165857",
+      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand_fast_facts",
+      "source": "supabase/migrations/agmetric/20261212170500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
+      "sha256": "8634c2faa946b6868ec0d6a3e131c6d49a8e20c1c48a686e8a480807ce491e71"
+    },
+    {
+      "version": "20261212172319",
+      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand_scalar_reuse",
+      "source": "supabase/migrations/agmetric/20261212173500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
+      "sha256": "bee5d33b51c37a815a262b5bb0f70405f1b8cf394e3c8dc752dd028ed01b7531"
     }
   ]
 }
