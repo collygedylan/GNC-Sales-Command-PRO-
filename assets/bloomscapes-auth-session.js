@@ -142,7 +142,8 @@ async function recoverRejectedNativeAuthorization(rejected, current, readHeaders
 
 let pendingEmployeeSetup = null;
 function beginEmployeeSetup(username, password) {
-    if (typeof getApplicationDisplayName !== 'function' || getApplicationDisplayName() !== 'AgMetric') return false;
+    if (document.documentElement?.hasAttribute?.('data-agmetric-shadow')
+        || typeof getApplicationDisplayName !== 'function' || getApplicationDisplayName() !== 'AgMetric') return false;
     const code = password.toUpperCase().replace(/[\s-]/g,'');
     if (!/^AG[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{24}$/.test(code)) return false;
     pendingEmployeeSetup = {username,code};
@@ -255,7 +256,7 @@ function triggerLoginFromUI(event) {
     return runUiActionOnce(() => handleLogin(false));
 }
 async function handleLogin(isBiometricLogin=false) {
-    if (currentUser) return false;
+    if (currentUser || window.GncAccountEnrollment?.pending()) return false;
     const rawUser=document.getElementById('username-input').value.trim();
     const inputUser=normalizeNativeAuthAlias(rawUser).split('@')[0].replace(/^ben_harvison$/, 'ben_harveson');
     const inputPass=document.getElementById('pin-code').value;
@@ -327,12 +328,13 @@ function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricL
     }
 }
 async function submitNewPassword() {
-    if (passwordSaveInFlight || (!currentUser && !pendingEmployeeSetup)) return;
+    if (passwordSaveInFlight || (!currentUser && !pendingEmployeeSetup && !window.GncAccountEnrollment?.ready())) return;
     setFirstLoginSavePending(true);
     try {
         hardenLoginCredentialInputs();
         blurActiveField();
-        if (pendingEmployeeSetup) await submitEmployeeSetup(pendingEmployeeSetup);
+        if (window.GncAccountEnrollment?.ready()) await window.GncAccountEnrollment.submit();
+        else if (pendingEmployeeSetup) await submitEmployeeSetup(pendingEmployeeSetup);
         else await saveFirstLoginPassword(currentUser);
     } finally {
         setFirstLoginSavePending(false);

@@ -1,5 +1,34 @@
 "use strict";
 (() => {
+  // src/core/request-rep-access-guard.js
+  function rosterRequestRepDecision(policy, actor, rep, creation = false) {
+    if (!policy || typeof policy !== "object") return void 0;
+    if (!creation && policy.view_all === true || creation && !Object.hasOwn(policy, "reps")) return true;
+    const normalize = (value) => String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const name = normalize(rep);
+    if (!name) return void 0;
+    const reps = policy.reps || {};
+    if (Object.hasOwn(reps, name)) return reps[name] === true;
+    return name === normalize(actor);
+  }
+  function currentRosterRequestPolicy(username) {
+    return globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(username) || null;
+  }
+  function pendingRequestRepVisible(row, policy, username) {
+    const rep = row.request_selected_rep_username || row.request_selected_rep_display || row.requested_by;
+    return rosterRequestRepDecision(policy, username, rep) !== false;
+  }
+  function signedRosterRequestPolicy(row, username) {
+    if (row?.username !== username || !row.is_active || ["super-admin", "admin", "administrator", "manager"].includes(row.role) || ["dylan_collyge", "megan_kelly"].includes(username)) return null;
+    return row.request_rep_policy ? { view_all: row.request_rep_default_view_all === true, ...row.request_rep_policy } : null;
+  }
+  function currentPendingRequestRepVisible(row, actor) {
+    return pendingRequestRepVisible(row, currentRosterRequestPolicy(actor), actor);
+  }
+  function currentRequestCreationRepAllowed(rep, actor) {
+    return rosterRequestRepDecision(currentRosterRequestPolicy(actor), actor, rep, true) !== false;
+  }
+
   // src/ui/module-permission-taxonomy.js
   var ROSTER_FARMS = Object.freeze({
     "10-PH": "Park Hill, OK",
@@ -894,8 +923,13 @@
     if (receipt.error) throw receipt.error;
     return receipt.data;
   }
-  async function saveUserRosterAccess(user, draft) {
-    const saved = await runRosterCommand("prod_save_roster_access_v1", {
+  async function saveUserRosterAccess(user, draft, patch = {}) {
+    const scoped = Object.hasOwn(patch, "request_rep_policy");
+    const saved = scoped ? await runRosterCommand("prod_set_request_rep_access_v158", {
+      p_id: user.roster_id,
+      p_revision: user.revision,
+      p_policy: patch.request_rep_policy
+    }) : await runRosterCommand("upsert_user_roster_access_v1", {
       p_id: user.roster_id,
       p_revision: user.revision,
       p_role: draft.role,
@@ -930,17 +964,14 @@
     }
     return publishRosterUserPolicy(saved);
   }
-  async function issueUserRosterSetup(user, fields, digest) {
-    const saved = await runRosterCommand("prod_roster_setup_v1", {
-      p_id: user?.roster_id ?? null,
-      p_revision: user?.revision ?? null,
-      p_fields: fields,
-      p_command: user ? null : crypto.randomUUID(),
-      p_digest: digest
-    });
-    return saved?.setup_issued === true && saved?.username === (user?.username || fields?.username) && (!user || saved.roster_id === user.roster_id);
+  async function issueRosterEnrollmentLink(user, fields) {
+    const saved = user ? await runRosterCommand("issue_super_admin_password_reset_link_v1", { p_username: user.username }) : await runRosterCommand("create_user_enrollment_link_v1", { p_fields: fields, p_command: crypto.randomUUID() });
+    if (!/^[a-f0-9]{64}$/.test(saved?.token || "") || saved.username !== (user?.username || fields?.username) || !Number.isSafeInteger(saved.roster_id) || user && saved.roster_id !== user.roster_id) {
+      throw new Error("Enrollment link issuance could not be verified.");
+    }
+    return saved;
   }
-  var rosterPolicyColumns = "record_type,roster_id,username,role,is_active,effective_farms,effective_modules,effective_sub_features";
+  var rosterPolicyColumns = "record_type,roster_id,username,role,is_active,effective_farms,effective_modules,effective_sub_features,request_rep_policy,request_rep_default_view_all";
   var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
   var signedRosterPolicy;
   function rosterSessionIdentity() {
@@ -956,8 +987,8 @@
     return signedRosterPolicy;
   }
   function pickRosterPolicy(row) {
-    const { record_type, roster_id, username, role, is_active, effective_farms, effective_modules, effective_sub_features } = row;
-    return { record_type, roster_id, username, role, is_active, effective_farms, effective_modules, effective_sub_features };
+    const { record_type, roster_id, username, role, is_active, effective_farms, effective_modules, effective_sub_features, request_rep_policy, request_rep_default_view_all } = row;
+    return { record_type, roster_id, username, role, is_active, effective_farms, effective_modules, effective_sub_features, request_rep_policy, request_rep_default_view_all };
   }
   function publishRosterUserPolicy(saved) {
     const policy = ownRosterPolicyState();
@@ -1084,50 +1115,8 @@
   function rosterSubviewDenied(view, key) {
     return rosterSubFeatureDenied(view, getRosterSubviewFeature(view, key));
   }
-
-  // src/core/supervisor-setup.js
-  var pendingSupervisorResets = /* @__PURE__ */ new Set();
-  async function generateSupervisorSetupCode() {
-    const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    const entropy = crypto.getRandomValues(new Uint8Array(24));
-    const characters = Array.from(entropy, (byte) => alphabet[byte & 31]).join("");
-    const code = "AG-" + characters.match(/.{4}/g).join("-");
-    const input = new TextEncoder().encode("agmetric-setup-v1:AG" + characters);
-    const hash = await crypto.subtle.digest("SHA-256", input);
-    const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return { code, digest };
-  }
-  async function issueSupervisorSetupCode(button, username, issue, current) {
-    if (pendingSupervisorResets.has(username) || !current()) return false;
-    if (!window.confirm("Issue a private setup code for @" + username + "? Their current password will stop working.")) return false;
-    pendingSupervisorResets.add(username);
-    button.disabled = true;
-    try {
-      const proof = await generateSupervisorSetupCode();
-      if (!current()) return false;
-      const confirmed = await issue(proof.digest);
-      if (!current()) return false;
-      if (confirmed !== true) throw Error("The employee reset could not be confirmed.");
-      window.alert("Private setup code for @" + username + "\n\n" + proof.code + "\n\nGive this code directly to the employee. It is displayed once.");
-      return true;
-    } finally {
-      pendingSupervisorResets.delete(username);
-      button.disabled = false;
-    }
-  }
-
-  // src/core/user-access-guard.js
-  var explicitAgMetricAccessFlags = Object.freeze([
-    "manage_tables",
-    "manage_user_access",
-    "can_assign_shipping",
-    "can_assign_docks",
-    "can_access_tagging",
-    "can_manage_tag_room",
-    "view_all_requests"
-  ]);
-  function normalizeSignedAppUsername(value) {
-    return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  function rosterRequestRepPolicy(username) {
+    return signedRosterRequestPolicy(ownRosterPolicyState()?.self, username);
   }
 
   // src/views/user-module-toggle-inspector.js
@@ -1262,8 +1251,91 @@
     return host;
   }
 
+  // src/ui/account-enrollment-handoff.js
+  function emailEnrollmentLink(view, receipt, url, title) {
+    const address = typeof receipt.email === "string" ? receipt.email.trim() : "";
+    const recipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? encodeURIComponent(address) : "";
+    const body = "Open this link to choose a password for @" + receipt.username + ". It expires in 72 hours.\n\n" + url;
+    view.location.href = "mailto:" + recipient + "?subject=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+  }
+  async function shareEnrollmentLink(navigator2, title, url, status) {
+    try {
+      await navigator2.share({ title, url });
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = "Sharing unavailable. Copy or email the link.";
+    }
+  }
+  function enrollmentLinkActions(doc, receipt, url, title, status) {
+    const view = doc.defaultView;
+    const actions = rosterElement(doc, "div");
+    actions.className = "roster-actions";
+    const copy = rosterButton(doc, "Copy Link", async () => {
+      try {
+        await view.navigator.clipboard.writeText(url);
+        status.textContent = "Link copied.";
+      } catch {
+        status.textContent = "Select the link and copy it.";
+      }
+    });
+    actions.append(copy, rosterButton(doc, "Email Link", () => emailEnrollmentLink(view, receipt, url, title)));
+    if (typeof view.navigator.share === "function") {
+      actions.append(rosterButton(doc, "Share", () => shareEnrollmentLink(view.navigator, title, url, status)));
+    }
+    return actions;
+  }
+  function openEnrollmentHandoff(root, receipt, reset) {
+    const doc = root.ownerDocument;
+    const location = doc.defaultView.location;
+    const url = new URL("/", location.origin);
+    url.hash = "enroll=" + receipt.token;
+    const title = reset ? "Password reset link" : "Welcome link";
+    const dialog = rosterElement(doc, "dialog");
+    dialog.className = "roster-profile-dialog";
+    dialog.setAttribute("aria-label", title);
+    const label = rosterElement(doc, "label", "Link for @" + receipt.username);
+    const field = rosterElement(doc, "input");
+    field.type = "text";
+    field.readOnly = true;
+    field.value = url.href;
+    label.append(field);
+    const status = rosterElement(doc, "p");
+    status.setAttribute("role", "status");
+    const actions = enrollmentLinkActions(doc, receipt, url.href, title, status);
+    actions.append(rosterButton(doc, "Done", () => dialog.close()));
+    dialog.append(
+      rosterElement(doc, "h2", title),
+      label,
+      rosterElement(doc, "p", "Expires in 72 hours and can be used once."),
+      actions,
+      status
+    );
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    root.append(dialog);
+    dialog.showModal();
+  }
+
+  // src/core/user-access-guard.js
+  var explicitAgMetricAccessFlags = Object.freeze([
+    "manage_tables",
+    "manage_user_access",
+    "can_assign_shipping",
+    "can_assign_docks",
+    "can_access_tagging",
+    "can_manage_tag_room",
+    "view_all_requests"
+  ]);
+  function normalizeSignedAppUsername(value) {
+    return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  }
+
   // src/views/user-roster-profile-modal.js
   var contactFields = {
+    display_name: "Full name",
+    first_name: "First name",
+    last_name: "Last name",
+    initials: "Initials / Eval code",
+    department: "Department",
+    job_title: "Job title",
     cell_phone: "Cell phone",
     work_phone: "Work phone",
     home_phone: "Home phone",
@@ -1309,17 +1381,14 @@
   function createRosterProfileForm(doc, model) {
     const form = rosterElement(doc, "form");
     form.className = "roster-profile-form";
-    const { user, roles } = model;
-    if (!user) form.append(
+    const validRoles = model.roles.filter((row) => row.role !== "super-admin").map((row) => row.role);
+    form.append(
       rosterFormField(doc, "display_name", "Full name", "", true),
       rosterFormField(doc, "username", "Username", "", true),
-      rosterFormOptionField(doc, "default_farm", "Primary farm", Object.keys(ROSTER_FARMS), "10-PH")
+      rosterFormField(doc, "email", "Email", ""),
+      rosterFormOptionField(doc, "default_farm", "Primary farm", Object.keys(ROSTER_FARMS), "10-PH"),
+      rosterFormOptionField(doc, "role", "Role", validRoles)
     );
-    const validRoles = roles.filter((row) => row.role !== "super-admin").map((row) => row.role);
-    form.append(rosterFormOptionField(doc, "role", "Role", validRoles, user?.role));
-    if (user) {
-      for (const [key, caption] of Object.entries(contactFields)) form.append(rosterFormField(doc, key, caption, user.contact?.[key]));
-    }
     return form;
   }
   function openRosterProfileModal(root, model) {
@@ -1329,13 +1398,13 @@
     const form = createRosterProfileForm(doc, model);
     const actions = rosterElement(doc, "div");
     actions.className = "roster-actions";
-    const save = rosterElement(doc, "button", model.user ? "Save changes" : "Create and issue setup code");
+    const save = rosterElement(doc, "button", "Create and get welcome link");
     save.type = "submit";
     const status = rosterElement(doc, "p");
     status.setAttribute("role", "status");
     actions.append(rosterButton(doc, "Cancel", () => dialog.close()), save);
     form.append(actions, status);
-    const title = rosterElement(doc, "h2", model.user ? "Edit info" : "Add user");
+    const title = rosterElement(doc, "h2", "Add User");
     title.id = "user-roster-dialog-title";
     dialog.setAttribute("aria-labelledby", title.id);
     dialog.append(title, form);
@@ -1359,31 +1428,288 @@
       save.disabled = false;
     }
   }
-  async function runRosterPanelCommand(state, command, apply) {
+  function settleRosterCommand(state, fieldset, wasDisabled, repaint) {
+    state.busy = false;
+    if (!state.current()) return;
+    state.detail.removeAttribute("aria-busy");
+    if (repaint) state.paint();
+    else if (fieldset) fieldset.disabled = wasDisabled;
+  }
+  async function runRosterPanelCommand(state, command, apply, repaintOnFailure = true) {
     if (!state.current() || state.busy) return false;
     state.busy = true;
     state.detail.setAttribute("aria-busy", "true");
     const fieldset = state.detail.querySelector("fieldset");
+    const wasDisabled = fieldset?.disabled;
     if (fieldset) fieldset.disabled = true;
+    let saved = false;
     try {
       const result = await command();
       if (!state.current()) return false;
       apply(result);
       if (result) state.status.textContent = "Saved.";
-      return Boolean(result);
+      saved = Boolean(result);
+      return saved;
     } catch (error) {
       if (state.current()) state.status.textContent = error.message;
       return false;
     } finally {
-      state.busy = false;
-      if (state.current()) {
-        state.detail.removeAttribute("aria-busy");
-        state.paint();
-      }
+      settleRosterCommand(state, fieldset, wasDisabled, saved || repaintOnFailure);
     }
+  }
+  var profileGroups = [
+    ["Phones, Extension & Email", ["cell_phone", "work_phone", "home_phone", "extension", "email"]],
+    ["Home Address", ["street_address", "address_line_2", "city", "state", "postal_code"]],
+    ["Family & Emergency Contact", [
+      "spouse_name",
+      "spouse_phone",
+      "emergency_contact_name",
+      "emergency_contact_phone",
+      "emergency_contact_relation",
+      "notes"
+    ]]
+  ];
+  function profileSection(doc, title, fields) {
+    const section = rosterElement(doc, "section");
+    section.className = "roster-profile-section";
+    const grid = rosterElement(doc, "div");
+    grid.className = "roster-profile-form";
+    grid.append(...fields);
+    section.append(rosterElement(doc, "h3", title), grid);
+    return section;
+  }
+  function profileIdentity(doc, user) {
+    const fields = ["display_name", "first_name", "last_name", "initials", "department", "job_title"].map((key) => rosterFormField(doc, key, contactFields[key], key === "display_name" ? user.display_name : user.contact?.[key]));
+    for (const [key, label] of [["username", "Username"], ["role", "Role"]]) {
+      const field = rosterFormField(doc, key, label, user[key]);
+      field.lastElementChild.readOnly = true;
+      fields.push(field);
+    }
+    return profileSection(doc, "Identity & Role", fields);
+  }
+  function changedProfileFields(form, initial) {
+    const entries = Object.entries(Object.fromEntries(new FormData(form)));
+    return Object.fromEntries(entries.filter(([key, value]) => Object.hasOwn(contactFields, key) && value !== (initial[key] || "")));
+  }
+  function renderRosterProfileEditor(doc, user, locked, commands) {
+    const form = rosterElement(doc, "form");
+    form.className = "roster-profile-editor";
+    const fields = rosterElement(doc, "fieldset");
+    fields.disabled = locked;
+    fields.append(profileIdentity(doc, user));
+    const contact = { ...user.contact, display_name: user.display_name };
+    for (const [title, keys] of profileGroups) {
+      fields.append(profileSection(doc, title, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
+    }
+    const submit = rosterElement(doc, "button", "Save User Info");
+    submit.type = "submit";
+    fields.append(submit);
+    if (commands.issue) fields.append(rosterButton(doc, "Reset Password", () => void commands.issue()));
+    form.append(fields);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const patch = changedProfileFields(form, contact);
+      if (Object.keys(patch).length) void commands.saveProfile(patch);
+    });
+    return form;
   }
   function rosterTableItems(items, selected) {
     return items.filter((item) => item.id === selected || !["user-controls", "company-directory", "user-role-access"].includes(item.id)).map((item) => item.id === "user-role-access" ? { ...item, label: "User Roster & Access" } : item);
+  }
+
+  // src/views/user-controls-toggle-panel.js
+  function renderRosterStatusSwitch(doc, entry, changeStatus) {
+    const label = rosterElement(doc, "label");
+    label.className = "roster-switch";
+    const input = rosterElement(doc, "input");
+    input.type = "checkbox";
+    input.checked = entry.is_active;
+    input.setAttribute("role", "switch");
+    input.setAttribute("aria-label", "Account Active");
+    const track = rosterElement(doc, "span");
+    track.className = "roster-switch-track";
+    track.setAttribute("aria-hidden", "true");
+    input.addEventListener("change", async () => {
+      if (!await changeStatus(input.checked)) input.checked = entry.is_active;
+    });
+    label.append(input, track, rosterElement(doc, "span", "Account Active"));
+    return label;
+  }
+  function renderRosterRoleChoice(doc, entry, roles, changeRole) {
+    const label = rosterElement(doc, "label", "Role");
+    const select = rosterElement(doc, "select");
+    for (const role of roles) {
+      if (role.role === "super-admin" && role.role !== entry.role) continue;
+      const option = rosterElement(doc, "option", role.role);
+      option.value = role.role;
+      select.append(option);
+    }
+    select.value = entry.role;
+    select.addEventListener("change", () => {
+      const role = roles.find((candidate) => candidate.role === select.value);
+      if (role) void changeRole(role);
+    });
+    label.append(select);
+    return label;
+  }
+  function renderRosterAccountControls(doc, model) {
+    const { entry, commands, roles, baseline } = model;
+    const controls = rosterElement(doc, "div");
+    controls.className = "roster-actions roster-quick-controls";
+    const reset = rosterButton(doc, "Reset Toggles to Role Default", commands.reset);
+    reset.disabled = !baseline;
+    controls.append(
+      renderRosterStatusSwitch(doc, entry, commands.changeStatus),
+      renderRosterRoleChoice(doc, entry, roles, commands.changeRole)
+    );
+    if (commands.issue) controls.append(rosterButton(doc, "Reset Password", () => void commands.issue()));
+    controls.append(reset);
+    return controls;
+  }
+  function renderRosterControls(doc, model) {
+    const fields = rosterElement(doc, "fieldset");
+    fields.className = "roster-control-panel";
+    fields.disabled = model.locked;
+    if (!model.roleMode) fields.append(renderRosterAccountControls(doc, model));
+    const permissionPanel = renderRosterPermissionInspector(doc, { ...model, values: model.entry });
+    permissionPanel.querySelector("h3")?.replaceChildren("Farm Access Toggles");
+    const heading = [...permissionPanel.children].find((child) => child.tagName === "H3");
+    heading?.replaceChildren("Module & View Access Toggles");
+    fields.append(permissionPanel);
+    if (!model.roleMode && !["super-admin", "admin", "administrator", "manager"].includes(model.entry.role)) {
+      fields.append(renderRosterRepAccess(doc, model));
+    }
+    return fields;
+  }
+  function renderRosterRepAccess(doc, { entry, users, save, openModules }) {
+    const policy = entry.request_rep_policy || {};
+    const reps = policy.reps || {};
+    const section = rosterElement(doc, "details");
+    section.className = "roster-module";
+    section.open = openModules.has("request-reps");
+    section.addEventListener("toggle", () => section.open ? openModules.add("request-reps") : openModules.delete("request-reps"));
+    section.append(rosterElement(doc, "summary", "Sales Rep Request Access"));
+    const apply = (next) => save({ request_rep_policy: { ...policy, ...next } });
+    section.append(rosterToggle(doc, "View All Requests", (policy.view_all ?? entry.request_rep_default_view_all) === true, "", (view_all) => apply({ view_all })));
+    for (const rep of users.filter((user) => user.is_active && /^(rep|sales[-_ ]?rep)$/.test(user.role))) {
+      const label = "Rep: " + rep.display_name;
+      const granted = reps[rep.username] ?? rep.username === entry.username;
+      section.append(rosterToggle(doc, label, granted, "", (enabled) => {
+        apply({ reps: { ...reps, [rep.username]: enabled } });
+      }));
+    }
+    return section;
+  }
+
+  // src/views/user-roster-card-drilldown.js
+  function rosterBadge(doc, value, className = "") {
+    const badge = rosterElement(doc, "span", value);
+    badge.className = "roster-badge " + className;
+    return badge;
+  }
+  function accountBadge(doc, active) {
+    return rosterBadge(doc, active ? "Active" : "Deactivated", active ? "roster-active" : "roster-inactive");
+  }
+  function rosterMetric(doc, title, values) {
+    const tile = rosterElement(doc, "span");
+    tile.className = "roster-card-metric";
+    const caption = rosterElement(doc, "span", title);
+    caption.className = "roster-metric-label";
+    tile.append(caption, ...values.length ? values : [rosterElement(doc, "span", "\u2014")]);
+    return tile;
+  }
+  function contactMetric(doc, contact) {
+    const fields = [["cell_phone", "Cell"], ["work_phone", "Work"], ["home_phone", "Home"], ["extension", "Ext"]];
+    const values = fields.filter(([key]) => contact[key]).map(([key, label]) => rosterElement(doc, "span", label + " " + contact[key]));
+    return rosterMetric(doc, "Phone / Ext", values);
+  }
+  function accessMetric(doc, user) {
+    const moduleKeys = Object.keys(ROSTER_MODULES);
+    const count = moduleKeys.filter((key) => user.effective_modules[key] === true).length;
+    const custom = [user.user_farm_overrides, user.user_module_overrides, user.user_sub_feature_overrides].some((toggles) => Object.keys(toggles || {}).length > 0);
+    return rosterMetric(doc, "Access", [
+      rosterElement(doc, "span", count + "/" + moduleKeys.length + " Modules ON"),
+      rosterBadge(doc, custom ? "+ Custom Toggles" : "Role Default")
+    ]);
+  }
+  function rosterCard(doc, id, title, pick) {
+    const item = rosterElement(doc, "li");
+    const card = rosterButton(doc, "", () => pick(id));
+    card.className = "roster-card";
+    card.dataset.rosterEntry = String(id);
+    card.setAttribute("aria-label", title);
+    const heading = rosterElement(doc, "span");
+    heading.className = "roster-card-heading";
+    heading.append(rosterElement(doc, "strong", title));
+    const tiles = rosterElement(doc, "span");
+    tiles.className = "roster-card-metrics";
+    tiles.id = "roster-card-metrics-" + id;
+    card.setAttribute("aria-describedby", tiles.id);
+    const open = rosterElement(doc, "span", "Open Controls \u203A");
+    open.className = "roster-card-open";
+    card.append(heading, tiles, open);
+    item.append(card);
+    return { item, heading, tiles };
+  }
+  function renderRosterUserCard(doc, user, pick) {
+    const { item, heading, tiles } = rosterCard(doc, user.roster_id, user.display_name, pick);
+    const contact = user.contact || {};
+    heading.append(rosterElement(doc, "span", "@" + user.username), rosterBadge(doc, user.role), accountBadge(doc, user.is_active));
+    tiles.append(
+      rosterMetric(doc, "Farms", user.effective_farms.map((farm) => rosterBadge(doc, farm))),
+      contactMetric(doc, contact),
+      rosterMetric(doc, "Email", contact.email ? [rosterElement(doc, "span", contact.email)] : []),
+      accessMetric(doc, user)
+    );
+    return item;
+  }
+  function renderRosterRoleCard(doc, role, count, pick) {
+    const { item, tiles } = rosterCard(doc, role.role, role.role, pick);
+    const enabled = Object.values(ROSTER_MODULES).length;
+    const active = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
+    const farms = Object.keys(role.farm_toggles).filter((key) => role.farm_toggles[key] === true);
+    tiles.append(
+      rosterMetric(doc, "Users", [rosterElement(doc, "span", String(count))]),
+      rosterMetric(doc, "Farms", farms.map((farm) => rosterBadge(doc, farm))),
+      rosterMetric(doc, "Access", [rosterElement(doc, "span", active + "/" + enabled + " Modules ON")])
+    );
+    return item;
+  }
+  function rosterDetailTabs(doc, model) {
+    const tabs = rosterElement(doc, "div");
+    tabs.className = "roster-tabs roster-detail-tabs";
+    tabs.setAttribute("aria-label", "User card panels");
+    for (const [key, label] of [["controls", "User Controls"], ["profile", "Edit Info"]]) {
+      const tab = rosterButton(doc, label, () => model.changeTab(key));
+      tab.dataset.rosterTab = key;
+      tab.setAttribute("aria-pressed", String(model.activeTab === key));
+      tabs.append(tab);
+    }
+    return tabs;
+  }
+  function renderRosterCardDetail(doc, model) {
+    const { entry, roleMode, activeTab } = model;
+    const frame = rosterElement(doc, "section");
+    const header = rosterElement(doc, "header");
+    header.className = "roster-detail-header";
+    const back = rosterButton(doc, roleMode ? "\u2039 Back to Roles" : "\u2039 Back to User Roster", model.back);
+    back.dataset.secondaryBack = "true";
+    back.dataset.rosterBack = "true";
+    if (doc.documentElement.hasAttribute("data-agmetric-shadow")) {
+      back.tabIndex = -1;
+      back.setAttribute("aria-hidden", "true");
+    }
+    const title = rosterElement(doc, "h2", roleMode ? entry.role : entry.display_name);
+    title.tabIndex = -1;
+    header.append(back, title);
+    if (!roleMode) {
+      const meta = rosterElement(doc, "div");
+      meta.className = "roster-detail-meta";
+      meta.append(rosterElement(doc, "span", "@" + entry.username), rosterBadge(doc, entry.role), accountBadge(doc, entry.is_active));
+      header.append(meta, rosterDetailTabs(doc, model));
+    }
+    frame.append(header, roleMode || activeTab === "controls" ? renderRosterControls(doc, model) : renderRosterProfileEditor(doc, entry, model.locked, model.commands));
+    return frame;
   }
 
   // src/views/user-roster-access-view.js
@@ -1408,7 +1734,6 @@
     state.tabs = [["users", "Individual Users"], ["roles", "Role Auto-Config"]].map(([key, label]) => {
       const button = rosterButton(doc, label, () => {
         state.mode = key;
-        state.selected = null;
         state.openModules.clear();
         paintRosterWorkspace(state);
       });
@@ -1419,7 +1744,7 @@
     tools.className = "roster-filters";
     const search = rosterElement(doc, "input");
     search.type = "search";
-    search.placeholder = "Search roster";
+    search.placeholder = "Search name, @username, phone, ext, email, role, farm\u2026";
     search.setAttribute("aria-label", "Search roster");
     const roles = rosterFilterSelect(doc, "Filter role", [["", "All roles"]]);
     const farms = rosterFilterSelect(doc, "Filter farm", [["", "All farms"], ...Object.keys(ROSTER_FARMS).map((key) => [key, key])]);
@@ -1429,17 +1754,28 @@
       control.addEventListener(control === search ? "input" : "change", () => paintRosterList(state));
       tools.append(control);
     }
-    state.add = rosterButton(doc, "Add user", () => rosterAddAction(state, state.add));
+    state.add = rosterButton(doc, "Add user", () => rosterAddAction(state));
     tools.append(state.add);
-    host.append(tabs, tools);
+    state.toolbar = rosterElement(doc, "div");
+    state.toolbar.append(tabs, tools);
+    host.append(state.toolbar);
   }
   function rosterMatchesSearch(user, terms) {
+    const { cell_phone, work_phone, home_phone, extension, email, department, job_title } = user.contact || {};
+    const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
     const search = [
       user.username,
       user.display_name,
       user.role,
       ...user.effective_farms,
-      ...Object.values(user.contact || {})
+      cell_phone,
+      work_phone,
+      home_phone,
+      extension,
+      email,
+      department,
+      job_title,
+      ...phones
     ].join(" ").toLowerCase();
     return terms.every((term) => search.includes(term.replace(/^@/, "")));
   }
@@ -1449,97 +1785,114 @@
     return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && rosterMatchesSearch(user, terms));
   }
   function selectRosterEntry(state, id) {
+    state.listOrigin = state.list.scrollTop;
     state.selected = id;
+    state.activeTab = "controls";
     state.openModules.clear();
     paintRosterWorkspace(state);
+    state.detail.querySelector("h2")?.focus({ preventScroll: true });
+    globalThis.updateGlobalBackButton?.();
   }
-  function renderRosterUser(state, user) {
-    const { doc } = state;
-    const item = rosterElement(doc, "li");
-    const pick = rosterButton(doc, user.display_name, () => selectRosterEntry(state, user.roster_id));
-    pick.setAttribute("aria-pressed", String(state.selected === user.roster_id));
-    const fields = ["@" + user.username, user.role, user.is_active ? "Active" : "Deactivated", ...user.effective_farms];
-    item.append(pick, rosterElement(doc, "small", fields.join(" \xB7 ")));
-    if (!protectedRosterUser(user)) item.append(rosterButton(doc, "Edit info", () => rosterEditProfile(state, user)));
-    return item;
-  }
-  function renderRosterRole(state, role, counts) {
-    const item = rosterElement(state.doc, "li");
-    const button = rosterButton(state.doc, role.role, () => selectRosterEntry(state, role.role));
-    button.setAttribute("aria-pressed", String(state.selected === role.role));
-    item.append(button, rosterElement(state.doc, "small", (counts.get(role.role) || 0) + " users"));
-    return item;
+  function returnToRosterList(state) {
+    const id = state.selected;
+    state.selected = null;
+    paintRosterWorkspace(state);
+    state.list.scrollTop = state.listOrigin;
+    state.list.querySelectorAll("button").forEach((button) => {
+      if (button.dataset.rosterEntry === String(id)) button.focus({ preventScroll: true });
+    });
+    globalThis.updateGlobalBackButton?.();
   }
   function paintRosterList(state) {
     const { list, mode, filters } = state;
     const userMode = mode === "users";
     for (const element2 of [filters.roles, filters.farms, filters.statuses]) element2.hidden = !userMode;
-    state.add.textContent = userMode ? "Add user" : "Add role";
+    state.add.textContent = userMode ? "+ Add User" : "Add role";
     const roleCounts = /* @__PURE__ */ new Map();
     for (const user of state.users) roleCounts.set(user.role, (roleCounts.get(user.role) || 0) + 1);
     const term = filters.search.value.trim().toLowerCase();
-    const entries = userMode ? visibleRosterUsers(state).map((row) => renderRosterUser(state, row)) : state.roles.filter((role) => role.role.includes(term)).map((role) => renderRosterRole(state, role, roleCounts));
+    const pick = (id) => selectRosterEntry(state, id);
+    const entries = userMode ? visibleRosterUsers(state).map((user) => renderRosterUserCard(state.doc, user, pick)) : state.roles.filter((role) => role.role.includes(term)).map((role) => renderRosterRoleCard(state.doc, role, roleCounts.get(role.role) || 0, pick));
     list.replaceChildren(...entries);
+    if (!entries.length) list.append(rosterElement(state.doc, "li", "No matches"));
   }
   function protectedRosterUser(user) {
     return user.roster_id === 1 || ["dylan_collyge", "megan_kelly"].includes(user.username);
   }
-  function renderRosterUserActions(state, user, role) {
-    const { doc } = state;
-    const actions = rosterElement(doc, "div");
-    actions.className = "roster-actions";
-    if (protectedRosterUser(user)) return actions;
-    const reset = rosterButton(doc, "Issue setup code", () => void runRosterPanelCommand(
-      state,
-      () => issueSupervisorSetupCode(reset, user.username, (digest) => issueUserRosterSetup(user, null, digest), state.current),
-      (result) => {
-        if (result) void refreshRosterWorkspace(state);
-      }
-    ));
-    reset.disabled = !user.is_active;
-    actions.append(rosterButton(doc, "Edit info", () => rosterEditProfile(state, user)), reset);
-    actions.append(rosterButton(
-      doc,
-      user.is_active ? "Deactivate account" : "Reactivate account",
-      () => rosterChangeAccountStatus(state, user)
-    ));
-    actions.append(rosterButton(doc, "Reset to Role Auto-Config", () => submitRosterUser(state, user, {
-      primary_farm: role?.farm_toggles?.[user.primary_farm] ? user.primary_farm : Object.keys(ROSTER_FARMS).find((farm) => role?.farm_toggles?.[farm]),
+  function resetToRole(user, role) {
+    const farms = Object.keys(ROSTER_FARMS).filter((farm) => role?.farm_toggles?.[farm] === true);
+    const primary = farms.includes(user.primary_farm) ? user.primary_farm : farms[0];
+    return {
+      role: role.role,
+      primary_farm: primary,
       user_farm_overrides: {},
       user_module_overrides: {},
       user_sub_feature_overrides: {}
-    })));
-    return actions;
+    };
   }
-  function paintRosterInspector(state) {
-    const { doc, detail, mode, openModules } = state;
-    const entry = findRosterEntry(state);
-    if (!entry) {
-      detail.replaceChildren();
-      return;
-    }
-    const roleMode = mode === "roles";
+  function issueRosterLink(state, user, fields) {
+    return runRosterPanelCommand(state, () => issueRosterEnrollmentLink(user, fields), (receipt) => {
+      openEnrollmentHandoff(state.host, receipt, Boolean(user));
+      void refreshRosterWorkspace(state);
+    });
+  }
+  function rosterUserCommands(state, user, baseline) {
+    return {
+      changeRole: (role) => submitRosterUser(state, user, resetToRole(user, role)),
+      reset: () => submitRosterUser(state, user, resetToRole(user, baseline)),
+      issue: String(currentRole).toLowerCase() === "super-admin" && !protectedRosterUser(user) && user.is_active ? () => issueRosterLink(state, user, null) : null,
+      changeStatus: (active) => rosterChangeAccountStatus(state, user, active),
+      saveProfile: (contact) => submitRosterUser(state, user, { contact }, false)
+    };
+  }
+  function paintRosterInspector(state, entry) {
+    const roleMode = state.mode === "roles";
     const baseline = roleMode ? null : state.roles.find((role) => role.role === entry.role);
     const save = (patch) => roleMode ? submitRosterRole(state, { ...entry, ...patch }) : submitRosterUser(state, entry, patch);
-    const fields = rosterElement(doc, "fieldset");
-    fields.disabled = state.busy || (roleMode ? entry.role === "super-admin" : protectedRosterUser(entry));
-    fields.append(renderRosterPermissionInspector(doc, { roleMode, baseline, values: entry, save, openModules }));
-    detail.replaceChildren(rosterElement(doc, "h2", roleMode ? entry.role : entry.display_name));
-    if (!roleMode) detail.append(renderRosterUserActions(state, entry, baseline));
-    detail.append(fields);
+    const commands = roleMode ? {} : rosterUserCommands(state, entry, baseline);
+    const locked = roleMode ? entry.role === "super-admin" : protectedRosterUser(entry);
+    state.detail.replaceChildren(renderRosterCardDetail(state.doc, {
+      entry,
+      roleMode,
+      baseline,
+      roles: state.roles,
+      users: state.users,
+      openModules: state.openModules,
+      locked,
+      save,
+      commands,
+      activeTab: state.activeTab,
+      back: () => returnToRosterList(state),
+      changeTab: (tab) => changeRosterTab(state, entry, tab)
+    }));
+  }
+  function changeRosterTab(state, entry, tab) {
+    state.activeTab = tab;
+    paintRosterInspector(state, entry);
+    state.detail.querySelector('[data-roster-tab][aria-pressed="true"]')?.focus();
   }
   function paintRosterWorkspace(state) {
+    const entry = findRosterEntry(state);
+    state.toolbar.hidden = Boolean(entry);
+    state.list.hidden = Boolean(entry);
+    state.detail.hidden = !entry;
+    if (entry) {
+      paintRosterInspector(state, entry);
+      return;
+    }
+    state.detail.replaceChildren();
     state.tabs.forEach(([key, button]) => button.setAttribute("aria-pressed", String(state.mode === key)));
     paintRosterList(state);
-    paintRosterInspector(state);
   }
-  function submitRosterUser(state, user, patch) {
+  function applyRosterUser(state, saved) {
+    state.users = state.users.map((row) => row.roster_id === saved.roster_id ? saved : row);
+  }
+  function submitRosterUser(state, user, patch, repaintOnFailure = true) {
     return runRosterPanelCommand(
       state,
-      () => saveUserRosterAccess(user, { ...user, contact: {}, ...patch }),
-      (saved) => {
-        state.users = state.users.map((row) => row.roster_id === saved.roster_id ? saved : row);
-      }
+      () => saveUserRosterAccess(user, { ...user, contact: {}, ...patch }, patch),
+      (saved) => applyRosterUser(state, saved),
+      repaintOnFailure
     );
   }
   function submitRosterRole(state, role) {
@@ -1549,24 +1902,15 @@
       void refreshRosterWorkspace(state);
     });
   }
-  function rosterChangeAccountStatus(state, user) {
-    const action = user.is_active ? "Deactivate" : "Reactivate";
-    if (!state.doc.defaultView.confirm(action + " @" + user.username + "?")) return;
-    void runRosterPanelCommand(
+  function rosterChangeAccountStatus(state, user, active) {
+    if (!active && !state.doc.defaultView.confirm("Deactivate @" + user.username + "?")) return false;
+    return runRosterPanelCommand(
       state,
-      () => setUserRosterAccountStatus(user, !user.is_active),
-      (saved) => {
-        state.users = state.users.map((row) => row.roster_id === saved.roster_id ? saved : row);
-      }
+      () => setUserRosterAccountStatus(user, active),
+      (saved) => applyRosterUser(state, saved)
     );
   }
-  function rosterEditProfile(state, user) {
-    openRosterProfileModal(state.host, { user, roles: state.roles, save: (fields) => {
-      const { role, ...contact } = fields;
-      return submitRosterUser(state, user, { role, contact });
-    } });
-  }
-  function rosterAddAction(state, button) {
+  function rosterAddAction(state) {
     if (state.mode === "roles") {
       const role = state.doc.defaultView.prompt("Role name");
       if (role?.trim()) void submitRosterRole(state, {
@@ -1578,20 +1922,9 @@
       });
       return;
     }
-    openRosterProfileModal(state.host, { roles: state.roles, save: (fields, save) => {
+    openRosterProfileModal(state.host, { roles: state.roles, save: (fields) => {
       const selected = { ...fields, username: normalizeSignedAppUsername(fields.username), division: fields.default_farm };
-      return runRosterPanelCommand(
-        state,
-        () => issueSupervisorSetupCode(
-          save || button,
-          selected.username,
-          (digest) => issueUserRosterSetup(null, selected, digest),
-          state.current
-        ),
-        (result) => {
-          if (result) void refreshRosterWorkspace(state);
-        }
-      );
+      return issueRosterLink(state, null, selected);
     } });
   }
   async function refreshRosterWorkspace(state) {
@@ -1618,7 +1951,19 @@
     host.className = "user-roster-access";
     root.replaceChildren(host);
     const current = () => host.isConnected && owner === getSupabaseReadIdentityScope();
-    const state = { doc, host, current, paint: () => paintRosterWorkspace(state), mode: "users", selected: null, users: [], roles: [], read: 0, busy: false, openModules: /* @__PURE__ */ new Set() };
+    const state = {
+      doc,
+      host,
+      current,
+      paint: () => paintRosterWorkspace(state),
+      mode: "users",
+      selected: null,
+      users: [],
+      roles: [],
+      read: 0,
+      busy: false,
+      openModules: /* @__PURE__ */ new Set()
+    };
     host.append(rosterElement(doc, "h2", "User Roster & Access"));
     renderRosterToolbar(state);
     state.status = rosterElement(doc, "p", "Loading roster\u2026");
@@ -1627,7 +1972,9 @@
     body.className = "roster-body";
     state.list = rosterElement(doc, "ul");
     state.list.setAttribute("aria-label", "Roster results");
+    state.list.className = "roster-card-list";
     state.detail = rosterElement(doc, "div");
+    state.detail.className = "roster-detail";
     body.append(state.list, state.detail);
     host.append(state.status, body);
     paintRosterWorkspace(state);
@@ -2672,7 +3019,10 @@
       rosterPreviewOptions,
       rosterPreviewPeople,
       rosterTableItems,
-      warmRosterPreviewPolicy
+      warmRosterPreviewPolicy,
+      rosterRequestRepPolicy,
+      currentPendingRequestRepVisible,
+      currentRequestCreationRepAllowed
     });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountHomeGrid, { once: true });
     else mountHomeGrid();

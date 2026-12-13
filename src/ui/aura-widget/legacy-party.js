@@ -1,4 +1,4 @@
-import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.157";
+import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.158";
 
 /**
  * Deliver a user-requested message through the legacy app command.

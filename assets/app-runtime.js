@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.157';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.158';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -7837,7 +7837,7 @@ const FORCE_VISIBLE_VIEW_REFRESH_IDS = new Set(['drive', 'av', 'reserves', 'task
                 el.setAttribute('data-form-type', 'other');
                 if (id === 'pin-code') {
                     el.setAttribute('type', 'text');
-                    el.setAttribute('placeholder', 'ACCESS CODE');
+                    el.setAttribute('placeholder', 'PASSWORD');
                     el.style.webkitTextSecurity = 'disc';
                 }
             });
@@ -19339,7 +19339,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             if (avatar) avatar.textContent = initials || 'AD';
             if (!hint) return;
             if (displayName) {
-                hint.innerText = mustChangePassword ? 'You will be asked to update the default access code.' : '';
+                hint.innerText = mustChangePassword ? 'You will be asked to update your password.' : '';
                 hint.classList.toggle('hidden', !mustChangePassword);
             } else {
                 hint.innerText = '';
@@ -19363,7 +19363,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             const reveal = input.type === 'password';
             input.type = reveal ? 'text' : 'password';
             button.setAttribute('aria-pressed', reveal ? 'true' : 'false');
-            button.setAttribute('aria-label', reveal ? 'Hide access code' : 'Show access code');
+            button.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
             const icon = button.querySelector('i');
             if (icon) icon.className = `ph-bold ${reveal ? 'ph-eye-slash' : 'ph-eye'}`;
             input.focus();
@@ -19383,7 +19383,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             const passwordToggle = document.getElementById('login-password-toggle');
             if (passwordToggle) {
                 passwordToggle.setAttribute('aria-pressed', 'false');
-                passwordToggle.setAttribute('aria-label', 'Show access code');
+                passwordToggle.setAttribute('aria-label', 'Show password');
                 const icon = passwordToggle.querySelector('i');
                 if (icon) icon.className = 'ph-bold ph-eye';
             }
@@ -21814,7 +21814,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.157';
+        const APP_VERSION = '3.1.158';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 

@@ -50,7 +50,7 @@ function renderPendingRequestReceiptSnapshot(rows) {
 
 /** @param {string} [tab] @returns {object} */
 function queueAccessScope(tab = 'suspend-tag') {
-    if (tab === 'pending' && isBloomscapesDriveTour()) {
+    if (tab === 'pending' && isBloomscapesDriveTour() && !globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(currentUser)) {
         const user = effectiveSalesRepUsername();
         return {user,all:false,initial:user};
     }
@@ -59,7 +59,7 @@ function queueAccessScope(tab = 'suspend-tag') {
     const resolved = access?.resolveUserAccessMatrix(user);
     const matrix = resolved?.__pendingAccessWrite ? null : resolved;
     const preview = typeof borrowedHelpPreview === 'function' ? borrowedHelpPreview() : null;
-    if (tab === 'pending' && user && !preview && matrix?.view_all_requests === 'Y') {
+    if (tab === 'pending' && user && !preview && (matrix?.view_all_requests === 'Y' || globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(user))) {
         return { user, all:true, initial:'ALL' };
     }
     const role = String(matrix?.role || (typeof currentRole === 'string' ? currentRole : '')).toUpperCase().replace(/[^A-Z]/g, '');
@@ -79,7 +79,6 @@ function queueAccessScope(tab = 'suspend-tag') {
     const defaultsToOwner = ['dylan_collyge', 'megan_kelly'].includes(user);
     return { user, all, initial: all && !defaultsToOwner ? 'ALL' : user };
 }
-
 /** @param {string} tab @returns {object} */
 function getQueueScopeFilter(tab) {
     const policy = queueAccessScope(tab);
@@ -105,7 +104,8 @@ function getQueueScopeFilter(tab) {
 function isQueueOwnerVisible(row, tab = isDockSuspendDcRequestMirrorRow(row) ? 'suspend-tag' : 'pending') {
     if (!bloomscapesFarmRowIsVisible(row)) return false;
     if (tab === 'suspend-tag' && isPlanStartBeforeToday(getDockSuspendDcRequestPlanstartValue(row))) return false;
-    if (tab === 'pending' && isBloomscapesDriveTour()) return effectiveSalesRepOwnsRequest(row);
+    if (tab === 'pending' && globalThis.GncUserRosterAccess?.currentPendingRequestRepVisible?.(row,currentUser)===false) return false;
+    if (tab === 'pending' && isBloomscapesDriveTour() && !globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(currentUser)) return effectiveSalesRepOwnsRequest(row);
     return queueOwnerMatchesSelection(row,tab,getQueueScopeFilter(tab),queueAccessScope(tab).exact);
 }
 
@@ -121,7 +121,6 @@ function renderQueueOwnerFilterPanel(tab, items) {
     const id = tab === 'pending' ? 'request-eval-user-filter' : 'request-suspend-tag-assigned-filter';
     syncRequestChromeMarkup(panel, buildSuspendEvalUserFilter(items, id), requestCategoryToolbarMarkupByNode);
 }
-
 function queueOwnerMatchesSelection(row,tab,selected,exact = false) {
     if (selected==='ALL') return true;
     if (!selected) return false;
@@ -135,16 +134,17 @@ function createQueueOwnerVisibilityPredicate(tab='') {
     if (tab) {
         const selection=getQueueScopeFilter(tab);
         const {exact} = queueAccessScope(tab);
-        return row=>bloomscapesFarmRowIsVisible(row) && queueOwnerMatchesSelection(row,tab,selection,exact);
+        return row=>bloomscapesFarmRowIsVisible(row) && queueOwnerMatchesSelection(row,tab,selection,exact)
+            && (tab!=='pending' || globalThis.GncUserRosterAccess?.currentPendingRequestRepVisible?.(row,currentUser)!==false);
     }
     const pending=getQueueScopeFilter('pending'), suspend=getQueueScopeFilter('suspend-tag');
     const {exact} = queueAccessScope('pending');
     return row=>{
         if (!bloomscapesFarmRowIsVisible(row)) return false;
-        return isDockSuspendDcRequestMirrorRow(row) ? queueOwnerMatchesSelection(row,'suspend-tag',suspend,exact) : queueOwnerMatchesSelection(row,'pending',pending,exact);
+        return isDockSuspendDcRequestMirrorRow(row) ? queueOwnerMatchesSelection(row,'suspend-tag',suspend,exact)
+            : globalThis.GncUserRosterAccess?.currentPendingRequestRepVisible?.(row,currentUser)!==false && queueOwnerMatchesSelection(row,'pending',pending,exact);
     };
 }
-
 /** @param {*} value @returns {string} */
 function normalizeSuspendQueueOwner(value) {
     const owner = normalizeEvalAssignableUser(value);

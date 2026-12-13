@@ -38,7 +38,13 @@ function goBackUniversal() {
     if (typeof backBloomscapesDockCreditVault==='function' && backBloomscapesDockCreditVault()) return false;
     if (typeof backBloomscapesDepartmentWorkspace==='function' && backBloomscapesDepartmentWorkspace(currentView)) return false;
     if (currentView==='managers') {
-        if (backFromManagerHubTable() || backFromHomeProductionSchedule()) return false;
+        const rosterBack=getVisibleSecondaryBack();
+        if (rosterBack?.matches('[data-roster-back]')) {
+            rosterBack.click();
+            return false;
+        }
+        if (typeof backFromManagerHubTable==='function' && backFromManagerHubTable()) return false;
+        if (typeof backFromHomeProductionSchedule==='function' && backFromHomeProductionSchedule()) return false;
         return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
     }
     const parent=Array.isArray(viewHistoryStack)?viewHistoryStack.at(-1):null;

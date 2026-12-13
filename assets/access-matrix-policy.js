@@ -74,6 +74,17 @@ function applyExplicitAgMetricAccessFlags(result, saved, name) {
     for (const flag of explicitAgMetricAccessFlags) {
         result[flag] = matched && saved[flag] === 'Y' ? 'Y' : 'N';
     }
+    const policy=matched && globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(name);
+    if (policy) applyRosterRequestFlags(result,policy);
+}
+
+function applyRosterRequestFlags(matrix,policy) {
+    if (Object.hasOwn(policy,'view_all')) matrix.view_all_requests=policy.view_all===true?'Y':'N';
+    if (policy.reps) {
+        const flags=Object.fromEntries(Object.entries(policy.reps).map(([rep,enabled])=>[rep,enabled?'Y':'N']));
+        matrix.sales_rep_access=flags;
+        matrix.allowed_request_reps={...flags};
+    }
 }
 
 /** @param {string} username Staged username. @param {string} flag Permission field.
