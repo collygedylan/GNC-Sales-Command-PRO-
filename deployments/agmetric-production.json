@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "cc3178ee2e82ef0b6a3fa090087d24d9e1ed1118",
-  "rollbackMainCommit": "cf6c8599b381398c5e8383806a3ceb91218b1a25",
-  "liveBaseCommit": "88ad0543506c574d7602f504ece19e9e811f102b",
-  "version": "3.1.152",
-  "pagesTree": "5bf5e652dc08188401f21baabf15937678084b4f",
-  "sealSha256": "5e492be86d65f6a9660119a1b0056992cb7a843f41617a7c4d310823e22dba96",
-  "release": "AgMetric v3.1.152",
+  "engineSourceCommit": "772a0aba835209e6ae04fc1f63f4070520b4d1b2",
+  "rollbackMainCommit": "690f8a395ceb6e60d7727fb6ab92f1135a6c1fa7",
+  "liveBaseCommit": "ee63dd6bf95788c9bbc20e81b1d72d4e13b6660a",
+  "version": "3.1.153",
+  "pagesTree": "a34c99586274953d86565af8de5cbf3f7c46fe35",
+  "sealSha256": "0ece254ee2ca2930938ba528406acc66f7fa79f7e096cb297352df39964de960",
+  "release": "AgMetric v3.1.153",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -69,7 +69,6 @@
     "version": "20261210190618",
     "invariant": 1073
   },
-  "qualificationCommit": "cc3178ee2e82ef0b6a3fa090087d24d9e1ed1118",
   "mondayCutover": {
     "name": "agmetric_v31141_tagging_block_walks_cutover",
     "version": "20261211014713",
@@ -176,6 +175,63 @@
       "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand_scalar_reuse",
       "source": "supabase/migrations/agmetric/20261212173500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
       "sha256": "bee5d33b51c37a815a262b5bb0f70405f1b8cf394e3c8dc752dd028ed01b7531"
+    }
+  ],
+  "v31153AdditiveMigrations": [
+    {
+      "version": "20261213005514",
+      "name": "consolidation_prod_schedule_cpb_and_block_beds",
+      "sha256": "d40b90a0b5fc5ae409b1644dd2868307f3a4dd53c40616b0d9dcac3f3df9cf13"
+    },
+    {
+      "version": "20261213012422",
+      "name": "field_tagging_inventory_status_and_rpc",
+      "sha256": "f1ebd3c5360e16994f79579a00d173268d8e509e16ac0d943f985530fbe72782"
+    },
+    {
+      "version": "20261213015232",
+      "name": "consolidation_views_sub250ms_indexes_and_plan",
+      "sha256": "4901e3b97892c9b17b87ab84de26ac9d804f54de52ef8c906004f35fc5dc3fd9"
+    },
+    {
+      "version": "20261213063120",
+      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover",
+      "sha256": "44c2432281ceb1b49def262951004b1a7df3b7a8ee946728551088b139a19d6b"
+    },
+    {
+      "version": "20261213063443",
+      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_plan_input",
+      "sha256": "def9f5b0b85732012864b3f8b263c8578c4698d8c79ce38ac393405c76e5c570"
+    },
+    {
+      "version": "20261213063649",
+      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_single_scan",
+      "sha256": "97b916a9bf8866b203dac4c8337fb794ad577b52d55172d85fa6776a89387933"
+    },
+    {
+      "version": "20261213063753",
+      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_snapshot_projection",
+      "sha256": "3be8197a0c2dc77cc7bdf5d85e62be6e73b5a7793c84a035a975c7220dc7a33d"
+    },
+    {
+      "version": "20261213072518",
+      "name": "consolidation_pregrouped_fast_snapshot",
+      "sha256": "ee3f23ed99f90124e51cf3aaba986c1aa4e1715ed3738e98faa3954505e277dd"
+    },
+    {
+      "version": "20261213072826",
+      "name": "consolidation_pregrouped_fast_snapshot",
+      "sha256": "8ed9340372902e5cabfc4ca312207892ade456d72b4e327a446ec49bd2471011"
+    },
+    {
+      "version": "20261213074759",
+      "name": "consolidation_pregrouped_fast_snapshot",
+      "sha256": "9561f276e5a754372edc5778fd6176d99e15f8146d0d36a8ad390151737c7952"
+    },
+    {
+      "version": "20261213074840",
+      "name": "consolidation_pregrouped_fast_snapshot",
+      "sha256": "267aa177811a8e6cabc39889a936aa235a506bc705962cc58d74247d390538f5"
     }
   ]
 }
