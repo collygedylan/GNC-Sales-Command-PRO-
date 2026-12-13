@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "772a0aba835209e6ae04fc1f63f4070520b4d1b2",
-  "rollbackMainCommit": "690f8a395ceb6e60d7727fb6ab92f1135a6c1fa7",
-  "liveBaseCommit": "ee63dd6bf95788c9bbc20e81b1d72d4e13b6660a",
-  "version": "3.1.153",
-  "pagesTree": "a34c99586274953d86565af8de5cbf3f7c46fe35",
-  "sealSha256": "0ece254ee2ca2930938ba528406acc66f7fa79f7e096cb297352df39964de960",
-  "release": "AgMetric v3.1.153",
+  "engineSourceCommit": "652a8e48a06767431718960062a5ad8527be0da4",
+  "rollbackMainCommit": "c617b7a49843a3835b5b12cc0d0cdae8d8360368",
+  "liveBaseCommit": "c7bd4741edbbce57a6fbcae0d9c2bc8350e58e78",
+  "version": "3.1.154",
+  "pagesTree": "82f4fdd5eb5b78cf274c1b8d5f8935ac45b311a3",
+  "sealSha256": "8933db369ee1bd67ab729399568a36722c40bce975762d1653be4f169d07192b",
+  "release": "AgMetric v3.1.154",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -232,6 +232,14 @@
       "version": "20261213074840",
       "name": "consolidation_pregrouped_fast_snapshot",
       "sha256": "267aa177811a8e6cabc39889a936aa235a506bc705962cc58d74247d390538f5"
+    }
+  ],
+  "v31154AdditiveMigrations": [
+    {
+      "version": "20261213081153",
+      "name": "weather_stations_20_tx_40_nc",
+      "source": "supabase/migrations/agmetric/20261213081153_weather_stations_20_tx_40_nc.sql",
+      "sha256": "4d5dd680613bdb8b8ee15d383d7caba7d52ae5b50fe4dd645df433d49d771654"
     }
   ]
 }
