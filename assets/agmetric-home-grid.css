@@ -126,3 +126,67 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
 
 .block-walk-dialog button[data-bw-close][data-secondary-back] { display: inline-flex !important; }
 .block-walk-dialog #global-header-inline-back { position: static; flex: none; }
+
+html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+#home-dashboard-modules #home-dashboard-grid[data-department-layout] {
+  --agmetric-home-columns: 4 !important;
+}
+
+@media (max-width: 767px), (orientation: portrait) {
+  html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashboard-mode #app-wrapper #view-home
+  #home-dashboard-modules #home-dashboard-grid[data-department-layout] {
+    --agmetric-home-columns: 2 !important;
+  }
+}
+
+:root, [data-theme="light"], .theme-light {
+  --department-surface: #f2faf4;
+  --department-outline: #618e75;
+  --department-text: #173e2b;
+  --department-focus: #176b48;
+}
+[data-theme="dark"], .theme-dark {
+  --department-surface: #163b2b;
+  --department-outline: #8fbb9f;
+  --department-text: #eaf9ef;
+  --department-focus: #b6f4cf;
+}
+:is(.department-hub-view, .department-manager-links, .department-manager-more) {
+  box-sizing: border-box;
+  width: min(100%, 64rem);
+  margin-inline: auto;
+  padding: clamp(.5rem, 2vw, 1rem);
+  color: var(--department-text);
+}
+.department-hub-view h1, .department-manager-links h2 {
+  margin: 0 0 .65rem;
+  font-size: clamp(1.05rem, 3vw, 1.35rem);
+  font-weight: 750;
+}
+.department-hub-links, .department-executive-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .55rem;
+}
+.department-hub-links button, .department-executive-strip > div {
+  min-height: 44px;
+  padding: .65rem;
+  border: 1px solid var(--department-outline);
+  border-radius: .7rem;
+  background: var(--department-surface);
+  color: var(--department-text);
+  font-weight: 700;
+  text-align: start;
+}
+.department-hub-links button:focus-visible {
+  outline: 2px solid var(--department-focus);
+  outline-offset: 2px;
+}
+.department-executive-strip { margin: .5rem 0 .75rem; }
+.department-executive-strip dt { font-size: .75rem; }
+.department-executive-strip dd { margin: 0; }
+.department-manager-more summary {
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 700;
+}

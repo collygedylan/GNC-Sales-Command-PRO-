@@ -496,7 +496,7 @@ function phShippingGrant() {
  * @returns {boolean} Whether Shipping is available for the current operator and farm.
  */
 function canOpenPhShipping() {
-    return canOpenPhNativeShipping() || canOpenAgMetricTraffic('setup');
+    return canOpenPhNativeShipping() || canOpenAgMetricTraffic('setup') || canOpenAgMetricShippingBoard();
 }
 function canOpenPhNativeShipping() {
     if (typeof nativeAuthSessionActive === 'undefined' || !nativeAuthSessionActive || !nativeAuthProfile
@@ -633,6 +633,7 @@ function changePhShippingTab(root,state,tab) {
     state.tab = tab;
     state.selected = '';
     const panel = root.querySelector('[data-shipping-panel]');
+    cancelAgMetricDockSetupOnExit();
     panel.replaceChildren();
     root.querySelector('[data-shipping-board]').hidden = tab !== 'loads';
     if (tab === 'daily') mountAgMetricShippingPanel(panel,agMetricShippingPanelAccess(nativeAuthProfile,phShippingGrant()),
@@ -641,6 +642,7 @@ function changePhShippingTab(root,state,tab) {
         state.setupTotal = count;
         redrawPhShippingView();
     });
+    if (isAgMetricShippingBoardTab(tab)) mountAgMetricShippingBoard(panel,tab);
     if (tab === 'teams') mountPhBuildWorkOrderPulling(panel);
     if (tab === 'signs') {
         panel.innerHTML = '<div data-ph-status></div>';
@@ -655,7 +657,8 @@ function handlePhShippingClick(root,state,event) {
     if (!button || button.disabled) return;
     const action = button.dataset.shippingAction || button.dataset.pullAction;
     const key = button.dataset.pullKey;
-    if (action==='daily' || action==='dock-setup' || action==='loads' && ['daily','dock-setup'].includes(state.tab)) {
+    const boardTab=isAgMetricShippingBoardTab(action) && canOpenAgMetricShippingBoard();
+    if (boardTab || action==='daily' || action==='dock-setup' || action==='loads' && (['daily','dock-setup'].includes(state.tab) || isAgMetricShippingBoardTab(state.tab))) {
         changePhShippingTab(root,state,action);
         return redrawPhShippingView();
     }

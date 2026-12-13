@@ -241,6 +241,180 @@ function summarizeWeeklyTrips(lines) {
     });
 }
 
+function quoteMoney(value) {
+    if (value==null || String(value).trim()==='') return null;
+    const number=Number(value);
+    return Number.isFinite(number) && number>0 ? Math.round(number*100)/100 : null;
+}
+
+function quoteSupply(input) {
+    const available=Number(input.leftToSell);
+    const stock=Number(input.onHand);
+    const reserved=Number(input.reserves);
+    const known=input.leftToSell!=null && Number.isFinite(available);
+    const pressure=stock>0 && reserved>=stock*.65;
+    const tight=known && available<=Math.max(5,stock*.12) || pressure || input.demand==='HIGH';
+    const surplus=known && available>=Math.max(25,stock*.35)
+        && Boolean(input.aging || input.carryover || input.holdRisk || input.surplus);
+    return {known,tight,surplus:surplus && !tight};
+}
+
+/** @param {object} input Signed inventory and demand context. @returns {string} Conservative discount headroom label. */
+function smartSalesDiscountHeadroom(input) {
+    const supply=quoteSupply(input);
+    if (supply.tight) return 'Hold Price — Tight Supply';
+    if (supply.surplus) return 'Room for Deeper Discount';
+    return supply.known ? 'Review Discount Headroom' : 'Supply Pending';
+}
+
+function proposedQuote(input,list) {
+    const direct=quoteMoney(input.proposedPrice);
+    if (direct!==null) return direct;
+    const value=input.proposedDiscount;
+    if (value==null || String(value).trim()==='' || !list) return null;
+    const discount=Number(value);
+    return Number.isFinite(discount) && discount>=0 && discount<100 ? quoteMoney(list*(1-discount/100)) : null;
+}
+
+function marketQuoteFloor(input,list,low) {
+    const explicit=quoteMoney(input.minimumPrice);
+    const authorized=input.maxDiscount;
+    const cap=authorized==null ? null : Number(authorized);
+    const bounded=cap!==null && cap>=0 && cap<100 && list ? quoteMoney(list*(1-cap/100)) : null;
+    return Math.max(explicit || 0,low || 0,bounded || 0) || null;
+}
+
+function quoteVerdict(proposed,median,list,floor,supply) {
+    if (floor && proposed<floor) {
+        return ['NO','Below the confirmed price floor.',supply.tight ? Math.max(floor,median||0,list||0) : Math.max(floor,median||0)];
+    }
+    if (supply.tight && proposed<Math.max(median||0,list||0,floor||0)) {
+        return ['NO','Tight supply or high reserve pressure calls for a higher price.',Math.max(median||0,list||0,floor||0)];
+    }
+    if (median && proposed>=median) return ['YES','At or above the customer median.',null];
+    if (supply.surplus && floor && median) return ['YES','Surplus stock supports this price above the confirmed floor.',null];
+    return ['MAYBE',median ? 'Below the customer median. Request manager review.' : 'Realized pricing is incomplete. Request manager review.',null];
+}
+
+/** @param {object} input Realized price evidence, proposal and verified inventory. @returns {object|null} Result for a valid proposal. */
+function evaluateSmartSalesQuote(input) {
+    const list=quoteMoney(input.listPrice),median=quoteMoney(input.customerMedian),low=quoteMoney(input.customerLow);
+    const proposed=proposedQuote(input,list);
+    if (!proposed) return null;
+    const supply=quoteSupply(input),floor=marketQuoteFloor(input,list,low);
+    const [verdict,reason,counterPrice]=quoteVerdict(proposed,median,list,floor,supply);
+    const toCents=value=>Math.round(value*100)/100;
+    return {verdict,reason,counterPrice,proposedPrice:proposed,floor,
+        gapToMedian:median ? toCents(median-proposed) : null,
+        discountHeadroomPct:list && floor ? Math.max(0,toCents(100*(proposed-floor)/list)) : null};
+}
+
+/** @param {object[]} rows Confirmed priced period aggregates. @param {string} mode Month or week. @returns {object[]} Descending display periods. */
+function formatSmartSalesPricingPeriods(rows,mode) {
+    const valid=mode==='week' ? /^\d{4}-W\d{2}$/ : /^\d{4}-\d{2}$/;
+    return rows.filter(row=>row.granularity===mode && valid.test(row.period)).slice().sort((a,b)=>b.period.localeCompare(a.period))
+        .map(row=>({...row,source:row.source_kind==='live-soc' ? 'Live SOC History' : 'SOC Archive'}));
+}
+
+const smartSalesExecutiveRoles=new Set(['manager','admin','super-admin']);
+const salesAnalyticsKinds=new Set(['roster','reps','items','periods','geo','overview']);
+const salesDemandLevels=new Set(['HIGH','MODERATE','SOFT']);
+const salesGeoFields=['itemcode','commonname','contsize','sales_rep','state_code'];
+
+/** @param {string} role Signed role. @param {string} actor Username. @param {string} choice Optional manager filter. @returns {string} Effective rep selection. */
+function smartSalesCallRepFilter(role,actor,choice='') {
+    return smartSalesExecutiveRoles.has(role) ? String(choice).trim() : String(actor).trim();
+}
+
+function saleText(value) {
+    return String(value??'').trim();
+}
+
+/** @param {object[]} rows Signed demand rows. @param {object} filters Known item, rep and region values. @returns {object[]} Exact local matches. */
+function filterSmartSalesGeographicalDemand(rows,filters) {
+    return rows.filter(row=>salesGeoFields.every(key=>{
+        const value=saleText(filters[key]).toLowerCase();
+        const actual=saleText(row[key]).toLowerCase();
+        return !value || (key==='commonname' ? actual.includes(value) : actual===value);
+    }));
+}
+
+/** @param {object} row Confirmed regional demand rollup. @returns {string} Demand signal for the displayed region. */
+function smartSalesRegionalSignal(row) {
+    if (Number(row.high_demand_reports)>0 || Number(row.growth_units)>0) return 'Hot';
+    if (Number(row.growth_units)<0) return 'Soft';
+    return Number(row.soc_units)>0 || Number(row.forecast_units)>0 ? 'Steady' : 'Soft';
+}
+
+/** @param {object} form Entered report values. @returns {object} Sanitized command fields. */
+function normalizeSmartSalesCallReport(form) {
+    const clean=Object.fromEntries(['customer_name','consignee_name','state_code','territory','call_date','target_period','requested_itemcode',
+        'requested_commonname','requested_contsize','market_demand_level','competitor_price_note','summary_notes'].map(key=>[key,saleText(form[key])]));
+    clean.forecast_dollars=Number(form.forecast_dollars||0);
+    clean.forecast_units=Number(form.forecast_units||0);
+    clean.state_code=clean.state_code.toUpperCase();
+    clean.target_period=clean.target_period.toUpperCase();
+    clean.market_demand_level=clean.market_demand_level.toUpperCase();
+    if (!clean.customer_name || !/^20\d{2}-(?:0[1-9]|1[0-2]|W(?:0[1-9]|[1-4]\d|5[0-3]))$/.test(clean.target_period)
+        || !salesDemandLevels.has(clean.market_demand_level)) throw Error('Choose a customer, target period and demand level.');
+    if (!Number.isFinite(clean.forecast_dollars) || clean.forecast_dollars<0
+        || !Number.isSafeInteger(clean.forecast_units) || clean.forecast_units<0) throw Error('Enter nonnegative forecast dollars and whole units.');
+    if (clean.state_code && !/^[A-Z]{2}$/.test(clean.state_code)) throw Error('Choose a two-letter state.');
+    if (!clean.call_date) delete clean.call_date;
+    return clean;
+}
+
+async function runSalesIntelligenceRpc(context,name,input,write=false) {
+    const deadline=AbortSignal.timeout(12000);
+    const signal=!write && context.readSignal ? AbortSignal.any([context.readSignal,deadline]) : deadline;
+    const inScope=()=>context.owner===getSupabaseReadIdentityScope() && context.farm===getBloomscapesFarm();
+    if (!inScope() || !context.current()) throw new DOMException('Smart Sales scope changed','AbortError');
+    signal.throwIfAborted();
+    const {client,owner}=await requireBloomscapesSession();
+    if (!inScope() || !context.current()) throw new DOMException('Smart Sales scope changed','AbortError');
+    const {data,error}=await client.rpc(name,{p_farm:context.farm,...input}).abortSignal(signal);
+    await requireBloomscapesOwner(owner);
+    if (!inScope() || (!write && !context.current())) throw new DOMException('Smart Sales scope changed','AbortError');
+    if (error) throw new Error(error.message || 'Smart Sales data is unavailable.');
+    if (data?.farm_code!==context.farm) throw Error('Smart Sales returned a different farm.');
+    return data;
+}
+
+async function readSalesIntelligence(context,kind,filters,offset) {
+    if (!salesAnalyticsKinds.has(kind)) throw Error('Unknown Smart Sales report.');
+    const data=await runSalesIntelligenceRpc(context,'read_smart_sales_intelligence_v1',{p_kind:kind,p_filters:filters,p_offset:offset});
+    if (data.kind!==kind || !Array.isArray(data.rows)) throw Error('Smart Sales returned a different report.');
+    return data;
+}
+
+async function readSalesCallReports(context,filters,offset) {
+    const data=await runSalesIntelligenceRpc(context,'read_sales_call_reports_v1',{p_filters:filters,p_offset:offset});
+    if (!Array.isArray(data.rows)) throw Error('Smart Sales did not return a call report page.');
+    return data.rows;
+}
+
+async function saveSalesCallReport(context,id,form,archive) {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw Error('Missing call report identity.');
+    const data=await runSalesIntelligenceRpc(context,'upsert_sales_call_report_v1',{
+        p_id:id,p_input:archive ? {} : normalizeSmartSalesCallReport(form),p_archive:archive
+    },true);
+    if (data.ok!==true || data.id!==id || data.report?.id!==id || Boolean(data.report.archived_at)!==archive) {
+        throw Error('The call report receipt did not match this action.');
+    }
+    return data.report;
+}
+
+/** @param {Function} current Tab and account guard. @param {AbortSignal} readSignal Current tab lifetime. @returns {object} Scoped analytics and call report commands. */
+function createSmartSalesIntelligencePort(current,readSignal) {
+    const context={current,readSignal,farm:getBloomscapesFarm(),owner:getSupabaseReadIdentityScope()};
+    return {
+        read:(kind,filters={},offset=0)=>readSalesIntelligence(context,kind,filters,offset),
+        reports:(filters={},offset=0)=>readSalesCallReports(context,filters,offset),
+        save:(id,form)=>saveSalesCallReport(context,id,form,false),
+        archive:id=>saveSalesCallReport(context,id,{},true)
+    };
+}
+
 const salesReads = {
     orders:['v_ph_soc_customer_pricing_history','line_key,farm_code,order_number,customer_id,customer_name,consignee_id,sales_rep_code,sales_rep,itemcode,lotcode,ordered_qty,shipped_qty,unit_price,list_price,realized_price,freight,landed,drop_weight,trip_number,dock_number,drop_number,plan_start,ship_date,hold_reason,is_live','line_key'],
     reserves:['v_ph_reserves_longitudinal_history','line_key,farm_code,order_number,itemcode,lotcode,reserved_qty,open_qty,plan_start,is_live','line_key'],
@@ -418,6 +592,7 @@ function createSmartSalesPort(scope,routeSignal) {
     const save=(table,values,index)=>request((client,signal)=>smartSalesCommand(client,table,values,signal,index),false);
     return {
         read,
+        intelligence:createSmartSalesIntelligencePort(scope,routeSignal),
         restrictions:(items,states)=>request(async(client,signal)=>{
             const result=await client.rpc('smart_sales_order_restrictions_v1',{p_farm:'10-PH',p_items:items,p_states:states,p_at:new Date().toISOString()})
                 .abortSignal(signal);

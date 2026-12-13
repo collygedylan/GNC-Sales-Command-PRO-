@@ -6,7 +6,7 @@ function switchView(viewId, options = {}) {
         return false;
     }
     if (!canAccessView(target)) return openDisplayOnlyNavigation(target, options);
-    if (target === 'grower-inspections' && !getViewElementById(target)?.dataset.growerOpen) return openHomeGrowerInspections();
+    if (target==='grower-inspections' && !getViewElementById(target)?.dataset.growerOpen) return openHomeGrowerInspections(options);
     if (denyFieldWorkConsolidationRoute(viewId,options.studioPhase)) return false;
     if (target==='time-cards' && borrowedHelpPreview()) return false;
     if (typeof closeBloomscapesDockCapacity === 'function') closeBloomscapesDockCapacity();

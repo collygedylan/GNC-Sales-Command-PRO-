@@ -842,3 +842,119 @@ function mountBlockWalksTab(section) {
     section.querySelector('[data-main-browse-filters]').append(button);
     bindFastPressTarget(button,'invoke','switchView',['block-walks'],'Block Walks');
 }
+
+function departmentButton(documentRef,label,route,options={}) {
+    const button=documentRef.createElement('button');
+    button.type='button';
+    if (options.icon) {
+        const icon=documentRef.createElement('i');
+        icon.className='ph '+options.icon;
+        icon.setAttribute('aria-hidden','true');
+        button.append(icon);
+    }
+    const title=documentRef.createElement('span');
+    title.textContent=label;
+    button.append(title);
+    if (options.command) button.onclick=options.command;
+    else bindFastPressTarget(button,'invoke','switchView',[route],'Open '+label);
+    return button;
+}
+
+/** @param {HTMLElement} grid Home tile host. @returns {boolean} Whether departments own this signed grid. */
+function paintAgMetricDepartmentHome(grid) {
+    if (!usesAgMetricDepartmentHubs()) return false;
+    const departments=agMetricDepartmentHubs();
+    const signature=departments.map(({id})=>id).join('|');
+    if (grid.dataset.departmentLayout!==signature || grid.childElementCount!==departments.length
+        || grid.querySelector('.home-module-tile.hidden,.home-module-tile[hidden]')) {
+        grid.replaceChildren(...departments.map(department=>homeDepartmentTile(grid.ownerDocument,department)));
+        grid.dataset.departmentLayout=signature;
+    }
+    grid.dataset.authorizedModuleCount=String(departments.length);
+    grid.dataset.renderedModuleCount=String(departments.length);
+    return true;
+}
+
+function homeDepartmentTile(documentRef,department) {
+    const tile=departmentButton(documentRef,department.label,department.route,{icon:department.icon});
+    tile.className='home-module-tile';
+    tile.id='home-tile-'+department.id;
+    tile.dataset.departmentHub=department.id;
+    return tile;
+}
+
+/** @param {string} view Authorized primary route. @returns {void} Creates its shell before shared navigation mounts it. */
+function mountAgMetricDepartmentHubRoute(view) {
+    if (agMetricDepartmentRouteAccess(view)!==true || getViewElementById(view)) return;
+    const wrapper=document.getElementById('view-wrapper');
+    if (!wrapper) return;
+    const root=wrapper.appendChild(document.createElement('section'));
+    root.id='view-'+view;
+    root.className='hidden department-hub-view';
+}
+
+function openAgMetricDepartmentLink([,view,section]) {
+    if (view==='studio') return openBloomscapesFieldWorkStudio();
+    if (view==='production-schedule') return openBloomscapesAreaManagerView('production-schedule');
+    if (view==='hl-order') return openBloomscapesDepartmentModule('hl-order','bloomscapes-replenishment');
+    switchView(view);
+    if (!section || getCurrentVisibleViewId()!==view) return false;
+    const selectors={traffic:'data-traffic-tab',tagging:'data-tag-mode',shipping:'data-shipping-action'};
+    getViewElementById(view)?.querySelector('['+selectors[view]+'="'+section+'"]')?.click();
+    return false;
+}
+
+/** @param {string} view Primary route. @returns {boolean} Whether the shared launcher handled that route. */
+function renderAgMetricDepartmentHub(view) {
+    if (agMetricDepartmentRouteAccess(view)===null) return false;
+    const root=getViewElementById(view);
+    if (!root) return true;
+    const hub=agMetricDepartmentHubs().find(department=>department.route===view);
+    if (!hub) { root.replaceChildren(); return true; }
+    const signature=hub.links.map(link=>link.join(':')).join('|');
+    if (root.dataset.departmentLinks===signature) return true;
+    root.dataset.departmentLinks=signature;
+    const heading=document.createElement('h1');
+    heading.textContent=hub.label;
+    const nav=document.createElement('nav');
+    nav.className='department-hub-links';
+    nav.setAttribute('aria-label',hub.label+' views');
+    nav.append(...hub.links.map(link=>departmentButton(document,link[0],link[1],{command:()=>openAgMetricDepartmentLink(link)})));
+    root.replaceChildren(heading,nav);
+    return true;
+}
+
+function renderDepartmentManagerRoute(label,view,icon,permission=canShowBloomscapesHomeTile) {
+    if (!permission(view)) return '';
+    return '<button type="button" class="manager-module-card" '+buildFastInvokeAttrs('switchView',[view],label)+'>'+
+        '<span class="manager-module-icon"><i class="ph '+icon+'" aria-hidden="true"></i></span>'+
+        '<span class="manager-module-title">'+esc(label)+'</span></button>';
+}
+
+function managerDepartmentStatus() {
+    const farm=esc(getBloomscapesFarm());
+    const ready=(key,rows)=>isDatasetLoaded(key,'full') ? rows.length.toLocaleString() : 'Awaiting data';
+    const master=canAccessView('drive') ? ready('master',fullInventory) : 'Restricted';
+    const orders=canAccessView('docks') ? ready('soc',socInventory) : 'Restricted';
+    return '<dl class="department-executive-strip"><div><dt>Active farm</dt><dd>'+farm+'</dd></div>'+
+        '<div><dt>Inventory rows</dt><dd>'+master+'</dd></div><div><dt>SOC rows</dt><dd>'+orders+'</dd></div></dl>';
+}
+
+/** @param {object[]} cards Granted Manager module options. @param {Function} renderCard Manager card renderer.
+ * @param {string} search Current normalized filter. @returns {string} Grouped executive and department links. */
+function renderAgMetricExecutiveDepartmentPicker(cards,renderCard,search) {
+    const primary=new Set(['table-management','access-control','user-role-access','eval-reports-2','runtime-watchdog']);
+    const selected=cards.filter(card=>primary.has(card.id)).map(renderCard).join('');
+    const secondary=cards.filter(card=>!primary.has(card.id)).map(renderCard).join('');
+    if (search) return '<div class="manager-module-grid">'+selected+secondary+'</div>';
+    const overview=renderDepartmentManagerRoute('Smart Sales & Move Intelligence','smart-moves','ph-trend-up');
+    const people=[['Time Cards','time-cards','ph-clock'],['Borrowed Help','borrowed-work','ph-users'],
+        ['Messages','messages','ph-chat-circle-text']].map(([label,view,icon])=>renderDepartmentManagerRoute(label,view,icon)).join('');
+    const departments=agMetricDepartmentHubs().filter(hub=>hub.id!=='managers').map(hub=>
+        renderDepartmentManagerRoute(hub.label,hub.route,hub.icon,()=>true)).join('');
+    const more=secondary?'<details class="department-manager-more"><summary>More manager tools</summary>'+
+        '<div class="manager-module-grid">'+secondary+'</div></details>':'';
+    return managerDepartmentStatus()+'<div class="manager-module-grid">'+overview+selected+people+'</div>'+
+        (departments?'<section class="department-manager-links"><h2>Departments</h2><div class="manager-module-grid">'+
+            departments+'</div></section>':'')+more;
+}

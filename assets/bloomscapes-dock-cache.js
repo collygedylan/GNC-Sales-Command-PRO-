@@ -243,9 +243,9 @@ async function runPullerWorkflowCommand(scope,operation,input,commandId) {
 
 /** @param {object} scope Verified account and farm. @param {string} view Pulling or Tagging.
  * @param {object} options Keyset cursor, exact route and request lifetime. @returns {Promise<Array>} Active operational lines. */
-async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,stop=null,signal}={}) {
+async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,stop=null,signal,board=false}={}) {
     await verifyShippingServiceScope(scope);
-    const pulling = view==='pulling';
+    const pulling = view==='pulling' && !board;
     let request = pulling ? scope.client.rpc('prod_shipping_pull_queue_page_v1',{p_farm:scope.farm,p_after:after || null})
         : scope.client.rpc('prod_shipping_work_page_v1',{p_farm:scope.farm,p_view:view,p_after:after,p_dock:dock,p_trip:trip,p_stop:stop});
     if (signal) request = request.abortSignal(signal);
@@ -256,6 +256,22 @@ async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,sto
         throw Error('The server returned an invalid workflow page.');
     }
     return data;
+}
+
+/** @param {object} scope Confirmed shipping scope. @param {string[]} keys Exact line IDs.
+ * @param {AbortSignal} signal Visit cancellation. @returns {Promise<Map>} Consignee states by physical line. */
+async function readShippingBoardStates(scope,keys,signal) {
+    await verifyShippingServiceScope(scope);
+    const states=new Map();
+    for (let index=0;index<keys.length;index+=100) {
+        const batch=keys.slice(index,index+100);
+        const {data,error}=await scope.client.from('prod_gnc_all_soc_master').select('unique_id,consigneestate')
+            .eq('warehouseid',scope.farm).in('unique_id',batch).abortSignal(signal);
+        await verifyShippingServiceScope(scope);
+        if (error) throw error;
+        for (const row of data||[]) states.set(row.unique_id,row.consigneestate);
+    }
+    return states;
 }
 
 const dockUrgencyStages = Object.freeze({

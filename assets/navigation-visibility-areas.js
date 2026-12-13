@@ -1,3 +1,58 @@
+const departments = Object.freeze([
+    {id:'traffic',label:'Traffic',icon:'ph-traffic-sign',links:[
+        ['Dock Status','traffic','docks'],['Checker Copy','traffic','checker']]},
+    {id:'tagging',label:'Tagging',icon:'ph-tag',links:[
+        ['Tag Room','tagging','room'],['Dock Tagging','tagging','dock']]},
+    {id:'inventory',label:'Inventory',icon:'ph-buildings',links:[
+        ['Inventory','inventory'],['Drive Mode','drive'],['Consolidate Inventory','field-work-consolidation'],
+        ['Que','request'],['Block Walks','block-walks']]},
+    {id:'qc',label:'QC',icon:'ph-shield-check',links:[
+        ['QC','disease-pest'],['Docks','docks'],['Block Walks','block-walks']]},
+    {id:'shipping',label:'Shipping',icon:'ph-truck-trailer',links:[
+        ['Dock Set Up','shipping','dock-setup'],['Order Pulling','shipping','order-pulling'],
+        ['Truck Loading','shipping','truck-loading'],['Docks','docks'],['Shipping Queue','shipping','loads']]},
+    {id:'sales',label:'Sales',icon:'ph-handshake',links:[
+        ['AV','av'],['Drive Mode','drive'],['Historical Requests','historical-requests'],
+        ['Sales & Marketing Studio','sales'],['Smart Sales & Move Intelligence','smart-moves']]},
+    {id:'production',label:'Production',icon:'ph-plant',links:[
+        ['Grower Inspections','grower-inspections'],['Production Schedule','production-schedule'],
+        ['PO Management','hl-order'],['Field Work Studio','studio']]},
+    {id:'managers',label:'Managers',icon:'ph-users-three',links:[['Managers','managers']]}
+]);
+
+function primaryDepartmentRoute(department) {
+    return department.id==='managers' ? 'managers' : 'department-'+department.id;
+}
+
+/** @returns {boolean} Whether the signed native AgMetric shell owns the Home grid. */
+function usesAgMetricDepartmentHubs() {
+    return nativeAuthSessionActive && document.documentElement.hasAttribute('data-agmetric-shadow');
+}
+
+/** @returns {string[]} Route IDs owned by the shared department launcher. */
+function agMetricDepartmentRoutes() {
+    return departments.filter(department=>department.id!=='managers').map(primaryDepartmentRoute);
+}
+
+function canUseDepartmentLink([,view,section]) {
+    if (view!=='shipping') return canShowBloomscapesHomeTile(view);
+    if (section==='dock-setup') return canOpenAgMetricTraffic('setup');
+    if (isAgMetricShippingBoardTab(section)) return canOpenAgMetricShippingBoard();
+    return canShowBloomscapesHomeTile('shipping');
+}
+
+/** @param {Function} allowed Canonical link permission predicate. @returns {object[]} Visible hubs and links. */
+function agMetricDepartmentHubs(allowed=canUseDepartmentLink) {
+    return departments.map(department=>({...department,route:primaryDepartmentRoute(department),
+        links:department.links.filter(allowed)})).filter(department=>department.links.length>0);
+}
+
+/** @param {string} view Destination route. @returns {boolean|null} Permission decision for synthetic hub routes. */
+function agMetricDepartmentRouteAccess(view) {
+    if (!agMetricDepartmentRoutes().includes(view)) return null;
+    return usesAgMetricDepartmentHubs() && agMetricDepartmentHubs().some(department=>department.route===view);
+}
+
 const PERSONAL_MODULE_ROUTES = Object.freeze({
     'production':'studio','field-work-studio':'studio','production-workflow':'studio',
     'push-to-talk':'walkie','communication':'walkie',
@@ -16,6 +71,8 @@ function bloomscapesPersonalScope() {
 
 /** @param {string} view @param {object|null} scope @returns {boolean|null} The personal route grant, or null for the general policy. */
 function bloomscapesPersonalRoute(view,scope=bloomscapesPersonalScope()) {
+    const department=view.startsWith('department-') ? agMetricDepartmentRouteAccess(view) : null;
+    if (department!==null) return department;
     if (view==='tagging') return currentAgMetricTaggingGrant().open;
     if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (salesRepOperationalRouteDenied(view)) return false;
@@ -383,6 +440,7 @@ function syncBloomscapesHomeTileVisibility(grid) {
     synchronizeHistoricalArchiveLens();
     grid.dataset.authorizedModuleCount = String(visibleCount);
     grid.dataset.renderedModuleCount = String(visibleCount);
+    if (grid.ownerDocument?.documentElement?.hasAttribute?.('data-agmetric-shadow')) paintAgMetricDepartmentHome(grid);
     const drawerStudio = queryBloomscapesStaticBody('side-drawer','#drawer-field-work-studio-btn');
     if (drawerStudio) drawerStudio.hidden = !canShowBloomscapesHomeTile('studio');
 }

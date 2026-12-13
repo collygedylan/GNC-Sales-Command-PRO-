@@ -1,3 +1,268 @@
+const shippingPullStates = new Set(['PULLED','VERIFIED']);
+
+function recordShippingDrop(groups,row,state) {
+    const {dock_number:dock,trip_number:trip,stop_number:stop,order_line_key:key}=row;
+    if (!dock || !trip || !stop || !key) return;
+    const id=JSON.stringify([dock,trip]);
+    if (!groups.has(id)) groups.set(id,{dock,trip,planStart:row.plan_start,drops:new Map()});
+    const truck=groups.get(id);
+    if (row.plan_start && row.plan_start<truck.planStart) truck.planStart=row.plan_start;
+    if (!truck.drops.has(stop)) truck.drops.set(stop,{stop,total:0,pulled:0,staged:0,
+        planStart:row.plan_start,consignees:new Set(),states:new Set(),remaining:[]});
+    const drop=truck.drops.get(stop);
+    if (row.plan_start && row.plan_start<drop.planStart) drop.planStart=row.plan_start;
+    drop.total+=1;
+    if (row.consigneename) drop.consignees.add(row.consigneename);
+    if (state) drop.states.add(state);
+    const available=!row.is_short && Number(row.allocated_qty)>0;
+    if (available && shippingPullStates.has(row.assignment?.status)) drop.pulled+=1;
+    else drop.remaining.push({key,item:row.commonname||row.itemcode,code:row.itemcode,qty:row.ordered_qty});
+    if (available && row.assignment?.status==='VERIFIED') drop.staged+=1;
+}
+
+function orderShippingStops(left,right) {
+    return String(left.planStart||'9999-12-31').localeCompare(String(right.planStart||'9999-12-31'))
+        || String(left.dock||left.stop).localeCompare(String(right.dock||right.stop),undefined,{numeric:true});
+}
+
+/** @param {object[]} rows Full verified current farm line cohort. @param {Map} states Consignee state by physical line.
+ * @returns {object[]} Exact dock, trip and drop totals. */
+function projectAgMetricShippingDrops(rows,states=new Map()) {
+    const docks=new Map(),seen=new Set();
+    for (const row of rows) {
+        if (seen.has(row.order_line_key)) throw Error('Shipping returned duplicate line identities.');
+        seen.add(row.order_line_key);
+        recordShippingDrop(docks,row,states.get(row.order_line_key));
+    }
+    return [...docks.values()].map(truck=>({...truck,drops:[...truck.drops.values()].sort(orderShippingStops)})).sort(orderShippingStops);
+}
+
+/** @param {object} drop Confirmed drop. @returns {string} Summary of plan, consignee and state. */
+function shippingDropMetadata(drop) {
+    return '<p>Plan Start '+esc(drop.planStart||'Unavailable')+' · '+
+        esc([...drop.consignees].join(', ')||'Consignee unavailable')+' · '+
+        esc([...drop.states].join(', ')||'State unavailable')+'</p>';
+}
+
+/** @param {object} truck Active dock and trip. @param {object} drop Verified drop totals.
+ * @param {boolean} openDock Whether Docks can be opened. @returns {string} In-progress shipping card. */
+function renderAgMetricPullingDrop(truck,drop,openDock) {
+    const percentage=Math.floor(drop.pulled/drop.total*100);
+    const remaining=drop.remaining.slice(0,8).map(row=>'<li>'+esc(row.item||row.code)+' · '+esc(row.qty??'')+'</li>').join('');
+    return '<article class="traffic-card"><h3>Drop '+esc(drop.stop)+'</h3><strong>'+drop.pulled+' / '+drop.total+
+        ' rows pulled · '+percentage+'% Complete</strong>'+shippingDropMetadata(drop)+
+        '<details><summary>'+drop.remaining.length+' remaining items</summary><ul>'+remaining+'</ul>'+
+        (drop.remaining.length>8?'<p>Open the drop for the full list.</p>':'')+'</details>'+
+        (openDock?shippingDockButton(truck,drop):'')+'</article>';
+}
+
+/** @param {object} truck Exact dock and trip. @param {object} drop Selected drop. @returns {string} Docks link button. */
+function shippingDockButton(truck,drop) {
+    return '<button type="button" data-board-dock="'+esc(truck.dock)+'" data-board-stop="'+esc(drop?.stop||'')+'">Open in Docks</button>';
+}
+
+const agMetricShippingBoardMounts=new WeakMap();
+const agMetricShippingBoardPageSize=24;
+const agMetricShippingBoardNames=Object.freeze({'order-pulling':'Order Pulling','truck-loading':'Truck Loading'});
+
+/** @param {string} tab Shipping section key. @returns {boolean} Whether the progress board owns the section. */
+function isAgMetricShippingBoardTab(tab) {
+    return Object.hasOwn(agMetricShippingBoardNames,tab);
+}
+
+/** @returns {boolean} Whether the signed user can read full progress for this farm. */
+function canOpenAgMetricShippingBoard() {
+    return usesScopedProductionSoc() && nativeAuthSessionActive && !borrowedHelpPreview()
+        && nativeAuthProfile?.username===currentUser && agMetricShippingPanelAccess(nativeAuthProfile,phShippingGrant()).manager;
+}
+
+/** @param {string} selected Active section. @returns {string} Authorized Shipping progress tab controls. */
+function renderAgMetricShippingBoardTabs(selected) {
+    if (!canOpenAgMetricShippingBoard()) return '';
+    return Object.entries(agMetricShippingBoardNames).map(([key,name])=>
+        renderCompactToolbarButton('data-shipping-action',key,name,key===selected)).join('');
+}
+
+/** @param {object[]} trucks Verified complete cohort by dock and trip. @param {string} tab Active section.
+ * @returns {object[]} Truck and drop entries eligible for the selected phase. */
+function agMetricShippingBoardRows(trucks,tab) {
+    const loading=tab==='truck-loading';
+    return trucks.map(truck=>({truck,
+        ready:loading && truck.drops.length>0 && truck.drops.every(drop=>drop.total>0 && drop.total===drop.staged),
+        drops:truck.drops.filter(drop=>loading ? drop.total>0 && drop.total===drop.staged : drop.pulled<drop.total)
+    })).filter(entry=>entry.drops.length);
+}
+
+function loadingCheckin(info) {
+    if (!info) return 'Driver and trailer status unavailable';
+    return [String(info.dock_status||'SCHEDULED').replaceAll('_',' '),info.driver_name,info.trailer_number].filter(Boolean).join(' · ');
+}
+
+function loadingTeam(truck,state) {
+    if (state.teamStatus!=='ready') return 'Checker, Inspector and Mistake Guy status '+state.teamStatus;
+    const team=getDockTeamInfo(truck.trip);
+    return ['Checker '+(team.checker||'Unassigned'),'Inspector '+(team.inspector||'Unassigned'),
+        'Mistake Guy '+(team.mistake||'Unassigned')].map(esc).join(' · ');
+}
+
+function renderAgMetricLoadingDrop(truck,drop,openDock) {
+    return '<article class="traffic-card"><h3>Drop '+esc(drop.stop)+'</h3><strong>100% Complete</strong>'+
+        shippingDropMetadata(drop)+(openDock?shippingDockButton(truck,drop):'')+'</article>';
+}
+
+function renderAgMetricShippingBoardTruck(entry,state,budget) {
+    const {truck,drops,ready}=entry;
+    const loading=state.tab==='truck-loading';
+    const heading='<header><h2>Dock '+esc(truck.dock)+' · Trip '+esc(truck.trip)+'</h2>'+
+        '<p>Plan Start '+esc(truck.planStart||'Unavailable')+'</p>'+
+        (ready?'<strong>Truck ready · 100% Complete</strong>':'')+'</header>';
+    const status=loading?'<p>'+esc(loadingCheckin(state.traffic.get(truck.trip)))+'</p><p>'+loadingTeam(truck,state)+'</p>':'';
+    const checker=loading && canOpenAgMetricTraffic() ? '<button type="button" data-board-checker>Checker Copy</button>' : '';
+    const render=loading ? renderAgMetricLoadingDrop : renderAgMetricPullingDrop;
+    const items=drops.slice(0,budget).map(drop=>render(truck,drop,canAccessView('docks'))).join('');
+    return '<section class="traffic-card">'+heading+status+checker+items+'</section>';
+}
+
+function applyAgMetricShippingBoard(state) {
+    let remaining=state.visible;
+    const output=[];
+    for (const entry of state.results) {
+        if (remaining<=0) break;
+        output.push(renderAgMetricShippingBoardTruck(entry,state,remaining));
+        remaining-=entry.drops.length;
+    }
+    state.list.innerHTML=output.join('');
+    state.more.hidden=state.results.reduce((sum,item)=>sum+item.drops.length,0)<=state.visible;
+}
+
+async function readAgMetricShippingCohort(scope,state) {
+    const rows=[];
+    let after='';
+    for (let page=0;page<16;page++) {
+        const items=await readShippingWorkPage(scope,'pulling',{after,dock:state.dock||null,signal:state.controller.signal,board:true});
+        rows.push(...items);
+        if (items.length<100) return rows;
+        const next=items.at(-1).order_line_key;
+        if (!next || next===after) throw Error('Shipping pagination did not advance.');
+        after=next;
+    }
+    throw Error('Choose a dock to verify all of its order rows.');
+}
+
+async function readAgMetricShippingTraffic(state) {
+    if (!canOpenAgMetricTraffic()) return [];
+    const scope=await openTrafficServiceScope(state.farm);
+    if (!scope || !state.current()) return [];
+    return (await readTrafficWorkspace(scope,'docks',{signal:state.controller.signal})).rows;
+}
+
+function paintAgMetricShippingDockFilter(state,rows) {
+    const docks=[...new Set(rows.map(row=>row.dock_number).filter(Boolean))]
+        .sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
+    state.filter.replaceChildren(new Option('All docks',''),...docks.map(dock=>new Option('Dock '+dock,dock)));
+    state.filter.value=state.dock;
+}
+
+async function loadAgMetricShippingBoard(state) {
+    if (state.pending || !state.current()) return;
+    state.pending=true;
+    state.status.textContent='Loading '+agMetricShippingBoardNames[state.tab]+'…';
+    const traffic=readAgMetricShippingTraffic(state).then(rows=>{
+        if (!state.current()) return;
+        state.traffic=new Map(rows.map(row=>[row.trip_number,row]));
+        paintAgMetricShippingDockFilter(state,rows);
+    },error=>{
+        if (state.current() && error?.name!=='AbortError') state.traffic.clear();
+    });
+    try {
+        const scope=await openShippingServiceScope();
+        if (!state.current()) return;
+        const rows=await readAgMetricShippingCohort(scope,state);
+        const states=await readShippingBoardStates(scope,rows.map(row=>row.order_line_key),state.controller.signal);
+        if (!state.current()) return;
+        await traffic;
+        if (!state.current()) return;
+        state.results=agMetricShippingBoardRows(projectAgMetricShippingDrops(rows,states),state.tab);
+        state.status.textContent=state.results.length ? '' : 'No drops meet this stage for the selected farm.';
+        applyAgMetricShippingBoard(state);
+        if (state.tab==='truck-loading' && state.results.length) void refreshAgMetricShippingTeam(state);
+    } catch (error) {
+        if (state.current()) state.status.textContent=error?.message || 'Shipping could not refresh.';
+    } finally {
+        state.pending=false;
+    }
+}
+
+async function refreshAgMetricShippingTeam(state) {
+    if (!canAccessView('docks') || state.teamPending || !state.current()) return;
+    state.teamPending=true;
+    try {
+        await ensureDockTeamStatusLoaded();
+        if (state.current()) state.teamStatus='ready';
+    } catch {
+        if (state.current()) state.teamStatus='unavailable';
+    } finally {
+        state.teamPending=false;
+        if (state.current()) applyAgMetricShippingBoard(state);
+    }
+}
+
+function openAgMetricShippingDock(dock,stop) {
+    if (!canAccessView('docks')) return;
+    switchView('docks');
+    if (getCurrentVisibleViewId()!=='docks') return;
+    selectDock(dock);
+    if (stop) selectDockStop(stop);
+}
+
+function handleAgMetricShippingBoardClick(event,state) {
+    const button=event.target.closest('button');
+    if (!button || !state.current()) return;
+    if (button.matches('[data-board-refresh]')) return void loadAgMetricShippingBoard(state);
+    if (button.matches('[data-board-more]')) {
+        state.visible+=agMetricShippingBoardPageSize;
+        return applyAgMetricShippingBoard(state);
+    }
+    if (button.hasAttribute('data-board-dock')) return openAgMetricShippingDock(button.dataset.boardDock,button.dataset.boardStop);
+    if (button.hasAttribute('data-board-checker')) {
+        switchView('traffic');
+        if (getCurrentVisibleViewId()==='traffic') document.querySelector('#view-traffic [data-traffic-tab="checker"]')?.click();
+    }
+}
+
+/** @param {HTMLElement} host Shipping tab host. @returns {void} Cancels the read and drops the departed projection. */
+function unmountAgMetricShippingBoard(host) {
+    const state=host && agMetricShippingBoardMounts.get(host);
+    if (!state) return;
+    state.controller.abort('view_navigation');
+    state.results=[];
+    state.traffic.clear();
+    agMetricShippingBoardMounts.delete(host);
+    host.onclick=null;
+}
+
+/** @param {HTMLElement} host Shipping tab host. @param {string} tab Board section.
+ * @param {string} dock Optional dock filter. @returns {void} Starts a bounded visit and paints the tab. */
+function mountAgMetricShippingBoard(host,tab,dock='') {
+    unmountAgMetricShippingBoard(host);
+    if (renderTrafficNonShipping(host)) return;
+    if (!canOpenAgMetricShippingBoard()) return;
+    const farm=getBloomscapesFarm(),owner=getSupabaseReadIdentityScope();
+    host.innerHTML='<section class="traffic-panel"><h2>'+agMetricShippingBoardNames[tab]+'</h2><div class="traffic-actions">'+
+        '<label>Dock <select data-board-filter><option value="">All docks</option></select></label>'+
+        '<button type="button" data-board-refresh>Refresh</button></div><p role="status"></p>'+
+        '<div data-board-list></div><button type="button" data-board-more hidden>Load more drops</button></section>';
+    const state={host,tab,dock,farm,owner,controller:new AbortController(),visible:agMetricShippingBoardPageSize,results:[],
+        teamStatus:'unavailable',traffic:new Map(),filter:host.querySelector('[data-board-filter]'),status:host.querySelector('[role="status"]'),
+        list:host.querySelector('[data-board-list]'),more:host.querySelector('[data-board-more]')};
+    state.current=()=>agMetricShippingBoardMounts.get(host)===state && host.isConnected && getCurrentVisibleViewId()==='shipping'
+        && farm===getBloomscapesFarm() && owner===getSupabaseReadIdentityScope() && canOpenAgMetricShippingBoard();
+    agMetricShippingBoardMounts.set(host,state);
+    host.onclick=event=>handleAgMetricShippingBoardClick(event,state);
+    state.filter.onchange=()=>mountAgMetricShippingBoard(host,tab,state.filter.value);
+    void loadAgMetricShippingBoard(state);
+}
+
 const dockSetupMounts = new WeakMap();
 
 function dockSetupContainerPills(containers) {
@@ -112,6 +377,11 @@ function mountAgMetricDockSetup(host,setCount = () => {}) {
 /** @returns {void} Releases the departed Shipping Dock Set Up visit. */
 function cancelAgMetricDockSetupOnExit() {
     const host=document.querySelector('#view-shipping [data-shipping-panel], #view-shipping [data-regional-setup]');
+    unmountAgMetricShippingBoard(host);
+    cancelDockSetupMount(host);
+}
+
+function cancelDockSetupMount(host) {
     const state=host && dockSetupMounts.get(host);
     if (!state) return;
     state.controller.abort('view_navigation');
@@ -122,18 +392,33 @@ function cancelAgMetricDockSetupOnExit() {
     host.replaceChildren();
 }
 
-/** @param {HTMLElement} root Shipping view. @returns {boolean} Whether the farm's setup panel opened. */
-function renderAgMetricRegionalShipping(root) {
-    if (!canOpenAgMetricTraffic('setup')) return false;
-    root.onclick = null;
-    if (!root.querySelector('[data-regional-setup]')) {
-        root.innerHTML = '<section class="traffic-panel"><nav aria-label="Shipping views">'+
-            '<button type="button" aria-pressed="true">Dock Set Up<span data-setup-count></span></button></nav>'+
-            '<div data-regional-setup></div></section>';
-    }
-    mountAgMetricDockSetup(root.querySelector('[data-regional-setup]'),count=>{
-        root.querySelector('[data-setup-count]').textContent = ' ('+count+')';
+function paintRegionalShippingTab(root,tab) {
+    const controls=root.querySelector('nav');
+    const panel=root.querySelector('[data-regional-setup]');
+    const setup=canOpenAgMetricTraffic('setup');
+    controls.innerHTML=(setup?renderCompactToolbarButton('data-shipping-action','dock-setup','Dock Set Up',tab==='dock-setup'):'')
+        +renderAgMetricShippingBoardTabs(tab);
+    unmountAgMetricShippingBoard(panel);
+    cancelDockSetupMount(panel);
+    panel.replaceChildren();
+    if (tab==='dock-setup' && setup) mountAgMetricDockSetup(panel,count=>{
+        controls.querySelector('[data-shipping-action="dock-setup"]').textContent='Dock Set Up ('+count+')';
     });
+    if (isAgMetricShippingBoardTab(tab)) mountAgMetricShippingBoard(panel,tab);
+}
+
+/** @param {HTMLElement} root Shipping view. @returns {boolean} Whether the signed regional Shipping view opened. */
+function renderAgMetricRegionalShipping(root) {
+    const setup=canOpenAgMetricTraffic('setup'),board=canOpenAgMetricShippingBoard();
+    if (!setup && !board) return false;
+    if (getBloomscapesFarm()==='60-HL') return renderTrafficNonShipping(root);
+    if (root.querySelector('[data-regional-setup]')) return true;
+    root.innerHTML='<section class="traffic-panel"><nav aria-label="Shipping views"></nav><div data-regional-setup></div></section>';
+    root.onclick=event=>{
+        const tab=event.target.closest('nav [data-shipping-action]')?.dataset.shippingAction;
+        if (tab) paintRegionalShippingTab(root,tab);
+    };
+    paintRegionalShippingTab(root,setup?'dock-setup':'order-pulling');
     return true;
 }
 
@@ -156,7 +441,7 @@ function paintPhShippingToolbar(root,state,count) {
         const countLabel = Number.isInteger(state.setupTotal) ? ' ('+state.setupTotal+')' : '';
         buttons+=renderCompactToolbarButton('data-shipping-action','dock-setup','Dock Set Up'+countLabel,state.tab==='dock-setup');
     }
-    toolbar.innerHTML = buttons;
+    toolbar.innerHTML = buttons+renderAgMetricShippingBoardTabs(state.tab);
     if (state.teamOnly && state.edit) paintPhQrScanHeader(state);
     root.querySelector('[data-shipping-filters]').hidden = !state.manager || state.tab !== 'loads' || !state.filterOpen;
 }

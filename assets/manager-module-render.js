@@ -229,6 +229,7 @@ function patchManagerRenderedSurface(container, html) {
     } else container.innerHTML = html;
 }
 
+/** @param {HTMLElement} container @param {boolean} canViewRuntimeWatchdog @returns {void} Mounts active Manager controls. */
 function mountManagerPrimarySurfaces(container, canViewRuntimeWatchdog) {
     if ((activeHomeTab==='dashboard' || activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW && !managerTableManagementSelection)
         && currentUser==='dylan_collyge' && getManagersToolAccess().canManageAccessControl) {
@@ -245,6 +246,7 @@ function mountManagerPrimarySurfaces(container, canViewRuntimeWatchdog) {
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) mountManagerTableManagementPanel(container.querySelector('#manager-table-management-root'));
 }
 
+/** @param {HTMLElement} container @returns {void} Mounts the selected approval workspace. */
 function mountManagerPagedApprovals(container) {
     if (!(isManagerApprovalTab(activeHomeTab) && ['ncr-approvals', 'move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(String(activeHomeTab).toLowerCase()))) return;
     const host = container.querySelector('[data-manager-paged-approval="true"]');
@@ -291,6 +293,7 @@ function updateManagerApprovalCount(host, result) {
     if (label) label.textContent = String(count);
 }
 
+/** @param {HTMLElement} container @returns {void} Mounts the authorized auxiliary workspace. */
 function mountManagerAuxiliarySurfaces(container) {
     if (typeof mountManagerContinuousSurfaces==='function') mountManagerContinuousSurfaces(container,activeHomeTab);
     if (activeHomeTab === MANAGER_SEASON_PRIORITY_VIEW && useManagerReportPages('season-priority')) {
@@ -306,6 +309,7 @@ function mountManagerAuxiliarySurfaces(container) {
     if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
 }
 
+/** @param {HTMLElement} container @returns {void} Restores the active module scroll and focus. */
 function restoreManagerRenderedViewport(container) {
     if (activeHomeTab === 'dashboard') {
         requestAnimationFrame(() => {
@@ -352,6 +356,7 @@ function renderManagerEvalReport2Viewport() {
     });
 }
 
+/** @param {string} tab @param {Set} allowedTabs @param {object} accessState @param {string} username @param {boolean} retainedAccess @param {boolean} accessDenied @returns {boolean} Whether same-account access is pending. */
 function shouldRetainManagerModuleDuringAccessRefresh(tab, allowedTabs, accessState, username, retainedAccess, accessDenied) {
     const activeTab = String(tab || '').trim().toLowerCase();
     const userKey = getRequestCapabilityUsernameKey(username);
@@ -362,15 +367,18 @@ function shouldRetainManagerModuleDuringAccessRefresh(tab, allowedTabs, accessSt
         && !!snapshot && !!userKey && userKey === snapshotUser && retainedAccess === true && accessDenied !== true;
 }
 
+/** @returns {boolean} Whether the directory owns this module. */
 function hasDirectManagerUserDirectory() {
     return activeHomeTab===MANAGER_ACCESS_CONTROL_VIEW && !managerTableManagementSelection;
 }
 
+/** @returns {boolean} Whether the table shell owns this module. */
 function usesManagerTableShell() {
     return typeof renderManagerTableManagementWorkspace==='function' && !hasDirectManagerUserDirectory() &&
         (activeHomeTab===MANAGER_TABLE_MANAGEMENT_VIEW || getManagerTableManagementKey(activeHomeTab));
 }
 
+/** @param {object} access @param {Array} approvalTabs @param {Array} toolTabs @returns {string} Authorized Manager module links. */
 function renderManagerModulePicker(access = getManagersToolAccess(), approvalTabs = null, toolTabs = null) {
     const options=getManagerModuleOptions(access,approvalTabs,toolTabs).filter(option=>
         option.id===MANAGER_ACCESS_CONTROL_VIEW || !getManagerTableManagementKey(option.id));
@@ -379,6 +387,9 @@ function renderManagerModulePicker(access = getManagersToolAccess(), approvalTab
         const meta=getManagerModuleMeta(option.id);
         return {...option,...meta,label:option.label || meta.label};
     }).filter(option=>!search || managerTextMatchesSearch([option.label,option.description,option.id]));
+    if (usesAgMetricDepartmentHubs() && (!search || cards.length)) {
+        return renderAgMetricExecutiveDepartmentPicker(cards,renderManagerModuleCard,search);
+    }
     if (!cards.length) {
         return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No manager modules match that search.</div>';
     }

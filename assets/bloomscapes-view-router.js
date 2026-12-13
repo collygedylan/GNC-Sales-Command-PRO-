@@ -76,7 +76,7 @@ function repaintAgMetricDepartedList(view,root) {
 
 /** @param {string} viewId Active route. @param {boolean} forceReset Reset view state. @param {boolean} forceRender Render even when warm. @param {boolean} syncHeader Synchronize the header immediately. @returns {void} Renders the current view. */
 function renderViewContent(viewId, forceReset = false, forceRender = false, syncHeader = false) {
-    if (renderInventoryHubRoute(viewId)) {
+    if (viewId.startsWith('department-') && renderAgMetricDepartmentHub(viewId) || renderInventoryHubRoute(viewId)) {
         Object.assign(ensureViewRenderState(viewId),{initialized:true,dirty:false});
         syncGlobalHeaderChrome({reason:'inventory-hub',force:syncHeader});
         return;
@@ -261,5 +261,5 @@ function observeMobileFilterVisualViewport(schedule) {
 
 /** @returns {string[]} Primary route IDs. */
 function getPrimaryViewIds() {
-    return ['home', 'inventory', 'block-walks', 'tagging', 'traffic', ...TRACKED_VIEW_IDS, 'detail'];
+    return ['home', 'inventory', 'block-walks', 'tagging', 'traffic', ...agMetricDepartmentRoutes(), ...TRACKED_VIEW_IDS, 'detail'];
 }

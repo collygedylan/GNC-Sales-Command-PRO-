@@ -1,3 +1,4 @@
+
 let pendingNavigationDisplay = null;
 
 /** @returns {void} Retires any previous display-only navigation. */
@@ -8,9 +9,10 @@ function clearPendingNavigationDisplay() {
 /**
  * @param {string} viewId Visible view identifier.
  * @param {object} options Configuration for this operation.
- * @returns {boolean} Navigation handler result after displaying cached state.
+ * @returns {boolean|Promise<void>} Navigation result or the signed Grower access probe.
  */
 function openDisplayOnlyNavigation(viewId, options = {}) {
+    if (viewId===HOME_GROWER_VIEW) return openHomeGrowerInspections(options);
     if (options.boot === true && shouldPreserveMountedBootView()) return false;
     const previous = getCurrentVisibleViewId();
     if (options.boot !== true && currentUser) getAppBootViewState().userHasNavigated = true;
@@ -71,6 +73,8 @@ const HOME_GROWER_HASH = '#view-' + HOME_GROWER_VIEW;
 const HOME_GROWER_USERS = new Set([
     'dylan_collyge', 'matt_stubblefield', 'matt_stubblefiled', 'jason_brown', 'libby_armstrong'
 ]);
+const homeGrowerMounts = new WeakMap();
+const homeGrowerOpening = new WeakSet();
 
 function homeGrowerScope() {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow') || !nativeAuthSessionActive
@@ -101,24 +105,28 @@ function getHomeGrowerEntry() {
     return getMountedProductionHost(root)?.shadowRoot?.querySelector('button') || null;
 }
 
-/** @returns {Promise<void>} Opens the authorized Grower workspace. */
-async function openHomeGrowerInspections() {
-    const tile = document.getElementById('home-tile-'+HOME_GROWER_VIEW);
-    const entry = getHomeGrowerEntry();
-    if (!entry || !tile || tile.disabled) return;
-    const root = getViewElementById(HOME_GROWER_VIEW);
-    tile.disabled = true;
+/** @param {object} options Shared navigation options. @returns {Promise<void>} Opens the signed Grower route. */
+async function openHomeGrowerInspections(options = {}) {
+    const origin = getCurrentVisibleViewId(), sequence = navTransitionSeq;
+    const root = ensureHomeGrowerPreview();
+    if (!root || homeGrowerOpening.has(root)) return;
+    const current = () => navTransitionSeq === sequence && getCurrentVisibleViewId() === origin
+        && root.isConnected && root.dataset.growerScope === homeGrowerScope();
+    homeGrowerOpening.add(root);
     try {
+        await homeGrowerMounts.get(root);
+        if (!current() || !canAccessView(HOME_GROWER_VIEW)) return;
+        const entry = getHomeGrowerEntry();
+        if (!entry || entry.disabled) return;
         await entry.onclick();
-        if (getCurrentVisibleViewId() !== 'home' || getHomeGrowerEntry() !== entry) return;
-        if (!root.dataset.growerOpen) return;
-        switchView(HOME_GROWER_VIEW);
+        if (!current() || getHomeGrowerEntry() !== entry || !root.dataset.growerOpen) return;
+        switchView(HOME_GROWER_VIEW, options);
         if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) {
             getMountedProductionHost(root)?.dispatchEvent(new Event('production-enter'));
         }
     } finally {
-        tile.disabled = false;
-        if (tile.isConnected) syncBloomscapesHomeTileVisibility(tile.parentElement);
+        homeGrowerOpening.delete(root);
+        if (!current() && getCurrentVisibleViewId() !== HOME_GROWER_VIEW && root.dataset.growerOpen) root.remove();
     }
 }
 
@@ -145,40 +153,83 @@ function refreshHomeGrowerPreview(grid) {
         if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) switchView('home');
         root.remove();
     }
+    syncHomeGrowerNavigation(grid);
     if (grid) prepareHomeGrowerAccess(grid);
 }
 
 /** @param {HTMLElement} grid Home grid. @returns {void} Mounts the current account’s Grower entry. */
 function prepareHomeGrowerAccess(grid) {
-    if (!document.documentElement.hasAttribute('data-agmetric-shadow') || getCurrentVisibleViewId() !== 'home'
-        || !grid.querySelector('#home-tile-grower-inspections')) return;
+    if (getCurrentVisibleViewId() !== 'home' || !canEnterHomeGrowerRoute()) return;
     window.addEventListener('hashchange', handleHomeGrowerHash);
-    handleHomeGrowerHash();
+    const departed = getViewElementById(HOME_GROWER_VIEW);
+    if (departed?.dataset.growerOpen && !homeGrowerOpening.has(departed)) departed.remove();
+    const root = ensureHomeGrowerPreview(grid);
+    if (root && getHomeGrowerEntry()) handleHomeGrowerHash();
+}
+
+/** @returns {void} Paints the Menu entry from the signed Grower preview. */
+function syncHomeGrowerMenu() {
+    const anchor = queryBloomscapesStaticBody('side-drawer','[data-drawer-business-areas]');
+    if (!anchor) return;
+    let button = anchor.parentElement.querySelector('#drawer-grower-inspections-btn');
+    if (!getHomeGrowerEntry()) { button?.remove(); return; }
+    if (button) return;
+    button = document.createElement('button');
+    button.id = 'drawer-grower-inspections-btn';
+    button.type = 'button';
+    button.className = 'drawer-item';
+    button.textContent = 'Grower Inspections';
+    bindFastPressTarget(button,'invoke','openDrawerView',[HOME_GROWER_VIEW],button.textContent);
+    anchor.before(button);
+}
+
+function syncHomeGrowerNavigation(grid) {
+    if (grid) syncBloomscapesHomeTileVisibility(grid);
+    syncHomeGrowerMenu();
+    if (getCurrentVisibleViewId()==='department-production') renderAgMetricDepartmentHub('department-production');
+}
+
+function ensureHomeGrowerPreview(grid = document.getElementById('home-dashboard-grid')) {
     const scope = homeGrowerScope();
     const existing = getViewElementById(HOME_GROWER_VIEW);
-    if (existing && (existing.dataset.growerScope !== scope || existing.dataset.growerOpen)) existing.remove();
-    if (!scope || existing?.isConnected) return;
+    if (existing?.isConnected && existing.dataset.growerScope === scope) return existing;
+    if (!scope) return null;
+    existing?.remove();
+    const wrapper = document.getElementById('view-wrapper');
+    if (!wrapper) return null;
     const root = document.createElement('section');
     if (!TRACKED_VIEW_IDS.includes(HOME_GROWER_VIEW)) TRACKED_VIEW_IDS.push(HOME_GROWER_VIEW);
     root.id = 'view-' + HOME_GROWER_VIEW;
     root.className = 'hidden';
     root.dataset.growerScope = scope;
-    document.getElementById('view-wrapper').append(root);
+    wrapper.append(root);
+    homeGrowerMounts.set(root,mountHomeGrowerPreview(root,scope,grid));
+    return root;
+}
+
+function mountHomeGrowerPreview(root,scope,grid) {
     const active = () => root.isConnected && homeGrowerScope() === scope;
     const mount = () => mountProductionGrowerHost(root,scope,active).ready;
-    void mount().catch(() => {
+    return mount().catch(() => {
         if (!active()) return;
         getMountedProductionHost(root)?.remove();
         return mount();
     }).then(() => {
         if (!active()) return;
-        syncBloomscapesHomeTileVisibility(grid);
+        syncHomeGrowerNavigation(grid);
         handleHomeGrowerHash();
     }).catch(() => {
         if (!active()) return;
         root.remove();
         globalThis.reportHandledRuntimeIssue?.('home-grower-access', 'HANDLED_OPERATION_FAILURE');
     });
+}
+
+/** @param {string} view Active Studio view. @returns {boolean} Whether Back was handled. */
+function backStudioDepartmentEntry(view) {
+    if (peekPreviousViewHistoryEntry(view)?.viewId==='department-production' && restorePreviousViewFromHistory()) return true;
+    fastBackHome();
+    return true;
 }
 
 /** @param {string} view Active view. @returns {boolean} Whether the Production workspace handled Back. */

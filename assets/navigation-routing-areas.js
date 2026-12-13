@@ -31,6 +31,7 @@ function openBloomscapesAreaView(area, key) {
 function preparePrimaryNavigationTarget(context) {
     const { nextViewId, currentViewId, switchOptions, fromHistory } = context;
     mountInventoryHubRoute(nextViewId);
+    if (nextViewId.startsWith('department-')) mountAgMetricDepartmentHubRoute(nextViewId);
     const plainManagersHubEntry = nextViewId === 'managers' && !fromHistory
         && !switchOptions.managerSubView && !switchOptions.quickAccessRoute;
     if (plainManagersHubEntry) {

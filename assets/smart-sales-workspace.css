@@ -163,3 +163,77 @@
   color: #ffe5df;
   background: #792d23;
 }
+
+:root, [data-theme="light"], .theme-light {
+  --sales-approve: #195536;
+  --sales-review: #704a07;
+  --sales-counter: #952e34;
+}
+
+[data-theme="dark"], .theme-dark {
+  --sales-approve: #98e6b4;
+  --sales-review: #ffe08a;
+  --sales-counter: #ffb6bc;
+}
+
+.sales-executive-overview, [data-move-price-strip] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .4rem;
+  padding: .45rem;
+  color: var(--smart-sales-text);
+}
+
+.sales-executive-overview > div, [data-move-price-strip] > div {
+  min-width: 0;
+  border-inline-start: 2px solid var(--smart-sales-border);
+  padding-inline: .5rem;
+}
+
+.sales-executive-overview :is(dt, dd), [data-move-price-strip] :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sales-executive-overview dt, [data-move-price-strip] dt {font-size: .76rem;}
+.sales-executive-overview dd, [data-move-price-strip] dd {font-weight: 730;}
+[data-pricing-buyers], [data-pricing-periods] ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .4rem;
+  padding: .35rem 0;
+}
+
+[data-pricing-buyers] button, [data-pricing-items] button {text-align: start;}
+[data-pricing-verdict] {display: grid; gap: .25rem;}
+[data-pricing-verdict] [data-quote-verdict] {font-size: 1.05rem;}
+[data-quote-verdict="YES"] {color: var(--sales-approve);}
+[data-quote-verdict="MAYBE"] {color: var(--sales-review);}
+[data-quote-verdict="NO"] {color: var(--sales-counter);}
+
+.sales-geo-table {max-width: 100%; overflow-x: auto;}
+.sales-geo-table table {border-collapse: collapse; min-width: 42rem;}
+.sales-geo-table :is(th, td) {
+  border-bottom: 1px solid var(--smart-sales-border);
+  padding: .4rem;
+  text-align: start;
+}
+
+[data-call-geo-content] dialog {
+  color: var(--smart-sales-text);
+  background: var(--smart-sales-bar);
+  border: 1px solid var(--smart-sales-border);
+  border-radius: .75rem;
+  width: min(calc(100% - 1rem), 42rem);
+  max-height: 83dvh;
+  overflow: auto;
+}
+
+[data-call-geo-content] dialog::backdrop {background: #061610b0;}
+[data-call-geo-content] textarea {
+  border: 1px solid var(--smart-sales-border);
+  background: var(--smart-sales-field);
+  color: var(--smart-sales-text);
+  min-height: 3rem;
+  max-width: 100%;
+}

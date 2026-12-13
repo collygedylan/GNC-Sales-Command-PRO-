@@ -227,9 +227,10 @@ if (typeof window !== 'undefined' && document.documentElement.hasAttribute('data
         describe:describeAgMetricShellRead,
         request(operation,key,signal,run) {
             const owner = getSupabaseReadIdentityScope();
-            const bootAccess = /^(?:prod_)?get_my_app_permissions_v1$/.test(operation.rpcName || '');
-            const id = JSON.stringify([owner,bootAccess?'session':getCurrentVisibleViewId(),key]);
-            return polls.read(id,operation,run,{signal,routeBound:!bootAccess,
+            // Farm snapshot and Home unread badge reads remain owned by the signed session across routes.
+            const sessionRead = /^(?:prod_)?(?:get_my_app_permissions_v1|gnc_read_farm_snapshot_revision|gnc_comm_inbox)$/.test(operation.rpcName || '');
+            const id = JSON.stringify([owner,sessionRead?'session':getCurrentVisibleViewId(),key]);
+            return polls.read(id,operation,run,{signal,routeBound:!sessionRead,
                 allowed:()=>owner===getSupabaseReadIdentityScope() && canSendAgMetricShellRead(operation)}).then(response=>response.clone());
         }
     });

@@ -174,7 +174,7 @@ function backBloomscapesDepartmentWorkspace(view) {
     if (BLOOMSCAPES_DEPARTMENT_DEFAULTS[view] || !bloomscapesDepartmentTabs.has(bloomscapesDepartmentKey(view))) return false;
     const studio=bloomscapesDepartmentTabs.get(bloomscapesDepartmentKey(view))==='bloomscapes-studio';
     bloomscapesDepartmentTabs.delete(bloomscapesDepartmentKey(view));
-    if (studio) {fastBackHome();return true;}
+    if (studio) return backStudioDepartmentEntry(view);
     markViewDirty(view);renderViewContent(view,false,true);updateGlobalBackButton();
     return true;
 }

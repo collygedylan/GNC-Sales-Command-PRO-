@@ -189,27 +189,321 @@ async function readSmartSalesGoals(port,input) {
         await port.saveForecast(input.forecastWeek,Number(input.forecast));
     }
     const [goals,forecasts]=await Promise.all([port.read('goals'),port.read('forecasts')]);
-    return renderSmartSalesGoals(goals,forecasts,port.reportSales,salesWorkspaceDate());
+    return '<p>Rep Call-Report Forecast <strong data-goal-call-forecast>'+formatSmartSalesAmount(input.callForecast,true)+'</strong></p>'+
+        renderSmartSalesGoals(goals,forecasts,port.reportSales,salesWorkspaceDate());
 }
+
+/** @param {object|null} summary Latest signed rollup. @returns {string} Executive Smart Sales metrics. */
+function renderSmartSalesExecutiveOverview(summary) {
+    const metrics=[['Live Pipeline',formatSmartSalesAmount(summary?.pipeline_dollars,true)],
+        ['Rep Call-Report Forecast',formatSmartSalesAmount(summary?.forecast_dollars,true)],
+        ['Avg Realized Discount',summary?.avg_discount_pct==null?'—':formatSmartSalesAmount(summary.avg_discount_pct)+'%'],
+        ['Top Growth States',summary?.growth_states?.join(', ')||'—'],
+        ['Supply-Constrained Items',formatSmartSalesAmount(summary?.constrainedItems)]];
+    return '<dl class="sales-executive-overview" aria-label="Smart Sales overview">'+metrics.map(([label,value])=>
+        '<div><dt>'+label+'</dt><dd>'+escapeHtml(value)+'</dd></div>').join('')+'</dl>';
+}
+
+function refreshSmartSalesOverviewDisplay(state) {
+    const workspace=document.getElementById('smart-sales-data-workspace');
+    const summary=workspace?.querySelector('[data-sales-executive]');
+    if (summary) summary.innerHTML=renderSmartSalesExecutiveOverview(state.overview);
+    const goals=workspace?.querySelector('[data-goal-call-forecast]');
+    if (goals) goals.textContent=formatSmartSalesAmount(state.overview?.forecast_dollars,true);
+}
+
+/** @param {object} state Current summary state. @param {object} ports Scoped read and lifetime checks. @param {boolean} force Whether a confirmed write invalidated the summary. @returns {void} Refreshes the executive strip. */
+function startSmartSalesOverview(state,ports,force=false) {
+    if (!ports.current() || (!force && (state.overviewRead || state.overview?.loaded))) return;
+    if (force) state.overviewRead?.abort('view_navigation');
+    const controller=new AbortController();
+    const port=ports.intelligence(controller.signal);
+    if (!port) return;
+    state.overviewRead=controller;
+    void port.read('overview').then(data=>{
+        if (controller.signal.aborted || !ports.current()) return;
+        state.overview={...state.overview,...data.rows[0],loaded:true};
+        refreshSmartSalesOverviewDisplay(state);
+    },error=>{
+        if (controller.signal.aborted || !ports.current()) return;
+        state.overview={...state.overview,unavailable:error.message};
+        refreshSmartSalesOverviewDisplay(state);
+    }).finally(()=>{if (state.overviewRead===controller) state.overviewRead=null;});
+}
+
+/** @param {object} state Current executive model. @param {object[]} cards Signed Smart Moves. @returns {void} Updates surfaced supply counts. */
+function syncSalesSupplyConstrained(state,cards) {
+    const items=new Set(cards.filter(card=>{
+        const available=card.row?.AVAILABLE ?? card.row?.available;
+        return available!=null && available!=='' && Number.isFinite(Number(available)) && Number(available)<=5;
+    }).map(card=>card.itemCode).filter(Boolean));
+    state.overview={...state.overview,constrainedItems:items.size};
+    refreshSmartSalesOverviewDisplay(state);
+}
+
+/** @param {HTMLElement} host Current panel. @param {Function} routeCurrent Signed route and tab fence. @returns {object} Scoped read and write controls. */
+function createSmartSalesPanel(host,routeCurrent) {
+    let open=true,readController=null;
+    const current=()=>open && host.isConnected && routeCurrent();
+    const status=message=>{if(current()) host.querySelector('[data-sales-panel-status]').textContent=message;};
+    async function read(operation,apply) {
+        readController?.abort('view_navigation');
+        const controller=new AbortController();
+        readController=controller;
+        const owned=()=>current() && readController===controller && !controller.signal.aborted;
+        status('Loading…');
+        try {
+            const result=await operation(createSmartSalesPort(owned,controller.signal));
+            if (!owned()) return;
+            apply(result);
+            status('');
+        } catch (error) {
+            if (owned()) status(error.message || 'Smart Sales could not refresh.');
+        }
+    }
+    function close() {
+        open=false;
+        readController?.abort('view_navigation');
+        host.onclick=null;
+        host.onsubmit=null;
+        host.oninput=null;
+        host.onchange=null;
+        host.replaceChildren();
+    }
+    return {current,read,close,status,command:()=>createSmartSalesPort(current).intelligence};
+}
+
+/** @param {string} tab Workspace section. @returns {boolean} Whether a dedicated panel owns this tab. */
+function salesIntelligenceTab(tab) {
+    return tab==='pricing' || tab==='call-geo';
+}
+
+function mountSelectedSmartSalesPanel(state,ports) {
+    const host=document.querySelector('[data-sales-special-panel]');
+    const tab=state.tab;
+    if (!host || !salesIntelligenceTab(tab)) return;
+    const current=()=>ports.current() && state.tab===tab;
+    state.releaseSpecial=tab==='pricing' ? mountSmartSalesCustomerPricing(host,current)
+        : mountSmartSalesCallAndGeo(host,current,ports.refreshOverview);
+}
+
+/** @param {object} state Current tabs. @param {object} ports Scoped shell callbacks. @param {boolean} explicitMount Active tab changed. @returns {void} Replaces only the retired tab shell. */
+function refreshSmartSalesTab(state,ports,explicitMount=false) {
+    const node=document.getElementById('smart-sales-data-workspace');
+    if (!node || !ports.current()) return;
+    if (!explicitMount && salesIntelligenceTab(state.tab) && node.querySelector('[data-sales-special-panel]')) return;
+    state.releaseSpecial?.();
+    state.releaseSpecial=null;
+    node.outerHTML=ports.render();
+    mountSelectedSmartSalesPanel(state,ports);
+}
+
+/** @param {object} state Active workspace. @param {Function} cancelReport Cancels the current report. @returns {void} Retires the signed tab scope. */
+function releaseSmartSalesWorkspace(state,cancelReport) {
+    cancelReport();
+    state.releaseSpecial?.();
+    state.overviewRead?.abort('view_navigation');
+    Object.assign(state,{releaseSpecial:null,overviewRead:null,overview:null});
+}
+
+/** @param {object} state Active report scope. @param {object} input Selected filters. @returns {string} Cached report identity. */
+function smartSalesReportKey(state,input=state.draft) {
+    const period=state.tab==='trips' ? input.week || salesWorkspaceDate() : '';
+    const item=state.tab==='reserves' ? state.item : '';
+    return JSON.stringify([state.tab,period,item,...['master','soc','reserves'].map(getDatasetLoadSignature)]);
+}
+
+const pricingMoney=value=>formatSmartSalesAmount(value,true);
 
 function shippedCycleList(rows) {
     return rows.length ? '<ul>'+rows.map(row=>`<li>SY ${row.year} · ${formatSmartSalesAmount(row.units)} shipped</li>`).join('')+'</ul>'
         : '<p>No shipped-cycle totals for this item.</p>';
 }
 
-/** @param {object} pricing Invoiced SOC pricing cohort. @param {object[]} shipped Shipped-cycle item totals. @param {Function} quote Escapes text. @returns {string} Pricing, periods and aggregate history. */
-function renderSmartSalesCustomerPricing(pricing,shipped,quote) {
-    const money=value=>formatSmartSalesAmount(value,true),price=pricing?.summary;
-    const range=price?.usualRange ? price.usualRange.map(money).join(' to ') : '—';
-    const recent=(pricing?.recent || []).map(row=>`<li>${quote(row.date)} · ${quote(row.order_number || '')} · ${money(row.netUnitPrice)}</li>`).join('');
-    const periods=(pricing?.periods || []).map(row=>`<li>${quote(row.period)} · ${money(row.median)}</li>`).join('');
-    return `<article class="smart-sales-data-card"><h3>Live SOC Customer/Price History (Accumulating Daily)</h3>
-      <dl><div><dt>Customer Median</dt><dd>${money(price?.median)}</dd></div><div><dt>Average</dt><dd>${money(price?.average)}</dd></div>
-      <div><dt>Usual Range</dt><dd>${range}</dd></div><div><dt>Highest Ever</dt><dd>${money(pricing?.highestEver)}</dd></div>
-      <div><dt>Lowest Ever</dt><dd>${money(pricing?.lowestEver)}</dd></div></dl>
-      <h4>Period medians</h4>${periods ? '<ul>'+periods+'</ul>' : '<p>No realized prices for this selection.</p>'}
-      <h4>Recent orders</h4>${recent ? '<ul>'+recent+'</ul>' : '<p>No invoiced orders for this selection.</p>'}</article>
-      <article class="smart-sales-data-card"><h3>Shipped-Cycle Aggregate (Item Totals)</h3>${shippedCycleList(shipped)}</article>`;
+/** @param {object[]} rows Confirmed pre-capture item totals. @returns {string} Separate shipped-cycle evidence. */
+function renderSmartSalesShippedCycle(rows) {
+    return '<details class="smart-sales-data-card"><summary>Shipped-Cycle Aggregate (Item Totals)</summary>'+shippedCycleList(rows)+'</details>';
+}
+
+/** @param {object} row Exact roster choice. @returns {string} Human-readable customer and consignee. */
+function smartSalesCustomerLabel(row) {
+    return [row.customer_name,row.consignee_name].filter(Boolean).join(' · ');
+}
+
+function pricingBuyerFilters(row) {
+    return {customer_id:row.customer_id,consignee_id:row.consignee_id||'',sales_rep:row.sales_rep};
+}
+
+function priceRosterForm() {
+    return '<form data-pricing-filter><label>Customer or consignee <input name="search" type="search" maxlength="120"></label>'+
+        '<label data-pricing-rep hidden>Sales Rep <select name="sales_rep"><option value="">All Reps</option></select></label>'+
+        '<button type="submit">Search</button></form><div data-pricing-buyers></div>';
+}
+
+function priceBuyerMarkup(rows) {
+    return rows.map((row,index)=>`<button type="button" data-pricing-buyer="${index}">${escapeHtml(smartSalesCustomerLabel(row))}</button>`).join('')
+        || '<p>No customers match this search.</p>';
+}
+
+function priceItemMarkup(row,index) {
+    return `<article class="smart-sales-data-card"><button type="button" data-pricing-item="${index}">${escapeHtml(row.commonname || row.itemcode)}
+        · ${escapeHtml(row.contsize || 'Size unavailable')} · ${escapeHtml(row.itemcode)}</button>
+        <span>List ${pricingMoney(row.list_price)} · Customer Median ${pricingMoney(row.median_price)} · Avg Discount
+        ${formatSmartSalesAmount(row.avg_discount_pct)}%</span><span>Live SOC ${formatSmartSalesAmount(row.live_units)} units ·
+        SOC Archive ${formatSmartSalesAmount(row.archive_units)} units</span></article>`;
+}
+
+function mountPricingRoster(state,append=false) {
+    const form=state.host.querySelector('[data-pricing-filter]');
+    const filters=Object.fromEntries(new form.ownerDocument.defaultView.FormData(form));
+    const offset=append ? state.buyers.length : 0;
+    void state.panel.read(port=>port.intelligence.read('roster',filters,offset),data=>{
+        state.buyers=append ? state.buyers.concat(data.rows) : data.rows;
+        state.host.querySelector('[data-pricing-rep]').hidden=!data.can_view_all_reps;
+        const markup=priceBuyerMarkup(append?data.rows:state.buyers);
+        const list=state.host.querySelector('[data-pricing-buyers]');
+        if (append) {
+            list.querySelector('[data-pricing-more-buyers]')?.remove();
+            list.insertAdjacentHTML('beforeend',priceBuyerMarkup(data.rows).replaceAll(/data-pricing-buyer="(\d+)"/g,(_,index)=>
+                'data-pricing-buyer="'+(offset+Number(index))+'"'));
+        } else list.innerHTML=markup;
+        if (data.rows.length===40) list.insertAdjacentHTML('beforeend','<button type="button" data-pricing-more-buyers>Load more customers</button>');
+    });
+}
+
+function loadPricingReps(state,select) {
+    if (state.repsReady) return;
+    void state.panel.read(port=>port.intelligence.read('reps'),data=>{
+        state.repsReady=true;
+        select.append(...data.rows.map(row=>new Option(row.sales_rep,row.sales_rep)));
+    });
+}
+
+function mountPricingItems(state,append=false) {
+    const search=state.host.querySelector('[data-pricing-item-search]').value.trim();
+    const offset=append?state.items.length:0;
+    const filters={...pricingBuyerFilters(state.buyer),search};
+    void state.panel.read(port=>port.intelligence.read('items',filters,offset),data=>{
+        state.items=append?state.items.concat(data.rows):data.rows;
+        const list=state.host.querySelector('[data-pricing-items]');
+        if (append) list.querySelector('[data-pricing-more-items]')?.remove();
+        else list.replaceChildren();
+        const markup=data.rows.map((row,index)=>priceItemMarkup(row,index+offset)).join('');
+        list.insertAdjacentHTML('beforeend',markup || '<p>No items in this selection.</p>');
+        if (data.rows.length===40) list.insertAdjacentHTML('beforeend','<button type="button" data-pricing-more-items>Load more items</button>');
+    });
+}
+
+function choosePricingBuyer(state,index) {
+    const buyer=state.buyers[index];
+    if (!buyer) return;
+    state.buyer=buyer;
+    state.host.querySelector('[data-pricing-detail]').innerHTML=`<h3>${escapeHtml(smartSalesCustomerLabel(buyer))}</h3>
+      <form data-pricing-item-filter><label>Search items <input data-pricing-item-search type="search" maxlength="120"
+      placeholder="Common name, size or item"></label><button>Search items</button></form><div data-pricing-items></div><div data-pricing-advisor></div>`;
+    mountPricingItems(state);
+}
+
+function quoteAdvisorMarkup(item) {
+    return `<article class="smart-sales-data-card" data-smart-price-advisor><h3>${escapeHtml(item.commonname || item.itemcode)} Price Advisor</h3>
+        <dl><div><dt>Customer Median</dt><dd>${pricingMoney(item.median_price)}</dd></div><div><dt>Historical Low</dt><dd>${pricingMoney(item.low_price)}</dd></div></dl>
+        <form data-pricing-proposal><label><select name="mode" aria-label="Proposal type"><option value="price">Proposed Price $</option>
+          <option value="discount">Proposed Discount %</option></select><input name="amount" aria-label="Proposed value" type="number" min="0" step=".01"></label></form>
+        <output data-pricing-verdict aria-live="polite"></output><div class="sales-price-period-tabs">
+        <button type="button" data-pricing-period="month" aria-pressed="true">By Month</button>
+        <button type="button" data-pricing-period="week" aria-pressed="false">By Week</button></div>
+        <div data-pricing-periods></div><div data-pricing-shipped></div></article>`;
+}
+
+function paintQuoteProposal(state,form) {
+    const item=state.item,coverage=state.coverage;
+    if (!item) return;
+    const input=new FormData(form),amount=input.get('amount');
+    const quote=evaluateSmartSalesQuote({listPrice:item.list_price,customerMedian:item.median_price,customerLow:item.low_price,
+        onHand:coverage?.onHand,leftToSell:coverage?.leftToSell,reserves:coverage?.reserves ?? item.open_reserves,
+        proposedPrice:input.get('mode')==='price'?amount:null,proposedDiscount:input.get('mode')==='discount'?amount:null});
+    const target=state.host.querySelector('[data-pricing-verdict]');
+    if (!quote) { target.replaceChildren(); return; }
+    const labels={YES:'YES — Approve Price',MAYBE:'MAYBE — Manager Review',NO:'NO — Counter Higher'};
+    target.innerHTML=`<strong data-quote-verdict="${quote.verdict}">${labels[quote.verdict]}</strong>
+        <span>${escapeHtml(quote.reason)}${quote.counterPrice ? ' Suggested Counter Price '+pricingMoney(quote.counterPrice)+'.' : ''}
+        ${quote.gapToMedian>0 ? ' Gap to median '+pricingMoney(quote.gapToMedian)+'.' : ''}
+        ${quote.discountHeadroomPct!=null ? ' Headroom '+formatSmartSalesAmount(quote.discountHeadroomPct)+' percentage points.' : ''}</span>`;
+}
+
+function paintPricingPeriods(state,periods,mode) {
+    const rows=formatSmartSalesPricingPeriods(periods,mode).map(row=>`<li><strong>${escapeHtml(row.period)} · ${row.source}</strong>
+      <span>High ${pricingMoney(row.high_price)} · Low ${pricingMoney(row.low_price)} · Median ${pricingMoney(row.median_price)} ·
+      Avg Discount ${formatSmartSalesAmount(row.avg_discount_pct)}% · ${formatSmartSalesAmount(row.units)} units</span></li>`);
+    state.host.querySelector('[data-pricing-periods]').innerHTML=rows.length?'<ul>'+rows.join('')+'</ul>':'<p>No realized prices for this period.</p>';
+}
+
+function loadPricingPeriods(state,mode,withEvidence=false) {
+    const filters={...pricingBuyerFilters(state.buyer),itemcode:state.item.itemcode,granularity:mode};
+    const tabs=state.host.querySelectorAll('[data-pricing-period]');
+    for(const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.pricingPeriod===mode));
+    void state.panel.read(async port=>{
+        const periods=await port.intelligence.read('periods',filters);
+        if (!withEvidence) return {periods};
+        const [coverage,shipped]=await Promise.allSettled([port.coverage(state.item.itemcode),port.shipped(state.item.itemcode)]);
+        return {periods,coverage,shipped};
+    },({periods,coverage,shipped})=>{
+        paintPricingPeriods(state,periods.rows,mode);
+        if (coverage?.status==='fulfilled') state.coverage=coverage.value;
+        if (shipped?.status==='fulfilled') state.host.querySelector('[data-pricing-shipped]').innerHTML=renderSmartSalesShippedCycle(shipped.value);
+        paintQuoteProposal(state,state.host.querySelector('[data-pricing-proposal]'));
+    });
+}
+
+function openPricingItem(state,index) {
+    state.item=state.items[index];
+    if (!state.item) return;
+    state.coverage=null;
+    state.host.querySelector('[data-pricing-advisor]').innerHTML=quoteAdvisorMarkup(state.item);
+    loadPricingPeriods(state,'month',true);
+}
+
+function pricingButton(event,state) {
+    const button=event.target.closest('button[type="button"]');
+    if (!button) return;
+    if (button.dataset.pricingBuyer!==undefined) return choosePricingBuyer(state,Number(button.dataset.pricingBuyer));
+    if (button.dataset.pricingItem!==undefined) return openPricingItem(state,Number(button.dataset.pricingItem));
+    if (button.dataset.pricingPeriod) return loadPricingPeriods(state,button.dataset.pricingPeriod);
+    if (button.hasAttribute('data-pricing-more-buyers')) return mountPricingRoster(state,true);
+    if (button.hasAttribute('data-pricing-more-items')) return mountPricingItems(state,true);
+}
+
+function pricingSubmit(event,state) {
+    const form=event.target;
+    event.preventDefault();
+    if (form.matches('[data-pricing-filter]')) mountPricingRoster(state);
+    if (form.matches('[data-pricing-item-filter]')) mountPricingItems(state);
+}
+
+/** @param {HTMLElement} host Current pricing tab. @param {Function} current Route guard. @returns {Function} Releases the tab. */
+function mountSmartSalesCustomerPricing(host,current) {
+    host.innerHTML=priceRosterForm()+'<div data-pricing-detail></div><p data-sales-panel-status role="status"></p>';
+    const state={host,panel:createSmartSalesPanel(host,current),buyers:[],items:[],coverage:null};
+    host.onclick=event=>pricingButton(event,state);
+    host.onsubmit=event=>pricingSubmit(event,state);
+    host.oninput=event=>{if(event.target.form?.matches('[data-pricing-proposal]')) paintQuoteProposal(state,event.target.form);};
+    const rep=host.querySelector('[name="sales_rep"]');
+    rep.onfocus=()=>loadPricingReps(state,rep);
+    rep.onchange=()=>mountPricingRoster(state);
+    mountPricingRoster(state);
+    return state.panel.close;
+}
+
+/** @param {object} row Item price facts. @param {object} card Canonical Smart Move. @returns {string} Price and supply strip. */
+function renderSmartSalesMovePriceStrip(row,card) {
+    const plant=card.row || {};
+    const available=plant.AVAILABLE ?? plant.available;
+    const headroom=smartSalesDiscountHeadroom({leftToSell:available,onHand:plant.PTRONHAND ?? plant.ptronhand,
+        reserves:row?.open_reserves,aging:card.type==='hold',carryover:card.type==='geo',holdRisk:card.type==='hold-risk'});
+    return `<dl data-move-price-strip><div><dt>List Price</dt><dd>${pricingMoney(row?.list_price ?? plant.LISTPRICE ?? plant.listprice)}</dd></div>
+      <div><dt>Avg / Median Realized</dt><dd>${pricingMoney(row?.average_price)} / ${pricingMoney(row?.median_price)}</dd></div>
+      <div><dt>Historical High / Low</dt><dd>${pricingMoney(row?.high_price)} / ${pricingMoney(row?.low_price)}</dd></div>
+      <div><dt>Discount Headroom</dt><dd>${escapeHtml(headroom)}</dd></div></dl>`;
 }
 
 /** @param {object} row Physical SOC order line. @param {Function} quote Safe attribute encoder. @returns {string} State restriction placeholder. */
@@ -253,6 +547,250 @@ async function readSmartSalesCheckerBatches(port,targets) {
         rows.push(...await port.restrictions(items,states));
     }
     return rows;
+}
+
+const salesPanelReports=['reports','geo'];
+const callReportFields=[
+    ['call_date','Call Date','date'],['target_period','Target Ship Week / Month','text'],
+    ['forecast_dollars','Forecast $','number'],['forecast_units','Forecast Units','number'],
+    ['requested_itemcode','Itemcode','text'],['requested_commonname','Common Name','text'],['requested_contsize','Cont Size','text'],
+    ['territory','Territory','text']
+];
+
+function salesRole() {
+    return nativeAuthProfile?.role || '';
+}
+
+function salesRepFilter(filters) {
+    return {...filters,sales_rep:smartSalesCallRepFilter(salesRole(),nativeAuthProfile?.username||'',filters.sales_rep)};
+}
+
+function canSeeSalesTeam() {
+    return smartSalesCallRepFilter(salesRole(),'self','team')==='team';
+}
+
+function demandLevelOptions(selected='') {
+    return '<option value="">All demand levels</option>'+['HIGH','MODERATE','SOFT'].map(level=>
+        `<option value="${level}"${selected===level?' selected':''}>${level.charAt(0)+level.slice(1).toLowerCase()}</option>`).join('');
+}
+
+function salesRepInput() {
+    return canSeeSalesTeam() ? '<label>Sales Rep <select name="sales_rep"><option value="">All Sales Reps</option></select></label>' : '';
+}
+
+function callReportFilter() {
+    return '<form data-call-filter>'+salesRepInput()+'<label>State <input name="state_code" maxlength="2"></label>'+
+        '<label>Target Period <input name="target_period" maxlength="8"></label><label>Demand <select name="market_demand_level">'+
+        demandLevelOptions()+'</select></label><button>Filter reports</button></form>';
+}
+
+function geoDemandFilter() {
+    return '<form data-geo-filter><label>Common Name <input name="commonname" maxlength="120"></label>'+
+        '<label>Itemcode <input name="itemcode" maxlength="80"></label><label>Cont Size <input name="contsize" maxlength="80"></label>'+
+        salesRepInput()+'<label>State <input name="state_code" maxlength="2"></label><button>Filter demand</button></form>';
+}
+
+function callReportCard(row,index) {
+    const owns=row.sales_rep===nativeAuthProfile?.username;
+    return `<article class="smart-sales-data-card"><h3>${escapeHtml(smartSalesCustomerLabel(row))}</h3>
+      <span>${escapeHtml(row.sales_rep)} · ${escapeHtml(row.target_period)} · ${escapeHtml(row.state_code||'State unavailable')}</span>
+      <span>${formatSmartSalesAmount(row.forecast_dollars,true)} forecast · ${formatSmartSalesAmount(row.forecast_units)} units ·
+      ${escapeHtml(row.market_demand_level)}</span>${owns?`<button type="button" data-call-edit="${index}">Edit report</button>`:''}</article>`;
+}
+
+function readCallAndGeoFilters(state,selector) {
+    const form=state.host.querySelector(selector);
+    const data=Object.fromEntries(new FormData(form));
+    if (data.state_code) data.state_code=data.state_code.trim().toUpperCase();
+    if (data.itemcode) data.itemcode=data.itemcode.trim().toUpperCase();
+    if (data.target_period) data.target_period=data.target_period.trim().toUpperCase();
+    return salesRepFilter(data);
+}
+
+function paintCallReportList(state) {
+    const list=state.host.querySelector('[data-call-output]');
+    list.innerHTML=state.rows.map(callReportCard).join('') || '<p>No call reports match.</p>';
+    if (state.more) list.insertAdjacentHTML('beforeend','<button type="button" data-call-more>Load more reports</button>');
+}
+
+function readCallReportPage(state,append=false) {
+    const filters=readCallAndGeoFilters(state,'[data-call-filter]');
+    void state.panel.read(port=>port.intelligence.reports(filters,append?state.rows.length:0),rows=>{
+        state.rows=append ? state.rows.concat(rows) : rows;
+        state.more=rows.length===40;
+        paintCallReportList(state);
+    });
+}
+
+function callReportEditorFields(row) {
+    return callReportFields.map(([key,label,type])=>{
+        const numeric=key==='forecast_units'?' min="0" step="1"':key==='forecast_dollars'?' min="0" step=".01"':'';
+        const value=row[key] ?? (key==='call_date'?salesWorkspaceDate():'');
+        return `<label>${label} <input name="${key}" type="${type}" maxlength="240" value="${escapeHtml(value)}"${numeric}></label>`;
+    }).join('');
+}
+
+function callReportDialogMarkup(row) {
+    const currentOption=row.customer_name?'<option value="existing">'+escapeHtml(smartSalesCustomerLabel(row))+'</option>':'<option value="">Choose a customer</option>';
+    return '<form data-call-editor><h3>'+ (row.id?'Edit Call Report':'Log Call Report')+'</h3>'+
+        '<p>Sales Rep '+escapeHtml(nativeAuthProfile?.username||'')+'</p><label>Find a customer <input data-call-buyer-search type="search" maxlength="120"></label>'+
+        '<button type="button" data-call-buyer-find>Search Customers</button><label>Customer / Consignee <select name="buyer" required>'+
+        currentOption+'</select></label><label>State <input name="state_code" maxlength="2" value="'+escapeHtml(row.state_code||'')+'" readonly></label>'+
+        callReportEditorFields(row)+'<label>Market Demand <select name="market_demand_level" required>'+
+        demandLevelOptions(row.market_demand_level || 'MODERATE').replace('All demand levels','Choose demand level')+'</select></label>'+
+        '<label>Competitor Price Note <textarea name="competitor_price_note" maxlength="1200">'+escapeHtml(row.competitor_price_note||'')+'</textarea></label>'+
+        '<label>Summary Notes <textarea name="summary_notes" maxlength="3000">'+escapeHtml(row.summary_notes||'')+'</textarea></label>'+
+        '<output role="status"></output><button type="submit">Save Call Report</button><button type="button" data-call-close>Cancel</button>'+
+        (row.id?'<button type="button" data-call-archive>Archive Report</button>':'')+'</form>';
+}
+
+function readCallCustomers(state) {
+    const dialog=state.host.querySelector('dialog'),select=dialog.querySelector('[name="buyer"]');
+    const search=dialog.querySelector('[data-call-buyer-search]').value.trim();
+    void state.panel.read(port=>port.intelligence.read('roster',{search,sales_rep:canSeeSalesTeam()?'':nativeAuthProfile?.username||''}),data=>{
+        if (!dialog.open || !select.isConnected) return;
+        state.buyers=data.rows;
+        select.querySelectorAll('option[data-call-lookup]').forEach(option=>option.remove());
+        for (const [index,row] of data.rows.entries()) {
+            const option=new Option(smartSalesCustomerLabel(row),String(index));
+            option.dataset.callLookup='';
+            select.append(option);
+        }
+    });
+}
+
+function openCallEditor(state,row={}) {
+    state.editing={row,id:row.id || crypto.randomUUID()};
+    const dialog=state.host.querySelector('dialog');
+    dialog.innerHTML=callReportDialogMarkup(row);
+    dialog.showModal();
+    readCallCustomers(state);
+}
+
+function selectedCallBuyer(state,selection) {
+    return selection==='existing' ? state.editing.row : selection==='' ? null : state.buyers[Number(selection)];
+}
+
+async function commitCallEditor(state,archive=false) {
+    const dialog=state.host.querySelector('dialog'),form=dialog.querySelector('form');
+    if (!state.panel.current() || state.saving || !state.editing || !form) return;
+    const input=Object.fromEntries(new FormData(form));
+    const buyer=selectedCallBuyer(state,input.buyer);
+    if (!buyer && !archive) { form.querySelector('output').textContent='Choose a customer.'; return; }
+    const port=state.panel.command(),editing=state.editing;
+    state.saving=true;
+    form.querySelector('output').textContent='Saving…';
+    try {
+        if (archive) await port.archive(editing.id);
+        else await port.save(editing.id,{...input,customer_name:buyer.customer_name,consignee_name:buyer.consignee_name,state_code:buyer.state_code});
+        if (!state.panel.current() || editing!==state.editing) return;
+        dialog.close();
+        state.onChange();
+        readCallReportPage(state);
+    } catch (error) {
+        if (state.panel.current() && editing===state.editing) form.querySelector('output').textContent=error.message;
+    } finally { state.saving=false; }
+}
+
+function geographyCell(row,index) {
+    const label=row.itemcode ? [row.commonname,row.contsize,row.itemcode].filter(Boolean).join(' · ') : row.state_code;
+    const title=row.itemcode ? escapeHtml(label) : `<button type="button" data-geo-state="${index}">${escapeHtml(label)}</button>`;
+    return `<tr><th scope="row">${title}</th><td>${formatSmartSalesAmount(row.active_customers)}</td>
+       <td>${formatSmartSalesAmount(row.soc_units)} · ${formatSmartSalesAmount(row.soc_dollars,true)}</td>
+       <td>${formatSmartSalesAmount(row.reserves_units)}</td><td>${formatSmartSalesAmount(row.forecast_units)}</td>
+       <td>${formatSmartSalesAmount(row.avg_realized_price,true)}</td><td>${formatSmartSalesAmount(row.high_price,true)} /
+       ${formatSmartSalesAmount(row.low_price,true)}</td><td>${formatSmartSalesAmount(row.avg_discount_pct)}%</td>
+       <td>${smartSalesRegionalSignal(row)}</td></tr>`;
+}
+
+function paintGeoDemand(state) {
+    state.host.querySelector('[data-geo-output]').innerHTML=(state.drill?'<button type="button" data-geo-back>Back to States</button><h3>'+escapeHtml(state.drill)+'</h3>':'')+
+        '<div class="sales-geo-table"><table><thead><tr><th>State / Item</th><th>Active Customers</th><th>SOC Units & $</th>'+
+        '<th>Reserves Units</th><th>Call Forecast Units</th><th>Avg Realized</th><th>High / Low</th><th>Avg Discount</th><th>Demand</th></tr></thead><tbody>'+
+        state.rows.map(geographyCell).join('')+'</tbody></table></div>'+
+        (state.drill?'<p>Customers in this state</p><ul>'+state.buyers.map(row=>'<li>'+escapeHtml(smartSalesCustomerLabel(row))+'</li>').join('')+'</ul>':'')+
+        (state.more?'<button type="button" data-geo-more>Load more demand</button>':'');
+}
+
+function readGeoPage(state,append=false) {
+    const filters=readCallAndGeoFilters(state,'[data-geo-filter]');
+    if (state.drill) Object.assign(filters,{state_code:state.drill,drill:true});
+    void state.panel.read(async port=>{
+        const data=await port.intelligence.read('geo',filters,append?state.rows.length:0);
+        const buyers=state.drill && !append ? (await port.intelligence.read('roster',filters)).rows : state.buyers;
+        return {data,buyers};
+    },({data,buyers})=>{
+        state.rows=append ? state.rows.concat(data.rows) : data.rows;
+        state.more=data.rows.length===40;
+        state.buyers=buyers;
+        paintGeoDemand(state);
+    });
+}
+
+function fillCallGeoRepChoices(state,rep) {
+    if (rep.options.length>1) return;
+    const apply=data=>rep.append(...data.rows.map(row=>new Option(row.sales_rep,row.sales_rep)));
+    void state.panel.read(port=>port.intelligence.read('reps'),apply);
+}
+
+function selectCallAndGeoMode(state,mode) {
+    if (!salesPanelReports.includes(mode)) return;
+    state.mode=mode;
+    state.rows=[];
+    state.buyers=[];
+    state.drill='';
+    for (const button of state.host.querySelectorAll('[data-call-geo-mode]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.callGeoMode===mode));
+    }
+    const content=state.host.querySelector('[data-call-geo-content]');
+    const call=mode==='reports';
+    content.innerHTML=call?callReportFilter()+'<button type="button" data-call-new>+ Log Call Report</button><div data-call-output></div><dialog aria-label="Sales Call Report"></dialog>':
+        geoDemandFilter()+'<div data-geo-output></div>';
+    const rep=content.querySelector('[name="sales_rep"]');
+    if (rep) rep.onfocus=()=>fillCallGeoRepChoices(state,rep);
+    if (call) readCallReportPage(state);
+    else readGeoPage(state);
+}
+
+function dispatchCallAndGeoButton(state,button) {
+    if (button.dataset.callGeoMode) return selectCallAndGeoMode(state,button.dataset.callGeoMode);
+    const actions={
+        'call-new':()=>openCallEditor(state),
+        'call-edit':()=>openCallEditor(state,state.rows[Number(button.dataset.callEdit)]),
+        'call-more':()=>readCallReportPage(state,true),
+        'call-close':()=>state.host.querySelector('dialog').close(),
+        'call-buyer-find':()=>readCallCustomers(state),
+        'call-archive':()=>void commitCallEditor(state,true),
+        'geo-state':()=>{state.drill=state.rows[Number(button.dataset.geoState)]?.state_code||'';readGeoPage(state);},
+        'geo-back':()=>{state.drill='';readGeoPage(state);},
+        'geo-more':()=>readGeoPage(state,true)
+    };
+    const name=Object.keys(actions).find(key=>button.hasAttribute('data-'+key));
+    if (name) actions[name]();
+}
+
+/** @param {HTMLElement} host Active call report tab. @param {Function} current Route fence.
+ * @param {Function} onChange Invalidates forecast totals after a durable receipt. @returns {Function} Releases the tab. */
+function mountSmartSalesCallAndGeo(host,current,onChange) {
+    host.innerHTML='<nav aria-label="Sales reports"><button type="button" data-call-geo-mode="reports">Call Reports</button>'+
+        '<button type="button" data-call-geo-mode="geo">Geographical Demand</button></nav>'+
+        '<p role="status" data-sales-panel-status></p><div data-call-geo-content></div>';
+    const state={host,panel:createSmartSalesPanel(host,current),rows:[],buyers:[],onChange};
+    host.onclick=event=>{const button=event.target.closest('button[type="button"]');if(button)dispatchCallAndGeoButton(state,button);};
+    host.onsubmit=event=>{
+        event.preventDefault();
+        if (event.target.matches('[data-call-editor]')) return void commitCallEditor(state);
+        if (state.mode==='geo') {state.drill='';return readGeoPage(state);}
+        return readCallReportPage(state);
+    };
+    host.onchange=event=>{
+        if (event.target.matches('[name="buyer"]')) {
+            const buyer=selectedCallBuyer(state,event.target.value);
+            event.target.form.querySelector('[name="state_code"]').value=buyer?.state_code||'';
+        }
+    };
+    selectCallAndGeoMode(state,'reports');
+    return state.panel.close;
 }
 
 /** @param {object} coverage Exact inventory coverage inputs. @param {object} pacing Signed reserve comparisons. @param {Function} quote Safe markup. @returns {string} Oklahoma coverage and physical locations. */
@@ -310,6 +848,7 @@ function prepareSmartSalesVisit(root,state,ports) {
     afterNavigationPaint('smart-moves',navTransitionSeq,()=>{
         if (visit.controller.signal.aborted) return;
         visit.paintReady=true;
+        visit.ports.overview?.();
         if (salesIntelligenceRequiredDataReady()) renderSmartMovesIntelligence();
     });
     return visit;
@@ -374,8 +913,55 @@ function paintSmartSalesMoveResults(root,results) {
     const shown=Math.min(native.shown || 20,cards.length);
     Object.assign(native,{cards,shown,mode});
     target.parentElement.dataset.salesIntelligenceMode=mode;
-    target.innerHTML=smartSalesMoveBody(results,cards.slice(0,shown))+(shown<cards.length
+    const mounted=cards.slice(0,shown);
+    target.innerHTML=smartSalesMoveBody(results,mounted)+(shown<cards.length
         ? '<button type="button" class="ui-action" onclick="return loadMoreSmartSalesMoves(this)">Load more</button>' : '');
+    native.ports.constrained?.(cards);
+    mountSmartSalesPriceBatch(native,target.querySelector('.sales-intelligence-cards'),mounted,0);
+}
+
+function paintMovePriceBatch(targets,rows) {
+    const prices=new Map(rows.map(row=>[row.itemcode,row]));
+    for (const [host,card] of targets) {
+        if (host.isConnected) host.innerHTML=renderSmartSalesMovePriceStrip(prices.get(card.itemCode),card);
+    }
+}
+
+function readSmartSalesPriceBatch(visit,port,itemcodes) {
+    const key=JSON.stringify(itemcodes.slice().sort());
+    const batches=visit.priceBatches ??=new Map();
+    if (batches.has(key)) return batches.get(key);
+    if (batches.size>=4) batches.delete(batches.keys().next().value);
+    const pending=port.read('items',{itemcodes}).catch(error=>{
+        if (batches.get(key)===pending) batches.delete(key);
+        throw error;
+    });
+    batches.set(key,pending);
+    return pending;
+}
+
+function mountSmartSalesPriceBatch(visit,list,cards,offset) {
+    if (!visit.ports.pricing || !list || !cards.some(card=>card.itemCode)) return;
+    const targets=[];
+    for (const [index,card] of cards.entries()) {
+        const row=list.children[offset+index];
+        if (!row || !card.itemCode) continue;
+        const host=row.appendChild(document.createElement('div'));
+        host.dataset.movePricing='';
+        host.innerHTML=renderSmartSalesMovePriceStrip(null,card);
+        targets.push([host,card]);
+    }
+    visit.priceRead ??=new AbortController();
+    const signal=AbortSignal.any([visit.priceRead.signal,visit.controller.signal]);
+    const port=visit.ports.pricing(signal);
+    if (!port || !targets.length) return;
+    const itemcodes=[...new Set(targets.map(([,card])=>card.itemCode))];
+    void readSmartSalesPriceBatch(visit,port,itemcodes).then(data=>{
+        if (!signal.aborted && visit.ports.current()) paintMovePriceBatch(targets,data.rows);
+    },error=>{
+        if (signal.aborted || !visit.ports.current()) return;
+        for (const [host] of targets) if (host.isConnected) host.title=error.message||'Historical prices unavailable';
+    });
 }
 
 /** @param {HTMLButtonElement} control Visible results button. @returns {boolean} Consumes the in-place action. */
@@ -385,6 +971,7 @@ function loadMoreSmartSalesMoves(control) {
     const next=visit.cards.slice(visit.shown,visit.shown+20);
     const list=control.parentElement.querySelector('.sales-intelligence-cards');
     list.insertAdjacentHTML('beforeend',next.map(card=>renderSalesIntelligenceCard(card,visit.mode)).join(''));
+    mountSmartSalesPriceBatch(visit,list,next,visit.shown);
     visit.shown+=next.length;
     if (visit.shown>=visit.cards.length) control.remove();
     return false;
@@ -399,7 +986,8 @@ function scopeSmartSalesMoveTab(state) {
     pane.hidden=state.tab!=='moves';
     if (pane.hidden) {
         visit.moveRead?.abort('view_navigation');
-        Object.assign(visit,{read:null,moveRead:null,cards:[],shown:0});
+        visit.priceRead?.abort('view_navigation');
+        Object.assign(visit,{read:null,moveRead:null,priceRead:null,priceBatches:null,cards:[],shown:0});
         salesIntelligenceActionRows.clear();
         salesIntelligenceCache={key:'',model:null};
         pane.replaceChildren();
@@ -418,7 +1006,7 @@ async function readSmartSalesReserveReport(port,item) {
 }
 
 const smartSalesWorkspaceTabs = [['moves','Smart Moves'],['trips','Weekly Trips & Orders'],['goals','Goals & Forecast'],
-    ['pricing','Customer Pricing'],['reserves','Reserves & Left to Sell']];
+    ['pricing','Customer Pricing'],['reserves','Reserves & Left to Sell'],['call-geo','Call Reports & Geo Demand']];
 let smartSalesWorkspaceState;
 function smartSalesIdentity() {
     return getSupabaseReadIdentityScope()+':'+getBloomscapesFarm();
@@ -442,8 +1030,7 @@ function salesWorkspaceForm(state) {
     if (state.tab==='goals') return '<button name="goalMode" value="read">Load goals and forecasts</button>'+
         '<label>Week starting (Monday) <input name="forecastWeek" type="date"></label>'+
         '<label>Forecast <input name="forecast" type="number" min="0" step="0.01"></label><button name="goalMode" value="save">Save forecast</button>';
-    return `<label>Item code <input name="item" aria-label="Item code" value="${escapeHtml(state.item)}" required></label>
-      ${state.tab==='pricing' ? `<label>Customer ID <input name="customer" value="${escapeHtml(d.customer || '')}" required></label>` : ''}`;
+    return '<label>Item code <input name="item" aria-label="Item code" value="'+escapeHtml(state.item)+'" required></label>';
 }
 
 function renderSalesWorkspacePresets(state) {
@@ -461,18 +1048,18 @@ function usesNativeSmartSales() {
 function renderSmartSalesDataWorkspace(state) {
     const tabs=smartSalesWorkspaceTabs.map(([key,title])=>`<button type="button" aria-pressed="${state.tab===key}"
       onclick="return selectSmartSalesWorkspace('${key}')">${title}</button>`).join('');
-    const view=state.tab==='moves' ? '' : `<form onsubmit="return loadSmartSalesWorkspace(this,event)" oninput="rememberSmartSalesWorkspaceInputs(this)">
+    const view=salesIntelligenceTab(state.tab) ? '<div data-sales-special-panel></div>' : state.tab==='moves' ? '' : `<form onsubmit="return loadSmartSalesWorkspace(this,event)" oninput="rememberSmartSalesWorkspaceInputs(this)">
         ${salesWorkspaceForm(state)}${state.tab==='goals' ? '' : '<button>Load</button>'}</form>`;
     return `<section class="smart-sales-workspace" id="smart-sales-data-workspace" data-tab="${state.tab}">
-      <div class="smart-sales-workspace-tabs" aria-label="Smart Sales tabs">${tabs}</div>
+      <div data-sales-executive>${renderSmartSalesExecutiveOverview(state.overview)}</div><div class="smart-sales-workspace-tabs" aria-label="Smart Sales tabs">${tabs}</div>
       ${view}<details class="smart-sales-workspace-settings"><summary>Priority Finder & Saved Views</summary>
       ${renderSalesWorkspaceFinder(state)}${renderSalesWorkspacePresets(state)}</details>
       <p role="status" data-smart-sales-result-status>${escapeHtml(state.status)}</p><div data-smart-sales-results>${state.output}</div></section>`;
 }
 
-function repaintSmartSalesWorkspace(state) {
-    const node=document.getElementById('smart-sales-data-workspace');
-    if (node && isSmartSalesWorkspaceCurrent(state)) node.outerHTML=renderSmartSalesDataWorkspace(state);
+function repaintSmartSalesWorkspace(state,explicitMount=false) {
+    refreshSmartSalesTab(state,{current:()=>isSmartSalesWorkspaceCurrent(state),
+        render:()=>renderSmartSalesDataWorkspace(state),refreshOverview:()=>loadWorkspaceOverview(state,true)},explicitMount);
 }
 
 function updateSmartSalesWorkspaceStatus(state,message) {
@@ -485,16 +1072,14 @@ function smartSalesWorkspacePort(state,signal) {
     return createSmartSalesPort(()=>isSmartSalesWorkspaceCurrent(state),signal);
 }
 
+function loadWorkspaceOverview(state,force=false) {
+    startSmartSalesOverview(state,{current:()=>isSmartSalesWorkspaceCurrent(state),
+        intelligence:signal=>smartSalesWorkspacePort(state,signal).intelligence},force);
+}
+
 function cancelSmartSalesRead(state) {
     state.read?.abort('view_navigation');
     state.read=null;
-}
-
-function smartSalesReportKey(state,input=state.draft) {
-    const period=state.tab==='trips' ? input.week || salesWorkspaceDate() : '';
-    const item=['pricing','reserves'].includes(state.tab) ? state.item : '';
-    const customer=state.tab==='pricing' ? String(input.customer || '').trim() : '';
-    return JSON.stringify([state.tab,period,item,customer,...['master','soc','reserves'].map(getDatasetLoadSignature)]);
 }
 
 /** @param {HTMLElement} root Active panel. @returns {Promise|undefined} Active native inventory load. */
@@ -502,7 +1087,9 @@ function warmNativeSmartSalesMoves(root) {
     if (!root || !isViewVisible('smart-moves')) return;
     const state=currentSmartSalesWorkspace();
     return openNativeSmartSalesMoves(root,state,{
-        current:()=>isSmartSalesWorkspaceCurrent(state),cancel:()=>cancelSmartSalesRead(state),
+        current:()=>isSmartSalesWorkspaceCurrent(state),cancel:()=>releaseSmartSalesWorkspace(state,()=>cancelSmartSalesRead(state)),
+        overview:()=>loadWorkspaceOverview(state),constrained:cards=>syncSalesSupplyConstrained(state,cards),
+        pricing:signal=>smartSalesWorkspacePort(state,signal).intelligence,
         render:()=>renderSmartSalesDataWorkspace(state),toolbar:renderSmartSalesToolbar,reasonTabs:renderSmartSalesReasonTabs
     });
 }
@@ -522,6 +1109,7 @@ function selectSmartSalesWorkspace(tab) {
     const state=currentSmartSalesWorkspace();
     if (!smartSalesWorkspaceTabs.some(([key])=>key===tab)) return false;
     const changed=tab!==state.tab;
+    if (!changed && salesIntelligenceTab(tab)) return false;
     if (changed) {
         cancelSmartSalesRead(state);
         Object.assign(state,{tab,output:'',status:'',revision:state.revision+1});
@@ -529,7 +1117,7 @@ function selectSmartSalesWorkspace(tab) {
     const cached=state.reports.get(tab);
     const reusable=cached?.key===smartSalesReportKey(state);
     if (reusable) state.output=cached.result;
-    repaintSmartSalesWorkspace(state);
+    repaintSmartSalesWorkspace(state,changed);
     if (changed) scopeSmartSalesMoveTab(state);
     if (tab==='goals' && !reusable && !state.read) runSmartSalesReport(state,{});
     return false;
@@ -563,13 +1151,9 @@ async function runSmartSalesWorkspace(state,operation) {
 
 async function readSmartSalesReport(port,state,input) {
     if (state.tab==='trips') return renderSmartSalesWeeklyTrips(await port.trips(smartSalesWeek(input.week)),escapeHtml);
-    if (state.tab==='goals') return readSmartSalesGoals(port,input);
+    if (state.tab==='goals') return readSmartSalesGoals(port,{...input,callForecast:state.overview?.forecast_dollars});
     const item=state.item;
     if (!/^[A-Z0-9._-]{1,100}$/.test(item)) throw new Error('Enter an exact item code.');
-    if (state.tab==='pricing') {
-        const [pricing,shipped]=await Promise.all([port.pricing(item,input.customer.trim()),port.shipped(item)]);
-        return renderSmartSalesCustomerPricing(pricing,shipped,escapeHtml);
-    }
     return readSmartSalesReserveReport(port,item);
 }
 
