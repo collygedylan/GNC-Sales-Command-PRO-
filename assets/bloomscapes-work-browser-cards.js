@@ -917,10 +917,21 @@ function renderInventoryHubRoute(view) {
     return true;
 }
 
-/** @param {object[]} modules Home tile definitions. @returns {object[]} AgMetric Home tiles with Inventory in the Office slot. */
+/** @param {object[]} modules Home tile definitions. @returns {object[]} AgMetric Home module tiles. */
 function withInventoryHubHomeTile(modules) {
-    return modules.filter(({view})=>view!=='reports').map(module=>module.view==='inventory-office'
-        ? {...module,view:'inventory',label:'Inventory',action:"switchView('inventory')"} : module);
+    return modules.filter(({view})=>view!=='reports').flatMap(module=>{
+        if (module.view==='inventory-office') {
+            return {...module,view:'inventory',label:'Inventory',action:"switchView('inventory')"};
+        }
+        if (module.view==='grower-inspections') return {...module,label:'Grower Inspections'};
+        if (module.view==='production-schedule') {
+            return {...module,action:"navigateQuickAccessView('manager-production-schedule')"};
+        }
+        if (module.view!=='field-work-consolidation') return module;
+        return [module,
+            {view:'block-walks',label:'Block Walks',icon:'ph-map-trifold',action:"switchView('block-walks')"},
+            {view:fieldTaggingRoute,label:'Field Tagging',icon:'ph-tag',action:"switchView('" + fieldTaggingRoute + "')"}];
+    });
 }
 
 /** @param {HTMLElement} section Legacy Inventory browse surface. @returns {void} Links to Block Walks from existing routes. */
@@ -1190,29 +1201,6 @@ function departmentButton(documentRef,label,route,options={}) {
     return button;
 }
 
-/** @param {HTMLElement} grid Home tile host. @returns {boolean} Whether departments own this signed grid. */
-function paintAgMetricDepartmentHome(grid) {
-    if (!usesAgMetricDepartmentHubs()) return false;
-    const departments=agMetricDepartmentHubs();
-    const signature=departments.map(({id})=>id).join('|');
-    if (grid.dataset.departmentLayout!==signature || grid.childElementCount!==departments.length
-        || grid.querySelector('.home-module-tile.hidden,.home-module-tile[hidden]')) {
-        grid.replaceChildren(...departments.map(department=>homeDepartmentTile(grid.ownerDocument,department)));
-        grid.dataset.departmentLayout=signature;
-    }
-    grid.dataset.authorizedModuleCount=String(departments.length);
-    grid.dataset.renderedModuleCount=String(departments.length);
-    return true;
-}
-
-function homeDepartmentTile(documentRef,department) {
-    const tile=departmentButton(documentRef,department.label,department.route,{icon:department.icon});
-    tile.className='home-module-tile';
-    tile.id='home-tile-'+department.id;
-    tile.dataset.departmentHub=department.id;
-    return tile;
-}
-
 /** @param {string} view Authorized primary route. @returns {void} Creates its shell before shared navigation mounts it. */
 function mountAgMetricDepartmentHubRoute(view) {
     if (agMetricDepartmentRouteAccess(view)!==true) return;
@@ -1360,8 +1348,8 @@ function renderAgMetricExecutiveDepartmentPicker(cards,renderCard,search) {
     const secondary=cards.filter(card=>!primaryIds.has(card.id)).map(card=>renderCard(card,true)).join('');
     const otherTools=evalReports+secondary;
     if (!primary && !otherTools) return '<p role="status">No manager modules match that search.</p>';
-    const tiles=markup=>markup ? '<div class="manager-module-grid" data-agmetric-manager-hub>'+markup+'</div>' : '';
-    return '<nav aria-label="Managers tools">'+tiles(primary)+tiles(otherTools)+'</nav>';
+    return '<nav aria-label="Managers tools" class="manager-module-grid" data-agmetric-manager-hub>'+
+        primary+otherTools+'</nav>';
 }
 
 

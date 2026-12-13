@@ -288,7 +288,13 @@ function syncAgMetricTaggingMenu(anchor) {
     if (tile) tile.hidden=!open;
 }
 
-/** @returns {void} Renders the authorized two-stage Tagging workspace for the current account. */
+function renderFieldTaggingTab() {
+    if (!canOpenFieldTagging()) return '';
+    const attrs=buildFastInvokeAttrs('switchView',[fieldTaggingRoute],'Open Field Tagging');
+    return '<button type="button" '+attrs+'>Field Tagging</button>';
+}
+
+/** @returns {void} Renders the authorized Tagging workspace for the current account. */
 function openAgMetricTaggingWorkspace() {
     const root=document.getElementById('view-tagging'),permissions=currentAgMetricTaggingGrant();
     if (!root || !permissions.open) return;
@@ -297,7 +303,7 @@ function openAgMetricTaggingWorkspace() {
         && farm===getBloomscapesFarm() && currentAgMetricTaggingGrant().open && taggingWorkspace===state;
     root.classList.add('agmetric-tagging');
     root.innerHTML='<nav aria-label="Tagging view"><button type="button" data-tag-mode="room">Tag Room</button>'+
-        '<button type="button" data-tag-mode="dock">Dock Tagging</button></nav><div data-tag-filter-row>'+
+        '<button type="button" data-tag-mode="dock">Dock Tagging</button>'+renderFieldTaggingTab()+'</nav><div data-tag-filter-row>'+
         '<button type="button" data-tag-upc="false">All Dock-Assigned</button><button type="button" data-tag-upc="true">UPC Only</button>'+
         (permissions.settings?'<label><input type="checkbox" data-tag-default> Default to UPC only</label>':'')+
         '</div><p role="status">Loading active orders…</p><section data-tag-drill></section>';

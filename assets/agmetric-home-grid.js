@@ -1,18 +1,5 @@
 "use strict";
 (() => {
-  // src/ui/home-grid-layout.js
-  function homeTileColumns(count, width, height) {
-    const mobile = width < 768 || height > width;
-    if (count <= 2) return Math.max(1, count);
-    if (count <= 4) return 2;
-    if (mobile) return count <= 9 ? 2 : 3;
-    if (count <= 9) return 3;
-    return count <= 12 ? 4 : 5;
-  }
-  function visibleHomeTiles(grid) {
-    return [...grid.querySelectorAll(":scope > .home-module-tile")].filter((tile) => tile.id && tile.getClientRects().length);
-  }
-
   // src/core/user-ui-preferences-service.js
   var layoutKey = "agmetric_home_layout_v1:";
   var tileKey = /^home-tile-[a-z0-9-]{1,96}$/;
@@ -144,6 +131,19 @@
     return new UserUiPreferences(options);
   }
 
+  // src/ui/home-grid-layout.js
+  function homeTileColumns(count, width, height) {
+    const mobile = width < 768 || height > width;
+    if (count <= 2) return Math.max(1, count);
+    if (count <= 4) return 2;
+    if (mobile) return count <= 9 ? 2 : 3;
+    if (count <= 9) return 3;
+    return count <= 12 ? 4 : 5;
+  }
+  function visibleHomeTiles(grid) {
+    return [...grid.querySelectorAll(":scope > .home-module-tile")].filter((tile) => tile.id && tile.getClientRects().length);
+  }
+
   // src/ui/home-tile-reorder.js
   function visibleCustomHomeTiles(grid) {
     return visibleHomeTiles(grid).sort((a, b) => Number(a.style.order) - Number(b.style.order));
@@ -177,7 +177,7 @@
   }
   function placeHomeHubs(grid, registry) {
     const tiles = [...grid.children];
-    if (!tiles.every((tile) => tile.hasAttribute("data-department-hub"))) return;
+    if (!tiles.every((tile) => tile.hasAttribute("data-home-module-view"))) return;
     const rank = (tile) => registry ? registry.get(tile) : Number(tile.style.order);
     tiles.sort((left, right) => rank(left) - rank(right));
     let cursor = grid.firstElementChild;
@@ -194,8 +194,7 @@
     return visibleCustomHomeTiles(grid).find((tile) => left >= tile.offsetLeft && left <= tile.offsetLeft + tile.offsetWidth && top >= tile.offsetTop && top <= tile.offsetTop + tile.offsetHeight);
   }
   function scrollHomeDrag(grid, y, elapsed) {
-    const outer = grid.closest("#main-scroll-area");
-    const scroller = grid.scrollHeight > grid.clientHeight ? grid : outer;
+    const scroller = [grid.closest("#view-home"), grid, grid.closest("#main-scroll-area")].find((element2) => element2 && element2.scrollHeight > element2.clientHeight);
     if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return false;
     const rect = scroller.getBoundingClientRect();
     const top = Math.max(0, rect.top);
@@ -333,7 +332,6 @@
   // src/ui/home-icon-customizer.js
   var homeTileSelector = ":scope > .home-module-tile[id]";
   var homeManagersTile = "home-tile-managers";
-  var v3145HomeHubs = new Map(["qc", "inventory", "shipping", "sales", "managers", "production", "traffic", "tagging"].map((id, index) => ["home-tile-" + id, index]));
   var homeArrows = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 };
   function homeLayoutIdentity(grid) {
     if (typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive) return null;
@@ -353,11 +351,8 @@
     const recovery = tiles.find((tile) => !hidden.has(tile.id)) || tiles[0];
     for (const tile of grid.querySelectorAll(homeTileSelector)) {
       tile.toggleAttribute("data-home-layout-hidden", tile !== recovery && hidden.has(tile.id));
-      const hub = tile.hasAttribute("data-department-hub");
-      const position = baseline.get(tile) ?? 0;
-      const defaultRank = verified ? v3145HomeHubs.get(tile.id) ?? v3145HomeHubs.size + position : position;
-      const fallback = rank.size + (hub ? defaultRank : 0);
-      const order = rank.size || hub ? String(rank.get(tile.id) ?? fallback) : "";
+      const fallback = rank.size + (baseline.get(tile) ?? 0);
+      const order = rank.size ? String(rank.get(tile.id) ?? fallback) : "";
       if (tile.style.order !== order) tile.style.order = order;
     }
     if (!grid.closest("[data-home-edit-mode=true]")) placeHomeHubs(grid, rank.size ? null : baseline);
@@ -570,7 +565,7 @@
   }
   function homeArrowTarget(grid, tile, key) {
     const tiles = visibleCustomHomeTiles(grid);
-    const columns = Number(grid.style.getPropertyValue("--agmetric-home-columns")) || 1;
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 1;
     return tiles[tiles.indexOf(tile) + homeArrows[key] * (key === "ArrowUp" || key === "ArrowDown" ? columns : 1)];
   }
 
@@ -912,8 +907,20 @@
     const heading = doc.createElement("h2");
     heading.textContent = "Sync Status";
     status.prepend(heading);
-    status.append(details);
+    if (!mountAgMetricHomeSync(doc, details)) status.append(details);
     utilities.before(status);
+  }
+  function mountAgMetricHomeSync(doc, details) {
+    const weather = doc.querySelector("#view-home [data-home-weather]");
+    if (!doc.documentElement.hasAttribute("data-agmetric-shadow") || !weather) return false;
+    const card = doc.createElement("section");
+    card.id = "home-sync-card";
+    card.setAttribute("aria-label", "Sync status");
+    card.innerHTML = '<div class="home-sync-actions"><button type="button" id="home-run-script-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span data-run-script-label>Run Script</span></button><button type="button" id="dashboard-print-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v8H6z"/></svg>Print</button></div>';
+    card.querySelector("#dashboard-print-btn").onclick = () => doc.defaultView.print();
+    card.append(details);
+    weather.after(card);
+    return true;
   }
   function mountDispatchAlertsToggle(doc) {
     const footer = doc.getElementById("drawer-footer");
@@ -1529,16 +1536,11 @@
   function setDimension(element2, name, value) {
     if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
   }
-  function layout(home, grid, nav) {
+  function layout(grid, nav) {
     const viewport = document.documentElement;
     const bottom = Math.min(viewport.clientHeight, nav.getBoundingClientRect().top);
     if (nav.getClientRects().length) setDimension(viewport, "--agmetric-menu-nav-clearance", Math.max(0, viewport.clientHeight - bottom) + "px");
-    if (!grid.getClientRects().length) return;
-    const height = Math.max(0, bottom - home.getBoundingClientRect().top);
-    setDimension(home, "--home-stage-height", height + "px");
-    setDimension(grid, "--home-stage-height", Math.max(0, bottom - grid.getBoundingClientRect().top) + "px");
     grid.dataset.homeLayout = "adaptive";
-    setDimension(grid, "--agmetric-home-columns", String(homeTileColumns(visibleHomeTiles(grid).length, innerWidth, innerHeight)));
   }
   function markVerifiedHomeGridReady(grid) {
     if (typeof nativeAuthProfile === "undefined" || typeof getAppAccessSnapshot !== "function" || grid.dataset.renderedModuleCount === void 0) return;
@@ -1555,8 +1557,8 @@
     const nav = document.getElementById("bottom-nav");
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
-    mountMenuDrawerLayout(document);
     const weather = mountHomeWeatherWidget(grid);
+    mountMenuDrawerLayout(document);
     let frame = 0;
     function schedule() {
       if (!frame) frame = requestAnimationFrame(() => {
@@ -1564,7 +1566,7 @@
         weather.refresh();
         markVerifiedHomeGridReady(grid);
         customize();
-        layout(home, grid, nav);
+        layout(grid, nav);
       });
     }
     const customize = mountHomeIconCustomizer(grid, home, schedule);

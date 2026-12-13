@@ -155,7 +155,8 @@ function mountBloomscapesPrimaryView(viewId, previous) {
     if (target.style.display === 'none') target.style.removeProperty('display');
     if (viewId !== previous) {
         if (viewId==='inventory' || viewId==='block-walks') markViewDirty(viewId);
-        if (!releaseFieldTaggingView(previous) && !releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
+        if (releaseFieldTaggingView(previous)) markViewDirty(previous);
+        else if (!releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
         repaintAgMetricDepartedList(viewId,target);
         observeBloomscapesFilterViewport(target);
         observeBloomscapesPhotoView(target);

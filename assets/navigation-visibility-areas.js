@@ -435,6 +435,7 @@ function allowsBloomscapesAreaSubview(key, required = 'VIEW_ONLY') {
 }
 /** @param {string} view Home module. @returns {boolean} Whether its tile is visible. */
 function canShowBloomscapesHomeTile(view) {
+    if (view===fieldTaggingRoute) return canOpenFieldTagging();
     if (view==='tagging') return currentAgMetricTaggingGrant().open;
     if (view === 'grower-inspections') return typeof getHomeGrowerEntry === 'function' && !!getHomeGrowerEntry();
     if (!allowsSalesRepHomeTile(view)) return false;
@@ -469,7 +470,6 @@ function syncBloomscapesHomeTileVisibility(grid) {
     synchronizeHistoricalArchiveLens();
     grid.dataset.authorizedModuleCount = String(visibleCount);
     grid.dataset.renderedModuleCount = String(visibleCount);
-    if (grid.ownerDocument?.documentElement?.hasAttribute?.('data-agmetric-shadow')) paintAgMetricDepartmentHome(grid);
     const drawerStudio = queryBloomscapesStaticBody('side-drawer','#drawer-field-work-studio-btn');
     if (drawerStudio) drawerStudio.hidden = !canShowBloomscapesHomeTile('studio');
 }

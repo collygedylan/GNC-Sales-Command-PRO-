@@ -392,12 +392,17 @@ function cancelDockSetupMount(host) {
     host.replaceChildren();
 }
 
+function renderShippingDocksTab() {
+    if (!nativeAuthSessionActive || !canAccessView('docks')) return '';
+    return '<button type="button" '+buildFastInvokeAttrs('switchView',['docks'],'Open Docks')+'>Docks</button>';
+}
+
 function paintRegionalShippingTab(root,tab) {
     const controls=root.querySelector('nav');
     const panel=root.querySelector('[data-regional-setup]');
     const setup=canOpenAgMetricTraffic('setup');
     controls.innerHTML=(setup?renderCompactToolbarButton('data-shipping-action','dock-setup','Dock Set Up',tab==='dock-setup'):'')
-        +renderAgMetricShippingBoardTabs(tab);
+        +renderAgMetricShippingBoardTabs(tab)+renderShippingDocksTab();
     unmountAgMetricShippingBoard(panel);
     cancelDockSetupMount(panel);
     panel.replaceChildren();
@@ -428,8 +433,9 @@ function paintPhShippingToolbar(root,state,count) {
     const toolbar = root.querySelector('[data-shipping-tools]');
     let buttons = '';
     if (state.manager) {
+        const queueLabel=usesScopedProductionSoc() ? 'Shipping Queue' : 'Active Loads';
         buttons = state.selected && state.tab === 'loads' ? renderCompactToolbarButton('data-shipping-action','back','← All Active Loads ('+count+')')
-            : renderCompactToolbarButton('data-shipping-action','loads','Active Loads ('+count+')',state.tab === 'loads')
+            : renderCompactToolbarButton('data-shipping-action','loads',queueLabel+' ('+count+')',state.tab === 'loads')
             +(state.edit ? renderCompactToolbarButton('data-shipping-action','teams','Teams & Dispatch',state.tab === 'teams')+renderCompactToolbarButton('data-shipping-action','signs','QR Signs',state.tab === 'signs') : '');
         if (state.tab === 'loads') buttons += renderCompactToolbarButton('data-shipping-action','filters','⚙ Filters',state.filterOpen);
     } else buttons = state.tab==='daily' ? renderCompactToolbarButton('data-shipping-action','loads','Native Loads')
@@ -441,7 +447,8 @@ function paintPhShippingToolbar(root,state,count) {
         const countLabel = Number.isInteger(state.setupTotal) ? ' ('+state.setupTotal+')' : '';
         buttons+=renderCompactToolbarButton('data-shipping-action','dock-setup','Dock Set Up'+countLabel,state.tab==='dock-setup');
     }
-    toolbar.innerHTML = buttons+renderAgMetricShippingBoardTabs(state.tab);
+    const docks=usesScopedProductionSoc() ? renderShippingDocksTab() : '';
+    toolbar.innerHTML = buttons+renderAgMetricShippingBoardTabs(state.tab)+docks;
     if (state.teamOnly && state.edit) paintPhQrScanHeader(state);
     root.querySelector('[data-shipping-filters]').hidden = !state.manager || state.tab !== 'loads' || !state.filterOpen;
 }

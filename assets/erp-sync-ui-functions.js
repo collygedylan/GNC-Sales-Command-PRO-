@@ -161,28 +161,21 @@ function startDrawerDropScan() {
     return false;
 }
 
-/**
- * @returns {void} Apply the current permission, command and progress state to the Menu button.
- */
+/** @returns {void} Applies the permission, command and progress state to both sync buttons. */
 function syncGoogleScriptButton() {
     const button = document.getElementById('run-google-script-btn');
-    if (!button) return;
+    const homeButton = document.getElementById('home-run-script-btn');
+    if (!button && !homeButton) return;
     const isVisible = canRunManualInventoryImport();
-    const group = button.closest('#drawer-manual-sync');
-    if (group) group.hidden = !isVisible;
-    if (usesProductionDropScan()) button.onclick = startDrawerDropScan;
-    else if (isVisible || group?.querySelector('#erp-sync-target-multiselect')) mountHomeSyncMultiselect(button,isVisible);
-    const label = button.querySelector('[data-run-script-label]');
     const panel = document.getElementById('dashboard-sync-accordion');
     if (panel) bindErpHomeStatusPanel(panel);
     const localRunInFlight = !!isRunScriptActive || !!window.googleScriptRunInFlight;
     const recovering = isManualErpScanStalled(manualSyncStatusState || {});
-    button.classList.toggle('hidden', !isVisible);
-    button.disabled = !recovering && (manualSyncStartPending || !!window.googleScriptRunInFlight);
-    button.classList.toggle('opacity-60', localRunInFlight);
-    button.classList.toggle('cursor-wait', localRunInFlight);
+    const disabled = !recovering && (manualSyncStartPending || !!window.googleScriptRunInFlight);
     const title = erpHomeRunScriptLabel(hasActiveManualSync(), getManualSyncProgressInfo());
-    if (label && label.textContent!==title) label.textContent = title;
+    const dropScan = isVisible && usesProductionDropScan() ? startDrawerDropScan : null;
+    if (button) syncMenuRunScriptButton(button,{isVisible,disabled,localRunInFlight,title,dropScan});
+    if (homeButton) syncHomeRunScriptButton(homeButton,isVisible,disabled,title,dropScan || runGoogleAppsScriptTrigger);
 }
 
 function openErpSyncProgressModal() {

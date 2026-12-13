@@ -38,7 +38,7 @@ function goBackUniversal() {
     if (typeof backBloomscapesDockCreditVault==='function' && backBloomscapesDockCreditVault()) return false;
     if (typeof backBloomscapesDepartmentWorkspace==='function' && backBloomscapesDepartmentWorkspace(currentView)) return false;
     if (currentView==='managers') {
-        if (backFromManagerHubTable()) return false;
+        if (backFromManagerHubTable() || backFromHomeProductionSchedule()) return false;
         return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
     }
     const parent=Array.isArray(viewHistoryStack)?viewHistoryStack.at(-1):null;
@@ -53,6 +53,20 @@ function goBackUniversal() {
         if (!restoreGlobalViewBack()) fastBackHome();
     }
     return false;
+}
+
+function backFromHomeProductionSchedule() {
+    const origin=typeof quickAccessNestedBackState==='undefined' ? null : quickAccessNestedBackState;
+    if (origin?.route!=='manager-production-schedule' || origin.origin!=='home'
+        || origin.account!==String(currentUser || '').trim().toLowerCase()
+        || activeHomeTab!==MANAGER_PRODUCTION_SCHEDULE_VIEW) return false;
+    if (globalThis.GncNurseryTables?.back?.()) {
+        updateGlobalBackButton();
+        return true;
+    }
+    quickAccessNestedBackState=null;
+    if (!restorePreviousViewFromHistory()) fastBackHome();
+    return true;
 }
 
 

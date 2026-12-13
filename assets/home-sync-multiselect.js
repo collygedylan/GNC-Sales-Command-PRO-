@@ -1,6 +1,33 @@
 
 let homeSyncSelectionCleanup;
 
+/** @param {HTMLButtonElement} button Home sync entry. @param {boolean} allowed Manual import grant.
+ * @param {boolean} disabled Canonical import busy state. @param {string} title Current sync progress.
+ * @param {Function} command Canonical manual import entry. @returns {void} Updates Home. */
+function syncHomeRunScriptButton(button,allowed,disabled,title,command) {
+    button.hidden=!allowed;
+    button.disabled=disabled;
+    button.onclick=command;
+    const label=button.querySelector('[data-run-script-label]');
+    const text=title==='Manual Sync Override' ? 'Run Script' : title;
+    if (label.textContent!==text) label.textContent=text;
+}
+
+/** @param {HTMLButtonElement} button Menu sync entry. @param {object} presentation Canonical permission and progress.
+ * @returns {void} Updates the existing Menu command and target picker. */
+function syncMenuRunScriptButton(button,{isVisible,disabled,localRunInFlight,title,dropScan}) {
+    const group=button.closest('#drawer-manual-sync');
+    if (group) group.hidden=!isVisible;
+    if (dropScan) button.onclick=dropScan;
+    else if (isVisible || group?.querySelector('#erp-sync-target-multiselect')) mountHomeSyncMultiselect(button,isVisible);
+    button.classList.toggle('hidden',!isVisible);
+    button.classList.toggle('opacity-60',localRunInFlight);
+    button.classList.toggle('cursor-wait',localRunInFlight);
+    button.disabled=disabled;
+    const label=button.querySelector('[data-run-script-label]');
+    if (label && label.textContent!==title) label.textContent=title;
+}
+
 const HOME_SYNC_SELECTION_STYLE = `
 #view-home #dashboard-sync-accordion > summary {flex-wrap:wrap!important}
 #view-home #dashboard-sync-accordion .home-sync-target-toolbar {gap:5px!important;flex-wrap:wrap;max-width:100%}
@@ -134,6 +161,8 @@ function bindHomeSyncSelection(host, signal) {
     },{signal});
 }
 
+/** @param {HTMLButtonElement} button Menu sync entry. @param {boolean} allowed Manual import grant.
+ * @returns {void} Mounts or refreshes the existing sync target picker. */
 function mountHomeSyncMultiselect(button, allowed = canRunManualInventoryImport()) {
     const home = button.closest('#drawer-manual-sync');
     if (!home) return;
