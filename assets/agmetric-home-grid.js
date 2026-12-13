@@ -13,155 +13,565 @@
     return [...grid.querySelectorAll(":scope > .home-module-tile")].filter((tile) => tile.id && tile.getClientRects().length);
   }
 
-  // src/core/prod-shadow-transport-home.js
-  async function homeOrderPreference(owner, farm, order) {
-    const session = await requireBloomscapesSession();
-    if (session.owner !== owner || getBloomscapesFarm() !== farm) throw Error("Home selection changed.");
-    const result = await session.client.rpc("prod_home_tile_order_v1", { p_farm: farm, p_order: order }).abortSignal(AbortSignal.timeout(4500));
-    if (result.error) throw result.error;
-    if (nativeAuthProfile?.id !== owner || getBloomscapesFarm() !== farm) throw Error("Home selection changed.");
-    if (!Array.isArray(result.data)) throw Error("Home preference was not confirmed.");
-    return result.data;
+  // src/core/user-ui-preferences-service.js
+  var layoutKey = "agmetric_home_layout_v1:";
+  var tileKey = /^home-tile-[a-z0-9-]{1,96}$/;
+  function normalizeHomeLayout(value = {}) {
+    const keys = (items) => Array.isArray(items) ? [...new Set(items.filter((id) => typeof id === "string" && tileKey.test(id)))].slice(0, 100) : [];
+    return { order: keys(value?.order), hidden: keys(value?.hidden).filter((id) => id !== "home-tile-managers") };
+  }
+  function loadHomeLayout(env, owner, farm) {
+    try {
+      const saved = JSON.parse(env.localStorage.getItem(layoutKey + owner));
+      if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
+        return { layout: normalizeHomeLayout(saved), dirty: saved.dirty === true };
+      }
+      const legacy = JSON.parse(env.localStorage.getItem("agmetric-home-order-v1:" + owner + ":" + farm));
+      return { layout: normalizeHomeLayout(legacy), dirty: false };
+    } catch {
+      return { layout: normalizeHomeLayout(), dirty: false };
+    }
+  }
+  function storeHomeLayout(env, scope) {
+    try {
+      env.localStorage.setItem(layoutKey + scope.owner, JSON.stringify({ ...scope.layout, dirty: scope.dirty }));
+    } catch {
+    }
+  }
+  async function homeLayoutRequest(owner, layout2, signal, current) {
+    const session = readCachedNativeAuthSession();
+    const headers = getPassiveNativeAuthRequestHeaders();
+    if (session?.user?.id !== owner || !headers || !current() || signal.aborted) return void 0;
+    const rpc = layout2 ? "upsert_user_home_layout_v1" : "get_user_home_layout_v1";
+    const values = layout2 ? { p_tile_order: layout2.order, p_hidden_tiles: layout2.hidden } : {};
+    const response = await fetchWithTimeout(SUPABASE_URL + "/rest/v1/rpc/" + rpc, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(values),
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      recoverableRpcAttempt: true,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(4e3)])
+    }, 4e3, "Home layout preferences");
+    if (!response.ok) return void 0;
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return void 0;
+    const row = rows[0];
+    if (!row) return layout2 ? void 0 : null;
+    if (row.user_key !== owner) return void 0;
+    return normalizeHomeLayout({ order: row.home_tile_order, hidden: row.home_hidden_tiles });
+  }
+  var UserUiPreferences = class {
+    constructor({ identity, render, env = globalThis, request = homeLayoutRequest }) {
+      Object.assign(this, { identity, render, env, request, scope: null, paused: false, timer: null, flight: null });
+      env.addEventListener("online", () => this.retry());
+    }
+    current(job) {
+      return this.scope === job && this.identity()?.owner === job.owner;
+    }
+    clear() {
+      this.env.clearTimeout(this.timer);
+      this.timer = null;
+    }
+    async sync() {
+      this.clear();
+      const job = this.scope;
+      if (!job || !this.current(job) || this.paused || this.flight || this.env.navigator.onLine === false || this.env.document?.hidden) return;
+      if (!job.dirty && job.read) return;
+      const controller = new AbortController();
+      const revision = job.revision;
+      this.flight = controller;
+      job.nextReadAt = Date.now() + 15e3;
+      try {
+        const result = await this.request(job.owner, job.dirty ? job.layout : null, controller.signal, () => this.current(job));
+        if (!this.acceptReceipt(job, revision, controller, result)) return;
+        job.read = true;
+        if (result === null) return;
+        job.layout = result;
+        job.dirty = false;
+        storeHomeLayout(this.env, job);
+        this.render(job.layout);
+      } catch {
+      } finally {
+        this.flight = null;
+        if (this.scope && (this.scope !== job || job.revision !== revision || controller.signal.aborted)) this.schedule(400);
+      }
+    }
+    acceptReceipt(job, revision, controller, result) {
+      return this.current(job) && !controller.signal.aborted && !this.paused && revision === job.revision && result !== void 0;
+    }
+    schedule(delay) {
+      this.clear();
+      const { scope, paused } = this;
+      if (!scope || paused || scope.read && !scope.dirty) return;
+      const wait = scope.dirty ? delay : Math.max(delay, (scope.nextReadAt || 0) - Date.now());
+      this.timer = this.env.setTimeout(() => this.sync(), wait);
+    }
+    bind() {
+      const actor = this.identity();
+      if ((actor?.owner || "") === (this.scope?.owner || "")) return;
+      this.clear();
+      this.flight?.abort();
+      this.paused = false;
+      this.scope = actor ? { ...loadHomeLayout(this.env, actor.owner, actor.farm), owner: actor.owner, revision: 0, read: false } : null;
+      this.render(this.scope?.layout || normalizeHomeLayout());
+      this.schedule(2e3);
+    }
+    save(layout2) {
+      const job = this.scope;
+      if (!job || !this.current(job)) return;
+      job.layout = normalizeHomeLayout(layout2);
+      job.dirty = true;
+      job.revision += 1;
+      storeHomeLayout(this.env, job);
+      this.schedule(400);
+    }
+    setEditing(editing) {
+      this.paused = editing;
+      if (editing) {
+        this.clear();
+        if (this.scope && !this.scope.dirty) this.flight?.abort();
+        return;
+      }
+      this.schedule(400);
+    }
+    retry() {
+      this.schedule(400);
+    }
+  };
+  function createUserUiPreferences(options) {
+    return new UserUiPreferences(options);
   }
 
   // src/ui/home-tile-reorder.js
-  function moveId(ids, from, to) {
-    const result = ids.filter((id) => id !== from);
-    result.splice(ids.indexOf(to), 0, from);
-    return result;
+  function visibleCustomHomeTiles(grid) {
+    return visibleHomeTiles(grid).sort((a, b) => Number(a.style.order) - Number(b.style.order));
   }
-  function loadLocal(key) {
-    try {
-      const value = JSON.parse(localStorage.getItem(key));
-      if (Array.isArray(value?.order)) return value;
-    } catch {
-      return { order: [], dirty: false };
-    }
-    return { order: [], dirty: false };
-  }
-  function storeLocal(state) {
-    try {
-      localStorage.setItem(state.key, JSON.stringify({ order: state.order, dirty: state.dirty }));
-    } catch {
-      state.localUnavailable = true;
+  function animateHomeLayout(grid, change) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+    const tiles = visibleCustomHomeTiles(grid);
+    const previous = tiles.map((tile) => [tile, tile.offsetLeft, tile.offsetTop]);
+    change();
+    const movements = previous.map(([tile, x, y]) => [tile, x - tile.offsetLeft, y - tile.offsetTop]);
+    for (const [tile, x, y] of movements) {
+      tile.getAnimations().find((animation2) => animation2.id === "home-tile-reflow")?.cancel();
+      if (!x && !y) continue;
+      const animation = tile.animate({ translate: [x + "px " + y + "px", "0 0"] }, { duration: 150, easing: "ease-out" });
+      animation.id = "home-tile-reflow";
     }
   }
-  function applyOrder(grid, ids) {
-    const positions = new Map(ids.map((id, index) => [id, index]));
-    for (const tile of grid.querySelectorAll(":scope > .home-module-tile")) {
-      const order = positions.get(tile.id) ?? positions.size;
-      if (tile.style.order !== String(order)) tile.style.order = String(order);
+  function stopHomeTileReflows(grid) {
+    for (const animation of grid.getAnimations({ subtree: true })) {
+      if (animation.id === "home-tile-reflow") animation.cancel();
     }
   }
-  async function reconcile(grid, state, current) {
-    if (state.running || !current()) return;
-    state.running = true;
-    const revision = state.revision;
-    try {
-      const saved = await homeOrderPreference(state.owner, state.farm, state.dirty ? state.order : null);
-      if (!current() || revision !== state.revision) return;
-      state.order = saved;
-      state.dirty = false;
-      storeLocal(state);
-      applyOrder(grid, saved);
-    } catch {
-      if (current() && state.dirty) window.showToast?.("Home order", state.localUnavailable ? "Could not save this order." : "Saved on this device. Sync will retry when you return to Home.");
-    } finally {
-      state.running = false;
-      if (revision !== state.revision && current()) void reconcile(grid, state, current);
+  var registryOrdersByGrid = /* @__PURE__ */ new WeakMap();
+  function homeHubRegistryOrder(grid) {
+    const tiles = [...grid.children];
+    const previous = registryOrdersByGrid.get(grid);
+    if (previous && tiles.every((tile) => previous.has(tile))) return previous;
+    const slots = new Map(tiles.map((tile, index) => [tile, index]));
+    registryOrdersByGrid.set(grid, slots);
+    return slots;
+  }
+  function placeHomeHubs(grid, registry) {
+    const tiles = [...grid.children];
+    if (!tiles.every((tile) => tile.hasAttribute("data-department-hub"))) return;
+    const rank = (tile) => registry ? registry.get(tile) : Number(tile.style.order);
+    tiles.sort((left, right) => rank(left) - rank(right));
+    let cursor = grid.firstElementChild;
+    for (const tile of tiles) {
+      if (tile === cursor) cursor = cursor.nextElementSibling;
+      else if (typeof grid.moveBefore === "function") grid.moveBefore(tile, cursor);
+      else grid.insertBefore(tile, cursor);
     }
   }
-  function scopeKey(owner, farm) {
-    return "agmetric-home-order-v1:" + owner + ":" + farm;
+  function homeDragSlot(grid, x, y) {
+    const bounds = grid.getBoundingClientRect();
+    const left = x - bounds.left + grid.scrollLeft - grid.clientLeft;
+    const top = y - bounds.top + grid.scrollTop - grid.clientTop;
+    return visibleCustomHomeTiles(grid).find((tile) => left >= tile.offsetLeft && left <= tile.offsetLeft + tile.offsetWidth && top >= tile.offsetTop && top <= tile.offsetTop + tile.offsetHeight);
   }
-  function beginHomeTileHold(grid, tile, event, currentKey, reset) {
-    const hold = { tile, scope: currentKey(), id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
-    hold.timer = setTimeout(() => {
-      if (hold.scope !== currentKey()) return reset();
-      hold.active = true;
-      if (typeof clearActiveFastPress === "function") clearActiveFastPress(hold.id);
-      tile.classList.add("home-tile-lifted");
-      grid.setPointerCapture(event.pointerId);
-    }, event.pointerType === "mouse" ? 320 : 380);
-    return hold;
+  function scrollHomeDrag(grid, y, elapsed) {
+    const outer = grid.closest("#main-scroll-area");
+    const scroller = grid.scrollHeight > grid.clientHeight ? grid : outer;
+    if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return false;
+    const rect = scroller.getBoundingClientRect();
+    const top = Math.max(0, rect.top);
+    const bottom = Math.min(innerHeight, rect.bottom);
+    const strength = Math.max(-1, Math.min(1, (Math.max(0, y - bottom + 56) - Math.max(0, top + 56 - y)) / 56));
+    if (!strength) return false;
+    const before = scroller.scrollTop;
+    scroller.scrollTop += strength * Math.max(1, Math.min(elapsed, 32) * 0.7);
+    return scroller.scrollTop !== before;
   }
-  function installOrdering(grid, save, currentKey) {
-    let gesture = null, suppressUntil = 0;
-    const tileAt = (node) => node?.closest?.(".home-module-tile");
-    const reset = () => {
-      if (!gesture) return;
-      clearTimeout(gesture.timer);
-      gesture.tile.classList.remove("home-tile-lifted");
-      gesture.target?.classList.remove("home-tile-drop");
-      gesture = null;
-    };
-    function start(event) {
-      const tile = tileAt(event.target);
-      if (!tile?.id || tile.parentNode !== grid || !event.isPrimary || event.button !== 0 || !currentKey()) return;
-      reset();
-      gesture = beginHomeTileHold(grid, tile, event, currentKey, reset);
+  function createHomeDragPreview(tile) {
+    const rect = tile.getBoundingClientRect();
+    const ghost = tile.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.removeAttribute("tabindex");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    ghost.classList.add("home-drag-preview");
+    ghost.style.width = rect.width + "px";
+    ghost.style.height = rect.height + "px";
+    document.body.append(ghost);
+    return ghost;
+  }
+  function homeEditTileAt(node) {
+    return node?.closest?.(".home-module-tile");
+  }
+  var HomeEditGesture = class {
+    constructor(grid, session) {
+      Object.assign(this, { grid, session, gesture: null, blockClick: false, frame: (now) => this.paint(now) });
+      window.addEventListener("pointerdown", (event) => this.start(event), true);
+      window.addEventListener("pointermove", (event) => this.move(event), { capture: true, passive: true });
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        window.addEventListener(type, (event) => this.release(event), true);
+      }
+      window.addEventListener("click", (event) => this.click(event), true);
+      grid.addEventListener("contextmenu", (event) => {
+        if (this.gesture || this.session.active()) event.preventDefault();
+      });
     }
-    function move(event) {
-      if (!gesture || event.pointerId !== gesture.id) return;
-      if (!gesture.active) {
-        if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 9) reset();
+    stop(event) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    finish(rollback = false) {
+      const old = this.gesture;
+      this.gesture = null;
+      if (!old) return;
+      clearTimeout(old.timer);
+      cancelAnimationFrame(old.frame);
+      old.ghost?.remove();
+      old.tile.removeAttribute("data-home-drag-source");
+      if (this.grid.hasPointerCapture(old.id)) this.grid.releasePointerCapture(old.id);
+      if (rollback && old.ghost) this.session.restore(old.original);
+    }
+    paint(now) {
+      const drag = this.gesture;
+      if (!drag?.ghost || !this.session.active()) return this.finish(true);
+      drag.frame = 0;
+      drag.ghost.style.transform = "translate3d(" + (drag.x - drag.offsetX) + "px," + (drag.y - drag.offsetY) + "px,0) scale(1.05)";
+      const moved = scrollHomeDrag(this.grid, drag.y, now - (drag.lastFrame || now - 16));
+      drag.lastFrame = now;
+      const target = homeDragSlot(this.grid, drag.x, drag.y);
+      if (target && target !== drag.tile) this.session.move(drag.tile, target);
+      if (moved) drag.frame = requestAnimationFrame(this.frame);
+    }
+    start(event) {
+      if (!this.grid.contains(event.target) || !event.isPrimary || event.button !== 0) return;
+      this.blockClick = false;
+      const tile = homeEditTileAt(event.target);
+      if (!tile || tile.parentElement !== this.grid || !this.session.allowed() || event.target.closest("[data-home-hide]")) return;
+      this.finish();
+      const hold = { id: event.pointerId, tile, x: event.clientX, y: event.clientY, frame: 0 };
+      this.gesture = hold;
+      if (!this.session.active()) {
+        hold.timer = setTimeout(() => {
+          if (this.gesture !== hold || !this.session.enter()) return;
+          this.blockClick = true;
+          if (typeof clearActiveFastPress === "function") clearActiveFastPress();
+          navigator.vibrate?.(16);
+        }, 450);
         return;
       }
-      const target = tileAt(document.elementFromPoint(event.clientX, event.clientY));
-      gesture.target?.classList.remove("home-tile-drop");
-      gesture.target = target?.parentNode === grid && target !== gesture.tile ? target : null;
-      gesture.target?.classList.add("home-tile-drop");
+      this.blockClick = true;
+      this.stop(event);
+      tile.focus({ preventScroll: true });
+      const bounds = tile.getBoundingClientRect();
+      Object.assign(hold, { offsetX: hold.x - bounds.left, offsetY: hold.y - bounds.top, original: this.session.snapshot() });
+      this.grid.setPointerCapture(hold.id);
     }
-    function finish(event) {
-      if (!gesture || event.pointerId !== gesture.id) return;
-      if (gesture.active && event.type === "pointerup") {
-        suppressUntil = performance.now() + 400;
-        if (gesture.target && currentKey() === gesture.scope) save(gesture.tile.id, gesture.target.id);
+    move(event) {
+      const drag = this.gesture;
+      if (!drag || drag.id !== event.pointerId) return;
+      const distance = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+      if (!drag.ghost && !drag.original) {
+        if (distance > 10) this.finish();
+        return;
       }
-      reset();
+      if (!drag.ghost && distance < 4) return;
+      if (!drag.ghost) {
+        drag.ghost = createHomeDragPreview(drag.tile);
+        drag.tile.setAttribute("data-home-drag-source", "");
+      }
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      if (!drag.frame) drag.frame = requestAnimationFrame(this.frame);
     }
-    grid.addEventListener("pointerdown", start);
-    grid.addEventListener("pointermove", move);
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) grid.addEventListener(type, finish, true);
-    grid.addEventListener("pointerleave", () => {
-      if (!gesture?.active) reset();
+    release(event) {
+      const drag = this.gesture;
+      if (event.pointerId === drag?.id) {
+        const cancelled = event.type !== "pointerup";
+        if (!cancelled && drag.ghost) {
+          cancelAnimationFrame(drag.frame);
+          drag.x = event.clientX;
+          drag.y = event.clientY;
+          this.paint(performance.now());
+        }
+        if (drag.original || this.blockClick) this.stop(event);
+        this.finish(cancelled);
+      } else if (this.grid.contains(event.target) && this.session.active()) {
+        event.stopImmediatePropagation();
+      }
+    }
+    click(event) {
+      if (!this.grid.contains(event.target) || !this.session.active() && !this.blockClick) return;
+      const blocked = this.blockClick;
+      this.stop(event);
+      this.blockClick = false;
+      if (blocked) return;
+      const tile = homeEditTileAt(event.target);
+      if (!tile) this.session.leave();
+      else if (event.target.closest("[data-home-hide]")) this.session.hide(tile);
+    }
+  };
+
+  // src/ui/home-icon-customizer.js
+  var homeTileSelector = ":scope > .home-module-tile[id]";
+  var homeManagersTile = "home-tile-managers";
+  var v3145HomeHubs = new Map(["qc", "inventory", "shipping", "sales", "managers", "production", "traffic", "tagging"].map((id, index) => ["home-tile-" + id, index]));
+  var homeArrows = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 };
+  function homeLayoutIdentity(grid) {
+    if (typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive) return null;
+    if (typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) return null;
+    const owner = nativeAuthProfile?.id;
+    const farm = getBloomscapesFarm();
+    return owner && grid.dataset.agmetricHomeReady === owner + ":" + farm ? { owner, farm } : null;
+  }
+  function authorizedHomeTiles(grid) {
+    return [...grid.querySelectorAll(homeTileSelector)].filter((tile) => !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true");
+  }
+  function arrangeHomeTiles(grid, layout2, verified) {
+    const tiles = authorizedHomeTiles(grid);
+    const hidden = new Set(verified ? layout2.hidden : []);
+    const rank = new Map((verified ? layout2.order : []).map((id, index) => [id, index]));
+    const baseline = homeHubRegistryOrder(grid);
+    const recovery = tiles.find((tile) => !hidden.has(tile.id)) || tiles[0];
+    for (const tile of grid.querySelectorAll(homeTileSelector)) {
+      tile.toggleAttribute("data-home-layout-hidden", tile !== recovery && hidden.has(tile.id));
+      const hub = tile.hasAttribute("data-department-hub");
+      const position = baseline.get(tile) ?? 0;
+      const defaultRank = verified ? v3145HomeHubs.get(tile.id) ?? v3145HomeHubs.size + position : position;
+      const fallback = rank.size + (hub ? defaultRank : 0);
+      const order = rank.size || hub ? String(rank.get(tile.id) ?? fallback) : "";
+      if (tile.style.order !== order) tile.style.order = order;
+    }
+    if (!grid.closest("[data-home-edit-mode=true]")) placeHomeHubs(grid, rank.size ? null : baseline);
+  }
+  function createHomeEditButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+  function mountHomeEditControls(home, actions) {
+    const bar = document.createElement("div");
+    bar.className = "home-edit-bar";
+    bar.hidden = true;
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Customize Home Icons");
+    const done = createHomeEditButton("Done", actions.leave);
+    const tray = document.createElement("div");
+    tray.id = "home-hidden-icons";
+    tray.setAttribute("aria-label", "Hidden Home icons");
+    tray.hidden = true;
+    const toggle = createHomeEditButton("", () => {
+      tray.hidden = !tray.hidden;
+      toggle.setAttribute("aria-expanded", String(!tray.hidden));
     });
-    grid.addEventListener("click", (event) => suppressHeldTileClick(event, suppressUntil), true);
-    return reset;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", tray.id);
+    bar.append(done, createHomeEditButton("Reset Default", actions.reset), toggle, tray);
+    home.append(bar);
+    return { bar, done, tray, toggle };
   }
-  function suppressHeldTileClick(event, until) {
-    if (!event.detail || performance.now() >= until) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-  function mountHomeTileReorder(grid) {
-    let state;
-    const actual = () => typeof nativeAuthProfile !== "undefined" && nativeAuthProfile?.id && grid.dataset.agmetricHomeReady === nativeAuthProfile.id + ":" + getBloomscapesFarm() ? scopeKey(nativeAuthProfile.id, getBloomscapesFarm()) : "";
-    const sync = () => {
-      const captured = state;
-      if (captured) void reconcile(grid, captured, () => state === captured && actual() === captured.key);
-    };
-    function save(from, to) {
-      if (!state || state.key !== actual()) return;
-      const visible = visibleHomeTiles(grid).sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((tile) => tile.id);
-      const ids = [.../* @__PURE__ */ new Set([...state.order, ...visible])];
-      if (!ids.includes(to) || !ids.includes(from)) return;
-      Object.assign(state, { order: moveId(ids, from, to), dirty: true, revision: state.revision + 1 });
-      storeLocal(state);
-      applyOrder(grid, state.order);
-      sync();
+  function updateHomeEditBadges(grid) {
+    const visible = visibleCustomHomeTiles(grid);
+    for (const tile of authorizedHomeTiles(grid)) {
+      if (tile.id === homeManagersTile || visible.length < 2) continue;
+      const badge = document.createElement("b");
+      badge.dataset.homeHide = "";
+      badge.setAttribute("aria-hidden", "true");
+      badge.textContent = "\u2212";
+      tile.append(badge);
     }
-    const reset = installOrdering(grid, save, actual);
-    window.addEventListener("online", sync);
-    return () => {
-      const key = actual();
-      if (key !== state?.key) {
-        reset();
-        state = key ? { ...loadLocal(key), key, owner: nativeAuthProfile.id, farm: getBloomscapesFarm(), revision: 0 } : null;
-        sync();
+  }
+  function clearHomeEditBadges(grid) {
+    for (const badge of grid.querySelectorAll("[data-home-hide]")) badge.remove();
+  }
+  function paintHiddenHomeTray(grid, controls, layout2, restore) {
+    const hidden = authorizedHomeTiles(grid).filter((tile) => tile.hasAttribute("data-home-layout-hidden"));
+    controls.toggle.hidden = hidden.length === 0;
+    controls.toggle.textContent = "+ Hidden (" + hidden.length + ")";
+    if (!hidden.length) {
+      controls.tray.hidden = true;
+      controls.toggle.setAttribute("aria-expanded", "false");
+    }
+    const buttons = hidden.map((tile) => createHomeEditButton(
+      "+ " + (tile.querySelector("span")?.textContent || tile.textContent).trim(),
+      () => restore({ ...layout2, hidden: layout2.hidden.filter((id) => id !== tile.id) })
+    ));
+    controls.tray.replaceChildren(...buttons);
+  }
+  var HomeIconEditor = class {
+    constructor(grid, home, schedule) {
+      Object.assign(this, { grid, home, schedule, layout: normalizeHomeLayout(), editing: false, editOwner: "", changed: false });
+      this.service = createUserUiPreferences({ identity: () => this.identity(), render: (layout2) => this.render(layout2) });
+      this.controls = mountHomeEditControls(home, {
+        leave: () => this.leave(true),
+        reset: () => {
+          this.apply(normalizeHomeLayout());
+          this.leave(true);
+        }
+      });
+      this.menu = createHomeEditButton("Customize Home Icons", () => this.openFromMenu());
+      this.menu.className = "drawer-item";
+      this.menu.hidden = true;
+      document.getElementById("drawer-preferences-security")?.append(this.menu);
+      this.gesture = new HomeEditGesture(grid, {
+        active: () => this.active(),
+        allowed: () => this.identity(),
+        enter: () => this.enter(),
+        snapshot: () => this.layout,
+        restore: (layout2) => this.apply(layout2),
+        move: (tile, target) => this.move(tile, target),
+        hide: (tile) => this.hide(tile),
+        leave: () => this.leave()
+      });
+      window.addEventListener("keydown", (event) => this.onKey(event), true);
+      window.addEventListener("pagehide", () => this.leave());
+      const header = document.getElementById("app-top-chrome");
+      if (header) new MutationObserver(schedule).observe(header, { childList: true, subtree: true });
+      this.wasVisible = this.visible();
+    }
+    identity() {
+      return homeLayoutIdentity(this.grid);
+    }
+    visible() {
+      return !this.home.classList.contains("hidden");
+    }
+    active() {
+      return this.editing && this.identity()?.owner === this.editOwner && this.visible();
+    }
+    openFromMenu() {
+      setMenuOpenState(false);
+      switchView("home");
+      requestAnimationFrame(() => this.enter(true));
+    }
+    render(layout2) {
+      this.layout = layout2;
+      arrangeHomeTiles(this.grid, layout2, this.identity());
+      this.schedule();
+    }
+    apply(layout2, refresh = true) {
+      this.layout = layout2;
+      this.changed = true;
+      arrangeHomeTiles(this.grid, layout2, this.identity());
+      if (refresh) this.refreshControls();
+    }
+    refreshControls() {
+      this.authorization = authorizedHomeTiles(this.grid).map((tile) => tile.id).join("|");
+      clearHomeEditBadges(this.grid);
+      updateHomeEditBadges(this.grid);
+      paintHiddenHomeTray(this.grid, this.controls, this.layout, (layout2) => {
+        this.apply(layout2);
+        this.schedule();
+      });
+    }
+    enter(focus = false) {
+      const owner = this.identity()?.owner;
+      if (this.editing || !owner || !this.visible() || !visibleCustomHomeTiles(this.grid).length) return false;
+      this.service.bind();
+      this.service.setEditing(true);
+      this.editing = true;
+      this.editOwner = owner;
+      this.changed = false;
+      this.home.dataset.homeEditMode = "true";
+      this.grid.setAttribute("aria-label", "Home icons. Use arrow keys to reorder or Delete to hide.");
+      this.controls.bar.hidden = false;
+      this.refreshControls();
+      if (focus) this.controls.done.focus();
+      return true;
+    }
+    leave(focus = false) {
+      this.gesture.finish();
+      if (!this.editing) return;
+      if (this.changed && this.editOwner === this.identity()?.owner) this.service.save(this.layout);
+      this.editing = false;
+      this.service.setEditing(false);
+      stopHomeTileReflows(this.grid);
+      delete this.home.dataset.homeEditMode;
+      this.grid.removeAttribute("aria-label");
+      this.controls.bar.hidden = true;
+      this.controls.tray.hidden = true;
+      this.controls.toggle.setAttribute("aria-expanded", "false");
+      clearHomeEditBadges(this.grid);
+      arrangeHomeTiles(this.grid, this.layout, this.identity());
+      if (focus) visibleCustomHomeTiles(this.grid)[0]?.focus({ preventScroll: true });
+      this.schedule();
+    }
+    move(tile, target) {
+      const ids = visibleCustomHomeTiles(this.grid).map((item) => item.id);
+      const to = ids.indexOf(target.id);
+      const from = ids.indexOf(tile.id);
+      if (to < 0 || from < 0 || from === to) return;
+      ids.splice(from, 1);
+      ids.splice(to, 0, tile.id);
+      const ordered = /* @__PURE__ */ new Set([...this.layout.order, ...authorizedHomeTiles(this.grid).map((item) => item.id)]);
+      const visible = new Set(ids);
+      const order = [...ordered].map((id) => visible.has(id) ? ids.shift() : id);
+      animateHomeLayout(this.grid, () => this.apply({ ...this.layout, order }, false));
+    }
+    hide(tile) {
+      const visible = visibleCustomHomeTiles(this.grid);
+      if (tile.id === homeManagersTile || visible.length < 2 || !visible.includes(tile)) return;
+      this.apply({ ...this.layout, hidden: [...this.layout.hidden, tile.id] });
+      visible.find((item) => item !== tile)?.focus({ preventScroll: true });
+      this.schedule();
+    }
+    onKey(event) {
+      if (!this.active()) return;
+      if (event.key === "Escape") this.leave(true);
+      else if (!this.editKey(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    editKey(event) {
+      const tile = homeEditTileAt(event.target);
+      if (tile?.parentElement !== this.grid) return false;
+      if (event.key === "Delete") {
+        this.hide(tile);
+        return true;
       }
-      applyOrder(grid, state?.order || []);
-    };
+      if (!Object.hasOwn(homeArrows, event.key)) return false;
+      const target = homeArrowTarget(this.grid, tile, event.key);
+      if (target) this.move(tile, target);
+      return true;
+    }
+    sync() {
+      const visible = this.visible();
+      if (this.editing && !this.active()) this.leave();
+      this.service.bind();
+      if (visible && !this.wasVisible) this.service.retry();
+      this.wasVisible = visible;
+      this.menu.hidden = !this.identity();
+      arrangeHomeTiles(this.grid, this.layout, this.identity());
+      if (this.editing && this.authorization !== authorizedHomeTiles(this.grid).map((tile) => tile.id).join("|")) this.refreshControls();
+    }
+  };
+  function mountHomeIconCustomizer(grid, home, schedule) {
+    const editor = new HomeIconEditor(grid, home, schedule);
+    return () => editor.sync();
+  }
+  function homeArrowTarget(grid, tile, key) {
+    const tiles = visibleCustomHomeTiles(grid);
+    const columns = Number(grid.style.getPropertyValue("--agmetric-home-columns")) || 1;
+    return tiles[tiles.indexOf(tile) + homeArrows[key] * (key === "ArrowUp" || key === "ArrowDown" ? columns : 1)];
   }
 
   // src/core/network-lifecycle-guard.js
@@ -1129,7 +1539,6 @@
     setDimension(grid, "--home-stage-height", Math.max(0, bottom - grid.getBoundingClientRect().top) + "px");
     grid.dataset.homeLayout = "adaptive";
     setDimension(grid, "--agmetric-home-columns", String(homeTileColumns(visibleHomeTiles(grid).length, innerWidth, innerHeight)));
-    markVerifiedHomeGridReady(grid);
   }
   function markVerifiedHomeGridReady(grid) {
     if (typeof nativeAuthProfile === "undefined" || typeof getAppAccessSnapshot !== "function" || grid.dataset.renderedModuleCount === void 0) return;
@@ -1137,7 +1546,8 @@
     const owner = profile ? profile + ":" + getBloomscapesFarm() : "";
     if (owner && grid.dataset.agmetricHomeReady === owner) return;
     delete grid.dataset.agmetricHomeReady;
-    if (!owner || !nativeAuthSessionActive || !bloomscapesFarmState.loaded || appAccessSnapshotState.profileId !== profile) return;
+    if (!owner || !nativeAuthSessionActive || typeof bloomscapesFarmState === "undefined" || !bloomscapesFarmState.loaded) return;
+    if (typeof appAccessSnapshotState === "undefined" || appAccessSnapshotState.profileId !== profile) return;
     if (getAppAccessSnapshot() || appAccessSnapshotState.status === "error") grid.dataset.agmetricHomeReady = owner;
   }
   function mountHomeGrid() {
@@ -1146,17 +1556,18 @@
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
     mountMenuDrawerLayout(document);
-    const reorder = mountHomeTileReorder(grid);
     const weather = mountHomeWeatherWidget(grid);
     let frame = 0;
     function schedule() {
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
         weather.refresh();
+        markVerifiedHomeGridReady(grid);
+        customize();
         layout(home, grid, nav);
-        reorder();
       });
     }
+    const customize = mountHomeIconCustomizer(grid, home, schedule);
     const visibility = new MutationObserver(schedule);
     visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count", "hidden"], childList: true, subtree: true });
     visibility.observe(home, { attributes: true, attributeFilter: ["class"] });
@@ -1176,9 +1587,9 @@
   }
   function markAgMetricBootMode(env = globalThis) {
     try {
-      const { document: document2, localStorage: localStorage2 } = env;
-      if (localStorage2.getItem("gnc_explicit_logout_v1") === "1") return;
-      const session = JSON.parse(localStorage2.getItem("gnc_supabase_auth_v1") || "null");
+      const { document: document2, localStorage } = env;
+      if (localStorage.getItem("gnc_explicit_logout_v1") === "1") return;
+      const session = JSON.parse(localStorage.getItem("gnc_supabase_auth_v1") || "null");
       if (!session?.user?.id || typeof session.access_token !== "string" || !session.access_token.trim() || !Number.isFinite(Number(session.expires_at)) || Number(session.expires_at) * 1e3 <= Date.now()) return;
       document2.documentElement.dataset.bootMode = "authenticated";
       document2.documentElement.classList.add("agdata-authenticated-boot");
