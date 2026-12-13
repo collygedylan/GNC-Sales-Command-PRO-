@@ -289,6 +289,56 @@ function aggregateBlockWalkItems(entries) {
         .sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}) || a.item.localeCompare(b.item));
 }
 
+/** @param {string} name Receipt flag or finish gate. @returns {string} Display label. */
+function blockWalkGateLabel(name) {
+    return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
+        review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
+}
+
+/** @param {string} key Flag name. @param {?boolean} value Acknowledged value. @param {string} item Source itemcode.
+ * @param {Array} missing Missing finish gates. @param {boolean} locked Whether edits are closed. @returns {string} Flag controls. */
+function blockWalkFlagMarkup(key,value,item,missing,locked) {
+    const choices=[true,false].map(option=>`<button type="button" data-bw-review="${key}" data-bw-item="${escapeHtml(item)}"
+        data-bw-value="${option}" aria-pressed="${value===option}" ${locked?'disabled':''}>${option?'Y':'N'}</button>`);
+    return `<fieldset data-bw-gate="${key}" ${value==null && missing.includes(key)?'aria-invalid="true"':''}>
+        <legend>${blockWalkGateLabel(key)}</legend>${choices.join('')}</fieldset>`;
+}
+
+/** @param {Array} entries Current block inventory. @param {string} itemcode Exact item. @returns {boolean} S1 Priority eligibility. */
+function canSetBlockWalkPriority(entries,itemcode) {
+    const item=itemcode.trim().toUpperCase();
+    return entries?.some(({identity})=>identity.item.trim().toUpperCase()===item && identity.season==='S1') ?? false;
+}
+
+/** @param {object} identity Exact item within the selected block. @param {object} state Matching block receipt and finish gates.
+ * @returns {string} Item-level flags displayed inside the card. */
+function blockWalkItemFlags(identity,{receipt,missing=[],priority=false}) {
+    if (!receipt?.executive) return '';
+    const item=identity.item.trim().toUpperCase();
+    const recorded=receipt.flags?.find(flag=>String(flag.itemcode ?? '').trim().toUpperCase()===item) ?? {};
+    const keys=['priority','regrade','shotgun_space'];
+    return keys.map(key=>blockWalkFlagMarkup(key,recorded[key],identity.item,missing,
+        receipt.locked || key==='priority' && !priority)).join('');
+}
+
+/** @param {object} row Physical inventory row. @param {object} identity Walk identity. @returns {string} Canonical Drive card. */
+function renderBlockWalkDriveCard(row,identity) {
+    const canonical=resolveCanonicalInventoryRow(row) ?? row;
+    const metadata=[identity.location,canonical.LOTCODE ?? canonical.lotcode,identity.season,identity.year && 'SY '+identity.year];
+    const owner=identity.owner ? `<span class="bw-badge">EVAL: ${escapeHtml(identity.owner)}</span>` : '';
+    return generateCard(canonical,'drive','status-green',{originView:'block-walks',workBuilder:true})+
+        `<p class="bw-drive-meta">${escapeHtml(metadata.filter(Boolean).join(' · '))} ${owner}</p>`;
+}
+
+/** @param {object} row Physical row. @returns {string} Gallery from canonical Drive photo evidence. */
+function renderBlockWalkGallery(row) {
+    const urls=resolveCanonicalPhotoUrls(row,'drive');
+    if (urls.length<2) return '';
+    const photos=urls.slice(1).map(url=>getDirectImageUrl(url,'card-feature')).filter(url=>/^https?:|^blob:/.test(url))
+        .map((url,index)=>`<img width="96" height="96" loading="lazy" decoding="async" src="${escapeHtml(url)}" alt="Photo ${index+2}">`);
+    return photos.length ? '<div class="bw-drive-gallery" aria-label="Item photo gallery">'+photos.join('')+'</div>' : '';
+}
+
 function blockWalkInput({key,label,choices,value}) {
     const escaped = escapeHtml(String(value));
     if (choices === false) return `<label>${label}<input name="${key}" aria-label="${label}" readonly value="${escaped}"></label>`;
@@ -307,10 +357,11 @@ function blockWalkRowSplits(prior,identity) {
             <label>Eval %<input name="eval_pct" type="number" min="0" max="100" step="0.01" value="${split.eval_pct}" required></label>
             <output aria-label="Reclass quantity"></output></div>`).join('');
 }
-function blockWalkDetailMarkup(row,identity,fields,receipt,splits) {
-    return `<form method="dialog"><header><strong>${escapeHtml(identity.name)} · ${escapeHtml(identity.location)}</strong>
-        <span class="bw-badge">EVAL</span><button type="button" data-bw-close data-secondary-back aria-label="Close">×</button></header>
-        ${buildInventoryQuantityChipsHtml(row,{layout:'row',compact:true,locationMetricItem:row,sourceView:'drive',preserveUnknown:true})}
+function blockWalkDetailMarkup({row,identity,fields,receipt,splits,priority}) {
+    return `<form method="dialog"><header><strong>Item Detail</strong>
+        <button type="button" data-bw-close data-secondary-back aria-label="Close">×</button></header>
+        ${renderBlockWalkDriveCard(row,identity)}${renderBlockWalkGallery(row)}
+        <div class="bw-item-flags" data-bw-detail-flags>${blockWalkItemFlags(identity,{receipt,priority})}</div>
         <fieldset ${receipt.locked?'disabled':''}>
         <div class="bw-field-grid">${blockWalkEvidenceInput('SPEC','spec',row,'decimal')}
         ${blockWalkEvidenceInput('CALIPER','caliper',row,'decimal')}${blockWalkEvidenceInput('LOC MATCH %','match',row,'decimal')}
@@ -380,6 +431,20 @@ async function sendBlockWalkPhotos(input,row) {
         status.value = queued.every(Boolean) && !hasUnsettledDetailRowPhotos(row,'lsn-') ? '✓ UPLOADED' : 'Photo upload pending';
     } catch (error) { status.value = error.message; }
 }
+async function reviewBlockWalkDetailFlag(event,context) {
+    const button=event.target.closest('[data-bw-review]');
+    if (!button || button.disabled) return;
+    event.stopPropagation();
+    const {currentTarget}=event;
+    const receipt=await context.review(button);
+    if (!currentTarget.isConnected) return;
+    if (!receipt) {
+        currentTarget.closest('form').querySelector('[data-bw-result]').value='Review was not saved.';
+        return;
+    }
+    context.receipt=receipt;
+    currentTarget.innerHTML=blockWalkItemFlags(context.identity,context);
+}
 function bindBlockWalkDetail(dialog,context) {
     const {row,identity} = context;
     const form = dialog.querySelector('form');
@@ -397,19 +462,22 @@ function bindBlockWalkDetail(dialog,context) {
         updateGlobalBackButton();
         dialog.remove();
     },{once:true});
+    dialog.querySelector('[data-bw-detail-flags]').addEventListener('click',event=>void reviewBlockWalkDetailFlag(event,context));
     paintBlockWalkQuantities(form,row);
 }
 
-/** @param {object} row Exact Drive stock row. @param {object} identity Row and block keys. @param {object} receipt Current authorized review state. @param {Function} settled On confirmed save. @returns {void} Opens the Block Walk detail. */
-function openBlockWalkDetail(row,identity,receipt,settled) {
+/** @param {object} row Exact Drive stock row. @param {object} identity Row and block keys. @param {object} receipt Current authorized review state. @param {object} ports Review and save commands. @returns {void} Opens the Block Walk detail. */
+function openBlockWalkDetail(row,identity,receipt,ports) {
+    receipt=receipt ?? {overrides:[],splits:[],executive:false,locked:true};
     const dialog = document.createElement('dialog');
     dialog.className = 'block-walk-dialog';
     dialog.setAttribute('aria-label','Block Walk Item Detail');
     const overrides = receipt.overrides.find(entry=>entry.row_unique_id===identity.uid)?.fields;
     const fields = blockWalkEditableFields(row,overrides);
     const splits = receipt.splits.filter(entry=>entry.row_unique_id===identity.uid);
-    dialog.innerHTML = blockWalkDetailMarkup(row,identity,fields,receipt,splits);
-    bindBlockWalkDetail(dialog,{row,identity,fields,receipt,settled,splits});
+    const context={row,identity,fields,receipt,splits,...ports};
+    dialog.innerHTML=blockWalkDetailMarkup(context);
+    bindBlockWalkDetail(dialog,context);
     document.body.append(dialog);
     dialog.showModal();
     updateGlobalBackButton();
@@ -482,21 +550,6 @@ function matchesBlockWalkHierarchySearch({identity,row},search) {
     return search.split(/\s+/).every(term=>haystack.includes(term));
 }
 
-function blockWalkFlagsText(name) {
-    return {house_writing:'House Writing',priority:'Priority',regrade:'Regrade',shotgun_space:'Shotgun Space',
-        review_decision:'Split review',split_percentage:'Split percentages',empty_block:'Inventory'}[name] || name;
-}
-function blockWalkFlagMarkup(key,value,item,missing,locked) {
-    const choices = [true,false].map(option=>`<button type="button" data-bw-review="${key}" data-bw-item="${escapeHtml(item)}"
-        data-bw-value="${option}" aria-pressed="${value===option}" ${locked?'disabled':''}>${option?'Y':'N'}</button>`);
-    return `<fieldset data-bw-gate="${key}" ${value==null && missing.includes(key)?'aria-invalid="true"':''}><legend>${blockWalkFlagsText(key)}</legend>${choices.join('')}</fieldset>`;
-}
-function blockWalkItemFlags(item,{receipt,missing}) {
-    if (!receipt?.executive) return '';
-    const recorded = receipt.flags?.find(flag=>String(flag.itemcode ?? '').trim().toUpperCase()===item.item) || {};
-    const keys = item.priority ? ['priority','regrade','shotgun_space'] : ['regrade','shotgun_space'];
-    return keys.map(key=>blockWalkFlagMarkup(key,recorded[key],item.sourceItem,missing,receipt.locked)).join('');
-}
 function blockWalkMetricHtml(metrics) {
     const keys = [['available','Available'],['onHand','On Hand'],['review','Review'],['openStock','Open Stock']];
     return keys.map(([key,label])=>'<span>'+label+' <b>'+escapeHtml(String(metrics[key] ?? '—'))+'</b></span>').join('');
@@ -515,27 +568,26 @@ function blockWalkEvidence(identity,receipt) {
     const fields = Object.entries(overrides).map(([name,value])=>name.replaceAll('_',' ')+': '+(value ?? '—'));
     return [...splitText,...fields].map(value=>'<span>'+escapeHtml(value)+'</span>').join('');
 }
-function blockWalkRowMarkup({row,identity},state) {
-    const {receipt,missing} = state;
-    const lot = blockWalkRowValue(row,'lotcode');
-    const meta = [identity.location,lot,identity.season,identity.year && 'SY '+identity.year].filter(Boolean);
-    const key = escapeHtml(identity.uid);
-    return '<article class="bw-row"><button type="button" data-bw-row="'+key+'" '+(!receipt?'disabled':'')+'>'+
-        '<strong>'+escapeHtml(meta.join(' · '))+'</strong><span class="bw-metrics">'+blockWalkMetricHtml(blockWalkMetrics(row))+
-        blockWalkEvidence(identity,receipt)+'</span></button>'+(receipt ? blockWalkSplitReviewHtml(receipt,identity.uid,missing) : '')+'</article>';
+function blockWalkRowMarkup({row,identity},state,priority) {
+    const {receipt,missing}=state;
+    const key=escapeHtml(identity.uid);
+    return '<article class="bw-row" data-bw-card="'+key+'">'+renderBlockWalkDriveCard(row,identity)+
+        '<div class="bw-item-flags">'+blockWalkItemFlags(identity,{receipt,missing,priority})+'</div>'+
+        '<div class="bw-row-evidence">'+blockWalkEvidence(identity,receipt)+'</div>'+
+        '<button type="button" data-bw-row="'+key+'">Open Item Detail</button>'+
+        (receipt ? blockWalkSplitReviewHtml(receipt,identity.uid,missing) : '')+'</article>';
 }
 function blockWalkItemMarkup(item,state) {
-    const eligible = state.allEntries.get(state.block)?.some(({identity})=>
-        identity.item.trim().toUpperCase()===item.item && identity.season==='S1');
-    const meta = [item.item,item.sizes.join(', '),item.owners.join(', ')].filter(Boolean).join(' · ');
+    const priority=canSetBlockWalkPriority(state.allEntries.get(state.block),item.sourceItem);
+    const meta=[item.item,item.sizes.join(', '),item.owners.join(', ')].filter(Boolean).join(' · ');
     return '<section class="bw-item" data-bw-item-group="'+escapeHtml(item.item)+'"><h3>'+escapeHtml(item.name)+'</h3>'+
-        '<p>'+escapeHtml(meta)+'</p><div class="bw-item-flags">'+blockWalkItemFlags({...item,priority:eligible},state)+'</div>'+
-        item.years.map(blockWalkSummary).join('')+(item.years.length>1 ? blockWalkSummary(item.total) : '')+
-        item.entries.map(entry=>blockWalkRowMarkup(entry,state)).join('')+'</section>';
+        '<p>'+escapeHtml(meta)+'</p>'+item.years.map(blockWalkSummary).join('')+
+        (item.years.length>1 ? blockWalkSummary(item.total) : '')+
+        item.entries.map(entry=>blockWalkRowMarkup(entry,state,priority)).join('')+'</section>';
 }
 function blockWalkHeader(state,label) {
     const {receipt,missing} = state;
-    const status = state.status || (receipt ? missing.map(blockWalkFlagsText).join(' · ') : 'Loading block evidence…');
+    const status = state.status || (receipt ? missing.map(blockWalkGateLabel).join(' · ') : 'Loading block evidence…');
     const executive = receipt?.executive ? blockWalkFlagMarkup('house_writing',receipt.house_writing,'',missing,receipt.locked)+
         '<button type="button" data-bw-finish '+(receipt.locked?'disabled':'')+'>Finish Block &amp; Send Reclass PDF</button>' : '';
     return '<header class="bw-block-header"><h2>'+escapeHtml(label)+'</h2><p role="status">'+escapeHtml(status)+
@@ -558,7 +610,8 @@ function renderBlockWalkGroup(state) {
     }
     state.tileMarkup = null;
     const {alpha,number} = entries[0].identity;
-    const items = aggregateBlockWalkItems(entries);
+    const visible=entries.map(entry=>({...entry,row:resolveCanonicalInventoryRow(entry.row) ?? entry.row}));
+    const items = aggregateBlockWalkItems(visible);
     body.innerHTML = blockWalkHeader(state,blockWalkLocationLabel(alpha,number))+items.map(item=>blockWalkItemMarkup(item,state)).join('');
 }
 
@@ -578,7 +631,7 @@ function blockWalkRows(owners) {
             const identity = blockWalkIdentity(row);
             if (identity) identity.year = blockWalkSaleYear(row,identity);
             if (identity && owners) identity.owner = resolveExactOwnerForRow(row,owners,'10-PH') || identity.owner;
-            return {row:identity ? resolveCanonicalInventoryRow(row) || row : row,identity};
+            return {row,identity};
         }).filter(entry=>entry.identity);
 }
 function blockWalkFilterHtml(entries,[key,label],selected) {
@@ -597,15 +650,12 @@ function currentBlockWalkVisit(state,block) {
     return blockWalkViewIsCurrent(state) && state.block===block;
 }
 async function selectBlockWalkGroup(state,block) {
-    state.block = block;
+    Object.assign(state,{block,receipt:null,status:'',missing:[]});
     const selection = ++state.selection;
-    state.receipt = null;
-    state.status = '';
-    state.missing = [];
     renderBlockWalkGroup(state);
     if (!state.entries.has(block)) return;
     try {
-        const receipt = await runBlockWalkCommand('read',state.entries.get(block)[0].identity);
+        const receipt = await runBlockWalkCommand('read',state.entries.get(block)[0].identity,{},state.secondary.signal);
         if (!currentBlockWalkVisit(state,block) || selection!==state.selection) return;
         state.receipt = receipt;
         if (receipt.locked) state.statusByBlock.set(block,'locked');
@@ -628,6 +678,12 @@ function refreshBlockWalkResults(state) {
     renderBlockWalkFilters(state);
     if (state.block && !state.entries.has(state.block)) void selectBlockWalkGroup(state,'');
     else renderBlockWalkGroup(state);
+}
+
+function rebuildBlockWalkInventory(state,owners) {
+    state.rows=blockWalkRows(owners);
+    state.allEntries=blockWalkGroup(state.rows);
+    refreshBlockWalkResults(state);
 }
 function blockWalkChange(state,target) {
     const key = target.dataset.bwFilter;
@@ -659,6 +715,7 @@ async function blockWalkExecutiveCommand(state,button) {
     const {block} = state;
     const identity = state.entries.get(block)?.[0]?.identity;
     if (state.busy || !identity || !state.receipt?.executive || state.receipt.locked) return;
+    const previous=state.receipt;
     state.busy = true;
     button.disabled = true;
     try {
@@ -669,21 +726,40 @@ async function blockWalkExecutiveCommand(state,button) {
             if (currentBlockWalkVisit(state,block)) applyBlockWalkReview(state,receipt);
         }
     } catch (error) { state.status = error.message; }
-    finally { state.busy = false; }
-    if (currentBlockWalkVisit(state,block)) renderBlockWalkGroup(state);
+    finally { state.busy = false; button.disabled = false; }
+    if (!currentBlockWalkVisit(state,block)) return null;
+    renderBlockWalkGroup(state);
+    return state.receipt===previous ? null : state.receipt;
 }
 function editBlockWalkRow(state,id) {
     const block = state.block;
     const item = state.entries.get(block)?.find(entry=>entry.identity.uid===id);
     if (!item) return;
-    openBlockWalkDetail(resolveCanonicalInventoryRow(item.row) || item.row,item.identity,state.receipt,receipt=>{
-        if (!currentBlockWalkVisit(state,block)) return;
-        applyBlockWalkReview(state,receipt);
-        renderBlockWalkGroup(state);
+    const priority=canSetBlockWalkPriority(state.allEntries.get(block),item.identity.item);
+    openBlockWalkDetail(resolveCanonicalInventoryRow(item.row) || item.row,item.identity,state.receipt,{
+        priority,review:button=>blockWalkExecutiveCommand(state,button),
+        settled:receipt=>{
+            if (!currentBlockWalkVisit(state,block)) return;
+            applyBlockWalkReview(state,receipt);
+            renderBlockWalkGroup(state);
+        }
     });
 }
-function blockWalkClick(state,target) {
-    const button = target.closest('button');
+function blockWalkClick(state,event) {
+    const target=event.target;
+    const review=target.closest('[data-bw-review],[data-bw-split-review]');
+    if (review) {
+        event.stopPropagation();
+        return void blockWalkExecutiveCommand(state,review);
+    }
+    const button=target.closest('button');
+    const card=target.closest('[data-bw-card]');
+    if (card && (!button || button.matches('[data-bw-row],.app-inline-thumb-column'))
+        && !target.closest('input,select,a,fieldset')) {
+        event.preventDefault();
+        event.stopPropagation();
+        return editBlockWalkRow(state,card.dataset.bwCard);
+    }
     if (!button) return;
     if (button.hasAttribute('data-bw-back')) {
         if (!state.block) state.alpha = '';
@@ -695,17 +771,17 @@ function blockWalkClick(state,target) {
     }
     if (button.dataset.bwBlock) return void selectBlockWalkGroup(state,button.dataset.bwBlock);
     if (!state.receipt) return;
-    if (button.dataset.bwRow) return editBlockWalkRow(state,button.dataset.bwRow);
-    if (button.matches('[data-bw-finish],[data-bw-review],[data-bw-split-review]')) void blockWalkExecutiveCommand(state,button);
+    if (button.matches('[data-bw-finish]')) void blockWalkExecutiveCommand(state,button);
 }
 async function readBlockWalkStatuses(state) {
+    const signal=state.secondary.signal;
     try {
-        const statuses = await runBlockWalkCommand('status');
-        if (!blockWalkViewIsCurrent(state)) return;
+        const statuses = await runBlockWalkCommand('status',null,{},signal);
+        if (signal.aborted || !blockWalkViewIsCurrent(state)) return;
         state.statusByBlock = new Map(statuses.map(({alpha,number,locked})=>[alpha+'.'+String(Number(number)),locked?'locked':'progress']));
         refreshBlockWalkResults(state);
     } catch (error) {
-        window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
+        if (!signal.aborted && blockWalkViewIsCurrent(state)) window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_status'});
     }
 }
 async function hydrateBlockWalkOwners(state,visit) {
@@ -713,15 +789,13 @@ async function hydrateBlockWalkOwners(state,visit) {
         const receipt = await readEvalReportsScope('10-PH');
         if (!blockWalkViewIsCurrent(state) || state.visit!==visit) return;
         const owners = new Map(receipt.evaluators.flatMap(({username,row_ids})=>row_ids.map(uid=>[uid,username])));
-        state.rows = blockWalkRows(owners);
-        state.allEntries = blockWalkGroup(state.rows);
-        refreshBlockWalkResults(state);
+        rebuildBlockWalkInventory(state,owners);
     } catch (error) {
         if (blockWalkViewIsCurrent(state) && state.visit===visit) window.GncRuntimeWatchdog?.capture?.(error,{action:'block_walk_owners'});
     }
 }
 function blockWalkViewIsCurrent(state) {
-    return state.panel.isConnected && getCurrentVisibleViewId()==='block-walks'
+    return !state.secondary.signal.aborted && state.panel.isConnected && getCurrentVisibleViewId()==='block-walks'
         && state.owner===getSupabaseReadIdentityScope() && canAccessView('block-walks');
 }
 
@@ -737,28 +811,45 @@ async function hydrateBlockWalkWorkspace(state) {
     }
 }
 
+/** @param {HTMLElement} root Departing Block Walk shell. @returns {boolean} Whether its owned rows and read were released. */
+function parkBlockWalkProjection(root) {
+    const state=blockWalkPanels.get(root);
+    if (!state || state.busy || state.secondary.signal.aborted) return false;
+    state.secondary.abort();
+    state.visit=null;
+    state.selection+=1;
+    Object.assign(state,{rows:[],entries:new Map(),allEntries:new Map(),receipt:null,tileMarkup:null,missing:[]});
+    return true;
+}
+
+/** @param {HTMLElement} root Returning Block Walk shell. @returns {void} Rebuilds its filtered projection from shared inventory. */
+function restoreBlockWalkProjection(root) {
+    const state=blockWalkPanels.get(root);
+    if (!state?.secondary.signal.aborted || state.owner!==getSupabaseReadIdentityScope()) return;
+    state.secondary=new AbortController();
+    rebuildBlockWalkInventory(state);
+    if (state.block) void selectBlockWalkGroup(state,state.block);
+}
+
 /** @param {HTMLElement} panel Authorized workspace root. @returns {void} Mounts a signed-in Block Walks list. */
 function renderBlockWalksView(panel) {
     const owner = getSupabaseReadIdentityScope();
     const previous = blockWalkPanels.get(panel);
     if (previous?.owner===owner) { void hydrateBlockWalkWorkspace(previous); return; }
     previous?.controller.abort();
+    previous?.secondary.abort();
     const controller = new AbortController();
-    const state = {panel,owner,controller,filters:{},search:'',statusByBlock:new Map(),alpha:'',block:'',selection:0,
+    const state = {panel,owner,controller,secondary:new AbortController(),filters:{},search:'',statusByBlock:new Map(),alpha:'',block:'',selection:0,
         executive:blockWalkExecutiveNames.has(String(currentUser || '').toLowerCase())};
     blockWalkPanels.set(panel,state);
-    panel.innerHTML = '<div data-bw-filters></div><label>Search Block Walks <input data-bw-search type="search"></label><button type="button" data-bw-back data-secondary-back hidden>Back</button><div data-bw-result></div>';
+    panel.innerHTML = '<div class="bw-drive-filters"><div data-bw-filters></div><label>Search Block Walks <input data-bw-search type="search"></label></div><button type="button" data-bw-back data-secondary-back hidden>Back</button><div data-bw-result></div>';
     panel.addEventListener('change',event=>blockWalkChange(state,event.target),{signal:controller.signal});
-    panel.addEventListener('click',event=>blockWalkClick(state,event.target),{signal:controller.signal});
+    panel.addEventListener('click',event=>blockWalkClick(state,event),{capture:true,signal:controller.signal});
     panel.querySelector('[data-bw-search]').addEventListener('input',event=>{
         state.search=event.target.value.trim().toLowerCase();
         refreshBlockWalkResults(state);
     },{signal:controller.signal});
-    state.rows = blockWalkRows();
-    state.entries = blockWalkGroup(state.rows);
-    state.allEntries = state.entries;
-    renderBlockWalkFilters(state);
-    void selectBlockWalkGroup(state,'');
+    rebuildBlockWalkInventory(state);
     if (state.executive) void readBlockWalkStatuses(state);
     void hydrateBlockWalkWorkspace(state);
 }
@@ -843,10 +934,249 @@ function mountBlockWalksTab(section) {
     bindFastPressTarget(button,'invoke','switchView',['block-walks'],'Block Walks');
 }
 
+const fieldTaggingPageSize=18;
+let mountedFieldTagging;
+
+/** @param {string} next Active route. @param {string} previous Departing route. @returns {void} Warms the bounded card read from the Tagging hub. */
+function syncFieldTaggingPreviewRoute(next,previous) {
+    if (next===fieldTaggingRoute) return;
+    if (next!=='department-tagging') return releaseWarmedFieldTaggingEntry();
+    if (previous!==fieldTaggingRoute && canOpenFieldTagging() && !bloomscapesWorkBrowserRows().length) warmFieldTaggingEntry();
+}
+
+function fieldTaggingInventory(farm,rows) {
+    const lots=new Map();
+    for (const row of rows) {
+        if (row.present_in_drive===false || row.is_drive_row===false) continue;
+        const key=fieldTaggingInventoryKey(row);
+        if (key.farm_code!==farm || !key.itemcode || !key.locationcode || !key.lotcode) continue;
+        const id=fieldTaggingKey(key);
+        if (lots.has(id)) continue;
+        const {common,season,year}=bloomscapesWorkBrowserIdentity(row);
+        lots.set(id,{id,key,row,season,year:year || key.lotcode.split('.')[0],common,
+            block:key.locationcode.split('.').slice(0,2).join('.')});
+    }
+    return [...lots.values()];
+}
+
+function fieldTaggingToolbar() {
+    return `<h1>Field Tagging</h1><div class="field-tagging-toolbar">
+      <label>Block<select data-field-tag-filter="block"><option value="">All</option></select></label>
+      <label>SEASON<select data-field-tag-filter="season"><option value="">All</option></select></label>
+      <label>SALESYEAR<select data-field-tag-filter="year"><option value="">All</option></select></label>
+      <label>Tag Status<select data-field-tag-filter="status"><option value="needed">Needs Field Tag</option>
+        <option value="tagged">Tagged</option><option value="all">All</option></select></label>
+      <label>Search<input type="search" data-field-tag-filter="search" placeholder="Search Field Tagging"></label>
+    </div><p data-field-tag-status role="status"></p><div data-field-tag-cards></div>
+    <button type="button" data-field-tag-more hidden>Load more</button>`;
+}
+
+function fieldTaggingVisible(state) {
+    const {block='',season='',year='',status='needed',search=''}=state.filters;
+    const terms=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return state.lots.filter(lot=>{
+        const tagged=state.statuses.get(lot.id)===true;
+        if (state.ready && status!=='all' && tagged!==(status==='tagged') && !state.pending.has(lot.id)) return false;
+        if ((block && lot.block!==block) || (season && lot.season!==season) || (year && lot.year!==year)) return false;
+        const text=[lot.common,lot.key.itemcode,lot.key.locationcode,lot.key.lotcode].join(' ').toLowerCase();
+        return terms.every(term=>text.includes(term));
+    });
+}
+
+function fieldTaggingCard(lot,index,state) {
+    const {row:source,key,year}=lot;
+    const row=state.preview ? source : resolveCanonicalInventoryRow(source) ?? source;
+    const markup=state.preview ? renderFieldTaggingPreviewCard(lot)
+        : generateCard(row,'drive','status-green',{originView:fieldTaggingRoute,workBuilder:true});
+    const tagged=state.statuses.get(lot.id)===true;
+    const tag=row.FORMATTEDUPC ?? row.formattedupc ?? row.TAGCODE ?? row.tagcode ?? '';
+    return `<article class="field-tagging-card" data-field-tag-card>
+      ${markup}<p>${escapeHtml(key.locationcode)} · ${escapeHtml(key.lotcode)} · SY ${escapeHtml(year)}
+        ${tag ? ' · '+escapeHtml(String(tag)) : ''}</p>
+      <div class="field-tagging-actions"><button type="button" data-field-tag-toggle="${index}"
+        ${state.ready?'aria-pressed="'+tagged+'"':''} ${!state.ready || state.pending.has(lot.id)?'disabled':''}>
+        ${!state.ready?'Loading tag status…':tagged?'✓ Field Tagged':'Mark Field Tagged'}</button>
+        <button type="button" data-field-tag-detail="${index}">Open Item Detail</button></div></article>`;
+}
+
+function renderFieldTaggingPreviewCard({common,row,key}) {
+    const item={COMMONNAME:common || key.itemcode,CONTSIZE:row.CONTSIZE ?? row.contsize,
+        ITEMCODE:key.itemcode,LOCATIONCODE:key.locationcode,LOTCODE:key.lotcode};
+    return '<div class="app-smart-card app-drive-compact-card app-shared-drive-layout">'+
+        buildSharedInventoryCardLayout(item)+'</div>';
+}
+
+function paintFieldTagging(state) {
+    const lots=fieldTaggingVisible(state);
+    state.visible=lots.slice(0,state.limit);
+    const host=state.root.querySelector('[data-field-tag-cards]');
+    const more=state.root.querySelector('[data-field-tag-more]');
+    if (!state.preview) releaseUnmountedDeferredCardPhotos(host);
+    host.innerHTML=state.visible.map((lot,index)=>fieldTaggingCard(lot,index,state)).join('');
+    if (!lots.length && state.ready) host.textContent='No matching inventory lots.';
+    more.hidden=state.visible.length>=lots.length;
+    if (!state.preview) scheduleDeferredCardPhotoHydration(host);
+}
+
+function refreshFieldTaggingInventory(state,rows=bloomscapesWorkBrowserRows()) {
+    state.lots=fieldTaggingInventory(state.farm,rows);
+    refreshFieldTaggingFilters(state);
+    paintFieldTagging(state);
+}
+
+function refreshFieldTaggingFilters(state) {
+    for (const key of ['block','season','year']) {
+        const select=state.root.querySelector('[data-field-tag-filter="'+key+'"]');
+        const options=[...new Set(state.lots.map(lot=>lot[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+        select.innerHTML='<option value="">All</option>'+options.map(value=>'<option>'+escapeHtml(value)+'</option>').join('');
+        select.value=options.includes(state.filters[key]) ? state.filters[key] : '';
+        state.filters[key]=select.value;
+    }
+}
+
+function currentFieldTagging(state) {
+    return mountedFieldTagging===state && canOpenFieldTagging() && state.key===getSupabaseReadIdentityScope()
+        && state.farm===getBloomscapesFarm() && getCurrentVisibleViewId()===fieldTaggingRoute;
+}
+
+async function hydrateFieldTaggingInventory(state) {
+    try {
+        const loaded=await ensureDatasetLoaded('master','full');
+        if (loaded && currentFieldTagging(state)) {
+            state.preview=false;
+            refreshFieldTaggingInventory(state);
+        }
+    } catch (error) {
+        if (currentFieldTagging(state)) {
+            state.root.querySelector('[data-field-tag-status]').textContent=error.message || 'More inventory could not load.';
+        }
+    }
+}
+
+async function loadFieldTagging(state) {
+    const status=state.root.querySelector('[data-field-tag-status]');
+    status.textContent='Loading field tagging status…';
+    try {
+        const readSignal=AbortSignal.any([state.controller.signal,AbortSignal.timeout(12000)]);
+        const {scope,statuses,rows}=await takeFieldTaggingEntry({
+            key:state.key,farm:state.farm,preview:!state.lots.length
+        },readSignal);
+        if (!currentFieldTagging(state)) return;
+        Object.assign(state,{scope,statuses,ready:true});
+        if (rows && !state.lots.length) {
+            state.preview=true;
+            state.lots=fieldTaggingInventory(state.farm,rows);
+        }
+        paintFieldTagging(state);
+        status.textContent='';
+        requestAnimationFrame(()=>finishFieldTaggingEntry(state));
+    } catch (error) {
+        if (currentFieldTagging(state)) status.textContent=error.message || 'Field tagging status could not load.';
+    }
+}
+
+function finishFieldTaggingEntry(state) {
+    if (!currentFieldTagging(state)) return;
+    refreshFieldTaggingFilters(state);
+    void hydrateFieldTaggingInventory(state);
+}
+
+async function toggleFieldTaggingLot(state,lot) {
+    if (!lot || !state.ready || state.pending.has(lot.id) || !currentFieldTagging(state)) return;
+    const prior=state.statuses.get(lot.id)===true;
+    state.pending.add(lot.id);
+    state.statuses.set(lot.id,!prior);
+    paintFieldTagging(state);
+    const status=state.root.querySelector('[data-field-tag-status]');
+    status.textContent='';
+    try {
+        const tagged=await setFieldTaggingStatus(state.scope,lot.key,!prior);
+        if (currentFieldTagging(state)) state.statuses.set(lot.id,tagged);
+    } catch (error) {
+        if (!currentFieldTagging(state)) return;
+        state.statuses.set(lot.id,prior);
+        status.textContent=error.message || 'Field tag status could not be saved.';
+    } finally {
+        state.pending.delete(lot.id);
+        if (currentFieldTagging(state)) paintFieldTagging(state);
+    }
+}
+
+async function openFieldTaggingDetail(state,lot) {
+    if (!lot || !currentFieldTagging(state)) return;
+    const row=resolveCanonicalInventoryRow(lot.row) ?? lot.row;
+    const uid=getItemUniqueId(row);
+    const identity=inventoryCardDetailIdentity(row);
+    try {
+        const exact=state.preview ? await loadExactMasterDetailRow(uid,{detached:true,signal:state.controller.signal}) : row;
+        if (exact && currentFieldTagging(state)) {
+            openDetail(uid,fieldTaggingRoute,{__masterDetailRow:exact,cardIdentity:identity});
+        }
+    } catch(error) {
+        if (currentFieldTagging(state)) state.root.querySelector('[data-field-tag-status]').textContent=error.message;
+    }
+}
+
+function handleFieldTaggingClick(state,event) {
+    const button=event.target.closest('button');
+    if (!button) return;
+    if (button.hasAttribute('data-field-tag-more')) {
+        state.limit+=fieldTaggingPageSize;
+        return paintFieldTagging(state);
+    }
+    if (button.dataset.fieldTagDetail!==undefined) {
+        return void openFieldTaggingDetail(state,state.visible[Number(button.dataset.fieldTagDetail)]);
+    }
+    if (button.dataset.fieldTagToggle!==undefined) {
+        void toggleFieldTaggingLot(state,state.visible[Number(button.dataset.fieldTagToggle)]);
+    }
+}
+
+/** @param {string} view Entering route. @returns {boolean} Whether the Field Tagging owner handled the view. */
+function renderFieldTaggingView(view) {
+    if (view!==fieldTaggingRoute) return false;
+    const root=getViewElementById(view);
+    if (!root || !canOpenFieldTagging()) return true;
+    if (mountedFieldTagging?.root===root && currentFieldTagging(mountedFieldTagging)) return true;
+    if (mountedFieldTagging) releaseFieldTaggingView(fieldTaggingRoute);
+    const controller=new AbortController();
+    const state={root,controller,farm:getBloomscapesFarm(),key:getSupabaseReadIdentityScope(),
+        filters:{},statuses:new Map(),pending:new Set(),limit:fieldTaggingPageSize};
+    mountedFieldTagging=state;
+    root.innerHTML=fieldTaggingToolbar();
+    root.addEventListener('input',event=>{
+        const filter=event.target.dataset.fieldTagFilter;
+        if (!filter) return;
+        state.filters[filter]=event.target.value;
+        state.limit=fieldTaggingPageSize;
+        paintFieldTagging(state);
+    },{signal:controller.signal});
+    root.addEventListener('click',event=>handleFieldTaggingClick(state,event),{signal:controller.signal});
+    refreshFieldTaggingInventory(state);
+    void loadFieldTagging(state);
+    return true;
+}
+
+/** @param {string} view Departing route. @returns {boolean} Whether its DOM and scoped reads were retired. */
+function releaseFieldTaggingView(view) {
+    if (view!==fieldTaggingRoute || !mountedFieldTagging) return false;
+    const {root,controller}=mountedFieldTagging;
+    mountedFieldTagging=null;
+    controller.abort();
+    releaseUnmountedDeferredCardPhotos(root);
+    for (const image of root.querySelectorAll('img')) {
+        image.removeAttribute('src');
+        image.removeAttribute('srcset');
+    }
+    root.replaceChildren();
+    return true;
+}
+
 function departmentButton(documentRef,label,route,options={}) {
     const button=documentRef.createElement('button');
     button.type='button';
-    if (options.icon) {
+    if (options.glyph) button.insertAdjacentHTML('afterbegin',options.glyph);
+    else if (options.icon) {
         const icon=documentRef.createElement('i');
         icon.className='ph '+options.icon;
         icon.setAttribute('aria-hidden','true');
@@ -885,15 +1215,19 @@ function homeDepartmentTile(documentRef,department) {
 
 /** @param {string} view Authorized primary route. @returns {void} Creates its shell before shared navigation mounts it. */
 function mountAgMetricDepartmentHubRoute(view) {
-    if (agMetricDepartmentRouteAccess(view)!==true || getViewElementById(view)) return;
+    if (agMetricDepartmentRouteAccess(view)!==true) return;
+    if (view==='department-tagging') syncFieldTaggingPreviewRoute(view,getCurrentVisibleViewId());
+    if (getViewElementById(view)) return;
     const wrapper=document.getElementById('view-wrapper');
     if (!wrapper) return;
     const root=wrapper.appendChild(document.createElement('section'));
     root.id='view-'+view;
     root.className='hidden department-hub-view';
+    renderAgMetricDepartmentHub(view);
 }
 
 function openAgMetricDepartmentLink([,view,section]) {
+    if (view==='grower-inspections') return openHomeGrowerInspections({productionModule:section});
     if (view==='studio') return openBloomscapesFieldWorkStudio();
     if (view==='production-schedule') return openBloomscapesAreaManagerView('production-schedule');
     if (view==='hl-order') return openBloomscapesDepartmentModule('hl-order','bloomscapes-replenishment');
@@ -919,42 +1253,117 @@ function renderAgMetricDepartmentHub(view) {
     const nav=document.createElement('nav');
     nav.className='department-hub-links';
     nav.setAttribute('aria-label',hub.label+' views');
-    nav.append(...hub.links.map(link=>departmentButton(document,link[0],link[1],{command:()=>openAgMetricDepartmentLink(link)})));
+    nav.append(...hub.links.map(link=>departmentViewTile(link,hub.id)));
     root.replaceChildren(heading,nav);
     return true;
 }
 
-function renderDepartmentManagerRoute(label,view,icon,permission=canShowBloomscapesHomeTile) {
-    if (!permission(view)) return '';
-    return '<button type="button" class="manager-module-card" '+buildFastInvokeAttrs('switchView',[view],label)+'>'+
-        '<span class="manager-module-icon"><i class="ph '+icon+'" aria-hidden="true"></i></span>'+
+const departmentGlyphs=Object.freeze({
+    traffic:'M5 21V5h14l2 4-2 4H5m4 4h6',
+    tagging:'M3 4h9l9 9-8 8-10-10zM7 8h.01',
+    inventory:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10',
+    qc:'M12 22S4 18 4 9V5l8-3 8 3v4c0 9-8 13-8 13zm-4-11 3 3 5-5',
+    shipping:'M2 17V6h12v11H2zm12-7h5l3 4v3h-8m-5 1a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm11 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+    sales:'M3 21V3m0 18h18M6 16l5-6 4 3 6-7m-5 0h5v5',
+    production:'M12 22v-9m0 3C5 16 3 11 3 5c6 0 10 3 9 11Zm0-3c0-6 3-9 9-10 1 6-2 10-9 10Z',
+    managers:'M4 20v-3a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v3m-4-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+    calendar:'M3 5h18v16H3zm0 5h18M8 2v5m8-5v5M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2',
+    table:'M3 4h18v16H3zm0 5h18m-12 0v11m6-11v11m-12-5h18',
+    time:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zm-10-6v6l4 2',
+    message:'M3 4h18v13H9l-6 4zM7 9h10m-10 4h6'
+});
+const departmentGlyphKey={
+    drive:'inventory',request:'message',docks:'shipping','hl-order':'table',studio:'production',
+    'block-walks':'qc','field-work-consolidation':'inventory',
+    'smart-moves':'sales','production-schedule':'calendar','table-management':'table','access-control':'qc',
+    'eval-reports-2':'sales','time-cards':'time','borrowed-work':'managers',messages:'message','runtime-watchdog':'qc'
+};
+
+/** @param {string} route Canonical route or Manager module. @param {string} fallback Department icon.
+ * @returns {string} Decorative SVG for a hub tile. */
+function departmentHubIcon(route,fallback) {
+    const path=departmentGlyphs[departmentGlyphKey[route]] || departmentGlyphs[fallback];
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" '+
+        'stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"></path></svg>';
+}
+
+function departmentViewTile(link,department) {
+    const [label,view]=link;
+    const button=departmentButton(document,label,view,{
+        glyph:departmentHubIcon(view,department),command:()=>openAgMetricDepartmentLink(link)
+    });
+    button.className='department-hub-tile';
+    return button;
+}
+
+function renderDirectManagerTile(label,view) {
+    if (!canShowBloomscapesHomeTile(view)) return '';
+    const action=view==='production-schedule' ? 'onclick="return openBloomscapesAreaManagerView(\'production-schedule\')"'
+        : buildFastInvokeAttrs('switchView',[view],label);
+    return '<button type="button" class="department-hub-tile manager-module-card" data-hub-view="'+view+'" '+
+        action+'>'+departmentHubIcon(view,'managers')+
         '<span class="manager-module-title">'+esc(label)+'</span></button>';
 }
 
-function managerDepartmentStatus() {
-    const farm=esc(getBloomscapesFarm());
-    const ready=(key,rows)=>isDatasetLoaded(key,'full') ? rows.length.toLocaleString() : 'Awaiting data';
-    const master=canAccessView('drive') ? ready('master',fullInventory) : 'Restricted';
-    const orders=canAccessView('docks') ? ready('soc',socInventory) : 'Restricted';
-    return '<dl class="department-executive-strip"><div><dt>Active farm</dt><dd>'+farm+'</dd></div>'+
-        '<div><dt>Inventory rows</dt><dd>'+master+'</dd></div><div><dt>SOC rows</dt><dd>'+orders+'</dd></div></dl>';
+function renderManagerHubLink([label,view,section],cards,renderCard,search) {
+    if (!section) return !search || label.toLowerCase().includes(search) ? renderDirectManagerTile(label,view) : '';
+    const card=cards.find(option=>option.id===section);
+    return card ? renderCard({...card,label},true) : '';
 }
 
+/** @returns {boolean} Whether the retained Manager dashboard needs the current signed grants. */
+function needsAgMetricManagerDashboardRender() {
+    if (!usesAgMetricDepartmentHubs() || activeHomeTab!=='dashboard' || managersSearchTerm) return false;
+    const dashboard=document.getElementById('managers-content');
+    const mounted=dashboard?.querySelector('[data-agmetric-manager-hub]');
+    const hasSchedule=!!mounted?.querySelector('[data-hub-view="production-schedule"]');
+    return !mounted || hasSchedule!==canShowBloomscapesHomeTile('production-schedule');
+}
+
+function refreshMountedAgMetricManagerDashboard() {
+    if (usesAgMetricDepartmentHubs() && activeHomeTab==='dashboard' && getCurrentVisibleViewId()==='managers') {
+        scheduleManagersRender();
+    }
+}
+
+globalThis.window?.addEventListener?.('gnc-user-access-change',refreshMountedAgMetricManagerDashboard);
+
 /** @param {object[]} cards Granted Manager module options. @param {Function} renderCard Manager card renderer.
- * @param {string} search Current normalized filter. @returns {string} Grouped executive and department links. */
+ * @param {string} search Current normalized filter. @returns {string} Authorized Home-style Manager hub. */
 function renderAgMetricExecutiveDepartmentPicker(cards,renderCard,search) {
-    const primary=new Set(['table-management','access-control','user-role-access','eval-reports-2','runtime-watchdog']);
-    const selected=cards.filter(card=>primary.has(card.id)).map(renderCard).join('');
-    const secondary=cards.filter(card=>!primary.has(card.id)).map(renderCard).join('');
-    if (search) return '<div class="manager-module-grid">'+selected+secondary+'</div>';
-    const overview=renderDepartmentManagerRoute('Smart Sales & Move Intelligence','smart-moves','ph-trend-up');
-    const people=[['Time Cards','time-cards','ph-clock'],['Borrowed Help','borrowed-work','ph-users'],
-        ['Messages','messages','ph-chat-circle-text']].map(([label,view,icon])=>renderDepartmentManagerRoute(label,view,icon)).join('');
-    const departments=agMetricDepartmentHubs().filter(hub=>hub.id!=='managers').map(hub=>
-        renderDepartmentManagerRoute(hub.label,hub.route,hub.icon,()=>true)).join('');
-    const more=secondary?'<details class="department-manager-more"><summary>More manager tools</summary>'+
-        '<div class="manager-module-grid">'+secondary+'</div></details>':'';
-    return managerDepartmentStatus()+'<div class="manager-module-grid">'+overview+selected+people+'</div>'+
-        (departments?'<section class="department-manager-links"><h2>Departments</h2><div class="manager-module-grid">'+
-            departments+'</div></section>':'')+more;
+    const links=agMetricDepartmentHubs(()=>true).find(hub=>hub.id==='managers').links;
+    const primary=links.map(link=>renderManagerHubLink(link,cards,renderCard,search)).join('');
+    const primaryIds=new Set(links.flatMap(([,view,section])=>[section ?? view]));
+    const secondary=cards.filter(card=>!primaryIds.has(card.id)).map(card=>renderCard(card,true)).join('');
+    const extra=secondary ? '<div class="manager-module-grid" data-agmetric-manager-hub>'+secondary+'</div>' : '';
+    if (!primary && !secondary) return '<p role="status">No manager modules match that search.</p>';
+    return '<div class="manager-module-grid" data-agmetric-manager-hub>'+primary+'</div>'+
+        (search || !extra ? extra : '<details class="department-manager-more"><summary>More manager tools</summary>'+extra+'</details>');
+}
+
+
+/** @param {HTMLElement} root Grower route. @param {HTMLElement} host Grower host.
+ * @param {string} module Requested Production module. @returns {void} Opens the permission-rendered tile. */
+function activateHomeProductionWorkspace(root,host,module) {
+    host?.dispatchEvent(new Event('production-enter'));
+    if (!['grower','pest'].includes(module)) return;
+    const tile=host?.querySelector('[data-production-tile="'+module+'"]');
+    if (!tile) return;
+    const previous=host.querySelector('.grower-workspace-drill > [data-production-panel]:not([hidden])');
+    if (previous?.dataset.productionPanel!==module) {
+        previous?.querySelector(':scope > [data-secondary-back]')?.click();
+        tile.click();
+    }
+    root.dataset.directProductionPanel=module;
+}
+
+/** @param {HTMLElement} root Grower route. @param {HTMLElement} secondary Active panel Back.
+ * @returns {boolean} Whether the workspace consumed Back before shared history. */
+function finishHomeProductionBack(root,secondary) {
+    const direct=root?.dataset.directProductionPanel;
+    const restoredDepartment=Boolean(direct) && secondary.parentElement?.dataset.productionPanel===direct;
+    if (restoredDepartment) delete root.dataset.directProductionPanel;
+    secondary.click();
+    updateGlobalBackButton();
+    return !restoredDepartment;
 }

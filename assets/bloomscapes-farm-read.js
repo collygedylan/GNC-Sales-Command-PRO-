@@ -90,13 +90,15 @@ const blockWalkCommands = Object.freeze({
     review:'prod_review_block_walk_v1', finish:'prod_finish_block_walk_v1'
 });
 
-/** @param {string} action Allowed Block Walk operation. @param {object} block Physical block identity. @param {object} fields Command-specific data. @returns {Promise<object>} Current durable scope receipt. */
-async function runBlockWalkCommand(action,block,fields = {}) {
+/** @param {string} action Allowed Block Walk operation. @param {object} block Physical block identity.
+ * @param {object} fields Command-specific data. @param {AbortSignal} [signal] Departing read lifetime. @returns {Promise<object>} Current durable scope receipt. */
+async function runBlockWalkCommand(action,block,fields = {},signal) {
     const rpc = blockWalkCommands[action];
     if (!rpc) throw Error('Unknown Block Walk operation.');
     const {client,owner} = await requireBloomscapesSession();
     const params = action==='status' ? {p_farm:'10-PH'} : {p_farm:'10-PH',p_alpha:block.alpha,p_number:block.number,...fields};
-    const result = bloomscapesData(await client.rpc(rpc,params));
+    const request=client.rpc(rpc,params);
+    const result = bloomscapesData(await (signal ? request.abortSignal(signal) : request));
     await requireBloomscapesOwner(owner);
     if (!result || typeof result !== 'object') throw Error('Block Walk receipt is unavailable.');
     return result;

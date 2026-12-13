@@ -122,7 +122,7 @@ async function openHomeGrowerInspections(options = {}) {
         if (!current() || getHomeGrowerEntry() !== entry || !root.dataset.growerOpen) return;
         switchView(HOME_GROWER_VIEW, options);
         if (getCurrentVisibleViewId() === HOME_GROWER_VIEW) {
-            getMountedProductionHost(root)?.dispatchEvent(new Event('production-enter'));
+            activateHomeProductionWorkspace(root,getMountedProductionHost(root),options.productionModule);
         }
     } finally {
         homeGrowerOpening.delete(root);
@@ -227,7 +227,8 @@ function mountHomeGrowerPreview(root,scope,grid) {
 
 /** @param {string} view Active Studio view. @returns {boolean} Whether Back was handled. */
 function backStudioDepartmentEntry(view) {
-    if (peekPreviousViewHistoryEntry(view)?.viewId==='department-production' && restorePreviousViewFromHistory()) return true;
+    const parent=peekPreviousViewHistoryEntry(view)?.viewId;
+    if (['department-inventory','department-production'].includes(parent) && restorePreviousViewFromHistory()) return true;
     fastBackHome();
     return true;
 }
@@ -242,7 +243,5 @@ function backHomeGrowerDialog(view) {
     }
     const secondary = getVisibleSecondaryBack();
     if (!secondary) return false;
-    secondary.click();
-    updateGlobalBackButton();
-    return true;
+    return finishHomeProductionBack(getViewElementById(view),secondary);
 }

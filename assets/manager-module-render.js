@@ -1,9 +1,10 @@
+/** @returns {boolean} Whether header synchronization consumed navigation. */
 function syncManagersHeaderChrome() {
     const tab = String(activeHomeTab || 'dashboard').trim().toLowerCase();
     const driveAroundLayout = tab === MANAGER_EVAL_REPORTS_2_VIEW;
     const blockClearingLayout = tab === MANAGER_BLOCK_CLEARING_VIEW;
     const meta = tab === 'dashboard'
-        ? { label: 'Manager Modules', description: 'Managers' }
+        ? { label: 'Managers', description: 'Managers' }
         : getManagerModuleMeta(tab);
     const managersView = document.getElementById('view-managers');
     const title = document.getElementById('manager-module-title');
@@ -37,7 +38,7 @@ function renderManagers() {
     }
     const tabs = resolveManagerRenderTabs();
     if (!tabs) return;
-    syncManagerModuleSubview(container, tabs);
+    syncManagerModuleSubview(container, {...tabs,managerToolTabs:agMetricManagerMenuTabs(tabs.managerToolTabs)});
     if (keepManagerModuleSurface(container)) return;
     let html = buildManagerRenderHtml(tabs);
     if (usesManagerTableShell()) {
@@ -125,7 +126,7 @@ function resolveManagerRenderTabs() {
         activeHomeTab = 'dashboard';
         selectedProductivityUser = '';
     }
-    return { access, managerApprovalTabs, managerToolTabs: agMetricManagerMenuTabs(managerToolTabs), canViewRuntimeWatchdog };
+    return { access, managerApprovalTabs, managerToolTabs, canViewRuntimeWatchdog };
 }
 
 function keepManagerModuleSurface(container) {
@@ -387,7 +388,7 @@ function renderManagerModulePicker(access = getManagersToolAccess(), approvalTab
         const meta=getManagerModuleMeta(option.id);
         return {...option,...meta,label:option.label || meta.label};
     }).filter(option=>!search || managerTextMatchesSearch([option.label,option.description,option.id]));
-    if (usesAgMetricDepartmentHubs() && (!search || cards.length)) {
+    if (usesAgMetricDepartmentHubs()) {
         return renderAgMetricExecutiveDepartmentPicker(cards,renderManagerModuleCard,search);
     }
     if (!cards.length) {
@@ -396,15 +397,18 @@ function renderManagerModulePicker(access = getManagersToolAccess(), approvalTab
     return '<div class="manager-module-grid">'+cards.map(renderManagerModuleCard).join('')+'</div>';
 }
 
-function renderManagerModuleCard(option) {
+function renderManagerModuleCard(option,homeTile=false) {
     const label=option.label || 'Module';
     const description=option.description || 'Open a manager workflow.';
     const name=esc(label+': '+description);
     const key=option.id===MANAGER_RUNTIME_WATCHDOG_VIEW ? 'watchdog-monitor' : esc(option.id);
     const count=option.id===MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW ? getManagerUnassignedItemcodes().length : 0;
     const badge=count ? '<span data-manager-unassigned-badge class="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-950">'+count+' unassigned</span>' : '';
-    return '<button type="button" class="manager-module-card" data-manager-module="'+key+'" title="'+name+'" aria-label="'+name+
+    const tileClass=homeTile ? ' department-hub-tile' : '';
+    const icon=homeTile ? departmentHubIcon(option.id,'managers')
+        : '<span class="manager-module-icon"><i class="ph-bold '+esc(option.icon || 'ph-squares-four')+'"></i></span>';
+    return '<button type="button" class="manager-module-card'+tileClass+'" data-manager-module="'+key+'" title="'+name+'" aria-label="'+name+
         '" onclick="return setHomeTab(\''+escJsAttrValue(option.id)+'\')">'+
-        '<span class="manager-module-icon"><i class="ph-bold '+esc(option.icon || 'ph-squares-four')+'"></i></span>'+
+        icon+
         '<span class="manager-module-title">'+esc(label)+'</span>'+badge+'</button>';
 }

@@ -44,8 +44,172 @@ async function saveConsolidationCapacity(event,dialog,save) {
     } finally { submit.disabled=false; }
 }
 
-const managerNumber = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
-const consolidationSuggestionPageSize=20;
+const consolidationSuggestionPageSize=18;
+
+const consolidationNumber = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+
+/** @param {HTMLElement} host Departing card surface. @returns {void} Cancels and detaches owned thumbnail sources. */
+function releaseConsolidationCardImages(host) {
+    if (typeof releaseUnmountedDeferredCardPhotos==='function') releaseUnmountedDeferredCardPhotos(host);
+    for (const image of host.querySelectorAll('img')) {
+        image.removeAttribute('src');
+        image.removeAttribute('srcset');
+    }
+}
+
+function consolidationPlanMarkup(plan) {
+    return `<div class="consolidation-suggested-plan"><strong>Auto-Suggested Plan</strong><span> · Fits on ${escapeHtml(plan.block)}</span>
+        <p>Available Beds: ${consolidationNumber.format(plan.beforeOpenBeds)} → ${consolidationNumber.format(plan.openBeds)}</p>
+        <p>Beds Freed: +${consolidationNumber.format(plan.bedsFreed)} · Est. WingDings: ${plan.wingdings===null?'Unavailable':consolidationNumber.format(plan.wingdings)}</p>
+        <p>Dest Block Occupancy: ${consolidationNumber.format(plan.beforePercent)}% → ${consolidationNumber.format(plan.afterPercent)}%</p></div>`;
+}
+
+function consolidationDestinationSelect(group,plan,index,chooser) {
+    if (!plan && !Number.isFinite(group.shortBy)) return '';
+    const open=chooser?.itemcode===group.itemcode;
+    const toggle=`<button type="button" data-consolidation-chooser="${index}" aria-expanded="${open}">Change Destination</button>`;
+    if (!open) return toggle;
+    const options=chooser.plans.map((option,key)=>`<option value="${key}" ${option.shortBy?'disabled':''}
+      ${option.destination===plan?.destination?'selected':''}>${escapeHtml(option.destination)} ·
+      ${consolidationNumber.format(option.beforeOpenBeds)} beds ·
+      ${option.shortBy?'Short by '+consolidationNumber.format(option.shortBy)+' beds':'Fits'}</option>`);
+    return toggle+`<select aria-label="Destination" data-consolidation-option="${index}" ${plan?'':'disabled'}>${options.join('')}</select>`;
+}
+
+function consolidationCardRow(group,plan) {
+    const anchor=group.locations.find(row=>row.location===plan?.destination) ?? group.locations[0];
+    const stock=anchor.rows[0];
+    const row=resolveCanonicalInventoryRow({...stock,UNIQUE_ID:stock.unique_id,WAREHOUSE_ID:stock.farm_code,
+        ITEMCODE:stock.itemcode,CONTSIZE:stock.contsize,COMMONNAME:stock.commonname,LOCATIONCODE:stock.locationcode,
+        LOTCODE:stock.lotcode,SEASON:stock.season,PTRONHAND:stock.on_hand});
+    return row ?? stock;
+}
+
+function consolidationCpbLabel(source) {
+    return {MANUAL_OVERRIDE:'Manual override',PROD_SCHEDULE_ITEMCODE:'Prod Schedule',
+        PROD_SCHEDULE_CONTSIZE_FALLBACK:'Prod Schedule container median'}[source] ?? '';
+}
+
+function consolidationGroupStatus(group) {
+    if (group.beds===null) return 'Set verified Cans per Bed to calculate bed needs.';
+    if (group.locations.length===1 && group.beds>=1 && !Number.isFinite(group.shortBy)) {
+        return 'Inventory already occupies one location. Choose Clear Source Block to rank an alternate.';
+    }
+    const needed=Number.isFinite(group.shortBy) ? group.shortBy : group.beds;
+    return 'No Open Bed Capacity (Needs '+needed.toFixed(2)+' Beds)';
+}
+
+/** @param {object} group Planned stock group. @param {number} index Visible group index. @param {object} state Workspace state. @returns {string} Drive card and dispatch controls. */
+function renderConsolidationInventoryItem(group,index,state) {
+    const plan=state.selected.get(group.itemcode) ?? group.bestPlan;
+    const key=state.tab+':'+group.itemcode;
+    const queued=state.queued.has(key);
+    const disabled=queued || state.busy.has(key);
+    const row=consolidationCardRow(group,plan);
+    const owner=resolveExactOwnerForRow(row,state.owners,'10-PH');
+    const beds=group.beds===null?'beds unverified':consolidationNumber.format(group.beds)+' total beds';
+    const cpb=group.cpb>0 ? ' · CPB '+consolidationNumber.format(group.cpb)+' · '+consolidationCpbLabel(group.cpbSource) : '';
+    const locations=group.locations.map(location=>`<li>${escapeHtml(location.location)} · ${consolidationNumber.format(location.units)} units</li>`);
+    return `<article class="consolidation-card" data-consolidation-suggestion>
+      ${generateCard(row,'drive','status-green',{originView:'production'})}
+      ${owner ? '<span class="consolidation-owner">EVAL: '+escapeHtml(owner)+'</span>' : ''}
+      <strong>Aggregated Total: ${consolidationNumber.format(group.units)} units (${group.locations.length} locations · ${beds}${cpb})</strong>
+      <ul class="consolidation-locations">${locations.join('')}</ul>
+      <form data-consolidation-dispatch="${index}">
+        ${plan ? consolidationPlanMarkup(plan) : '<p data-consolidation-unavailable>'+consolidationGroupStatus(group)+'</p>'}
+        ${consolidationDestinationSelect(group,plan,index,state.chooser)}
+        <div class="consolidation-actions">${plan ? `<button type="submit" ${disabled?'disabled':''}>Accept Suggestion &amp; Send to Queue</button>` : ''}
+          <button type="button" data-consolidation-capacity-item="${index}">Edit CPB</button></div>
+        <p role="status">${queued?'Queued for Inventory Consolidation.':''}</p>
+      </form></article>`;
+}
+
+
+/** @param {MouseEvent} event Workspace click. @returns {boolean} Whether a thumbnail opened the exact card. */
+function openConsolidationThumbnail(event) {
+    const thumbnail=event.target.closest('.consolidation-card button.app-inline-thumb-column');
+    const card=thumbnail?.closest('[data-card-detail]');
+    if (!card) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    card.click();
+    return true;
+}
+
+/** @param {object} state Signed Consolidation workspace. @returns {void} Paints one visible page. */
+function paintConsolidationRecords(state) {
+    if (state.preview) return paintConsolidationPreview(state);
+    const capacity=state.tab==='capacity';
+    const pageSize=capacity ? 50 : consolidationSuggestionPageSize;
+    const groups=state.groups.filter(group=>group.locations.some(location=>location.rows.some(row=>
+        (!state.season || row.season===state.season) && (!state.year || String(row.sales_year)===state.year)
+        && (!state.owner || state.owners.get(row.unique_id)===state.owner))));
+    const rows=capacity ? state.rows : filterConsolidationSuggestions(groups,state.sort,state.search);
+    const maxPage=capacity ? state.page+Number(rows.length===pageSize) : Math.max(0,Math.ceil(rows.length/pageSize)-1);
+    state.page=Math.min(state.page,maxPage);
+    state.viewRows=capacity ? rows : rows.slice(state.page*pageSize,(state.page+1)*pageSize);
+    state.host.querySelector('[data-consolidation-page="-1"]').disabled=state.page===0;
+    state.host.querySelector('[data-consolidation-page="1"]').disabled=state.page>=maxPage && !state.input?.partial;
+    const records=state.host.querySelector('[data-consolidation-records]');
+    releaseConsolidationCardImages(records);
+    records.innerHTML=state.viewRows.length
+        ? capacity ? renderConsolidationCapacityPanel(state.viewRows,escapeHtml)
+        : state.viewRows.map((row,index)=>renderConsolidationInventoryItem(row,index,state)).join('')
+        : '<p>No results on this page.</p>';
+}
+
+/** @param {object} state Signed Consolidation workspace. @returns {void} Populates the verified source blocks. */
+function setConsolidationSourceBlocks(state) {
+    const select=state.host.querySelector('[data-consolidation-filter="block"]');
+    const blocks=state.input.facets?.block ?? state.input.stock.map(row=>row.locationcode?.split('.').slice(0,2).join('.')).filter(Boolean);
+    const values=[...new Set(blocks)].sort();
+    select.innerHTML='<option value="">All blocks</option>'+values.map(block=>`<option>${escapeHtml(block)}</option>`).join('');
+    select.value=values.includes(state.block) ? state.block : '';
+    state.block=select.value;
+}
+
+/** @param {object} state Signed Consolidation workspace. @returns {void} Populates the verified inventory filters. */
+function setConsolidationFilterOptions(state) {
+    const options={season:row=>row.season,year:row=>row.sales_year,owner:row=>state.owners.get(row.unique_id)};
+    for (const [key,resolve] of Object.entries(options)) {
+        const select=state.host.querySelector('[data-consolidation-filter="'+key+'"]');
+        const derived=state.input.facets?.[key] ?? state.input.stock.map(resolve);
+        const values=[...new Set(derived.filter(Boolean).map(String))].sort();
+        select.innerHTML='<option value="">All</option>'+values.map(value=>'<option>'+escapeHtml(value)+'</option>').join('');
+        select.value=values.includes(state[key]) ? state[key] : '';
+        state[key]=select.value;
+    }
+}
+
+/** @param {object} state Signed Consolidation workspace. @param {string} tab Selected tab.
+ * @returns {void} Publishes the active pool and its filter visibility. */
+function paintConsolidationTabs(state,tab=state.tab) {
+    for (const control of state.host.querySelectorAll('[data-consolidation-tab]')) {
+        control.setAttribute('aria-pressed',String(control.dataset.consolidationTab===tab));
+    }
+    state.host.querySelector('[data-consolidation-filters]').hidden=tab==='capacity';
+}
+
+
+function renderConsolidationCapacityPreview(row) {
+    const item={COMMONNAME:row.commonname || row.itemcode,CONTSIZE:row.contsize,ITEMCODE:row.itemcode,
+        LOCATIONCODE:row.locationcode,LOTCODE:row.lotcode};
+    const summary=consolidationNumber.format(row.units)+' units ('+row.location_count+' locations)';
+    const cpbLabel='CPB '+consolidationNumber.format(row.effective_cpb)+' · '+consolidationCpbLabel(row.cpb_source);
+    const capacity='<p data-consolidation-fit>Capacity fit at '+escapeHtml(row.block_alpha+'.'+row.block_number)+' · '+
+        consolidationNumber.format(row.available_beds)+' available beds</p>';
+    return '<article class="consolidation-card" data-consolidation-preview><div class="app-smart-card app-drive-compact-card app-shared-drive-layout">'+
+        buildSharedInventoryCardLayout(item)+'</div><strong>Aggregated Total: '+escapeHtml(summary)+'</strong><p>'+cpbLabel+
+        ' · '+consolidationNumber.format(row.beds_needed)+' beds for this group</p>'+capacity+'</article>';
+}
+
+function paintConsolidationPreview(state) {
+    const cards=state.preview.slice(0,consolidationSuggestionPageSize);
+    state.viewRows=[];
+    state.host.querySelector('[data-consolidation-page="-1"]').disabled=true;
+    state.host.querySelector('[data-consolidation-page="1"]').disabled=true;
+    state.host.querySelector('[data-consolidation-records]').innerHTML=cards.map(renderConsolidationCapacityPreview).join('');
+}
 
 function consolidationYear() {
     const setting=String(getConfiguredCurrentSalesYearCode() ?? '').match(/\d{2,4}/)?.[0];
@@ -58,10 +222,13 @@ function renderNativeConsolidationWorkspace() {
     const year=consolidationYear();
     return `<section class="consolidation-workspace" data-native-consolidation>
         <div class="consolidation-tabs" aria-label="Consolidate Inventory">
-          <button type="button" data-consolidation-tab="carryover">Carryover SY ≤ ${year-1}</button>
+          <button type="button" aria-pressed="true" data-consolidation-tab="carryover">Carryover SY ≤ ${year-1}</button>
           <button type="button" data-consolidation-tab="current">Current SY = ${year}</button>
           <button type="button" data-consolidation-tab="capacity">Block Bed Capacity &amp; Can-Fill Headroom</button>
         </div><div class="consolidation-actions" data-consolidation-filters>
+          <label>SEASON <select data-consolidation-filter="season"><option value="">All</option></select></label>
+          <label>SALESYEAR <select data-consolidation-filter="year"><option value="">All</option></select></label>
+          <label>EVAL USER <select data-consolidation-filter="owner"><option value="">All</option></select></label>
           <label>Search inventory <input type="search" data-consolidation-filter="search" placeholder="Itemcode or Common Name"></label>
           <label>Sort <select class="input-field" data-consolidation-filter="sort"><option value="beds">Most Beds Freed</option>
             <option value="wingdings">Lowest WingDings</option><option value="scattered">Most Scattered Locations</option>
@@ -73,100 +240,71 @@ function renderNativeConsolidationWorkspace() {
             <button data-consolidation-page="1" type="button">Next</button></nav></section>`;
 }
 
-function renderSuggestionDetails(plan) {
-    const moves=plan.donors.map(row=>`<li>Move ${managerNumber.format(row.units)} from ${escapeHtml(row.location)}
-        → ${escapeHtml(plan.destination)} (${managerNumber.format(row.beds)} beds)</li>`);
-    return `<div class="consolidation-suggested-plan"><strong>Auto-Suggested Plan</strong><ul>${moves.join('')}</ul>
-      <p>Beds Freed: +${managerNumber.format(plan.bedsFreed)} · Est. WingDings: ${plan.wingdings===null?'Unavailable':managerNumber.format(plan.wingdings)}</p>
-      <p>Dest Block Occupancy: ${managerNumber.format(plan.beforePercent)}% → ${managerNumber.format(plan.afterPercent)}%
-      (${managerNumber.format(plan.openBeds)} open beds left)</p></div>`;
-}
-
-function suggestionStatus(group) {
-    if (group.beds===null) return 'Set verified Cans per Bed to calculate bed needs.';
-    if (group.locations.length===1 && group.beds>=1) return 'Inventory already occupies one location. Choose Clear Source Block to rank an alternate.';
-    return 'No Open Bed Capacity (Needs '+group.beds.toFixed(2)+' Beds)';
-}
-
-function renderConsolidationInventoryItem(group,index,state) {
-    const active=state.selected.get(group.itemcode) ?? 0;
-    const plan=group.options[active] ?? group.options[0];
-    const options=group.options.map((option,key)=>`<option value="${key}" ${option===plan?'selected':''}>${escapeHtml(option.destination)}</option>`);
-    const key=state.tab+':'+group.itemcode;
-    const queued=state.queued.has(key);
-    const disabled=queued || state.busy.has(key);
-    const override=options.length>1 ? `<details><summary>Change Destination</summary>
-        <select class="input-field" aria-label="Change Destination" data-consolidation-option="${index}">${options.join('')}</select></details>` : '';
-    const beds=group.beds===null?'beds unverified':managerNumber.format(group.beds)+' beds';
-    return `<article class="consolidation-card" data-consolidation-suggestion>
-      <strong>${escapeHtml(group.commonname || group.itemcode)}</strong>
-      <span>${escapeHtml([group.itemcode,group.contsize].filter(Boolean).join(' · '))}</span>
-      <span>Aggregated Total: ${managerNumber.format(group.units)} units (${group.locations.length} locations · ${beds})</span>
-      <form data-consolidation-dispatch="${index}">
-        ${plan ? renderSuggestionDetails(plan)+override : '<p data-consolidation-unavailable>'+suggestionStatus(group)+'</p>'}
-        <div class="consolidation-actions">${plan ? `<button type="submit" ${disabled?'disabled':''}>Accept Suggestion &amp; Send to Queue</button>` : ''}
-          <button type="button" data-consolidation-capacity-item="${index}">Edit CPB</button></div>
-        <p role="status">${queued?'Queued for Inventory Consolidation.':''}</p>
-      </form></article>`;
-}
-
-function paintConsolidationRecords(state) {
-    const capacity=state.tab==='capacity';
-    const pageSize=capacity ? 50 : consolidationSuggestionPageSize;
-    const rows=capacity ? state.rows : filterConsolidationSuggestions(state.groups,state.sort,state.search);
-    const maxPage=capacity ? state.page+Number(rows.length===pageSize) : Math.max(0,Math.ceil(rows.length/pageSize)-1);
-    state.page=Math.min(state.page,maxPage);
-    state.viewRows=capacity ? rows : rows.slice(state.page*pageSize,(state.page+1)*pageSize);
-    state.host.querySelector('[data-consolidation-page="-1"]').disabled=state.page===0;
-    state.host.querySelector('[data-consolidation-page="1"]').disabled=state.page>=maxPage;
-    state.host.querySelector('[data-consolidation-records]').innerHTML=state.viewRows.length
-        ? capacity ? renderConsolidationCapacityPanel(state.viewRows,escapeHtml)
-        : state.viewRows.map((row,index)=>renderConsolidationInventoryItem(row,index,state)).join('')
-        : '<p>No results on this page.</p>';
-}
-
-function setConsolidationSourceBlocks(state) {
-    const select=state.host.querySelector('[data-consolidation-filter="block"]');
-    const blocks=state.input.stock.map(row=>row.locationcode?.split('.').slice(0,2).join('.')).filter(Boolean);
-    const values=[...new Set(blocks)].sort();
-    select.innerHTML='<option value="">All blocks</option>'+values.map(block=>`<option>${escapeHtml(block)}</option>`).join('');
-    select.value=values.includes(state.block) ? state.block : '';
-    state.block=select.value;
+async function hydrateConsolidationOwners(state) {
+    if (state.hydratingOwners || state.owners.size) return;
+    state.hydratingOwners=true;
+    try {
+        const receipt=await readEvalReportsScope('10-PH');
+        if (!state.current()) return;
+        state.owners=new Map(receipt.evaluators.flatMap(({username,row_ids})=>row_ids.map(id=>[id,username])));
+        if (!state.input) return;
+        setConsolidationFilterOptions(state);
+        paintConsolidationRecords(state);
+    } catch (error) {
+        if (state.current()) window.GncRuntimeWatchdog?.capture?.(error,{action:'consolidation_owners'});
+    } finally { state.hydratingOwners=false; }
 }
 
 function refreshConsolidationGroups(state) {
     state.groups=buildConsolidationSuggestions({...state.input,pool:state.tab,appSalesYear:consolidationYear(),clearBlock:state.block});
     state.selected.clear();
+    state.chooser=null;
 }
 
-function paintConsolidationWorkspace(state) {
-    for (const control of state.host.querySelectorAll('[data-consolidation-tab]')) {
-        control.setAttribute('aria-pressed',String(control.dataset.consolidationTab===state.tab));
-    }
-    state.host.querySelector('[data-consolidation-filters]').hidden=state.tab==='capacity';
+function publishConsolidationPreview(state,read,groups) {
+    if (state.read!==read || !state.current() || !groups.length) return;
+    state.preview=groups;
     paintConsolidationRecords(state);
+    state.status.textContent='Checking inventory, pending moves, and destination compatibility…';
 }
 
-async function loadConsolidationWorkspace(state,tab,page) {
+function publishConsolidationWorkspace(state,tab,page,input) {
+    Object.assign(state,{tab,page,preview:null});
+    if (tab==='capacity') state.rows=input.rows;
+    else {
+        state.input=input;
+        setConsolidationSourceBlocks(state);
+        setConsolidationFilterOptions(state);
+        refreshConsolidationGroups(state);
+    }
+    paintConsolidationTabs(state,tab);
+    paintConsolidationRecords(state);
+    state.status.textContent='';
+}
+
+function clearConsolidationRecords(state) {
+    const records=state.host.querySelector('[data-consolidation-records]');
+    releaseConsolidationCardImages(records);
+    records.replaceChildren();
+    Object.assign(state,{input:null,groups:[],viewRows:[],rows:[],chooser:null});
+    state.selected.clear();
+}
+
+async function loadConsolidationWorkspace(state,tab,page,complete=false) {
+    if (state.read?.tab===tab && state.read.page===page && state.read.complete===complete) return;
     state.read?.abort('view_navigation');
-    const read=new AbortController();
-    state.read=read;
+    const read=Object.assign(new AbortController(),{tab,page,complete});
+    if (state.tab!==tab || state.preview) clearConsolidationRecords(state);
+    Object.assign(state,{read,preview:null});
+    if (tab==='carryover') paintConsolidationTabs(state,tab);
     state.status.textContent='Loading…';
+    const onPreview=complete ? undefined : groups=>publishConsolidationPreview(state,read,groups);
     try {
         const input=tab==='capacity' ? {rows:await state.service.read(tab,{page,signal:read.signal})}
-            : state.pools.get(tab) ?? await state.service.suggestionInputs(tab,read.signal);
-        if (state.read!==read || !state.current()) return;
-        Object.assign(state,{tab,page});
-        if (tab==='capacity') state.rows=input.rows;
-        else {
-            state.input=input;
-            state.pools.set(tab,input);
-            setConsolidationSourceBlocks(state);
-            refreshConsolidationGroups(state);
-        }
-        paintConsolidationWorkspace(state);
-        state.status.textContent='';
+            : await state.service.suggestionInputs(tab,read.signal,{onPreview,complete});
+        if (state.read===read && state.current()) publishConsolidationWorkspace(state,tab,page,input);
     } catch (error) { if (state.read===read && state.current()) state.status.textContent=error.message; }
+    finally { if (state.read===read) state.read=null; }
 }
 
 async function dispatchConsolidationInventory(state,event) {
@@ -174,7 +312,7 @@ async function dispatchConsolidationInventory(state,event) {
     if (!form) return;
     event.preventDefault();
     const group=state.viewRows[Number(form.dataset.consolidationDispatch)];
-    const plan=group?.options[state.selected.get(group.itemcode) ?? 0];
+    const plan=state.selected.get(group?.itemcode) ?? group?.bestPlan;
     const key=state.tab+':'+group?.itemcode;
     if (!plan || !state.current() || state.busy.has(key) || state.queued.has(key)) return;
     const message=form.querySelector('[role=status]');
@@ -186,13 +324,14 @@ async function dispatchConsolidationInventory(state,event) {
     state.busy.add(key);
     button.disabled=true;
     try {
-        const identity=JSON.stringify(plan.items);
+        const items=plan.items;
+        const identity=JSON.stringify(items);
         const command=state.commands.get(identity) ?? crypto.randomUUID();
         state.commands.set(identity,command);
-        const receipt=await state.service.dispatch(command,plan.items);
+        const receipt=await state.service.dispatch(command,items);
         if (!state.current()) return;
         state.queued.add(key);
-        state.pools.clear();
+        if (!state.input) return;
         state.input={...state.input,queue:[...state.input.queue,...receipt.lines]};
         if (state.tab!=='capacity') refreshConsolidationGroups(state);
         paintConsolidationRecords(state);
@@ -211,21 +350,33 @@ async function editConsolidationWorkspaceCapacity(state,item,block) {
         openConsolidationCapacityDialog(state.host,{kind:block?'capacity':'cpb',key:block || item,
             value:record?.total_beds ?? cpb,quote:escapeHtml,save:async value=>{
                 await state.service.saveCapacity(item,block,value);
-                state.pools.clear();
                 await loadConsolidationWorkspace(state,state.tab,state.page);
             }});
     } catch (error) { if (state.current()) state.status.textContent=error.message; }
 }
 
+function toggleConsolidationChooser(state,index) {
+    const group=state.viewRows[Number(index)];
+    if (!group) return;
+    state.chooser=state.chooser?.itemcode===group.itemcode ? null : {itemcode:group.itemcode,plans:group.choices()};
+    paintConsolidationRecords(state);
+    state.host.querySelector(state.chooser ? '[data-consolidation-option="'+index+'"]' : '[data-consolidation-chooser="'+index+'"]')?.focus();
+}
+
 function onConsolidationWorkspaceClick(state,event) {
+    if (openConsolidationThumbnail(event)) return;
     const control=event.target.closest('button');
     if (!control) return;
-    const {consolidationTab,consolidationPage,consolidationCapacityBlock,consolidationCapacityItem}=control.dataset;
+    const {consolidationTab,consolidationPage,consolidationCapacityBlock,consolidationCapacityItem,consolidationChooser}=control.dataset;
     if (consolidationTab) return loadConsolidationWorkspace(state,consolidationTab,0);
+    if (consolidationChooser!==undefined) return toggleConsolidationChooser(state,consolidationChooser);
     if (consolidationPage) {
+        if (state.preview || state.read && state.read.tab!==state.tab) return;
         const page=Math.max(0,state.page+Number(consolidationPage));
         if (state.tab==='capacity') return loadConsolidationWorkspace(state,state.tab,page);
+        if (state.input?.partial && page>state.page) return loadConsolidationWorkspace(state,state.tab,page,true);
         state.page=page;
+        state.chooser=null;
         return paintConsolidationRecords(state);
     }
     if (consolidationCapacityBlock) return editConsolidationWorkspaceCapacity(state,null,consolidationCapacityBlock);
@@ -236,12 +387,19 @@ function onConsolidationWorkspaceClick(state,event) {
 function onConsolidationFilter(state,event) {
     const {consolidationFilter:key,consolidationOption:option}=event.target.dataset;
     if (option!==undefined) {
-        state.selected.set(state.viewRows[Number(option)].itemcode,Number(event.target.value));
+        const group=state.viewRows[Number(option)];
+        const plan=state.chooser?.plans[Number(event.target.value)];
+        if (group?.itemcode!==state.chooser?.itemcode || !plan || plan.shortBy) return;
+        state.selected.set(group.itemcode,plan);
+        state.chooser=null;
         return paintConsolidationRecords(state);
     }
-    if (!['search','sort','block'].includes(key) || state.tab==='capacity' || !state.input) return;
+    if (!['search','sort','block','season','year','owner'].includes(key) || state.tab==='capacity') return;
     state[key]=event.target.value;
     state.page=0;
+    state.chooser=null;
+    if (!state.input || state.read && state.read.tab!==state.tab) return;
+    if (state.input.partial) return void loadConsolidationWorkspace(state,state.tab,0,true);
     if (key==='block') refreshConsolidationGroups(state);
     paintConsolidationRecords(state);
 }
@@ -249,18 +407,22 @@ function onConsolidationFilter(state,event) {
 /** @param {HTMLElement} host Workspace host. @param {Function} current Scope fence. @returns {Function} Dispose owned reads and handlers. */
 function mountNativeConsolidationWorkspace(host,current) {
     const state={host,current,service:createNativeConsolidationService(current),status:host.querySelector('[data-consolidation-status]'),
-        rows:[],viewRows:[],groups:[],page:0,tab:'carryover',sort:'beds',search:'',block:'',pools:new Map(),selected:new Map(),
-        commands:new Map(),busy:new Set(),queued:new Set()};
-    host.onclick=event=>onConsolidationWorkspaceClick(state,event);
+        rows:[],viewRows:[],groups:[],page:0,tab:'carryover',sort:'beds',search:'',block:'',selected:new Map(),
+        commands:new Map(),busy:new Set(),queued:new Set(),owners:new Map()};
+    const click=event=>onConsolidationWorkspaceClick(state,event);
+    const focus=event=>{if (event.target.matches('[data-consolidation-filter="owner"]')) void hydrateConsolidationOwners(state);};
+    host.addEventListener('click',click,true);
+    host.addEventListener('focusin',focus);
     host.onsubmit=event=>dispatchConsolidationInventory(state,event);
     host.oninput=event=>onConsolidationFilter(state,event);
     void loadConsolidationWorkspace(state,state.tab,0);
     return ()=>{
         state.read?.abort('view_navigation');
-        state.pools.clear();
-        Object.assign(state,{input:null,groups:[],viewRows:[],rows:[]});
+        clearConsolidationRecords(state);
+        state.preview=null;
         host.querySelector('dialog[open]')?.close();
-        host.onclick=null;
+        host.removeEventListener('click',click,true);
+        host.removeEventListener('focusin',focus);
         host.onsubmit=null;
         host.oninput=null;
         host.replaceChildren();

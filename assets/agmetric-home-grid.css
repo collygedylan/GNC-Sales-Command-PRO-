@@ -139,54 +139,105 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
   }
 }
 
+
 :root, [data-theme="light"], .theme-light {
-  --department-surface: #f2faf4;
-  --department-outline: #618e75;
+  --department-surface: #eef8f1;
+  --department-outline: #7ea992;
   --department-text: #173e2b;
+  --department-icon: #076b47;
   --department-focus: #176b48;
+  --department-active: #d1efdb;
 }
-[data-theme="dark"], .theme-dark {
-  --department-surface: #163b2b;
-  --department-outline: #8fbb9f;
+:is(.dark, .theme-dark, [data-theme="dark"]) {
+  --department-surface: #153d2b;
+  --department-outline: #528465;
   --department-text: #eaf9ef;
+  --department-icon: #b4eed1;
   --department-focus: #b6f4cf;
+  --department-active: #20543c;
 }
-:is(.department-hub-view, .department-manager-links, .department-manager-more) {
+.department-hub-view, .department-manager-more {
   box-sizing: border-box;
-  width: min(100%, 64rem);
+  width: min(100%, 68rem);
   margin-inline: auto;
   padding: clamp(.5rem, 2vw, 1rem);
-  color: var(--department-text);
+  color: var(--department-text) !important;
 }
-.department-hub-view h1, .department-manager-links h2 {
-  margin: 0 0 .65rem;
+.department-hub-view h1 {
+  margin: 0 0 .75rem;
   font-size: clamp(1.05rem, 3vw, 1.35rem);
   font-weight: 750;
 }
-.department-hub-links, .department-executive-strip {
+.department-hub-links, #view-managers [data-agmetric-manager-hub] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)) !important;
+  gap: clamp(.5rem, 1.4vw, .9rem) !important;
+  min-width: 0;
+}
+@media (max-width: 870px) {
+  .department-hub-links, #view-managers [data-agmetric-manager-hub] {
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  }
+}
+.department-hub-links > .department-hub-tile,
+html[data-agmetric-shadow] body #app-wrapper #view-managers [data-agmetric-manager-hub] > .department-hub-tile {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: .55rem;
-}
-.department-hub-links button, .department-executive-strip > div {
-  min-height: 44px;
-  padding: .65rem;
-  border: 1px solid var(--department-outline);
-  border-radius: .7rem;
-  background: var(--department-surface);
+  place-content: center;
+  justify-items: center;
+  gap: .65rem !important;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: clamp(7rem,13vw,10rem) !important;
+  border: 1px solid var(--department-outline) !important;
+  border-radius: .9rem !important;
+  background: var(--department-surface) !important;
   color: var(--department-text);
-  font-weight: 700;
-  text-align: start;
+  padding: .75rem !important;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  text-align: center !important;
 }
-.department-hub-links button:focus-visible {
+html body #app-wrapper #view-managers [data-agmetric-manager-hub] > .department-hub-tile .manager-module-title {
+  color: var(--department-text) !important;
+}
+.department-hub-tile svg {
+  width: clamp(1.9rem,4vw,2.8rem);
+  height: clamp(1.9rem,4vw,2.8rem);
+  color: var(--department-icon);
+}
+:is(.department-hub-links, #view-managers [data-agmetric-manager-hub]) > .department-hub-tile:is(:hover,:active) {
+  background: var(--department-active) !important;
+  box-shadow: 0 0 .9rem color-mix(in srgb,var(--department-outline) 45%,transparent) !important;
+}
+.department-hub-tile:focus-visible {
   outline: 2px solid var(--department-focus);
   outline-offset: 2px;
 }
-.department-executive-strip { margin: .5rem 0 .75rem; }
-.department-executive-strip dt { font-size: .75rem; }
-.department-executive-strip dd { margin: 0; }
 .department-manager-more summary {
   min-height: 44px;
   cursor: pointer;
   font-weight: 700;
 }
+
+
+.field-tagging-toolbar,.field-tagging-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:.55rem;
+  min-width:0;
+}
+.field-tagging-toolbar label { display:grid; flex:1 1 9rem; gap:.24rem; min-width:0; font-weight:700; }
+.field-tagging-toolbar :is(select,input),.field-tagging-actions button,[data-field-tag-more] {
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+  min-height:40px;
+  border:1px solid var(--department-outline);
+  border-radius:999px;
+  padding:.35rem .75rem;
+  background:var(--department-surface);
+  color:var(--department-text);
+}
+.field-tagging-card { margin-block:.8rem; min-width:0; overflow-wrap:anywhere; }
+.field-tagging-actions button[aria-pressed="true"] { background:var(--department-active); }

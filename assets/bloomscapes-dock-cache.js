@@ -327,6 +327,140 @@ function shippingSuspendReleaseLabel(line) {
         ? 'RELEASED FROM SUSPEND · DOCK '+dock+' DROP '+drop : '';
 }
 
+const fieldTaggingPreviewSize=24;
+const fieldTaggingPreviewColumns=[
+    'unique_id','itemcode','commonname','contsize','locationcode','lotcode','warehouse_id','season','saleyear',
+    'tagcode','formattedupc'
+].join(',');
+
+function normalizeFieldTagItem(value) {
+    const text=String(value ?? '').trim().toUpperCase();
+    if (/^\d{6}\.\d{3}\.\d$/.test(text)) return text.replaceAll('.','');
+    return /^\d{8,9}$/.test(text) ? text.padStart(10,'0') : text;
+}
+
+/** @param {object} row Canonical Drive inventory. @returns {object} Identity shared with the field tag receipt. */
+function fieldTaggingInventoryKey(row) {
+    const {locationCode,lotCode}=window.AgMetricQueueInventory.identity(row);
+    return {farm_code:bloomscapesRowFarm(row),itemcode:normalizeFieldTagItem(row.ITEMCODE ?? row.itemcode),
+        locationcode:locationCode,lotcode:lotCode};
+}
+
+/** @param {object} key Normalized field lot. @returns {string} Stable lookup key across duplicate Drive sub-rows. */
+function fieldTaggingKey(key) {
+    return JSON.stringify([key.farm_code,key.itemcode,key.locationcode,key.lotcode]);
+}
+
+async function verifyFieldTaggingScope(scope) {
+    await requireBloomscapesOwner(scope.owner);
+    if (!canOpenFieldTagging() || scope.key!==getSupabaseReadIdentityScope() || scope.farm!==getBloomscapesFarm()) {
+        throw staleSupabaseReadScopeError();
+    }
+}
+
+/** @returns {Promise<object>} Signed farm scope for status reads and writes. */
+async function openFieldTaggingScope() {
+    const key=getSupabaseReadIdentityScope(),farm=getBloomscapesFarm();
+    const session=await requireBloomscapesSession();
+    const scope={client:session.client,owner:session.owner,key,farm};
+    await verifyFieldTaggingScope(scope);
+    return scope;
+}
+
+/** @param {boolean} preview Whether the view needs a cold inventory slice. @param {AbortSignal} signal Route lifetime.
+ * @returns {Promise<object>} Current signed entry data. */
+async function readFieldTaggingEntry(preview,signal) {
+    const scope=await openFieldTaggingScope();
+    const [statuses,rows]=await Promise.all([
+        readFieldTaggingRows(scope,signal),preview ? readFieldTaggingInventoryPreview(scope,signal) : null
+    ]);
+    return {scope,statuses,rows};
+}
+
+/** @param {object} scope Signed farm. @param {AbortSignal} signal Route lifetime. @returns {Promise<object[]>} Authorized canonical inventory preview. */
+async function readFieldTaggingInventoryPreview(scope,signal) {
+    const {data,error}=await scope.client.from('prod_gnc_effective_inventory').select(fieldTaggingPreviewColumns)
+        .eq('warehouse_id',scope.farm).eq('is_drive_row',true).order('unique_id').limit(fieldTaggingPreviewSize)
+        .abortSignal(signal);
+    await verifyFieldTaggingScope(scope);
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length>fieldTaggingPreviewSize
+        || data.some(row=>row.warehouse_id!==scope.farm || !row.unique_id)) {
+        throw Error('Field tagging inventory could not be verified.');
+    }
+    return data.filter(row=>row.itemcode && row.locationcode && row.lotcode);
+}
+
+/** @param {object} scope Signed farm. @param {AbortSignal} signal Scoped route lifetime. @returns {Promise<Map>} Confirmed lot statuses. */
+async function readFieldTaggingRows(scope,signal) {
+    const statuses=new Map();
+    let after;
+    for (let index=0;index<51;index++) {
+        let query=scope.client.from('v_ph_field_tagging_status')
+            .select('id,farm_code,itemcode,locationcode,lotcode,field_tagged').eq('farm_code',scope.farm).order('id').limit(500);
+        if (after) query=query.gt('id',after);
+        const {data,error}=await query.abortSignal(signal);
+        await verifyFieldTaggingScope(scope);
+        if (error) throw error;
+        if (!Array.isArray(data) || data.some(row=>row.farm_code!==scope.farm || typeof row.field_tagged!=='boolean')) {
+            throw Error('Field tagging status could not be verified.');
+        }
+        for (const row of data) statuses.set(fieldTaggingKey(row),row.field_tagged);
+        if (data.length<500) return statuses;
+        after=data.at(-1).id;
+    }
+    throw Error('Field tagging status exceeded the supported farm read size.');
+}
+
+let pendingFieldTaggingEntry;
+
+/** @returns {void} Starts one bounded signed entry read while the Tagging hub opens. */
+function warmFieldTaggingEntry() {
+    if (pendingFieldTaggingEntry) return;
+    const controller=new AbortController();
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(6500)]);
+    pendingFieldTaggingEntry={controller,key:getSupabaseReadIdentityScope(),farm:getBloomscapesFarm(),started:Date.now(),
+        request:readFieldTaggingEntry(true,signal).catch(error=>({error}))};
+}
+
+/** @returns {void} Cancels a read whose Tagging hub was abandoned. */
+function releaseWarmedFieldTaggingEntry() {
+    pendingFieldTaggingEntry?.controller.abort('view_navigation');
+    pendingFieldTaggingEntry=null;
+}
+
+/** @param {object} request Signed account, farm, and whether a preview is needed. @param {AbortSignal} signal Active route.
+ * @returns {Promise<object>} Authorized statuses and the initial lot slice. */
+async function takeFieldTaggingEntry({key,farm,preview},signal) {
+    const pending=pendingFieldTaggingEntry;
+    pendingFieldTaggingEntry=null;
+    if (!pending) return readFieldTaggingEntry(preview,signal);
+    if (pending.key===key && pending.farm===farm && Date.now()-pending.started<5000) {
+        signal.addEventListener('abort',()=>pending.controller.abort(signal.reason),{once:true});
+        const result=await pending.request;
+        if (result.scope) return result;
+    }
+    pending.controller.abort('view_navigation');
+    return readFieldTaggingEntry(preview,signal);
+}
+
+/** @param {object} scope Signed farm. @param {object} key Exact lot key. @param {boolean} tagged Desired durable status.
+ * @returns {Promise<boolean>} Matching acknowledged status. */
+async function setFieldTaggingStatus(scope,key,tagged) {
+    await verifyFieldTaggingScope(scope);
+    if (key.farm_code!==scope.farm) throw Error('Choose a lot in the active farm.');
+    const input={p_farm_code:scope.farm,p_itemcode:key.itemcode,p_locationcode:key.locationcode,
+        p_lotcode:key.lotcode,p_field_tagged:tagged};
+    const {data,error}=await scope.client.rpc('set_field_tagging_status_v1',input).abortSignal(AbortSignal.timeout(12000));
+    await verifyFieldTaggingScope(scope);
+    if (error) throw error;
+    const receipt=Array.isArray(data) && data.length===1 ? data[0] : data;
+    if (!receipt || fieldTaggingKey(receipt)!==fieldTaggingKey(key) || receipt.field_tagged!==tagged) {
+        throw Error('The server confirmed a different field tag status.');
+    }
+    return receipt.field_tagged;
+}
+
 /** @param {object} scope Signed account and farm. @param {string} suspendKey Exact canonical tag key.
  * @param {object} options Cursor and request signal. @returns {Promise<Array>} Receipted split child rows. */
 function readCompletedSuspendSplits(scope,suspendKey,{after,signal}={}) {

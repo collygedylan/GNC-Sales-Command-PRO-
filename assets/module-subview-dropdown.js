@@ -234,6 +234,8 @@ function syncBloomscapesLegacySubview(view) {
 function syncManagerModuleSubview(container, {access, managerApprovalTabs, managerToolTabs}) {
     const host = document.getElementById('manager-subview-rail');
     if (!host || !container.parentElement.contains(host)) return;
+    host.hidden=usesAgMetricDepartmentHubs();
+    if (host.hidden) return;
     const options = getManagerModuleOptions(access, managerApprovalTabs, managerToolTabs)
         .filter(option => allowsBloomscapesAreaSubview(bloomscapesAreaManagerKey(option.id)))
         .filter(option => option.id === MANAGER_ACCESS_CONTROL_VIEW || !getManagerTableManagementKey(option.id));

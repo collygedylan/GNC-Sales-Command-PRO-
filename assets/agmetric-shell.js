@@ -84,7 +84,7 @@ function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs 
 
 function hideAgMetricManagerOption(id) {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow')) return false;
-    return ['reports','eval-reports','eval-reports-2','communication','comm','bloomscapes-lab'].includes(id);
+    return ['reports','eval-reports','communication','comm','bloomscapes-lab'].includes(id);
 }
 
 /** @param {string} content Mounted table markup. @param {string} selected Table identity. @returns {string} Manager table workspace. */

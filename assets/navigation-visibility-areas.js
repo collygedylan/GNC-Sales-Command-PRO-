@@ -1,11 +1,13 @@
+const fieldTaggingRoute='department-field-tagging';
+
 const departments = Object.freeze([
     {id:'traffic',label:'Traffic',icon:'ph-traffic-sign',links:[
         ['Dock Status','traffic','docks'],['Checker Copy','traffic','checker']]},
     {id:'tagging',label:'Tagging',icon:'ph-tag',links:[
-        ['Tag Room','tagging','room'],['Dock Tagging','tagging','dock']]},
+        ['Tag Room','tagging','room'],['Dock Tagging','tagging','dock'],['Field Tagging',fieldTaggingRoute]]},
     {id:'inventory',label:'Inventory',icon:'ph-buildings',links:[
         ['Inventory','inventory'],['Drive Mode','drive'],['Consolidate Inventory','field-work-consolidation'],
-        ['Que','request'],['Block Walks','block-walks']]},
+        ['Que','request'],['Block Walks','block-walks'],['PO Management','hl-order'],['Field Work Studio','studio']]},
     {id:'qc',label:'QC',icon:'ph-shield-check',links:[
         ['QC','disease-pest'],['Docks','docks'],['Block Walks','block-walks']]},
     {id:'shipping',label:'Shipping',icon:'ph-truck-trailer',links:[
@@ -15,9 +17,12 @@ const departments = Object.freeze([
         ['AV','av'],['Drive Mode','drive'],['Historical Requests','historical-requests'],
         ['Sales & Marketing Studio','sales'],['Smart Sales & Move Intelligence','smart-moves']]},
     {id:'production',label:'Production',icon:'ph-plant',links:[
-        ['Grower Inspections','grower-inspections'],['Production Schedule','production-schedule'],
-        ['PO Management','hl-order'],['Field Work Studio','studio']]},
-    {id:'managers',label:'Managers',icon:'ph-users-three',links:[['Managers','managers']]}
+        ['Grower','grower-inspections','grower'],['Pest Control','grower-inspections','pest']]},
+    {id:'managers',label:'Managers',icon:'ph-users-three',links:[
+        ['Smart Sales & Move Intelligence','smart-moves'],['Production Schedule','production-schedule'],
+        ['Table Management','managers','table-management'],['User & Role Access','managers','access-control'],
+        ['Eval Reports #2','managers','eval-reports-2'],['Time Cards','time-cards'],
+        ['Borrowed Help','borrowed-work'],['Messages','messages'],['Watchdog Monitor','managers','runtime-watchdog']]}
 ]);
 
 function primaryDepartmentRoute(department) {
@@ -31,10 +36,15 @@ function usesAgMetricDepartmentHubs() {
 
 /** @returns {string[]} Route IDs owned by the shared department launcher. */
 function agMetricDepartmentRoutes() {
-    return departments.filter(department=>department.id!=='managers').map(primaryDepartmentRoute);
+    return [...departments.filter(department=>department.id!=='managers').map(primaryDepartmentRoute),fieldTaggingRoute];
 }
 
 function canUseDepartmentLink([,view,section]) {
+    if (view===fieldTaggingRoute) return canOpenFieldTagging();
+    if (view==='grower-inspections') {
+        return canShowBloomscapesHomeTile(view)
+            && getHomeGrowerEntry()?.dataset.productionModules?.split(' ').includes(section)===true;
+    }
     if (view!=='shipping') return canShowBloomscapesHomeTile(view);
     if (section==='dock-setup') return canOpenAgMetricTraffic('setup');
     if (isAgMetricShippingBoardTab(section)) return canOpenAgMetricShippingBoard();
@@ -44,13 +54,19 @@ function canUseDepartmentLink([,view,section]) {
 /** @param {Function} allowed Canonical link permission predicate. @returns {object[]} Visible hubs and links. */
 function agMetricDepartmentHubs(allowed=canUseDepartmentLink) {
     return departments.map(department=>({...department,route:primaryDepartmentRoute(department),
-        links:department.links.filter(allowed)})).filter(department=>department.links.length>0);
+        links:department.links.filter(allowed)})).filter(department=>department.id==='managers' ? allowed(['Managers','managers']) : department.links.length>0);
 }
 
 /** @param {string} view Destination route. @returns {boolean|null} Permission decision for synthetic hub routes. */
 function agMetricDepartmentRouteAccess(view) {
+    if (view===fieldTaggingRoute) return canOpenFieldTagging();
     if (!agMetricDepartmentRoutes().includes(view)) return null;
     return usesAgMetricDepartmentHubs() && agMetricDepartmentHubs().some(department=>department.route===view);
+}
+
+/** @returns {boolean} Whether the current signed actor can tag in the active farm. */
+function canOpenFieldTagging() {
+    return usesAgMetricDepartmentHubs() && currentAgMetricTaggingGrant().open && canAccessView('drive');
 }
 
 const PERSONAL_MODULE_ROUTES = Object.freeze({
@@ -234,6 +250,19 @@ function synchronizeHistoricalArchiveLens() {
     if (!['historical-requests','request-history'].includes(getCurrentVisibleViewId())) return;
     destroyHistoricalRequestsIsland();
     void ensureHistoricalRequestsIsland();
+}
+
+const scheduleRoles = new Set(['SUPERADMIN','ADMIN','MANAGER','GROWER','GROWERADMIN']);
+
+/** @param {object} identity Signed account and publication surface. @returns {boolean} Schedule grant. */
+function canViewProductionScheduleForCurrentRole(identity = {}) {
+    const shadow = identity.shadow ?? document.documentElement.hasAttribute('data-agmetric-shadow');
+    const username = identity.username ?? currentUser;
+    if (!shadow) return PRIVILEGED_MANAGER_USER_KEYS.includes(normalizeEvalAccessUserKey(username));
+    const active = identity.active ?? nativeAuthSessionActive;
+    const profile = identity.profile ?? nativeAuthProfile;
+    if (!active || !profile?.id || profile.username !== username) return false;
+    return scheduleRoles.has(normalizeRoleAccessToken(profile.role));
 }
 
 /** @returns {object|null} Profile bound to the current signed-in account. */

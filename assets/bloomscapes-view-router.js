@@ -33,7 +33,12 @@ function releaseAgMetricConsolidationPanel(root) {
 
 function releaseAgMetricBlockProjection(root) {
     const list=root.querySelector(':scope > [data-bw-result]');
-    if (!list?.firstChild || hasUnsubmittedViewInput(root)) return;
+    if (!list?.firstChild || hasUnsubmittedViewInput(root) || !parkBlockWalkProjection(root)) return;
+    releaseUnmountedDeferredCardPhotos(list);
+    for (const image of list.querySelectorAll('img')) {
+        image.removeAttribute('src');
+        image.removeAttribute('srcset');
+    }
     setContainerHtml(list,'');
 }
 
@@ -69,14 +74,13 @@ function releaseAgMetricViewMemory(view) {
 /** @param {string} view Entering route. @param {HTMLElement} root Mounted view shell. @returns {void} Restores a parked Block Walks projection. */
 function repaintAgMetricDepartedList(view,root) {
     if (view!=='block-walks' || !nativeAuthSessionActive || !usesScopedProductionSoc()) return;
-    const state=blockWalkPanels.get(root);
     const list=root.querySelector(':scope > [data-bw-result]');
-    if (list && !list.firstChild && state?.owner===getSupabaseReadIdentityScope()) renderBlockWalkGroup(state);
+    if (list && !list.firstChild) restoreBlockWalkProjection(root);
 }
 
 /** @param {string} viewId Active route. @param {boolean} forceReset Reset view state. @param {boolean} forceRender Render even when warm. @param {boolean} syncHeader Synchronize the header immediately. @returns {void} Renders the current view. */
 function renderViewContent(viewId, forceReset = false, forceRender = false, syncHeader = false) {
-    if (viewId.startsWith('department-') && renderAgMetricDepartmentHub(viewId) || renderInventoryHubRoute(viewId)) {
+    if (renderFieldTaggingView(viewId) || viewId.startsWith('department-') && renderAgMetricDepartmentHub(viewId) || renderInventoryHubRoute(viewId)) {
         Object.assign(ensureViewRenderState(viewId),{initialized:true,dirty:false});
         syncGlobalHeaderChrome({reason:'inventory-hub',force:syncHeader});
         return;
@@ -151,7 +155,7 @@ function mountBloomscapesPrimaryView(viewId, previous) {
     if (target.style.display === 'none') target.style.removeProperty('display');
     if (viewId !== previous) {
         if (viewId==='inventory' || viewId==='block-walks') markViewDirty(viewId);
-        if (!releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
+        if (!releaseFieldTaggingView(previous) && !releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
         repaintAgMetricDepartedList(viewId,target);
         observeBloomscapesFilterViewport(target);
         observeBloomscapesPhotoView(target);

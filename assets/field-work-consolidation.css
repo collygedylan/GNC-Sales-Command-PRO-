@@ -117,3 +117,44 @@
   border-radius: .7rem;
   background: var(--consolidation-surface);
 }
+
+.consolidation-workspace [data-consolidation-filters] {
+  align-items: end;
+  position: relative;
+}
+.consolidation-workspace [data-consolidation-filters] label {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.consolidation-workspace select {
+  background: var(--consolidation-card);
+  border: 1px solid var(--consolidation-outline);
+  border-radius: 999px;
+  color: var(--consolidation-ink);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: .25rem .8rem;
+}
+.consolidation-workspace input[type="search"] { border-radius: 999px; }
+.consolidation-card :is(form,.app-smart-card) { min-width: 0; }
+.consolidation-locations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: 0;
+  list-style: none;
+}
+.consolidation-locations li, .consolidation-owner {
+  justify-self: start;
+  border-radius: 999px;
+  background: var(--consolidation-active);
+  padding: .2rem .55rem;
+  font-weight: 700;
+}
+
+
+html body #app-wrapper #view-production [data-consolidation-subview][data-module-subview-rail]:not([hidden]) {
+  position: static !important;
+  overflow: visible;
+}

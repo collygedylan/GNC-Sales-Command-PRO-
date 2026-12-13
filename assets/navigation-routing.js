@@ -79,6 +79,7 @@ function mountPrimaryNavigation(context) {
 function mountPrimaryOperationalView(nextView,previousView) {
     cancelAgMetricTrafficOnExit(nextView);
     if (nextView !== previousView) window.GncEnterpriseShellPoll?.cancelRoute('view_navigation');
+    syncFieldTaggingPreviewRoute(nextView,previousView);
     const mounts = {
         __proto__:null,shipping:()=>renderPhShipping(previousView!==nextView),
         traffic:renderAgMetricTraffic,tagging:openAgMetricTaggingWorkspace
@@ -124,6 +125,7 @@ function preparePrimaryNavigationOrigin(context) {
 function reusePrimaryNavigation(context) {
     const { nextViewId, currentViewId, nextState, targetScrollTop, navigationSeq, viewSwitchStartedAt } = context;
     if (currentViewId !== nextViewId || !nextState.initialized || nextState.dirty) return false;
+    if (nextViewId==='managers' && needsAgMetricManagerDashboardRender()) return false;
     incrementInternalPerfCounter('warmViewReuseHits');
     if (nextViewId === 'home') repairHomeDashboardShell('home-warm-reuse');
     if (nextViewId === 'managers' && activeHomeTab === MANAGER_PRODUCTION_SCHEDULE_VIEW) {
@@ -164,6 +166,9 @@ function reusePrimaryNavigation(context) {
 function renderPrimaryNavigation(context) {
     const { nextViewId, nextState, targetView, switchOptions } = context;
     const managerCommandOwnsRender = nextViewId==='managers' && !!switchOptions?.quickAccessTab;
+    if (nextViewId==='managers' && !managerCommandOwnsRender && needsAgMetricManagerDashboardRender()) {
+        markViewDirty('managers');
+    }
     const needsTargetRender = !managerCommandOwnsRender && (!nextState.initialized || nextState.dirty);
     const renderToken = needsTargetRender ? prepareLatestViewRender(nextViewId) : 0;
     if (!targetView) {
@@ -267,6 +272,7 @@ function shouldRenderViewSynchronouslyOnSwitch(viewId = '', state = null) {
     if (targetViewId === 'managers' && activeHomeTab === 'dashboard') {
         const managerState = (state && typeof state === 'object') ? state : ensureViewRenderState(targetViewId);
         if (managerState.initialized && !managerState.dirty) return false;
+        if (usesAgMetricDepartmentHubs()) return true;
         const managerConfig = getViewLoadingConfig(targetViewId);
         // The module picker is a small navigation shell with no required
         // dataset cohort. Render it in the click turn so touch devices
