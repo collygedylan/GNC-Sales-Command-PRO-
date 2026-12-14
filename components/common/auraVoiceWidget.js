@@ -1,17 +1,17 @@
-import { mountAuraQueryPanel } from "./auraQueryPanel.js?v=AgData%20v3.1.162";
-import { make } from "../../src/ui/aura-widget/primitives.js?v=AgData%20v3.1.162";
-import { initializeAuraState } from "../../src/ui/aura-widget/state.js?v=AgData%20v3.1.162";
-import { mountAuraLayout } from "../../src/ui/aura-widget/layout.js?v=AgData%20v3.1.162";
-import { bindAuraDisplay } from "../../src/ui/aura-widget/display.js?v=AgData%20v3.1.162";
-import { bindAuraWake } from "../../src/ui/aura-widget/wake.js?v=AgData%20v3.1.162";
-import { bindAuraRecognition } from "../../src/ui/aura-widget/recognition.js?v=AgData%20v3.1.162";
-import { bindAuraSpeech } from "../../src/ui/aura-widget/speech.js?v=AgData%20v3.1.162";
-import { bindAuraLifecycle } from "../../src/ui/aura-widget/lifecycle.js?v=AgData%20v3.1.162";
-import { bindAuraCommandBudget } from "../../src/ui/aura-widget/command-budget.js?v=AgData%20v3.1.162";
-import { bindAuraRouter } from "../../src/ui/aura-widget/router.js?v=AgData%20v3.1.162";
-import { bindAuraDraft } from "../../src/ui/aura-widget/draft.js?v=AgData%20v3.1.162";
-import { bindAuraLegacyRow } from "../../src/ui/aura-widget/legacy-row.js?v=AgData%20v3.1.162";
-import { bindAuraLegacyCommand } from "../../src/ui/aura-widget/legacy-command.js?v=AgData%20v3.1.162";
+import { mountAuraQueryPanel } from "./auraQueryPanel.js?v=AgData%20v3.1.163";
+import { make } from "../../src/ui/aura-widget/primitives.js?v=AgData%20v3.1.163";
+import { initializeAuraState } from "../../src/ui/aura-widget/state.js?v=AgData%20v3.1.163";
+import { mountAuraLayout } from "../../src/ui/aura-widget/layout.js?v=AgData%20v3.1.163";
+import { bindAuraDisplay } from "../../src/ui/aura-widget/display.js?v=AgData%20v3.1.163";
+import { bindAuraWake } from "../../src/ui/aura-widget/wake.js?v=AgData%20v3.1.163";
+import { bindAuraRecognition } from "../../src/ui/aura-widget/recognition.js?v=AgData%20v3.1.163";
+import { bindAuraSpeech } from "../../src/ui/aura-widget/speech.js?v=AgData%20v3.1.163";
+import { bindAuraLifecycle } from "../../src/ui/aura-widget/lifecycle.js?v=AgData%20v3.1.163";
+import { bindAuraCommandBudget } from "../../src/ui/aura-widget/command-budget.js?v=AgData%20v3.1.163";
+import { bindAuraRouter } from "../../src/ui/aura-widget/router.js?v=AgData%20v3.1.163";
+import { bindAuraDraft } from "../../src/ui/aura-widget/draft.js?v=AgData%20v3.1.163";
+import { bindAuraLegacyRow } from "../../src/ui/aura-widget/legacy-row.js?v=AgData%20v3.1.163";
+import { bindAuraLegacyCommand } from "../../src/ui/aura-widget/legacy-command.js?v=AgData%20v3.1.163";
 
 const STYLE_ID = "aura-voice-widget-styles";
 

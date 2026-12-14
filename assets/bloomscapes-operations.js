@@ -1,14 +1,12 @@
 const BLOOMSCAPES_WORKFLOW_TABS = [
     {id:'bloomscapes-inventory',label:'Farm Inventory'},
     {id:'bloomscapes-replenishment',label:'Intercompany Replenishment & CPB'},
-    {id:'bloomscapes-dock-approvals',label:'Dock Rep Approvals'},
     {id:'bloomscapes-hl-keying',label:'Park Hill Data Entry · Intercompany'},
     {id:'bloomscapes-lab',label:'Plant Health & Lab Review'},
-    {id:'bloomscapes-vault',label:'My Work & Inquiry PDF Vault'},
-    {id:'bloomscapes-sales-vault',label:'Sales Rep Vault'},
     {id:'bloomscapes-radio',label:'Walkie-Talkie & AURA Voice'}
 ];
 
+/** @param {string} tab Managers route. @returns {object|undefined} Registered Managers workflow. */
 function bloomscapesWorkflowTab(tab) {
     return BLOOMSCAPES_WORKFLOW_TABS.find(entry => entry.id === tab);
 }
@@ -28,12 +26,16 @@ function workflowForm(tab) {
     return '';
 }
 
+/** @param {string} tab Workflow key. @param {object} [options] Lab display options. @returns {string} Panel markup. */
 function renderBloomscapesWorkflowPanel(tab,{showLabForms=false}={}) {
     if (tab==='bloomscapes-lab' && !showLabForms) return '<section data-bloomscapes-workflow="bloomscapes-lab" data-lab-review></section>';
     if (tab === 'bloomscapes-studio') return renderBloomscapesWorkStudio();
     if (tab === 'bloomscapes-replenishment') return renderBloomscapesTransferBuilder();
     if (tab === 'bloomscapes-radio') return renderBloomscapesRadioControls();
-    const workflow = bloomscapesWorkflowTab(tab);
+    const workflow = tab === 'bloomscapes-vault'
+        ? {id:tab,label:'My Work & Inquiry PDF Vault'}
+        : bloomscapesWorkflowTab(tab);
+    if (!workflow) return '';
     const form = workflowForm(tab);
     return `<section data-bloomscapes-workflow="${workflow.id}" class="space-y-3 p-3">
       <h2 class="text-lg font-bold">${workflow.label}</h2>
@@ -45,11 +47,9 @@ function renderBloomscapesWorkflowPanel(tab,{showLabForms=false}={}) {
 
 const workflowFields = {
     'bloomscapes-inventory': ['warehouse_id','unique_id','itemcode','commonname','locationcode','lotcode','ptronhand'],
-    'bloomscapes-dock-approvals': ['itemcode','dock','order_unique_id','candidate_locationcode','decision'],
     'bloomscapes-hl-keying': ['itemcode','lotcode','locationcode','field_name','qty_delta','reason_code','actor_username'],
     'bloomscapes-field-jobs': ['unique_id','record_kind','itemcode','locationcode','new_locationcode','graded_qty','qty_hauled','job_status'],
     'bloomscapes-lab': ['sample_id','warehouse_id','genus_name','itemcode','lotcode','locationcode','status'],
-    'bloomscapes-sales-vault':['ship_on','itemcode','locationcode','stagename','quantityordered','quantityshipped','cut_quantity','cut_reason_code']
 };
 
 function appendWorkflowNode(parent, tag, text) {
@@ -58,27 +58,7 @@ function appendWorkflowNode(parent, tag, text) {
     return child;
 }
 
-function dockApprovalButtons(parent, row, run) {
-    if (row.decision !== 'PENDING') return;
-    for (const decision of ['APPROVED','REJECTED']) {
-        const button = appendWorkflowNode(parent, 'button', decision === 'APPROVED' ? 'Approve' : 'Reject');
-        button.type = 'button';
-        button.addEventListener('click', () => run(decision, row.id, button));
-    }
-}
-
-function renderDockWorkflowRow(item, row, run) {
-    for (const url of row.temporaryPhotoLinks || []) {
-        const photo = appendWorkflowNode(item, 'img', '');
-        photo.alt = 'Private Dock inspection';
-        photo.loading = 'lazy';
-        photo.className = 'max-w-56 max-h-40 rounded-md';
-        photo.src = url;
-    }
-    dockApprovalButtons(item, row, run);
-}
-
-function showWorkflowRows(host, tab, rows, run) {
+function showWorkflowRows(host, tab, rows) {
     const results = host.querySelector('[data-bloomscapes-results]');
     results.replaceChildren();
     if (tab === 'bloomscapes-vault') {
@@ -95,8 +75,7 @@ function showWorkflowRows(host, tab, rows, run) {
         const keys = workflowFields[tab] || workflowFields['bloomscapes-field-jobs'];
         const fields = keys.map(key => row[key]).filter(value => value != null && value !== '');
         appendWorkflowNode(item, 'span', fields.join(' · '));
-        renderBloomscapesFieldExtras(item,tab,row);
-        if (tab === 'bloomscapes-dock-approvals') renderDockWorkflowRow(item, row, run);
+        renderBloomscapesFieldExtras(item,row);
         return item;
     });
 }
@@ -111,6 +90,7 @@ function printLabSample(host, code, farm) {
     });
 }
 
+/** @param {Element} container Panel parent. @param {string} tab Workflow key. @returns {void} Mounts the selected controls. */
 function mountBloomscapesWorkflowPanel(container, tab) {
     if (tab==='bloomscapes-replenishment') return void mountBloomscapesTransferBuilder(container);
     if (tab === 'bloomscapes-studio') return void mountBloomscapesWorkStudio(container);
@@ -118,13 +98,8 @@ function mountBloomscapesWorkflowPanel(container, tab) {
     const host = container.querySelector('[data-bloomscapes-workflow]');
     if (!host) return;
     if (host.hasAttribute('data-lab-review')) return mountBloomscapesLabDiagnostics(host);
-    if (tab==='bloomscapes-sales-vault') {
-        mountBloomscapesDockCreditVault(host);
-        mountBloomscapesOrderDocuments(host,'rep');
-    }
     const status = host.querySelector('[role="status"]');
     let generation = 0;
-    let busy = false;
     let displayedRows;
     const load = async (inputs = {}) => {
         const epoch = ++generation;
@@ -136,27 +111,15 @@ function mountBloomscapesWorkflowPanel(container, tab) {
             commit(rows.length + ' records shown');
             if (rows===displayedRows) return;
             displayedRows = rows;
-            if (tab !== 'bloomscapes-vault') showWorkflowRows(host, tab, rows, decide);
-            bindBloomscapesPanelFilters(host,tab,rows,decide);
+            if (tab !== 'bloomscapes-vault') showWorkflowRows(host, tab, rows);
+            bindBloomscapesPanelFilters(host,tab,rows);
         } catch (error) {
             commit(error.message);
         }
     };
-    const decide = async (decision, id, button) => {
-        if (busy) return;
-        busy = true;
-        button.disabled = true;
-        try {
-            await submitBloomscapesCommand('dock', {decision,id});
-            await load();
-        } catch (error) {
-            if (host.isConnected) status.textContent = error.message;
-        } finally { busy = false; button.disabled = false; }
-    };
     bindBloomscapesPanelForm(host,tab,status,load);
     if (tab === 'bloomscapes-vault') bindBloomscapesInquiryPdf(host,status,load);
     mountBloomscapesLabControls(host,tab);
-    mountBloomscapesDockControls(host,tab,load);
     mountBloomscapesRowChoices(host);
     host.addEventListener('bloomscapes-farm-change',()=>void load());
     void load();
@@ -174,9 +137,9 @@ function bindBloomscapesPanelForm(host,tab,status,load) {
     });
 }
 
-function bindBloomscapesPanelFilters(host,tab,rows,decide) {
+function bindBloomscapesPanelFilters(host,tab,rows) {
     if (tab==='bloomscapes-vault') bindBloomscapesVaultFilter(host,rows,
-        matches=>showWorkflowRows(host,tab,matches,decide));
+        matches=>showWorkflowRows(host,tab,matches));
 }
 
 function bloomscapesInquiryPdfForm() {

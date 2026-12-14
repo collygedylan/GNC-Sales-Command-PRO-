@@ -1,8 +1,9 @@
-function renderBloomscapesFieldExtras(item,tab,row) {
-    if (tab === 'bloomscapes-sales-vault') return renderBloomscapesSubstituteFinder(item,row);
+/** @param {Element} item Result container. @param {object} row Workflow record. @returns {void} Adds recovery controls when available. */
+function renderBloomscapesFieldExtras(item,row) {
     if (row.recovery) renderBloomscapesRecovery(item,row);
 }
 
+/** @returns {void} Clears navigation for the previous farm. */
 function resetBloomscapesFarmNavigation() {
     if (typeof restoreBloomscapesStaticBodiesForScopeReset === 'function') restoreBloomscapesStaticBodiesForScopeReset();
     if (typeof resetPhShippingView === 'function') resetPhShippingView();
@@ -17,6 +18,7 @@ function resetBloomscapesFarmNavigation() {
     if (typeof detachInactiveBloomscapesStaticBodies === 'function') detachInactiveBloomscapesStaticBodies();
 }
 
+/** @returns {void} Refreshes the current farm view. */
 function renderBloomscapesFarmNavigation() {
     const view = getCurrentVisibleViewId();
     if (view === 'shipping' && !canOpenPhShipping()) return switchView('home');
@@ -30,33 +32,6 @@ function renderBloomscapesFarmNavigation() {
     renderViewContent(view,false,true);
 }
 
-function renderBloomscapesSubstituteFinder(item,row) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Find Priority 1–4 substitutes';
-    const results = document.createElement('div');
-    results.setAttribute('role','status');
-    button.addEventListener('click',async () => {
-        if (button.disabled) return;
-        button.disabled = true;
-        try {
-            const rows = await submitBloomscapesCommand('sales-substitutes',{farm:row.warehouse_id,rowId:row.unique_id});
-            results.replaceChildren();
-            rows.forEach(candidate => appendBloomscapesSubstitute(results,candidate));
-            if (!rows.length) results.textContent = 'No available Priority 1–4 matches.';
-        } catch (error) { results.textContent = error.message; }
-        finally { button.disabled = false; }
-    });
-    item.append(button,results);
-}
-
-function appendBloomscapesSubstitute(results,row) {
-    const entry = document.createElement('p');
-    entry.textContent = [row.commonname,row.itemcode,row.locationcode,row.lotcode,
-        'Priority '+row.priority,'On hand '+row.ptronhand,row.match_kind].join(' · ');
-    results.appendChild(entry);
-}
-
 function renderBloomscapesRecovery(item,row) {
     const status = document.createElement('span');
     const measured = row.accumulated_gdd == null ? 'No observations after shearing' : row.accumulated_gdd+' GDD observed';
@@ -66,6 +41,7 @@ function renderBloomscapesRecovery(item,row) {
     item.replaceChildren(status);
 }
 
+/** @param {Element} host Workflow container. @returns {void} Mounts row choices. */
 function mountBloomscapesRowChoices(host) {
     const farm = getBloomscapesFarm();
     for (const field of host.querySelectorAll('select[name="farm"]')) {
@@ -87,10 +63,7 @@ function mountBloomscapesRowChoices(host) {
     inputs.forEach(input => input.setAttribute('list',list.id));
 }
 
-function renderInventoryEditDetailAction(item = activeItem, detailSourceView = '') {
-    renderBloomscapesDetailDispatch(item,detailSourceView);
-    renderPlantHealthDetail(item,detailSourceView);
-    mountBloomscapesDetailPhotoAiBadge(item);
+function inventoryEditActionPanels(detailSourceView) {
     const sharedPanel = document.getElementById('detail-inventory-checks-panel');
     const tabPanel = document.getElementById('inventory-edit-tab-detail-action');
     const legacyPanels = ['inventory-edit-detail-action', 'inventory-edit-request-detail-action']
@@ -103,6 +76,15 @@ function renderInventoryEditDetailAction(item = activeItem, detailSourceView = '
     const targetPanels = safeTab === 'inventory-edit'
         ? (tabPanel ? [tabPanel] : [])
         : (sharedInventoryAllowed ? (sharedPanel ? [sharedPanel] : legacyPanels) : []);
+    return {sharedPanel,legacyPanels,allPanels,targetPanels};
+}
+
+/** @param {object} [item] Inventory row. @param {string} [detailSourceView] Originating view. @returns {void} Updates eligible detail panels. */
+function renderInventoryEditDetailAction(item = activeItem, detailSourceView = '') {
+    renderBloomscapesDetailDispatch(item,detailSourceView);
+    renderPlantHealthDetail(item,detailSourceView);
+    mountBloomscapesDetailPhotoAiBadge(item);
+    const {sharedPanel,legacyPanels,allPanels,targetPanels} = inventoryEditActionPanels(detailSourceView);
     if (!allPanels.length) return;
     const hidePanels = (panels) => {
         panels.forEach((panel) => {
