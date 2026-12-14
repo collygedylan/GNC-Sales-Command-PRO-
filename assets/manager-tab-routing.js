@@ -111,8 +111,9 @@ function enterNextHomeTab(previousTab, nextTab) {
         if (selectedProductivityUser) loadProductivityHistoryForUser(selectedProductivityUser).catch(() => {});
     }
 }
-
+/** @param {string} nextTab Authorized destination. @returns {void} Starts scoped reads. */
 function hydrateNextHomeTab(nextTab) {
+    if (nextTab === APP_SEASON_SETTINGS_VIEW && !appSeasonSettingsRemoteLoaded) void reloadManagerSeasonSettings();
     if (bloomscapesFarmWorkspaceSelection(nextTab)) return;
     if (isManagerApprovalTab(nextTab)) {
         ensureDatasetLoaded('master', 'full').then(() => scheduleManagersRender(true)).catch(() => {});
@@ -147,7 +148,6 @@ function hydrateNextHomeTab(nextTab) {
     if (nextTab === MANAGER_DELIVERY_RECOVERY_VIEW) loadRequestDeliveryRecoveryQueue(false).catch(() => {});
     if (nextTab === MANAGER_SEASON_PRIORITY_VIEW) loadManagerSeasonPriority(true);
 }
-
 function appendManagerAssignedCandidateGroup(groups, lists, total) {
     if (lists.some(list => list.length === total)) return;
     groups.push(lists.length === 1 ? lists[0] : [...new Set(lists.flat())].sort((a, b) => a - b));

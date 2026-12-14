@@ -199,3 +199,36 @@ function projectManagerHistoricalSizes(state) {
         : (filteredSizes.length ? renderManagerHistoricalDrillResults(filteredSizes, 'sizes') : '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No historical container sizes matched.</div>');
     return {content,filteredSizes};
 }
+
+let managerSeasonFlight = null;
+
+/** @param {boolean} force Ignore a previously confirmed result.
+ * @returns {Promise<object>} Shared authenticated read for this account. */
+function readManagerSeasonOnce(force = false) {
+    const identity = getSupabaseReadIdentityScope();
+    if (managerSeasonFlight?.identity === identity) return managerSeasonFlight.promise;
+    if (appSeasonSettingsRemoteLoaded && !force) return Promise.resolve(getCurrentAppSeasonSettings());
+    appSeasonSettingsRemoteLoading = true;
+    const flight = {identity};
+    managerSeasonFlight = flight;
+    flight.promise = confirmManagerSeasonRead(flight);
+    return flight.promise;
+}
+
+/** @param {object} flight Owner of the active read.
+ * @returns {Promise<object>} Current settings after checking for a newer save. */
+async function confirmManagerSeasonRead(flight) {
+    try {
+        const settings = await callManagerSeasonSettings({operation:'read'});
+        if (managerSeasonFlight !== flight) return getCurrentAppSeasonSettings();
+        writeLocalAppSeasonSettings(settings);
+        appSeasonSettingsRemoteLoaded = true;
+        return getCurrentAppSeasonSettings();
+    } finally {
+        if (managerSeasonFlight === flight) {
+            managerSeasonFlight = null;
+            appSeasonSettingsRemoteLoading = false;
+            if (!appSeasonSettingsRemoteLoaded) scheduleHomeOrManagersRender(true);
+        }
+    }
+}

@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.164';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.165';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21775,7 +21775,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.164';
+        const APP_VERSION = '3.1.165';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -21973,23 +21973,9 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
             return null;
         }
 
+        /** @param {object} options Optional forced reload. @returns {Promise<object>} Current settings. */
         async function refreshCurrentSeasonSettingsFromRemote(options = {}) {
-            if (canManageCurrentSeasonSettings()) {
-                if (appSeasonSettingsRemoteLoading || (appSeasonSettingsRemoteLoaded && !options.force)) return getCurrentAppSeasonSettings();
-                appSeasonSettingsRemoteLoading = true;
-                try {
-                    const settings = await callManagerSeasonSettings({ operation: 'read' });
-                    writeLocalAppSeasonSettings(settings);
-                    appSeasonSettingsRemoteLoaded = true;
-                    return getCurrentAppSeasonSettings();
-                } catch (error) {
-                    appSeasonSettingsRemoteLoaded = false;
-                    throw error;
-                } finally {
-                    appSeasonSettingsRemoteLoading = false;
-                    if (!appSeasonSettingsRemoteLoaded) scheduleHomeOrManagersRender(true);
-                }
-            }
+            if (canManageCurrentSeasonSettings()) return readManagerSeasonOnce(options.force);
             if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
                 try {
                     await ensureProductionLiveSyncSideData('settings', !!options.force);
@@ -22012,7 +21998,8 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
                 if (parsed) writeLocalAppSeasonSettings(parsed);
                 appSeasonSettingsRemoteLoaded = true;
                 return getCurrentAppSeasonSettings();
-            } catch (error) {
+            } catch {
+                globalThis.reportHandledRuntimeIssue?.('refreshCurrentSeasonSettingsFromRemote', 'HANDLED_OPERATION_FAILURE');
                 appSeasonSettingsRemoteLoaded = true;
                 return getCurrentAppSeasonSettings();
             } finally {
@@ -22036,6 +22023,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
             return result.data;
         }
 
+        /** @param {object} settings Reviewed season and version. @returns {Promise<object>} Confirmed receipt. */
         async function saveCurrentSeasonSettingsToRemote(settings = null) {
             startGlobalProgress();
             try {
@@ -22043,6 +22031,10 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
                     operation: 'save', seasonCode: settings.seasonCode, salesYear: settings.salesYear,
                     expectedRevision: settings.revision
                 });
+                if (saved.seasonCode !== settings.seasonCode || saved.salesYear !== settings.salesYear
+                    || saved.revision !== settings.revision + 1) throw new Error('Season update was not confirmed.');
+                managerSeasonFlight = null;
+                appSeasonSettingsRemoteLoading = false;
                 writeLocalAppSeasonSettings(saved);
                 appSeasonSettingsRemoteLoaded = true;
                 return saved;
