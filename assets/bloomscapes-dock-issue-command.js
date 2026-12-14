@@ -1,5 +1,6 @@
 const bloomscapesDockIssueCommands=new Set();
 
+/** @returns {Promise<boolean>} Keeps the current Docks visit after the issue save. */
 async function submitDockItemMistake() {
     if (!requireCurrentDocksWriteProof()) return false;
     if (getRoleAccessState().isRep) { showToast('View Only','Docks is view only for sales reps.',true); return false; }
@@ -17,6 +18,7 @@ async function submitDockItemMistake() {
         await deleteBloomscapesDockIssueAllocations(command.issueUid,command.removed.map(row=>row.allocationUniqueId));
         if (owner!==getSupabaseReadIdentityScope()) return false;
         applyConfirmedBloomscapesDockIssue(command);
+        invalidateDockStagePages();
         showToast('Success','Dock issue saved!');
     } catch (error) { if (owner===getSupabaseReadIdentityScope()) showToast('Save not confirmed',error.message,true); }
     finally { bloomscapesDockIssueCommands.delete(input.uid); }

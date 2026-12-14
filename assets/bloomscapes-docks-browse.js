@@ -16,7 +16,9 @@ function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
 function getBloomscapesDockRowEvidenceSignature(rows) {
     return JSON.stringify(rows.map(row => {
         const live = getQueueDisplayEvidenceRow({...row,SOURCE_TABLE:'ph_soc_master'}) || {};
-        return [row.UNIQUE_ID,row.ITEMCODE,row.LOCATIONCODE,row.LOTCODE,row.QUANTITYORDERED,row.SUBBED_FROM_ITEMCODE,live.UNIQUE_ID,live.PHOTO_LINK,live.SPEC,live.AV_NOTE,live.MATCH,live.LOC_MATCH_QTY,live.PTRONHAND,live.LAST_UPDATED];
+        const {inventory,available} = readDockOrderMetrics(row);
+        return [inventory?.UNIQUE_ID,inventory?.SPEC,inventory?.SOURCE,inventory?.SPECIALPULLER,available,
+            currentDockPipelineState().work?.[dockStageUid(row)],row.UNIQUE_ID,row.ITEMCODE,row.LOCATIONCODE,row.LOTCODE,row.QUANTITYORDERED,row.SUBBED_FROM_ITEMCODE,live.UNIQUE_ID,live.PHOTO_LINK,live.SPEC,live.AV_NOTE,live.MATCH,live.LOC_MATCH_QTY,live.PTRONHAND,live.LAST_UPDATED];
     }));
 }
 
@@ -33,7 +35,7 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
         return;
     }
     const crumbText = `${label} › Drop ${selectedDockStop}`;
-    const complete = getBloomscapesDockBrowseSource().filter(matchesSelectedDockDrop).sort(sortBloomscapesDockRows);
+    const complete = visibleDockWork(getBloomscapesDockBrowseSource()).filter(matchesSelectedDockDrop).sort(sortBloomscapesDockRows);
     const positions = pullStopLineIndex(complete.length ? complete : rows);
     const trips = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip=>[pullTripIdentity(trip.dock,trip.trip),trip]));
     const firstCancel = rows.find(pullOrderCanceled);
@@ -230,9 +232,6 @@ async function refreshAgMetricDockTaggingBadges(host) {
     }
 }
 
-const bloomscapesDockLabelCollator=new Intl.Collator(undefined,{numeric:true});
-const bloomscapesDockNameCollator=new Intl.Collator(undefined,{sensitivity:'base'});
-
 /** @returns {void} Renders the authorized Docks browse level from the current workspace state. */
 function renderBloomscapesDocksBrowse() {
     const container = document.getElementById('docks-content');
@@ -277,70 +276,19 @@ function renderBloomscapesLegacyDockExceptions(container, crumb, term) {
     else renderDockMistakeQueue(container,crumb,term);
 }
 
+/** @param {object[]} rows Active SOC rows. @returns {object[]} Assigned actionable lines or oversight browse. */
+function visibleDockWork(rows) {
+    if (!usesScopedProductionSoc() || dockStageAdmin() || getRoleAccessState().isRep) return rows;
+    return rows.filter(row=>dockStageAllowed(row,'checker') || dockStageAllowed(row,'inspector'));
+}
+
 function getBloomscapesDockBrowseRows(term) {
-    const scopedRows = getActiveBloomscapesDockBrowseRows();
+    const scopedRows = visibleDockWork(getActiveBloomscapesDockBrowseRows());
     syncDockFilterControls(scopedRows);
     let items = applyDockStructuredFilters(scopedRows);
     if (term) items = filterBySearch(items,term,'docks');
     updateDockFilterSummary(scopedRows,items,term);
     return items;
-}
-
-function sortBloomscapesDockLabels(a, b) {
-    const left = parseFloat(String(a).replace(/[^0-9.]/g,''));
-    const right = parseFloat(String(b).replace(/[^0-9.]/g,''));
-    if (Number.isFinite(left) && Number.isFinite(right) && left !== right) return left - right;
-    return bloomscapesDockLabelCollator.compare(String(a),String(b));
-}
-
-function sortBloomscapesDockRows(a, b) {
-    const stop = row => parseFloat(normalizeDockViewStopKey(firstNonEmptyValue(row.STOPNUMBER,row.stopnumber,'')));
-    const location = row => firstNonEmptyValue(row.LOCATIONCODE,row.locationcode,'');
-    const line = row => firstNonEmptyValue(row.ORDERLINE,row.orderline,row.ORDER_LINE,row.order_line,row.LINENO,row.lineno,
-        row.LINE_NUMBER,row.line_number,row.LINESEQ,row.lineseq,row.SEQUENCE,row.sequence,'');
-    return (stop(b) || 0) - (stop(a) || 0)
-        || compareLocationCodeValues(location(a),location(b))
-        || pullRouteByLocation(line(a),line(b))
-        || bloomscapesDockNameCollator.compare(a.COMMONNAME || '',b.COMMONNAME || '')
-        || pullRouteByLocation(a.CONTSIZE,b.CONTSIZE);
-}
-
-function collectBloomscapesDocks(items) {
-    const docks = new Map();
-    for (const item of items) {
-        const dockNum = normalizeDockViewDockKey(item?.DOCK_NUM);
-        if (!docks.has(dockNum)) docks.set(dockNum,[]);
-        docks.get(dockNum).push(item);
-    }
-    return docks;
-}
-
-function summarizeBloomscapesDockCard(dockNum, rows) {
-    const tripCounts = new Map();
-    for (const row of rows) {
-        const trip = String(row.TRIPNUMBER || '').trim();
-        if (trip) tripCounts.set(trip,(tripCounts.get(trip) || 0) + 1);
-    }
-    const trips = [...tripCounts.keys()].sort(sortBloomscapesDockLabels)
-        .map(tripNumber => ({tripNumber,count:tripCounts.get(tripNumber),savedInfo:getDockTeamInfo(tripNumber)}));
-    const states = [...new Set(rows.map(getDockCardStateValue).filter(Boolean))].sort(sortBloomscapesDockLabels);
-    const planStartDates = [...new Set(rows.map(row => formatDockCardPlanStartValue(getDockCardPlanStartValue(row))).filter(Boolean))]
-        .sort(compareDockPlanStartLabels);
-    const consignee = row => firstNonEmptyValue(row.CONSIGNEENAME,row.CONSIGNEE,row.CUSTOMERNAME,'');
-    const rep = row => firstNonEmptyValue(row.SALESREPNAME,row.SALESREPID,row.SALESREP,'');
-    const names = selector => [...new Set(rows.map(row => String(selector(row) || '').trim()).filter(Boolean))].slice(0,3).join(', ');
-    return {
-        dockNum,dockLabel:formatDockViewDockLabel(dockNum),count:rows.length,summary:buildDockBrowseSummary(rows),
-        consigneeSummary:names(consignee) || 'Unknown Consignee',repSummary:names(rep) || 'Unknown Rep',
-        states,planStartDates,trips,dockTeamRenderVersion:dockTeamStatusRenderVersion
-    };
-}
-
-function getDockBrowseUrgency(card,tripIndex) {
-    return card.trips.reduce((priority,trip) => {
-        const workflow = tripIndex.get(pullTripIdentity(card.dockNum,trip.tripNumber));
-        return Math.min(priority,pullTagDockUrgency(workflow?.truck || trip.savedInfo?.status));
-    },pullTagDockUrgency(null));
 }
 
 function renderBloomscapesDockList(container, crumb, items) {
@@ -374,20 +322,6 @@ function renderBloomscapesSelectedDock(container, crumb, items) {
         return;
     }
     renderBloomscapesDockDropRows(container,crumb,label,rows);
-}
-
-function countBloomscapesCompletedDockRows(rows) {
-    return rows.filter(item => {
-        const progress = getDockItemProgress(item.UNIQUE_ID);
-        return progress.checker && progress.inspector;
-    }).length;
-}
-
-function getBloomscapesDockDropIdentity(row = {}) {
-    return {
-        rep:row.SALESREPNAME || row.SALESREPID || 'Unknown Rep',cust:row.CUSTOMERNAME || 'Unknown Customer',
-        cons:row.CONSIGNEENAME || row.CONSIGNEE || '',state:row.CONSIGNEESTATE || row.STATE || 'N/A'
-    };
 }
 
 function renderBloomscapesDockDrops(container, crumb, label, rows) {

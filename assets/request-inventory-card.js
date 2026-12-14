@@ -1,3 +1,11 @@
+/** @param {object} item Active order. @param {object} plan Plan date. @returns {object} Docks card fields. */
+function dockOrderFields(item,plan) {
+    const metrics = readDockOrderMetrics(item);
+    const display = dockMetricDisplay(item,metrics.inventory);
+    return formatDockOrderCardFields(buildPullTagCardFields(display,{...metrics,
+        position:item.__pullStopPosition,plan,status:item.__pullDockStatus}));
+}
+
 /** @param {unknown} value Raw BEG DT display value. @returns {unknown} Formatted Excel date or original display value. */
 function formatDockBeginDate(value) {
     if (typeof value !== 'number' && typeof value !== 'string') return value;
@@ -13,6 +21,46 @@ function formatDockOrderCardFields(fields) {
         ...fields,
         values: fields.values.map(([label, value]) => [label, label === 'BEG DT' ? formatDockBeginDate(value) : value])
     };
+}
+
+/** @param {object} row SOC order. @returns {object} Canonical inventory evidence for the four existing Docks tiles. */
+function readDockOrderMetrics(row) {
+    if (!usesScopedProductionSoc()) return readPullCardInventory(row);
+    if (row.__dockChoosingLocation || !isMasterFullProjectionReady()) return {};
+    const item = String(row.ITEMCODE || row.itemcode || '').trim().replace(/^(\d+\.\d+)\.$/,'$1.1');
+    const key = getInventoryCardItemLocationKey({...row,ITEMCODE:item});
+    if (!key) return {};
+    const [code,location] = JSON.parse(key);
+    const group = masterInventoryLookup.byItemLoc.get(JSON.stringify([code,location]));
+    if (!group?.rows.length) return {};
+    const year = row.SALEYEAR || row.saleyear || row.SALESYEAR || row.salesyear || getConfiguredCurrentSalesYearCode();
+    const lot = canonicalInventoryLot({LOTCODE:row.LOTCODE || row.lotcode,SALEYEAR:year});
+    const candidates = dockMetricCohort(code,location,lot,group.rows);
+    const exact = masterInventoryById.get(row.__dockInventoryUid || row.MASTER_UNIQUE_ID || row.master_unique_id);
+    const sameLot = exact && (!lot || canonicalInventoryLot(exact) === lot);
+    const match = sameLot && getInventoryCardItemLocationKey(exact) === key ? exact : candidates[0];
+    if (!match || getInventoryCardItemLocationKey(match) !== key) return {};
+    const resolved = resolveCanonicalInventoryRow(match);
+    if (!resolved || getInventoryCardItemLocationKey(resolved) !== key) return {};
+    const inventory = {...resolved,SPEC:resolved.SPEC || resolved.spec || resolved.DOCK_SPEC || resolved.dock_spec
+        || resolved.ITEMSPEC || resolved.itemspec};
+    return {inventory,available:group.available};
+}
+
+/** @param {string} code Normalized item. @param {string} location Canonical location.
+ * @param {string} lot Requested lot. @param {Array} fallback Same-location rows. @returns {Array} Best indexed display cohort. */
+function dockMetricCohort(code,location,lot,fallback) {
+    const find = value=>masterInventoryLookup.byItemLocLot.get(JSON.stringify([code,location,value]));
+    const season = lot.replace(/^\d{2,4}\./,'');
+    return find(lot) || find(season) || fallback;
+}
+
+/** @param {object} row Original order. @param {object} inventory Display evidence. @returns {object} Display-only pot and lot. */
+function dockMetricDisplay(row,inventory) {
+    if (!inventory) return row;
+    return {...row,printedcontainercode:row.PRINTEDCONTAINERCODE || row.printedcontainercode
+        || inventory.PRINTEDCONTAINERCODE || inventory.printedcontainercode || inventory.CONTSIZE || inventory.contsize,
+        lotcode:row.LOTCODE || row.lotcode || inventory.LOTCODE || inventory.lotcode};
 }
 
 /** @param {object} context Canonical card data. @param {object} details Display helpers. @returns {string} Compact Suspend card. */
@@ -189,7 +237,7 @@ function compactDockOrderActions(item) {
 
 function compactDockStageButton(item,stage,label,complete) {
     const uid = escJsAttrValue(item.UNIQUE_ID ?? item.unique_id);
-    const disabled = complete || !canCurrentUserMarkDockStage(item,stage);
+    const disabled = complete || !dockStageAllowed(item,stage);
     const command = toggleDockItemState.name;
     return `<button type="button" data-fast-press-ignore aria-pressed="${complete}" ${disabled ? 'disabled' : ''}
         onclick="event.stopPropagation();return ${command}('${uid}','${stage}')">${label}</button>`;
@@ -198,12 +246,12 @@ function compactDockStageButton(item,stage,label,complete) {
 /** @param {object} item Exact Dock order row. @param {object} progress Confirmed stage flags. @returns {string} Authorized order actions. */
 function renderCompactDockOrderActions(item,progress = getDockItemProgress(item.UNIQUE_ID ?? item.unique_id)) {
     const orderActions = compactDockOrderActions(item);
-    if (getRoleAccessState().isRep) return orderActions;
+    if (getRoleAccessState().isRep && !dockStageAllowed(item,'checker') && !dockStageAllowed(item,'inspector')) return orderActions;
     const issueUid = escJsAttrValue(item.DOCK_ISSUE_SOURCE_UID || item.UNIQUE_ID || item.unique_id);
     return orderActions + `<div class="pull-card-checks">
         ${compactDockStageButton(item,'checker','VERIFIED',Boolean(progress.checker))}
         ${compactDockStageButton(item,'inspector','INSPECT',Boolean(progress.inspector))}
-        <button type="button" data-fast-press-ignore data-pull-flag-issue
+        <button type="button" data-fast-press-ignore data-pull-flag-issue ${dockStageAllowed(item,'inspector') ? '' : 'disabled'}
             onclick="event.stopPropagation();return openDockItemMistakeModal('${issueUid}')">FLAG ISSUE</button>
         </div>`;
 }
@@ -237,7 +285,7 @@ function renderDockInventoryCard(context) {
     const dockPlanstartInfo = getDockSuspendDcRequestPlanstartInfo(item);
     const dockPlanstartClass = dockPlanstartInfo.valid ? `app-operational-planstart-card ${dockPlanstartInfo.className} ${dockPlanstartInfo.legacyClassName}` : '';
     const dockPlanstartData = ` data-checker-copy-card data-docks-stop-card="${escapeHtml(item.DOM_ID || item.UNIQUE_ID || '')}" data-docks-inventory-uid="${escapeHtml(item.__dockInventoryUid || '')}"` + (dockPlanstartInfo.valid ? ` data-planstart-value="${escapeHtml(dockPlanstartInfo.value)}" data-planstart-tone="${escapeHtml(dockPlanstartInfo.tone)}" data-planstart-valid="true"` : '');
-    const checkState = getDockItemProgress(item.UNIQUE_ID);
+    const checkState = getDockItemProgress(item.UNIQUE_ID || item.unique_id);
     const issueState = String(firstNonEmptyValue(item.DOCK_ISSUE_STATE,'')).trim().toLowerCase();
     const issueBadgeHtml = issueState === 'open'
         ? `<span class="bg-red-50 text-red-700 px-2 py-1 rounded border border-red-200">Issue Open</span>`
@@ -245,8 +293,7 @@ function renderDockInventoryCard(context) {
     const syntheticBadgeHtml = item.IS_SYNTHETIC_DOCK_ROW
         ? `<span class="bg-blue-50 text-blue-700 px-2 py-1 rounded border border-blue-200">Alt Loc</span>`
         : '';
-    const fields = formatDockOrderCardFields(buildPullTagCardFields(item,{...readPullCardInventory(item),
-        position:item.__pullStopPosition,plan:dockPlanstartInfo,status:item.__pullDockStatus}));
+    const fields = dockOrderFields(item,dockPlanstartInfo);
     const locationAction = compactDockLocationAction(item);
     const locationText = String(item.LOCATIONCODE || item.locationcode || '');
     const identity = locationAction && fields.identity.startsWith(locationText)

@@ -18,19 +18,21 @@ function pipelineIsCurrent(state) {
 }
 
 function applyPipelinePermissions(state, rail) {
-    if (state.permissions || state.meta || state.metaRetryAt > Date.now() || !nativeAuthSessionActive) return;
+    if (state.work || state.meta || state.metaRetryAt > Date.now() || !nativeAuthSessionActive) return;
     const input = state.preview ? {preview:state.preview} : {};
-    state.meta = requestDockPipeline(state.farm,'meta',input).then(receipt=>{
-        if (!pipelineIsCurrent(state)) return;
+    const flight = requestDockPipeline(state.farm,'meta',input).then(receipt=>{
+        if (!pipelineIsCurrent(state) || state.meta !== flight) return;
         state.permissions = receipt.permissions;
+        state.work = receipt.work || {};
         drawPipelineSelector(rail,state);
-        if (dockViewLevel === 2) scheduleDocksRender(0);
+        scheduleDocksRender(0);
     }).catch(error=>{
-        if (!pipelineIsCurrent(state)) return;
+        if (!pipelineIsCurrent(state) || state.meta !== flight) return;
         window.GncRuntimeWatchdog?.capture?.(error,{rpcName:'gnc_dock_pipeline',action:'meta'});
         if (Number(error.status) === 403 || error.code === '42501') state.permissions = {};
         else state.metaRetryAt = Date.now() + 3000;
-    }).finally(()=>{state.meta = null;});
+    }).finally(()=>{if (state.meta === flight) state.meta = null;});
+    state.meta = flight;
 }
 
 /** @returns {boolean} Whether the current actor has an authorized Checker or Inspector view. */
@@ -101,6 +103,14 @@ function pipelineInputs(state,term) {
 /** @param {HTMLElement} container Docks results. @param {HTMLElement} crumb Docks breadcrumb. @param {string} term Active search. @returns {boolean} Whether a pipeline view was drawn. */
 function renderBloomscapesDockPipeline(container,crumb,term) {
     const state = currentDockPipelineState();
+    const visit = currentDocksReadVisit();
+    if (state.visit !== visit || state.epoch !== dockWorkflowStateEpoch) {
+        state.visit = visit;
+        state.epoch = dockWorkflowStateEpoch;
+        state.pages.clear();
+        state.work = null;
+        state.meta = null;
+    }
     const rail = mountPipelineSelector(container,state);
     drawPipelineSelector(rail,state);
     applyPipelinePermissions(state,rail);
@@ -176,15 +186,12 @@ async function commitDockPipelineAction(state,action,id,racks) {
     state.writeError = '';
     scheduleDocksRender(0);
     try {
-        if (usesScopedProductionSoc() && ['tag','send_to_tagging','mta_done','mta_yes','mta_no','racks','complete_loading'].includes(action)) {
+        if (usesScopedProductionSoc() && ['send_to_tagging','mta_done','mta_yes','mta_no','racks','complete_loading'].includes(action)) {
             const needsRacks = action === 'racks' || action === 'complete_loading';
             if (needsRacks && (!Number.isInteger(racks) || racks < 0 || racks > 1000)) throw Error('Enter 0 to 1000 racks.');
             await writeDockDropHandoff(state.farm,action,{id,racks,record:state.page?.handoff?.record});
         } else await requestDockPipeline(state.farm,action,{id});
-        state.pages.clear();
-        state.page = null;
-        state.offset = 0;
-        if (state === currentDockPipelineState()) signalProductionLiveSync('dock-pipeline-receipt',0);
+        if (state === currentDockPipelineState()) invalidateDockStagePages();
     } catch (error) {
         state.writeError = error.message;
     } finally {

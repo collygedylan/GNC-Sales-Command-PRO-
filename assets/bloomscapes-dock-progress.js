@@ -273,25 +273,67 @@ if (typeof window !== 'undefined') window.addEventListener('bloomscapes-farm-rea
 
 const bloomscapesDockProgressFlights = new Set();
 
+/** @param {object} row Visible SOC line. @returns {string} Physical order identity independent of inventory evidence. */
+function dockStageUid(row) {
+    return String(row?.UNIQUE_ID || row?.unique_id || '').trim();
+}
+
+/** @returns {boolean} Whether this signed operator has Docks oversight. */
+function dockStageAdmin() {
+    return currentUser === 'dylan_collyge' || /^(super[-_ ]?admin|admin|administrator)$/i.test(nativeAuthProfile?.role);
+}
+
+/** @param {object} row SOC line. @param {string} stage Requested stage. @returns {boolean} Current actor and receipt eligibility. */
+function dockStageAllowed(row,stage) {
+    if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage);
+    const id = dockStageUid(row);
+    if (!id || isBloomscapesDriveTour() || borrowedHelpPreview() || !bloomscapesFarmRowIsVisible(row)) return false;
+    const work = currentDockPipelineState().work;
+    if (work) return work[id] === stage;
+    const progress = getDockItemProgress(id);
+    if (progress.inspector || stage !== (progress.checker ? 'inspector' : 'checker')) return false;
+    if (pullOrderCanceled(row) || /^(complete[d]?|deleted)$/i.test(row.STATUS || row.status || '')) return false;
+    if (stage === 'inspector' && !dockItemProgressLoaded) return false;
+    if (getDockIssueStatus(id)?.issueState === 'open') return false;
+    if (dockStageAdmin()) return true;
+    if (stage === 'checker' && resolveUserAccessMatrix(currentUser)?.edit_any_row === 'Y') return true;
+    const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
+    const owner = team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
+    return !!owner && isAssignedToCurrentUser(owner);
+}
+
+/** @returns {void} Refreshes role-scoped queues after a durable transition. */
+function invalidateDockStagePages() {
+    const state = currentDockPipelineState();
+    state.pages.clear();
+    state.work = null;
+    state.meta = null;
+    state.page = null;
+    state.offset = 0;
+    signalProductionLiveSync('dock-pipeline-receipt',0);
+}
+
 /** @param {string} uid Physical order identity. @param {string} type Dock stage. @returns {Promise<boolean>} Whether the action navigates. */
 async function toggleDockItemState(uid,type) {
     if (!requireCurrentDocksWriteProof()) return false;
-    const row = findDockDisplayRowByUniqueId(uid) || socInventory.find(item=>String(item.UNIQUE_ID)===String(uid));
-    const stage = type==='inspector' ? 'inspector' : 'checker';
+    if (!['checker','inspector'].includes(type)) return false;
+    const stage = type;
+    const row = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item) === uid);
     if (getDockItemProgress(uid)[stage]===true) return false;
-    if (!row || !canCurrentUserMarkDockStage(row,stage)) {
+    if (!row || !dockStageAllowed(row,stage)) {
         showToast('Restricted','This Dock row is not available for your current stage.',true);
         return false;
     }
     const owner = getSupabaseReadIdentityScope();
-    const key = JSON.stringify([owner,uid,stage]);
+    const farm = getBloomscapesFarm();
+    const key = JSON.stringify([owner,farm,uid]);
     if (bloomscapesDockProgressFlights.has(key)) return false;
     bloomscapesDockProgressFlights.add(key);
     try {
         const receipt = await saveBloomscapesDockProgress(row,stage);
-        if (owner!==getSupabaseReadIdentityScope()) return false;
+        if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) return false;
         cacheDockItemProgress(uid,normalizeDockItemProgress(receipt));
-        dockItemProgressLoaded = true;
+        invalidateDockStagePages();
         publishPhPullDockStatus(getBloomscapesFarm(),owner,{kind:'item-progress'});
         markViewDirty('docks');
         scheduleDocksRender(16);

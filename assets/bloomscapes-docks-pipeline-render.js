@@ -19,7 +19,7 @@ function renderDockHandoffControls(view,snapshot,readOnly) {
     if (needsMta || record?.is_mta_customer) controls += '<span>MTA customer</span>';
     if (readOnly) return controls;
     if (!record && ready && view === 'docks_inspector_copy') controls += handoffButton('send_to_tagging',anchor);
-    if (record?.drop_status === 'tagging' && view === 'docks_tagging_view') controls += handoffButton('tag',anchor);
+    if (view === 'docks_tagging_view' && snapshot.rows?.length) controls += handoffButton('tag',anchor);
     if (record?.drop_status === 'tagging' && reviewer) controls += handoffButton(record.is_mta_customer ? 'mta_no' : 'mta_yes',anchor);
     if (record?.drop_status === 'mta_hold' && reviewer) controls += handoffButton('mta_done',anchor);
     if (record?.drop_status === 'ready_to_load' && view === 'docks_loading_crew') controls +=
@@ -72,7 +72,7 @@ function renderDockTaggingRow(row) {
 function dockTaggingAction(row) {
     const status=row.tag_state?.dock_tagging_status;
     if (status==='TAGGED') return ['Tagged',''];
-    return status==='READY_ON_DOCK' ? ['Ready on Dock','tag-lines'] : ['Pending Tag Room',''];
+    return row.inspector_pass === true ? ['Ready on Dock','tag-lines'] : ['Pending Tag Room',''];
 }
 
 /** @param {object} line Signed active order. @returns {string} Exact trip and stop key. */
@@ -127,7 +127,7 @@ function renderTagStopChoices(rows) {
 /** @param {object} state Current dock, stop and canonical workflow rows. @returns {string} Current drill level. */
 function renderAgMetricTagDrill(state) {
     const room=state.mode==='room';
-    const rows=state.rows.filter(row=>(!room || !state.upcOnly || row.formatted_upc)
+    const rows=state.rows.filter(row=>(room || row.inspector_pass === true) && (!room || !state.upcOnly || row.formatted_upc)
         && (!state.dock || row.dock_number===state.dock) && (!state.stop || tagRoomStopIdentity(row)===state.stop));
     if (!rows.length) return '<p>No active order lines match.</p>';
     if (!state.dock) return renderTagDockChoices(rows);

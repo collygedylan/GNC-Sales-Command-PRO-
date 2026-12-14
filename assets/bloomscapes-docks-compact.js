@@ -122,3 +122,84 @@ function sortBloomscapesUrgentSuspendTags(rows) {
         return Number(!!b) - Number(!!a) || (a && b ? Number(b.drop) - Number(a.drop) : 0);
     });
 }
+
+const bloomscapesDockLabelCollator=new Intl.Collator(undefined,{numeric:true});
+const bloomscapesDockNameCollator=new Intl.Collator(undefined,{sensitivity:'base'});
+
+/** @param {string} a @param {string} b @returns {number} Label order. */
+function sortBloomscapesDockLabels(a, b) {
+    const left = parseFloat(String(a).replace(/[^0-9.]/g,''));
+    const right = parseFloat(String(b).replace(/[^0-9.]/g,''));
+    if (Number.isFinite(left) && Number.isFinite(right) && left !== right) return left - right;
+    return bloomscapesDockLabelCollator.compare(String(a),String(b));
+}
+
+/** @param {object} a @param {object} b @returns {number} Order within a dock. */
+function sortBloomscapesDockRows(a, b) {
+    const stop = row => parseFloat(normalizeDockViewStopKey(firstNonEmptyValue(row.STOPNUMBER,row.stopnumber,'')));
+    const location = row => firstNonEmptyValue(row.LOCATIONCODE,row.locationcode,'');
+    const line = row => firstNonEmptyValue(row.ORDERLINE,row.orderline,row.ORDER_LINE,row.order_line,row.LINENO,row.lineno,
+        row.LINE_NUMBER,row.line_number,row.LINESEQ,row.lineseq,row.SEQUENCE,row.sequence,'');
+    return (stop(b) || 0) - (stop(a) || 0)
+        || compareLocationCodeValues(location(a),location(b))
+        || pullRouteByLocation(line(a),line(b))
+        || bloomscapesDockNameCollator.compare(a.COMMONNAME || '',b.COMMONNAME || '')
+        || pullRouteByLocation(a.CONTSIZE,b.CONTSIZE);
+}
+
+/** @param {Array} items @returns {Map} Active lines by dock. */
+function collectBloomscapesDocks(items) {
+    const docks = new Map();
+    for (const item of items) {
+        const dockNum = normalizeDockViewDockKey(item?.DOCK_NUM);
+        if (!docks.has(dockNum)) docks.set(dockNum,[]);
+        docks.get(dockNum).push(item);
+    }
+    return docks;
+}
+
+/** @param {string} dockNum @param {Array} rows @returns {object} Card summary. */
+function summarizeBloomscapesDockCard(dockNum, rows) {
+    const tripCounts = new Map();
+    for (const row of rows) {
+        const trip = String(row.TRIPNUMBER || '').trim();
+        if (trip) tripCounts.set(trip,(tripCounts.get(trip) || 0) + 1);
+    }
+    const trips = [...tripCounts.keys()].sort(sortBloomscapesDockLabels)
+        .map(tripNumber => ({tripNumber,count:tripCounts.get(tripNumber),savedInfo:getDockTeamInfo(tripNumber)}));
+    const states = [...new Set(rows.map(getDockCardStateValue).filter(Boolean))].sort(sortBloomscapesDockLabels);
+    const planStartDates = [...new Set(rows.map(row => formatDockCardPlanStartValue(getDockCardPlanStartValue(row))).filter(Boolean))]
+        .sort(compareDockPlanStartLabels);
+    const consignee = row => firstNonEmptyValue(row.CONSIGNEENAME,row.CONSIGNEE,row.CUSTOMERNAME,'');
+    const rep = row => firstNonEmptyValue(row.SALESREPNAME,row.SALESREPID,row.SALESREP,'');
+    const names = selector => [...new Set(rows.map(row => String(selector(row) || '').trim()).filter(Boolean))].slice(0,3).join(', ');
+    return {
+        dockNum,dockLabel:formatDockViewDockLabel(dockNum),count:rows.length,summary:buildDockBrowseSummary(rows),
+        consigneeSummary:names(consignee) || 'Unknown Consignee',repSummary:names(rep) || 'Unknown Rep',
+        states,planStartDates,trips,dockTeamRenderVersion:dockTeamStatusRenderVersion
+    };
+}
+
+/** @param {object} card @param {Map} tripIndex @returns {number} Priority. */
+function getDockBrowseUrgency(card,tripIndex) {
+    return card.trips.reduce((priority,trip) => {
+        const workflow = tripIndex.get(pullTripIdentity(card.dockNum,trip.tripNumber));
+        return Math.min(priority,pullTagDockUrgency(workflow?.truck || trip.savedInfo?.status));
+    },pullTagDockUrgency(null));
+}
+
+/** @param {Array} rows @returns {number} Completed rows. */
+function countBloomscapesCompletedDockRows(rows) {
+    return rows.filter(item => {
+        const progress = getDockItemProgress(item.UNIQUE_ID);
+        return progress.checker && progress.inspector;
+    }).length;
+}
+
+/** @param {object} row @returns {object} Delivery identity. */
+function getBloomscapesDockDropIdentity(row = {}) {
+    return {
+        rep:row.SALESREPNAME || row.SALESREPID || 'Unknown Rep',cust:row.CUSTOMERNAME || 'Unknown Customer',
+        cons:row.CONSIGNEENAME || row.CONSIGNEE || '',state:row.CONSIGNEESTATE || row.STATE || 'N/A'
+    };
+}
