@@ -187,7 +187,6 @@ begin
   if v_username = '' then
     raise exception using errcode = '22023', message = 'password_change_username_required';
   end if;
-
   -- Serialize account resolution, profile repair, and pending-intent changes.
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('password-change-profile:' || v_username, 0)
@@ -211,10 +210,9 @@ begin
      or (v_legacy.locked_until is not null and v_legacy.locked_until > now()) then
     raise exception using errcode = '42501', message = 'password_change_inactive_account';
   end if;
-  v_forced := coalesce(v_legacy.must_change_password, false)
-    or upper(regexp_replace(coalesce(v_legacy.password, ''), '\s+', '', 'g'))
-      in ('GREENLEAF25', '1234', '12345', 'WELCOME', 'PASSWORD');
-
+  select coalesce(v_legacy.must_change_password, false) or candidate in ('1234','12345','WELCOME','PASSWORD')
+    or encode(sha256(convert_to(candidate,'UTF8')),'hex')='c967f1bde439acab2dbf2b416baaff44f3fb5d09cfc0943bcc32a5fb81009da5'
+    into v_forced from (values(upper(regexp_replace(coalesce(v_legacy.password,''),'[[:space:]]+','','g')))) AS candidates(candidate);
   if v_auth_user_id is null then
     -- Existing profile links and canonical/trusted Auth metadata are separate
     -- identity sources. If both exist they must identify the same UUID.

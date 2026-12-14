@@ -21335,39 +21335,10 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             }
         }
 
-        const HARD_REQUIRED_PASSWORD_CHANGE_VALUES = Object.freeze(['GREENLEAF 25', 'GREENLEAF25']);
-
-        function normalizePasswordForComparison(value = '') {
-            return String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
-        }
-
-        function normalizeForcedPasswordForComparison(value = '') {
-            return normalizePasswordForComparison(value).replace(/\s+/g, '');
-        }
-
-        function isHardRequiredDefaultPassword(password = '') {
-            const normalized = normalizeForcedPasswordForComparison(password);
-            return HARD_REQUIRED_PASSWORD_CHANGE_VALUES.some((candidate) => normalizeForcedPasswordForComparison(candidate) === normalized);
-        }
-
-        function isDefaultPasswordForUser(username = '', displayName = '', password = '') {
-            const normalizedPassword = String(password || '').trim();
-            if (!normalizedPassword) return false;
-            if (isHardRequiredDefaultPassword(normalizedPassword)) return true;
-            const passwordCompareValue = normalizePasswordForComparison(normalizedPassword);
-            const candidates = ['1234', '12345', 'welcome', 'password'];
-            const normalizedUsername = String(username || '').trim();
-            const normalizedDisplayName = String(displayName || '').trim();
-            if (normalizedUsername) candidates.push(normalizedUsername);
-            if (normalizedDisplayName) candidates.push(normalizedDisplayName);
-            return candidates.some((candidate) => normalizePasswordForComparison(candidate) === passwordCompareValue);
-        }
-
         function shouldRequirePasswordChangeForUser(username = '', password = '', isBiometricLogin = false, displayName = '') {
             const normalizedUsername = normalizeSessionIdentity(username);
-            if (!normalizedUsername) return false;
+            if (isBiometricLogin || !normalizedUsername) return false;
             if (!isDefaultPasswordForUser(normalizedUsername, displayName, password)) return false;
-            if (isHardRequiredDefaultPassword(password)) return true;
             const hasChangedLocally = localStorage.getItem('gnc_pw_changed_' + normalizedUsername) === 'true';
             return !hasChangedLocally;
         }

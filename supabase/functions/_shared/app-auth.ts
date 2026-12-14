@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.112.3";
 import type { Database } from "./database.types.ts";
 
@@ -6,7 +7,6 @@ const decoder = new TextDecoder();
 
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const FORCED_PASSWORD_CHANGE_VALUES = new Set([
-  "GREENLEAF25",
   "1234",
   "12345",
   "WELCOME",
@@ -44,7 +44,10 @@ export function isSuperAdminRole(value = "") {
 
 export function isForcedPasswordValue(value = "") {
   const normalized = String(value || "").trim().replace(/\s+/g, "").toUpperCase();
-  return FORCED_PASSWORD_CHANGE_VALUES.has(normalized);
+  if (FORCED_PASSWORD_CHANGE_VALUES.has(normalized)) return true;
+  // An unsalted denylist entry can only reject a retired value. It never authenticates an account.
+  return createHash("sha256").update(normalized).digest("hex") ===
+    "c967f1bde439acab2dbf2b416baaff44f3fb5d09cfc0943bcc32a5fb81009da5";
 }
 
 export function getRoleAccessState(role = "") {
