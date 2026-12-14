@@ -281,7 +281,6 @@
       "assigned-items": "Table Management \u2192 Assigned Items",
       "inquiry-coverage": "Table Management \u2192 Inquiry Coverage",
       "customer-assignments": "Table Management \u2192 Customer Assignments",
-      "eval-reports-2": "Eval Reports #2",
       watchdog: "Watchdog Monitor",
       "run-script": "Run Script (5-Stage ERP Sync)"
     }],
@@ -311,7 +310,6 @@
       "historical-requests.archive",
       "sales.sales-office",
       "smart-moves.overview",
-      "managers.eval-reports-2",
       "messages.inbox",
       "messages.send",
       "walkie.inbox",

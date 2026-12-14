@@ -1264,7 +1264,7 @@ const departmentGlyphKey={
     drive:'inventory',request:'message',docks:'shipping','hl-order':'table',studio:'production',
     'block-walks':'qc','field-work-consolidation':'inventory',
     'smart-moves':'sales','production-schedule':'calendar','table-management':'table','access-control':'qc',
-    'eval-reports-2':'sales','time-cards':'time','borrowed-work':'managers',messages:'message','runtime-watchdog':'qc'
+    'time-cards':'time','borrowed-work':'managers',messages:'message','runtime-watchdog':'qc'
 };
 
 /** @param {string} route Canonical route or Manager module. @param {string} fallback Department icon.

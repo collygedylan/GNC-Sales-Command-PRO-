@@ -21,7 +21,7 @@ const departments = Object.freeze([
     {id:'managers',label:'Managers',icon:'ph-users-three',links:[
         ['Smart Sales & Move Intelligence','smart-moves'],['Production Schedule','production-schedule'],
         ['Table Management','managers','table-management'],['User Roster & Access','managers','access-control'],
-        ['Eval Reports #2','managers','eval-reports-2'],['Time Cards','time-cards'],
+        ['Time Cards','time-cards'],
         ['Borrowed Help','borrowed-work'],['Messages','messages'],['Watchdog Monitor','managers','runtime-watchdog']]}
 ]);
 

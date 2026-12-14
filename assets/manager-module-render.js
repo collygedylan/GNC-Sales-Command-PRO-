@@ -48,7 +48,6 @@ function renderManagers() {
     patchManagerRenderedSurface(container, html);
     if (bloomscapesWorkflowTab(activeHomeTab)) mountBloomscapesWorkflowPanel(container, activeHomeTab);
     if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) void mountBloomscapesSandboxStatus(container);
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) bindEvalReport2DrillCommands(container);
     mountManagerPrimarySurfaces(container, tabs.canViewRuntimeWatchdog);
     mountManagerPagedApprovals(container);
     mountManagerAuxiliarySurfaces(container);
@@ -162,7 +161,7 @@ function keepManagerModuleSurface(container) {
     // User & Role Access has its own authenticated canonical resolver.
     // Keep that editor available when the optional legacy audit matrix
     // cannot load; renderAccessControlPanel provides its own fallback.
-    if (!bloomscapesWorkflowTab(activeHomeTab) && activeHomeTab !== BLOOMSCAPES_ARCHITECTURE_TAB && activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
+    if (!bloomscapesWorkflowTab(activeHomeTab) && activeHomeTab !== BLOOMSCAPES_ARCHITECTURE_TAB && activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
     if (activeHomeTab !== 'productivity') selectedProductivityUser = '';
     return false;
 }
@@ -186,7 +185,6 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return globalThis.renderManagerAssignedItemsExportPanel();
     if (activeHomeTab === MANAGER_CUSTOMER_REP_MAP_VIEW) return '<div id="manager-customer-rep-map-root" role="region" aria-label="Customer assignment management"></div>';
     if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return renderManagerEvalReportsPanel();
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return renderManagerEvalReports2Panel();
     if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) return renderManagerHistoricalReportPanel();
     if (activeHomeTab === MANAGER_SHORTAGE_CANCEL_VIEW) return renderManagerShortageCancelPanel();
     if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) return renderManagerBlockClearingPanel();
@@ -202,32 +200,8 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
 }
 
 function patchManagerRenderedSurface(container, html) {
-    const retainEvalReportShell = activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW && !isEvalAggregateDashboardVisible();
-    const retainedControls = retainEvalReportShell && !managerEvalReport2DetailItemKey
-        ? container.querySelector('.manager-eval2-drive-controls') : null;
-    const retainedRecords = retainEvalReportShell
-        ? container.querySelector('#manager-eval-report-2-records') : null;
-    const retainedReportPicker = retainEvalReportShell
-        ? container.querySelector('details[data-manager-eval2-report-picker][open]') : null;
-    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && patchManagerAssignedItemsShell(container, html)) {
-        // The React host stays attached, preserving native focus and scroll measurements.
-    } else if (retainedRecords || retainedReportPicker || retainedControls) {
-        const shell = document.createElement('div');
-        shell.innerHTML = html;
-        const slot = shell.querySelector('#manager-eval-report-2-records');
-        if (slot && retainedRecords) slot.replaceWith(retainedRecords);
-        const controlsSlot = shell.querySelector('.manager-eval2-drive-controls');
-        if (retainedControls && controlsSlot) controlsSlot.replaceWith(retainedControls);
-        const reportPickerSlot = shell.querySelector('details[data-manager-eval2-report-picker]');
-        if (retainedReportPicker && reportPickerSlot) reportPickerSlot.replaceWith(retainedReportPicker);
-        // While a refresh is loading, its index may be temporarily
-        // unavailable and the panel renderer returns only a spinner.
-        // Keep the last complete panel attached so the open report
-        // picker and its current choices survive that intermediate render.
-        if (!(retainedReportPicker && !reportPickerSlot && managerEvalReport2LoadState.loading)) {
-            container.replaceChildren(...shell.childNodes);
-        }
-    } else container.innerHTML = html;
+    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && patchManagerAssignedItemsShell(container, html)) return;
+    container.innerHTML = html;
 }
 
 /** @param {HTMLElement} container @param {boolean} canViewRuntimeWatchdog @returns {void} Mounts active Manager controls. */
@@ -342,19 +316,6 @@ function restoreManagerRenderedViewport(container) {
     }
     if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) restoreManagerBlockClearingScrollAfterRender();
     if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) requestAnimationFrame(renderManagerEvalReportRecords);
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) renderManagerEvalReport2Viewport();
-}
-
-function renderManagerEvalReport2Viewport() {
-    if (productionLiveSyncRendering) {
-        renderManagerEvalReport2Records();
-        return;
-    }
-    const token = Number(latestViewRenderTokensByView.managers);
-    requestAnimationFrame(() => {
-        if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW
-            && Number(latestViewRenderTokensByView.managers) === token) renderManagerEvalReport2Records();
-    });
 }
 
 /** @param {string} tab @param {Set} allowedTabs @param {object} accessState @param {string} username @param {boolean} retainedAccess @param {boolean} accessDenied @returns {boolean} Whether same-account access is pending. */

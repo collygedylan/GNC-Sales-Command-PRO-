@@ -49,7 +49,6 @@ function resolveAllowedHomeTab(requestedTab) {
     if (requestedTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && canViewAssignedItemsExport()) return MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW;
     if (requestedTab === MANAGER_CUSTOMER_REP_MAP_VIEW && canManageCustomerRepMappings()) return MANAGER_CUSTOMER_REP_MAP_VIEW;
     if (requestedTab === MANAGER_EVAL_REPORTS_VIEW && canViewManagerEvalReports()) return MANAGER_EVAL_REPORTS_VIEW;
-    if (requestedTab === MANAGER_EVAL_REPORTS_2_VIEW && canViewManagerEvalReports2()) return MANAGER_EVAL_REPORTS_2_VIEW;
     if (requestedTab === MANAGER_HISTORICAL_REPORT_VIEW && canViewManagerHistoricalReport()) return MANAGER_HISTORICAL_REPORT_VIEW;
     if (requestedTab === MANAGER_SHORTAGE_CANCEL_VIEW && canViewManagerShortageCancel()) return MANAGER_SHORTAGE_CANCEL_VIEW;
     if (requestedTab === MANAGER_BLOCK_CLEARING_VIEW && canViewManagerBlockClearing()) return MANAGER_BLOCK_CLEARING_VIEW;
@@ -77,15 +76,10 @@ function leavePreviousHomeTab(previousTab, nextTab) {
     }
     if (previousTab !== nextTab) cancelManagerModuleReads();
     if (previousTab !== nextTab && typeof managerReportPageController !== 'undefined') managerReportPageController?.suspendMounts();
-    if (previousTab !== nextTab && nextTab === MANAGER_EVAL_REPORTS_2_VIEW) enterEvalAggregateDashboard();
 }
 
 function enterNextHomeTab(previousTab, nextTab) {
     activeHomeTab = nextTab;
-    if (nextTab === MANAGER_EVAL_REPORTS_2_VIEW && getCurrentVisibleViewId() !== 'managers') {
-        markViewDirty('managers');
-        switchView('managers', { managerSubView: true, force: true });
-    }
     if (nextTab !== MANAGER_SEASON_PRIORITY_VIEW) cancelManagerSeasonPriorityRead();
     if (nextTab !== SHEAR_APPROVAL_VIEW) activeShearApprovalDetailId = '';
     if (getCurrentVisibleViewId() === 'managers' && previousTab !== nextTab) managersSearchTerm = '';
@@ -133,9 +127,6 @@ function hydrateNextHomeTab(nextTab) {
     if (nextTab === MANAGER_EVAL_REPORTS_VIEW) {
         ensureDatasetLoaded('master', 'full').then(() => scheduleManagersRender(true)).catch(() => {});
         loadManagerEvalReportSettings(false).catch(() => {});
-    }
-    if (nextTab === MANAGER_EVAL_REPORTS_2_VIEW) {
-        loadManagerEvalReports2(false).catch(() => {});
     }
     if (nextTab === MANAGER_HISTORICAL_REPORT_VIEW && managerHistoricalReportState.level === 'names') {
         loadManagerHistoricalCommonNames(managersSearchTerm, true).catch(() => {});
