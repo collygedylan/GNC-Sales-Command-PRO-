@@ -1,4 +1,5 @@
 const BATTERY_IDLE_MS = 45000;
+const BATTERY_ACTIVITY_LIMIT = 180000;
 
 function batteryVisible(state) {
     return !state.stopped && !state.document.hidden && state.document.visibilityState !== 'hidden'
@@ -19,28 +20,60 @@ function batteryClearTimer(state) {
 function batteryArm(state) {
     batteryClearTimer(state);
     if (!batteryVisible(state) || !state.jobs.size) return;
-    let due = Infinity;
-    for (const job of state.jobs.values()) {
+    let due = state.governed && !state.idle ? state.pauseAt : Infinity;
+    for (const [name,job] of state.jobs) {
+        if (state.idle && name!=='erp-progress') continue;
         if (Number.isFinite(job.nextAt)) due = Math.min(due, job.nextAt);
     }
     if (!Number.isFinite(due)) return;
     state.timer = state.later(() => batteryTick(state), Math.max(1, due - state.now()));
 }
 
+function batteryRevision(state,signal,run,force) {
+    const revision=state.window.GncEnterpriseShellPoll?.revision;
+    return state.governed && revision ? revision(signal,run,force) : run(signal);
+}
+
+function batteryIdlePause(state) {
+    if (!state.governed || state.idle || state.now()<state.pauseAt) return;
+    state.idle=true;
+    state.reads.abort('superseded_poll');
+}
+
+function batteryActivity(state,focus=false) {
+    if (!state.governed || !batteryVisible(state)) return;
+    const now=state.now();
+    const resume=state.idle || now>=state.pauseAt;
+    state.pauseAt=now+BATTERY_ACTIVITY_LIMIT;
+    if (!resume && !focus) return;
+    if (state.reads.signal.aborted) state.reads=new state.AbortController();
+    state.idle=false;
+    const job=state.jobs.get('active-revision');
+    if (job) {
+        job.force=true;
+        job.resumeAt=now+2000;
+        if (!job.running) job.nextAt=job.resumeAt;
+    }
+    batteryArm(state);
+}
+
 async function batteryRunJob(state, name, job) {
     if (job.running || !batteryVisible(state)) return;
     job.running = true;
-    const signal = state.controller.signal;
+    job.resumeAt=0;
+    const signal = name==='erp-progress' || !state.governed ? state.controller.signal : state.reads.signal;
     try {
-        await job.run(signal);
+        if (name==='active-revision') await batteryRevision(state,signal,job.run,job.force);
+        else await job.run(signal);
+        if (!job.resumeAt) job.force=false;
         job.failures = 0;
     } catch (error) {
-        job.failures = Math.min(3, job.failures + 1);
-        batteryReport(state, error);
+        if (!signal.aborted) job.failures = Math.min(3, job.failures + 1);
+        if (!signal.aborted) batteryReport(state, error);
     } finally {
         job.running = false;
         if (state.jobs.get(name) === job) {
-            job.nextAt = state.now() + Math.min(300000, job.interval * 2 ** job.failures);
+            job.nextAt = job.resumeAt || state.now() + Math.min(300000, job.interval * 2 ** job.failures);
         }
         batteryArm(state);
     }
@@ -49,12 +82,14 @@ async function batteryRunJob(state, name, job) {
 function batteryTick(state) {
     state.timer = null;
     if (!batteryVisible(state)) return;
+    batteryIdlePause(state);
     for (const [name, job] of state.jobs) {
+        if (state.idle && name!=='erp-progress') continue;
         if (job.nextAt > state.now() || job.running) continue;
         job.nextAt = Infinity;
         void batteryRunJob(state, name, job);
     }
-    if ([...state.jobs.values()].some(job => Number.isFinite(job.nextAt))) batteryArm(state);
+    batteryArm(state);
 }
 
 function batterySchedule(state, name, run, interval = BATTERY_IDLE_MS) {
@@ -71,6 +106,7 @@ function batterySchedule(state, name, run, interval = BATTERY_IDLE_MS) {
 
 function batteryPause(state) {
     batteryClearTimer(state);
+    state.reads.abort('superseded_poll');
     state.controller.abort();
     if (state.paused) return;
     state.paused = true;
@@ -82,8 +118,13 @@ function batteryWake(state, reason = 'visible') {
     if (state.paused) {
         state.paused = false;
         state.controller = new state.AbortController();
+        state.reads=new state.AbortController();
         for (const job of state.jobs.values()) job.nextAt = state.now() + job.interval;
         for (const resource of state.resources.values()) resource.resume?.();
+    }
+    if (state.governed && !['access','realtime-reconnect'].includes(reason)) {
+        batteryActivity(state,true);
+        return Promise.resolve(false);
     }
     batteryArm(state);
     if (state.flight && !state.flightSignal.aborted) return state.flight;
@@ -116,7 +157,13 @@ function batteryBind(state, api) {
         [state.window, 'pagehide', onHide], [state.window, 'pageshow', onShow],
         [state.window, 'focus', onFocus], [state.window, 'online', onOnline],
         [state.window, 'offline', onVisibility]];
-    for (const [target, event, handler] of listeners) target.addEventListener(event, handler);
+    if (state.governed) {
+        const input=()=>batteryActivity(state);
+        for (const type of ['pointerdown','pointermove','keydown','touchstart','wheel','input']) {
+            listeners.push([state.document,type,input]);
+        }
+    }
+    for (const [target, event, handler] of listeners) target.addEventListener(event,handler,{passive:true});
     return () => { for (const [target, event, handler] of listeners) target.removeEventListener(event, handler); };
 }
 
@@ -135,6 +182,9 @@ function createBatteryLiveSyncGovernor(options = {}) {
         jobs: new Map(), resources: new Map(), timer: null, paused: false, stopped: false,
         flight: null, wake: null, nextWakeAt: 0, battery: null };
     state.controller = new state.AbortController();
+    state.governed=state.document.documentElement?.hasAttribute('data-agmetric-shadow')===true;
+    state.reads=new state.AbortController();
+    state.pauseAt=state.now()+BATTERY_ACTIVITY_LIMIT;
     const viewController = new state.AbortController();
     const api = {
         schedule: (name, run, interval) => batterySchedule(state, name, run, interval),

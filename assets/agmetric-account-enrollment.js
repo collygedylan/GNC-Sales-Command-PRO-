@@ -21,7 +21,7 @@
       cache: "no-store",
       referrerPolicy: "no-referrer",
       redirect: "error"
-    }, 8e3, "Account enrollment");
+    }, name === "validate_account_enrollment_link_v1" ? 1200 : 8e3, "Account enrollment");
     if (!response.ok) throw new Error("Account enrollment request failed.");
     return response.json();
   }

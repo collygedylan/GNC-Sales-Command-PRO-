@@ -1,7 +1,24 @@
 function nativeTokenHasLifetime(session) {
-    return Number(session.expires_at) * 1000 > Date.now() + 15000;
+    const encoded=session?.access_token?.split('.')[1];
+    let expiry=Number(session?.expires_at);
+    if (encoded) {
+        try {
+            const jwt=JSON.parse(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')));
+            expiry=Math.min(expiry || Infinity,Number(jwt.exp));
+        } catch {
+            return false;
+        }
+    }
+    return Number.isFinite(expiry) && expiry*1000>Date.now()+90000;
 }
 
+async function readLocalNativeSession(client,epoch) {
+    const result=await client.auth.getSession();
+    const session=result?.data?.session;
+    if (epoch!==nativeAuthRecoveryEpoch || result?.error || !session?.access_token || nativeTokenHasLifetime(session)) return result;
+    if (!session.refresh_token || (nativeAuthProfile?.id && session.user?.id!==nativeAuthProfile.id)) return result;
+    return client.auth.refreshSession();
+}
 function readCachedNativeAuthSession(allowExpired = false) {
     const session = nativeAuthSessionSnapshot;
     if (!nativeAuthSessionActive || !nativeAuthAccessToken || session?.access_token !== nativeAuthAccessToken
@@ -10,7 +27,6 @@ function readCachedNativeAuthSession(allowExpired = false) {
     if (!allowExpired && !nativeTokenHasLifetime(session)) return null;
     return session;
 }
-
 async function getNativeAuthSession() {
     if (!NATIVE_AUTH_ENABLED) return null;
     const saved = readCachedNativeAuthSession(globalThis.navigator?.onLine === false);
@@ -22,7 +38,8 @@ async function getNativeAuthSession() {
         if (!client || !client.auth) return null;
         let result;
         try {
-            result = await (window.GncLoginTrace?.measure('session-read', () => client.auth.getSession()) ?? client.auth.getSession());
+            const read=()=>readLocalNativeSession(client,epoch);
+            result = await (window.GncLoginTrace?.measure('session-read', read) ?? read());
         } catch (error) {
             if (isTransientNativeAuthReadFailure(error)) throw nativeAuthReadRetryError(error);
             throw error;
@@ -48,7 +65,6 @@ async function getNativeAuthSession() {
     try { return await task; }
     finally { if (nativeAuthSessionRead === task) nativeAuthSessionRead = null; }
 }
-
 async function readNativeSdkAccessToken() {
     const current = readCachedNativeAuthSession();
     if (current) return current.access_token;
@@ -284,12 +300,7 @@ async function handleLogin(isBiometricLogin=false) {
         }
         finishInitialAppLoad();
         setBootingSession(false);
-        if (result?.reason === 'mismatch') {
-            showAppAlert('Incorrect Username or Password.', {title:'Sign-in unsuccessful',confirmLabel:'OK',tone:'danger'});
-            document.getElementById('pin-code').value = '';
-        } else {
-            showToast('Error', getLoginFailureMessage(result?.error), true);
-        }
+        presentSignInFailure(result);
         resetLoginUiState();
     } catch (error) {
         if (recoverShellAfterLoginRuntimeFailure(error, 'login-request-runtime-failure')) return;
@@ -298,6 +309,19 @@ async function handleLogin(isBiometricLogin=false) {
         showToast('Error', getLoginFailureMessage(error), true);
         resetLoginUiState();
     }
+}
+
+function presentSignInFailure(result) {
+    clearLoginStartupWatchdog();
+    if (!['mismatch','session','enrollment','disabled','unconfirmed'].includes(result?.reason)) {
+        showToast('Error', getLoginFailureMessage(result?.error), true);
+        return;
+    }
+    const hint = result.reason === 'mismatch' && window.GncAccountEnrollment
+        ? ' If you have not set a password, open your single-use enrollment link.' : '';
+    const message = result.reason === 'mismatch' ? 'Incorrect Username or Password.' : result.error.message;
+    document.getElementById('pin-code').value = '';
+    showAppAlert(message + hint, {title:'Sign-in unsuccessful',confirmLabel:'OK',tone:'danger'});
 }
 
 function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricLogin,loginPushPermissionPromise}) {
@@ -391,7 +415,7 @@ async function confirmFirstLoginSession(owner, newPass, session) {
     if (!persistAppSessionRecord({
         token: session.token,
         expiresAt: Number(session.expiresAt || 0),
-        username: normalizeSignedAppUsername(firstNonEmptyValue(session.username, currentUser)),
+        username: owner,
         displayName: String(firstNonEmptyValue(session.displayName, currentUserDisplay, currentUser) || '').trim(),
         role: String(firstNonEmptyValue(session.role, currentRole) || '').trim(),
         mustChangePassword: false

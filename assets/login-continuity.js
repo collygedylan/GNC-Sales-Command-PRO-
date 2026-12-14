@@ -6,10 +6,12 @@ async function fetchLoginUser(username, password) {
         const code = String(password || '');
         const saved = await getMatchingSavedSignIn(user, code);
         if (saved) return saved;
-        if (navigator.onLine === false) return unavailableSignIn();
-        return await (window.GncLoginTrace?.measure('remote-login', () => fetchRemoteLoginUser(user, code)) ?? fetchRemoteLoginUser(user, code));
-    } catch {
-        return unavailableSignIn();
+        if (navigator.onLine === false) return loginFailure('offline');
+        const remote = () => window.GncAccountEnrollment
+            ? signInEnrolledAccount(user, code) : fetchRemoteLoginUser(user, code);
+        return await (window.GncLoginTrace?.measure('remote-login', remote) ?? remote());
+    } catch (error) {
+        return classifySignInFailure(error);
     } finally {
         stopGlobalProgress();
     }
@@ -27,8 +29,45 @@ async function getMatchingSavedSignIn(user, code) {
     return { ok: true, user: cached, source: verified ? 'verified-cache' : 'local-cache', backgroundValidation: navigator.onLine !== false };
 }
 
-function unavailableSignIn() {
-    return { ok: false, reason: 'network', error: new Error('Sign-in service is slow. Try again shortly.') };
+async function signInEnrolledAccount(user, code) {
+    if (!user) return loginFailure('mismatch');
+    const native = await tryNativeAuthPasswordLogin(user, code);
+    if (!native) return loginFailure('mismatch');
+    if (!nativeAuthSessionActive || !native.profile?.id || native.profile.id !== native.session?.user?.id
+        || native.profile.username !== user) return loginFailure('profile');
+    return verifiedNativeLoginResult(native);
+}
+
+function classifySignInFailure(error) {
+    const code = error?.code;
+    if (code === 'invalid_credentials') return loginFailure('mismatch');
+    if (code === 'user_banned') return loginFailure('disabled');
+    if (code === 'email_not_confirmed') return loginFailure('unconfirmed');
+    if (code === 'NATIVE_PROFILE_RETRY_REQUIRED' || code === 'NATIVE_AUTH_PROFILE_READ_STALE'
+        || /account profile could not be verified/i.test(error?.message)) return loginFailure('profile');
+    if (error?.status === 429) return loginFailure('rate');
+    if (code === 'account_enrollment_required' || /account enrollment required/i.test(error?.message)) {
+        return loginFailure('enrollment');
+    }
+    if (error?.status === 500 && (code === 'unexpected_failure' || /database error (granting|saving|creating)|new session/i.test(error?.message))) {
+        return loginFailure('session');
+    }
+    return loginFailure(navigator.onLine === false ? 'offline' : 'network');
+}
+
+function loginFailure(reason) {
+    const messages = {
+        mismatch: 'Incorrect Username or Password.',
+        disabled: 'This account is inactive. Contact an administrator to reactivate it.',
+        unconfirmed: 'Your email is unconfirmed. Contact an administrator to verify it.',
+        enrollment: 'Set your password using your single-use enrollment link. Ask the super-admin for a new link if needed.',
+        session: 'Sign-in could not start. For a new or reactivated account, use your single-use enrollment link or ask the super-admin for one.',
+        profile: 'Your profile could not be verified. Retry sign-in or contact an administrator.',
+        offline: 'You are offline. Reconnect and retry sign-in.',
+        rate: 'Too many sign-in attempts. Wait a moment before retrying.',
+        network: 'Could not reach the sign-in service. Check your connection and try again.'
+    };
+    return {ok:false, reason, error:new Error(messages[reason])};
 }
 
 let auraSessionLoad = null;

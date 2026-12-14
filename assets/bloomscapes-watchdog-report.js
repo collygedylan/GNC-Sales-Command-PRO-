@@ -190,7 +190,7 @@ function createShellPollController(env,{now=Date.now,random=Math.random,wait=she
     env.addEventListener?.('online',()=>{observe('ONLINE');wake();});
     env.document?.addEventListener?.('visibilitychange',()=>{
         if (!env.document.hidden) wake();
-        else cancelRoute('hidden');
+        else cancelRoute('superseded_poll');
     });
     return {read,cancelRoute};
 }
@@ -220,17 +220,72 @@ function canSendAgMetricShellRead(operation) {
     return ['drive','av','inventory','docks','request','managers'].some(view=>canAccessView(view));
 }
 
+function quotaSession() {
+    if (typeof nativeAuthSessionActive==='undefined' || !nativeAuthSessionActive || !nativeAuthProfile?.id || !currentUser) return '';
+    return JSON.stringify([getSupabaseReadIdentityScope(),getBloomscapesFarm()]);
+}
+
+function quotaBoundTransport(url,request,send) {
+    const quota=window.AgMetricQuota;
+    if (!quota || url.pathname.startsWith('/auth/')) return send;
+    const owner=quotaSession();
+    const signed=owner && typeof nativeAuthAccessToken==='string' && nativeAuthAccessToken
+        && request.headers.get('authorization')==='Bearer '+nativeAuthAccessToken;
+    const normalize=typeof normalizeStoragePublicUrl==='function' ? normalizeStoragePublicUrl : window.AgDataStorageGuard?.normalize;
+    const onMutation=()=>{
+        if (signed && !document.hidden) void window.BloomscapesBatteryGovernor?.wake('access');
+    };
+    return quota.transport({url,request,normalize,identity:signed ? owner : '',onMutation,current:()=>owner===quotaSession()},send);
+}
+
+async function readQuotaWatermark(farm,signal) {
+    const client=getSupabaseBrowserClient();
+    const lifetime=AbortSignal.any([signal,AbortSignal.timeout(4500)]);
+    const {data,error}=await client.rpc('gnc_get_sync_revision_pulse',{p_farm_code:farm,p_include_quota:true})
+        .abortSignal(lifetime);
+    if (signal.aborted) throw shellAbort('superseded_poll');
+    if (error) throw error;
+    return data;
+}
+
+function checkShellRevision(signal,run,force) {
+    const quota=window.AgMetricQuota;
+    const owner=quotaSession();
+    if (!quota || !owner) return run(signal);
+    const farm=getBloomscapesFarm();
+    const view=getCurrentVisibleViewId();
+    const current=()=>owner===quotaSession() && view===getCurrentVisibleViewId() && !document.hidden;
+    const refresh=async active=>{
+        const result=await run(active);
+        if (current() && !active.aborted && typeof signalProductionLiveSync==='function') {
+            signalProductionLiveSync('quota-revision',0);
+        }
+        return result;
+    };
+    return quota.check({owner,farm,view,signal,force,read:readQuotaWatermark,refresh,current});
+}
+
+function quotaPreferenceRead(operation,run) {
+    const quota=window.AgMetricQuota;
+    if (operation.action!=='navigation_preferences' || operation.mode!=='get' || !quota) return run;
+    const scope=quotaSession();
+    return active=>quota.preferences(scope,()=>run(active));
+}
+
 if (typeof window !== 'undefined' && document.documentElement.hasAttribute('data-agmetric-shadow')) {
     const polls = createShellPollController(window,{observe:(code,duration)=>window.GncRuntimeWatchdog?.trackEnterpriseBreadcrumb?.('transport',code,duration)});
     window.GncEnterpriseShellPoll = Object.freeze({
         cancelRoute:polls.cancelRoute,
+        transport:quotaBoundTransport,
+        revision:checkShellRevision,
         describe:describeAgMetricShellRead,
         request(operation,key,signal,run) {
             const owner = getSupabaseReadIdentityScope();
             // Farm snapshot and Home unread badge reads remain owned by the signed session across routes.
             const sessionRead = /^(?:prod_)?(?:get_my_app_permissions_v1|gnc_read_farm_snapshot_revision|gnc_comm_inbox)$/.test(operation.rpcName || '');
             const id = JSON.stringify([owner,sessionRead?'session':getCurrentVisibleViewId(),key]);
-            return polls.read(id,operation,run,{signal,routeBound:!sessionRead,
+            const read=quotaPreferenceRead(operation,run);
+            return polls.read(id,operation,read,{signal,routeBound:!sessionRead,
                 allowed:()=>owner===getSupabaseReadIdentityScope() && canSendAgMetricShellRead(operation)}).then(response=>response.clone());
         }
     });
