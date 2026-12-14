@@ -231,7 +231,6 @@ function retainPendingRequestDisplayOnReadFailure(viewId) {
 /** Start the selected view's read and report whether it can render immediately. @param {string} viewId @returns {boolean} */
 function ensureViewDataForRender(viewId) {
     if (viewId === 'drive' && getCurrentVisibleViewId() === 'drive') warmColdDriveFirstPage();
-    if (viewId === 'managers' && activeHomeTab === MANAGER_APPROVAL_HOME_VIEW && canAccessView('managers')) return false;
     const pagedSurface = getActiveManagerReportPageSurface(viewId);
     if (viewId === 'sales-inventory' || pagedSurface && useManagerReportPages(pagedSurface)) return false;
     // Eval Reports #2 owns its inventory/assignment load and keeps its

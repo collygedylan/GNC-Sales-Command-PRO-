@@ -38,19 +38,16 @@ function resolveAllowedHomeTab(requestedTab) {
         canViewBloomscapesArchitecture(currentUser, nativeAuthProfile, nativeAuthSessionActive)) return requestedTab;
     if (requestedTab === MANAGER_RUNTIME_WATCHDOG_VIEW && ['dylan_collyge', 'megan_kelly', 'jd_jones'].includes(String(currentUser || '').trim().toLowerCase())) return MANAGER_RUNTIME_WATCHDOG_VIEW;
     if (requestedTab === 'productivity' && canViewProductivityHome()) return 'productivity';
-    if (requestedTab === MANAGER_APPROVAL_HOME_VIEW && getManagersToolAccess().canViewApproval) return MANAGER_APPROVAL_HOME_VIEW;
     if (requestedTab === 'moves' && canAccessView('moves')) return 'moves';
     if (requestedTab === APP_SEASON_SETTINGS_VIEW && canManageCurrentSeasonSettings()) return APP_SEASON_SETTINGS_VIEW;
     if (requestedTab === AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW && canManageAvBlanksPhotoBypassSettings()) return AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW;
     if (requestedTab === ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW && canManageItemInquiryCoverage()) return ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW;
     if (requestedTab === INVENTORY_TRANSACTION_HISTORY_VIEW && canViewInventoryTransactionHistory()) return INVENTORY_TRANSACTION_HISTORY_VIEW;
     if (requestedTab === MANAGER_TRANSACTIONS_KEYED_VIEW && canViewTransactionsKeyed()) return MANAGER_TRANSACTIONS_KEYED_VIEW;
-    if (requestedTab === MANAGER_ORDERS_VIEW && canViewManagerOrders()) return MANAGER_ORDERS_VIEW;
     if (requestedTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && canViewAssignedItemsExport()) return MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW;
     if (requestedTab === MANAGER_CUSTOMER_REP_MAP_VIEW && canManageCustomerRepMappings()) return MANAGER_CUSTOMER_REP_MAP_VIEW;
     if (requestedTab === MANAGER_EVAL_REPORTS_VIEW && canViewManagerEvalReports()) return MANAGER_EVAL_REPORTS_VIEW;
     if (requestedTab === MANAGER_HISTORICAL_REPORT_VIEW && canViewManagerHistoricalReport()) return MANAGER_HISTORICAL_REPORT_VIEW;
-    if (requestedTab === MANAGER_SHORTAGE_CANCEL_VIEW && canViewManagerShortageCancel()) return MANAGER_SHORTAGE_CANCEL_VIEW;
     if (requestedTab === MANAGER_BLOCK_CLEARING_VIEW && canViewManagerBlockClearing()) return MANAGER_BLOCK_CLEARING_VIEW;
     if (requestedTab === MANAGER_ACCESS_CONTROL_VIEW && canViewAccessControl()) return MANAGER_ACCESS_CONTROL_VIEW;
     if (requestedTab === MANAGER_CODEX_OPERATIONS_VIEW && canViewCodexOperations()) return MANAGER_CODEX_OPERATIONS_VIEW;
@@ -81,7 +78,6 @@ function leavePreviousHomeTab(previousTab, nextTab) {
 function enterNextHomeTab(previousTab, nextTab) {
     activeHomeTab = nextTab;
     if (nextTab !== MANAGER_SEASON_PRIORITY_VIEW) cancelManagerSeasonPriorityRead();
-    if (nextTab !== SHEAR_APPROVAL_VIEW) activeShearApprovalDetailId = '';
     if (getCurrentVisibleViewId() === 'managers' && previousTab !== nextTab) managersSearchTerm = '';
     if (nextTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && previousTab !== nextTab) {
         const assignedState = getManagerAssignedColumnState();
@@ -133,12 +129,6 @@ function hydrateNextHomeTab(nextTab) {
     }
     if (nextTab === MANAGER_TRANSACTIONS_KEYED_VIEW) {
         loadTransactionsKeyedDashboard(false).catch(() => {});
-    }
-    if (nextTab === MANAGER_ORDERS_VIEW) {
-        loadManagerOrderSources(true).catch(() => {});
-    }
-    if (nextTab === MANAGER_SHORTAGE_CANCEL_VIEW) {
-        ensureDatasetLoaded('soc', 'full').then(() => scheduleManagersRender(true)).catch(() => {});
     }
     if (nextTab === MANAGER_BLOCK_CLEARING_VIEW) {
         ensureDatasetLoaded('master', 'full').then(() => scheduleManagersRender(true)).catch(() => {});

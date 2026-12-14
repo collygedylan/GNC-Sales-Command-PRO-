@@ -1,25 +1,29 @@
-function renderCanonicalManagerApprovalHome(approvalTabs = null) {
-    setTimeout(() => { void refreshSuspendApprovalInbox(); }, 0);
-    const tabs = (Array.isArray(approvalTabs) ? approvalTabs : getManagerApprovalTabs(getManagersToolAccess()))
-        .filter((tab) => [SHEAR_APPROVAL_VIEW, NCR_APPROVAL_NEW_CROP_VIEW].includes(String(tab && tab.id || '').trim().toLowerCase()));
-    const cardsHtml = tabs.map((tab) => {
-        const meta = getManagerModuleMeta(tab.id);
-        const label = tab.label || meta.label || 'Module';
-        const description = meta.description || 'Open approval work.';
-        return `<button type="button" class="manager-module-card" title="${esc(`${label}: ${description}`)}" aria-label="${esc(label)}" onclick="return setHomeTab('${escJsAttrValue(tab.id)}')">
-            <span class="manager-module-icon"><i class="ph-bold ${esc(meta.icon || 'ph-seal-check')}"></i></span>
-            <span class="manager-module-title">${esc(label)}</span>
-        </button>`;
-    }).join('');
-    if (!cardsHtml) {
-        return '<section data-suspend-approval-inbox class="p-4"></section><div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">No approval queues are available for this login.</div>';
+/** @param {string} safeTab Authorized inventory review tab. @returns {string} Inventory review markup. */
+function renderInventoryReviewPanel(safeTab) {
+    const loaded = typeof isDatasetLoaded === 'function' ? (isDatasetLoaded('inventoryEditRequests', 'initial') || isDatasetLoaded('inventoryEditRequests', 'full')) : true;
+    if (!loaded) {
+        ensureInventoryEditRequestsLoadedForShearListCatchup(false).then(() => {
+            markViewDirty('managers');
+            if (isViewVisible('managers')) scheduleManagersRender(true);
+        }).catch((error) => console.warn('Inventory checks approval load failed', error));
     }
-    return `<div class="space-y-4">
-        <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-            <div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Manager Approval</div>
-            <div class="mt-1 text-xl font-black text-slate-900">Approval</div>
-            <div class="mt-1 text-[12px] font-semibold text-slate-500">Choose the approval queue to work. Shear and NCR approvals stay grouped here.</div>
+    const rows = getInventoryEditManagerApprovalRecords({ excludeShear: true });
+    scheduleManagerApprovalLiveRefresh(rows.length ? MANAGER_APPROVAL_LIVE_REFRESH_MS : 900);
+    const label = getManagerApprovalTabLabel(safeTab);
+    const cardsHtml = rows.length
+        ? rows.map((row) => renderInventoryEditMockOfficeCard(row, { compact: true })).join('')
+        : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">${loaded ? `No ${esc(label)} rows waiting for Dylan review.` : `Loading ${esc(label)} rows...`}</div>`;
+    return `<div class="space-y-3">
+        <div class="rounded-xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="text-[9px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Dylan Review</div>
+                    <div class="mt-0.5 text-lg font-black text-slate-900">${esc(label)}</div>
+                    <div class="mt-0.5 text-[11px] font-semibold text-slate-500">${rows.length} row${rows.length === 1 ? '' : 's'} waiting for approval to ${isShearApproval ? 'the Shear List' : 'Office'}.</div>
+                </div>
+                <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-emerald-700">Live</span>
+            </div>
         </div>
-        <section data-suspend-approval-inbox class="p-4"></section><div class="manager-module-grid">${cardsHtml}</div>
+        <div id="manager-approval-list" class="space-y-3">${cardsHtml}</div>
     </div>`;
 }

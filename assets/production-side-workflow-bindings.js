@@ -1,3 +1,4 @@
+/** @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
 function buildSalesWorkspaceSideBindings(array, read, stateReady) {
     return {
         'side:salesWorkspace': {
@@ -37,6 +38,7 @@ function buildSalesWorkspaceSideBindings(array, read, stateReady) {
     };
 }
 
+/** @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @param {Function} emitCommunicationSourceRefresh Notify communication subscribers. @returns {object} Live sync binding configuration. */
 function buildChatSideBindings(array, read, stateReady, emitCommunicationSourceRefresh) {
     return {
         'side:chat': {
@@ -72,20 +74,11 @@ function buildChatSideBindings(array, read, stateReady, emitCommunicationSourceR
                     window.GncManagerSourceLiveEvents?.sourcesFor('communications-calendar') || []);
             }
         },
-        'side:weather': {
-            stage: async () => {
-                const cutoff = new Date(Date.now() - 45 * 86400000).toISOString();
-                const [weatherRows, dailyWeatherRows] = await Promise.all([
-                    read('ph_weather_hourly', `select=observed_at,local_time,temperature_f,relative_humidity,precipitation_in,wind_speed_mph,wind_direction_deg,gdd_base_50,chill_hours&station_key=eq.park_hill_ok&observed_at=gte.${encodeURIComponent(cutoff)}&order=observed_at.desc`),
-                    read('ph_weather_daily', `select=date,temperature_high_f,temperature_low_f,daily_gdd_base_50,precipitation_in,wind_speed_mph,wind_direction_deg&station_key=eq.park_hill_ok&date=gte.${cutoff.slice(0, 10)}&order=date.desc`)
-                ]);
-                return { weatherRows, dailyWeatherRows };
-            },
-            commit: (value) => { stateReady(weatherHoldState, value); }
-        }
+        'side:weather': buildWeatherSideBinding(read, stateReady)
     };
 }
 
+/** @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
 function buildHoldRiskSideBindings(array, read, stateReady) {
     return {
         'side:holdRisk': {
@@ -106,31 +99,6 @@ function buildHoldRiskSideBindings(array, read, stateReady) {
             },
             commit: (value) => { requestDeliveryRecoveryRows = value.rows; requestDeliveryRecoverySummary = value.summary; requestDeliveryRecoveryError = ''; }
         },
-        'side:managerOrders': {
-            enabled: () => canViewManagerOrders(), scope: (ctx) => [ctx.managerOrders.level, ctx.managerOrders.sourceKey, ctx.managerOrders.batchId, ctx.managerOrders.assignees],
-            stage: async (ctx) => {
-                const current = ctx.managerOrders;
-                if (current.level === 'detail' && current.batchId) {
-                    let cursor = null; let result; const rows = [];
-                    do {
-                        result = await supabaseRpc('get_manager_order_batch_v1', { p_batch_id: current.batchId, p_assignedto_keys: current.assignees, p_after_itemcode: cursor?.itemcode || null, p_after_unique_id: cursor?.uniqueId || null, p_limit: 100 }, { timeoutMs: 20000 });
-                        rows.push(...array(result?.rows, 'Order batch')); cursor = result.nextCursor;
-                    } while (result.hasMore && cursor && rows.length < Math.max(100, current.rowCount));
-                    return { batch: result.batch || null, rows, assignees: array(result.assignees), unmatchedItems: array(result.unmatchedItems), unmatchedItemsTruncated: !!result.unmatchedItemsTruncated, filteredRowCount: Number(result.filteredRowCount || 0), rowsHasMore: !!result.hasMore, rowsNextCursor: cursor };
-                }
-                if (current.sourceKey && current.level === 'batches') {
-                    let cursor = null; let result; const batches = [];
-                    do {
-                        result = await supabaseRpc('get_manager_order_batches_v1', { p_source_key: current.sourceKey, p_before_imported_at: cursor?.importedAt || null, p_before_batch_id: cursor?.batchId || null, p_limit: 25 }, { timeoutMs: 15000 });
-                        batches.push(...array(result?.batches, 'Order batches')); cursor = result.nextCursor;
-                    } while (result.hasMore && cursor && batches.length < Math.max(25, current.batchCount));
-                    return { batches, batchesHasMore: !!result.hasMore, batchesNextCursor: cursor };
-                }
-                const result = await supabaseRpc('get_manager_order_sources_v1', {}, { timeoutMs: 15000 });
-                return { sources: array(result?.sources, 'Order sources') };
-            },
-            commit: (value) => { stateReady(managerOrdersState, value); }
-        },
         'side:managerEvalSettings': {
             enabled: () => canViewManagerEvalReports() || canViewManagerEvalReports2(),
             stage: async () => nativeAuthSessionActive ? loadBloomscapesEvalSettings() : normalizeManagerEvalReportSettings(await supabaseRpc('get_eval_report_settings', {}, { timeoutMs: 15000 })),
@@ -139,6 +107,7 @@ function buildHoldRiskSideBindings(array, read, stateReady) {
     };
 }
 
+/** @param {object} api Live sync API. @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
 function buildItemLowStockTargetsSideBindings(api, array, read, stateReady) {
     return {
         'side:itemLowStockTargets': {
@@ -184,6 +153,7 @@ function buildItemLowStockTargetsSideBindings(api, array, read, stateReady) {
     };
 }
 
+/** @param {Function} array Normalize list values. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
 function buildTransactionsKeyedSideBindings(array, stateReady) {
     return {
         'side:transactionsKeyed': {
@@ -219,19 +189,11 @@ function buildTransactionsKeyedSideBindings(array, stateReady) {
             stage: (ctx) => readAccessControlMatrixWindow(ctx.accessQuery),
             commit: (value) => { stateReady(accessControlAdminState, { data: value, capabilities: value.capabilities }); }
         },
-        'side:codex': {
-            enabled: (ctx) => !nativeAuthSessionActive && ctx.username === 'dylan_collyge', scope: (ctx) => ctx.codexTaskId,
-            stage: async (ctx) => {
-                const capabilities = await invokeCodexOpsApi('capabilities', {}, 20000);
-                if (capabilities?.canView !== true || capabilities.submissionEnabled !== true) return { capabilities, tasks: [], activeTask: null };
-                const [tasks, task] = await Promise.all([invokeCodexOpsApi('list', { limit: 50 }, 25000), ctx.codexTaskId ? invokeCodexOpsApi('get', { taskId: ctx.codexTaskId, eventLimit: 200 }, 25000) : null]);
-                return { capabilities, tasks: array(tasks), activeTask: task };
-            },
-            commit: (value) => { Object.assign(codexOpsState, value, { capabilitiesLoaded: true, tasksLoaded: true, error: '' }); }
-        }
+        'side:codex': buildCodexSideBinding(array)
     };
 }
 
+/** @param {Function} array Normalize list values. @returns {object} Live sync binding configuration. */
 function buildPendingOrdersSideBindings(array) {
     return {
         'side:pendingOrders': {
@@ -249,5 +211,34 @@ function buildPendingOrdersSideBindings(array) {
             },
             commit: (value) => { if (canViewBloomscapesPendingOrders()) Object.assign(bloomscapesPendingState, value, { error: '' }); }
         }
+    };
+}
+
+/** @param {Function} array Normalize list values. @returns {object} Live sync binding configuration. */
+function buildCodexSideBinding(array) {
+    return {
+        enabled: (ctx) => !nativeAuthSessionActive && ctx.username === 'dylan_collyge', scope: (ctx) => ctx.codexTaskId,
+        stage: async (ctx) => {
+            const capabilities = await invokeCodexOpsApi('capabilities', {}, 20000);
+            if (capabilities?.canView !== true || capabilities.submissionEnabled !== true) return { capabilities, tasks: [], activeTask: null };
+            const [tasks, task] = await Promise.all([invokeCodexOpsApi('list', { limit: 50 }, 25000), ctx.codexTaskId ? invokeCodexOpsApi('get', { taskId: ctx.codexTaskId, eventLimit: 200 }, 25000) : null]);
+            return { capabilities, tasks: array(tasks), activeTask: task };
+        },
+        commit: (value) => { Object.assign(codexOpsState, value, { capabilitiesLoaded: true, tasksLoaded: true, error: '' }); }
+    };
+}
+
+/** @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
+function buildWeatherSideBinding(read, stateReady) {
+    return {
+        stage: async () => {
+            const cutoff = new Date(Date.now() - 45 * 86400000).toISOString();
+            const [weatherRows, dailyWeatherRows] = await Promise.all([
+                read('ph_weather_hourly', `select=observed_at,local_time,temperature_f,relative_humidity,precipitation_in,wind_speed_mph,wind_direction_deg,gdd_base_50,chill_hours&station_key=eq.park_hill_ok&observed_at=gte.${encodeURIComponent(cutoff)}&order=observed_at.desc`),
+                read('ph_weather_daily', `select=date,temperature_high_f,temperature_low_f,daily_gdd_base_50,precipitation_in,wind_speed_mph,wind_direction_deg&station_key=eq.park_hill_ok&date=gte.${cutoff.slice(0, 10)}&order=date.desc`)
+            ]);
+            return { weatherRows, dailyWeatherRows };
+        },
+        commit: (value) => { stateReady(weatherHoldState, value); }
     };
 }

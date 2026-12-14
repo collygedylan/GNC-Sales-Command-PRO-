@@ -14,7 +14,7 @@ function syncManagersHeaderChrome() {
     if (managersView) managersView.classList.toggle('manager-eval2-drive-shell', driveAroundLayout);
     if (managersView) managersView.classList.toggle('manager-block-clearing-shell', blockClearingLayout);
     if (title) title.innerText = meta.label || 'Managers';
-    if (searchContainer) searchContainer.classList.toggle('hidden', tab === MANAGER_ORDERS_VIEW || tab === MANAGER_PRODUCTION_SCHEDULE_VIEW || tab === MANAGER_HR_COMMAND_VIEW || tab === MANAGER_COMPANY_DIRECTORY_VIEW);
+    if (searchContainer) searchContainer.classList.toggle('hidden', tab === MANAGER_PRODUCTION_SCHEDULE_VIEW || tab === MANAGER_HR_COMMAND_VIEW || tab === MANAGER_COMPANY_DIRECTORY_VIEW);
     if (input) {
         input.placeholder = getManagersSearchPlaceholder();
         if (document.activeElement !== input && input.value !== managersSearchTerm) input.value = managersSearchTerm;
@@ -172,7 +172,6 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
     if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) return renderBloomscapesArchitecturePanel();
     if (activeHomeTab === 'dashboard') return renderManagerModulePicker(access, managerApprovalTabs, managerToolTabs);
     if (activeHomeTab === MANAGER_RUNTIME_WATCHDOG_VIEW && canViewRuntimeWatchdog) return renderManagerRuntimeWatchdogPanel();
-    if (activeHomeTab === MANAGER_APPROVAL_HOME_VIEW) return renderManagerApprovalHomePanel(managerApprovalTabs);
     if (activeHomeTab === 'productivity') return renderProductivityHomePanel();
     if (activeHomeTab === 'moves') return globalThis.renderManagerMovesPanel();
     if (activeHomeTab === APP_SEASON_SETTINGS_VIEW) return renderCurrentSeasonSettingsPanel();
@@ -180,13 +179,11 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
     if (activeHomeTab === ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW) return renderItemInquiryCoveragePanel();
     if (activeHomeTab === INVENTORY_TRANSACTION_HISTORY_VIEW) return renderInventoryTransactionHistoryPanel();
     if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) return renderTransactionsKeyedPanel();
-    if (activeHomeTab === MANAGER_ORDERS_VIEW) return renderManagerOrdersPanel();
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) return renderManagerTableManagementPanel();
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return globalThis.renderManagerAssignedItemsExportPanel();
     if (activeHomeTab === MANAGER_CUSTOMER_REP_MAP_VIEW) return '<div id="manager-customer-rep-map-root" role="region" aria-label="Customer assignment management"></div>';
     if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return renderManagerEvalReportsPanel();
     if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) return renderManagerHistoricalReportPanel();
-    if (activeHomeTab === MANAGER_SHORTAGE_CANCEL_VIEW) return renderManagerShortageCancelPanel();
     if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) return renderManagerBlockClearingPanel();
     if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW) return '<div id="canonical-user-access-editor"></div><details><summary>Navigation and shortcuts</summary><div id="effective-user-access-editor"></div></details><details><summary>Existing access audit and limited administration</summary>' + renderAccessControlPanel() + '</details>';
     if (activeHomeTab === MANAGER_CODEX_OPERATIONS_VIEW) return renderCodexOperationsPanel();
@@ -223,7 +220,7 @@ function mountManagerPrimarySurfaces(container, canViewRuntimeWatchdog) {
 
 /** @param {HTMLElement} container @returns {void} Mounts the selected approval workspace. */
 function mountManagerPagedApprovals(container) {
-    if (!(isManagerApprovalTab(activeHomeTab) && ['ncr-approvals', 'move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(String(activeHomeTab).toLowerCase()))) return;
+    if (!(isManagerApprovalTab(activeHomeTab) && ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(String(activeHomeTab).toLowerCase()))) return;
     const host = container.querySelector('[data-manager-paged-approval="true"]');
     if (host && useManagerReportPages('approval')) {
         const query = buildManagerReportPageQuery('approval', 'rows', { filters:{ approvalTab:activeHomeTab, queue:'queue' } });

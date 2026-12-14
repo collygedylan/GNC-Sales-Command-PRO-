@@ -43,7 +43,6 @@ function getManagerTableManagementLegacyTab(key='') {
 /** @param {object} access Current Managers permissions. @returns {Array} Tool tabs, including the signed roster grant. */
 function managerNavigationTabs(access) {
     const tabs = [];
-    if (access.canViewApproval) tabs.push({ id: MANAGER_APPROVAL_HOME_VIEW, label: 'Approval' });
     if (access.canViewMoves) tabs.push({ id: 'moves', label: 'Move' });
     if (access.canManageSeasonSettings) tabs.push({ id: APP_SEASON_SETTINGS_VIEW, label: 'Season' });
     if (access.canViewSeasonPriority) tabs.push({ id: MANAGER_SEASON_PRIORITY_VIEW, label: 'Season Priority' });
@@ -54,7 +53,6 @@ function managerNavigationTabs(access) {
     if (access.canManageItemInquiryCoverage) tabs.push({ id: ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW, label: 'Inquiry Coverage' });
     if (access.canViewInventoryTransactions) tabs.push({ id: INVENTORY_TRANSACTION_HISTORY_VIEW, label: 'Transaction History' });
     if (access.canViewTransactionsKeyed) tabs.push({ id: MANAGER_TRANSACTIONS_KEYED_VIEW, label: 'Transactions Keyed' });
-    if (access.canViewOrders) tabs.push({ id: MANAGER_ORDERS_VIEW, label: 'Orders' });
     if (access.canViewTableManagement) {
         tabs.push({ id: MANAGER_TABLE_MANAGEMENT_VIEW, label: 'Table Management' });
         tabs.push({ id: 'action-discrepancy', label: 'Action Discrepancy' });
@@ -63,7 +61,6 @@ function managerNavigationTabs(access) {
     if (access.canManageCustomerRepMappings) tabs.push({ id: MANAGER_CUSTOMER_REP_MAP_VIEW, label: 'Customer Assignments' });
     if (access.canViewEvalReports) tabs.push({ id: MANAGER_EVAL_REPORTS_VIEW, label: 'Eval Reports' });
     if (access.canViewHistoricalReport) tabs.push({ id: MANAGER_HISTORICAL_REPORT_VIEW, label: 'Historical Report' });
-    if (access.canViewShortageCancel) tabs.push({ id: MANAGER_SHORTAGE_CANCEL_VIEW, label: 'Shortage/Cancel' });
     if (access.canViewBlockClearing) tabs.push({ id: MANAGER_BLOCK_CLEARING_VIEW, label: 'Block Clearing' });
     if (applyManagerEntryGrants(access).canManageAccessControl) tabs.push({ id: MANAGER_ACCESS_CONTROL_VIEW, label: 'User & Role Access' });
     if (access.canViewCodexOperations) tabs.push({ id: MANAGER_CODEX_OPERATIONS_VIEW, label: 'Codex Operations' });
@@ -103,7 +100,6 @@ function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs 
     }
     safeToolTabs.forEach((tab) => options.push(Object.assign({}, tab)));
     safeApprovalTabs
-        .filter((tab) => ![SHEAR_APPROVAL_VIEW, NCR_APPROVAL_NEW_CROP_VIEW].includes(String(tab && tab.id || '').trim().toLowerCase()))
         .forEach((tab) => options.push(Object.assign({}, tab)));
     if (access.canViewProductivity) options.push({ id: 'productivity', label: 'Productivity' });
     const seen = new Set();

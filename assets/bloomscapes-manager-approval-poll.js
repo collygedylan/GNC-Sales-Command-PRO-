@@ -11,12 +11,13 @@ function managerApprovalPollContext() {
     if (!managerApprovalPollingAllowed()) return null;
     const tab = String(activeHomeTab || '').trim().toLowerCase();
     if (!isManagerApprovalTab(tab) || !canUseManagerApprovalTab(tab)) return null;
-    const inventoryEdit = isInventoryChecksApprovalTaskView(tab) || isShearApprovalTaskView(tab);
+    const inventoryEdit = isInventoryChecksApprovalTaskView(tab);
     if (!inventoryEdit && useManagerReportPages('approval')) return null;
     const owner = getSupabaseReadIdentityScope();
     return { key: JSON.stringify([owner, tab]), tab, inventoryEdit };
 }
 
+/** @returns {void} Cancel the registered approval timer. */
 function clearManagerApprovalLiveRefresh() {
     if (!managerApprovalPoll || managerApprovalPoll.timer === null) return;
     managerApprovalPoll.timer();
@@ -63,6 +64,7 @@ async function runManagerApprovalLiveRefresh() {
     }
 }
 
+/** @returns {void} Schedule one refresh for the active approval queue. */
 function scheduleManagerApprovalLiveRefresh() {
     const context = managerApprovalPollContext();
     if (!context) return clearManagerApprovalLiveRefresh();

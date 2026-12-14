@@ -25,11 +25,6 @@ function getProductionLiveSyncSideContext() {
         locationWorkJobId: String(activeLocationWorkJobId || ''),
         countType: getActiveSpreadCountType(),
         productivityUser: normalizeProductivityUsername(selectedProductivityUser),
-        managerOrders: {
-            level: managerOrdersState.level, sourceKey: managerOrdersState.sourceKey,
-            batchId: managerOrdersState.selectedBatchId, assignees: Array.from(managerOrdersState.selectedAssigneeKeys || []),
-            rowCount: managerOrdersState.rows.length, batchCount: managerOrdersState.batches.length
-        },
         pendingOrderCount: bloomscapesPendingState.orders.length,
         transactions: { offset: inventoryTransactionHistoryState.offset || 0, action: inventoryTransactionHistoryState.action, search: inventoryTransactionHistoryState.search || managersSearchTerm, dateStart: inventoryTransactionHistoryState.dateStart, dateEnd: inventoryTransactionHistoryState.dateEnd },
         transactionsKeyed: { selectedDate: managerTransactionsKeyedState.selectedDate, search: managerTransactionsKeyedState.search, dateCount: managerTransactionsKeyedState.allDates.length, fileCount: managerTransactionsKeyedState.files.length },

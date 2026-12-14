@@ -151,49 +151,6 @@ function renderTransactionsKeyedPanel() {
     </div>`;
 }
 
-/** @returns {string} Orders panel. */
-function renderManagerOrdersPanel() {
-    if (!canViewManagerOrders()) return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">Orders is available only to active managers.</div>';
-    const state = managerOrdersState;
-    const sourceLabel = getManagerOrderSourceLabel(state.sourceKey);
-    if (!state.loaded && !state.loading && state.level === 'sources') setTimeout(() => loadManagerOrderSources(false), 0);
-    const errorHtml = state.error ? `<div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><div>${escapeHtml(state.error)}</div><button type="button" class="mt-3 min-h-[44px] rounded-xl border border-red-200 bg-white px-4 text-[10px] font-black uppercase" onclick="return refreshManagerOrders()">Retry</button></div>` : '';
-    const loadingHtml = state.loading && !state.rows.length && !state.batches.length ? '<div class="rounded-2xl border border-emerald-100 bg-white p-8 text-center text-sm font-black text-emerald-700">Loading Orders...</div>' : '';
-    const header = `<div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3"><div class="flex min-w-0 items-center gap-3">${state.level !== 'sources' ? '<button data-secondary-back="true" aria-hidden="true" type="button" class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-800" aria-label="Back" onclick="return backManagerOrders()"><i class="ph-bold ph-arrow-left"></i></button>' : ''}<div class="min-w-0"><div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Managers · Orders</div><div class="mt-1 truncate text-xl font-black text-slate-900">${escapeHtml(state.level === 'detail' && state.batch ? state.batch.displayName : state.level === 'batches' ? sourceLabel : 'Orders')}</div><div class="mt-1 text-[11px] font-semibold text-slate-500">Frozen Drive Mode history from processed order files.</div></div></div><button type="button" class="min-h-[44px] rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800 ${state.loading ? 'pointer-events-none opacity-60' : ''}" onclick="return refreshManagerOrders()"><i class="ph-bold ph-arrows-clockwise mr-1"></i>Refresh</button></div></div>`;
-
-    if (state.level === 'sources') {
-        const cards = renderManagerOrderSourceCards(state.sources);
-        return `<div class="space-y-5">${header}${errorHtml}${loadingHtml}<div class="space-y-3">${cards}</div></div>`;
-    }
-
-    if (state.level === 'batches') {
-        const cards = renderManagerOrderBatchCards(state.batches,sourceLabel);
-        return `<div class="space-y-5">${header}${errorHtml}${loadingHtml}<div class="space-y-3">${cards}</div>${state.batchesHasMore && !state.loading && !state.error ? `<bloomscapes-page-edge data-page="order-batches"></bloomscapes-page-edge>` : ''}</div>`;
-    }
-
-    const selected = state.selectedAssigneeKeys || new Set();
-    const assigneeButtons = [`<button type="button" class="min-h-[44px] rounded-full border px-4 text-[10px] font-black uppercase ${selected.size === 0 ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-emerald-200 bg-white text-emerald-800'}" onclick="return toggleManagerOrderAssignee('all')">All</button>`]
-        .concat(state.assignees.map((entry) => `<button type="button" class="min-h-[44px] rounded-full border px-4 text-[10px] font-black uppercase ${selected.has(String(entry.key || '').toLowerCase()) ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-emerald-200 bg-white text-emerald-800'}" onclick="return toggleManagerOrderAssignee('${escJsAttrValue(String(entry.key || ''))}')">${escapeHtml(entry.label || 'Unassigned')} · ${escapeHtml(String(entry.rowCount || 0))}</button>`)).join('');
-    const unmatchedTotal = Number(state.batch && state.batch.unmatchedItemCount || state.unmatchedItems.length);
-    const unmatchedHtml = state.unmatchedItems.length ? `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-4"><div class="flex items-center gap-2 text-sm font-black text-amber-900"><i class="ph-bold ph-warning"></i>${escapeHtml(String(unmatchedTotal))} unmatched Item${unmatchedTotal === 1 ? '' : 's'}</div><div class="mt-2 flex flex-wrap gap-2">${state.unmatchedItems.slice(0, 25).map((entry) => `<span class="rounded-full border border-amber-200 bg-white px-3 py-1 text-[10px] font-black text-amber-800">${escapeHtml(entry.itemcode || '-')}</span>`).join('')}${unmatchedTotal > 25 ? `<span class="px-2 py-1 text-[10px] font-black text-amber-700">+${escapeHtml(String(unmatchedTotal - 25))} more</span>` : ''}</div></div>` : '';
-    const rowsHtml = state.rows.length ? state.rows.map(renderManagerOrderDriveCard).join('') : (!state.loading ? '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No Drive Mode rows match this AssignedTo filter.</div>' : '');
-    return `<div class="space-y-5">${header}${errorHtml}${loadingHtml}${state.batch ? `<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">${[['Source Rows', state.batch.sourceRowCount], ['Items', state.batch.distinctItemCount], ['Matched Items', state.batch.matchedItemCount], ['Drive Rows', state.batch.inventoryRowCount]].map(([label, value]) => `<div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="text-[9px] font-black uppercase tracking-[0.13em] text-slate-400">${escapeHtml(label)}</div><div class="mt-2 text-2xl font-black text-slate-900">${escapeHtml(String(value || 0))}</div></div>`).join('')}</div>` : ''}${unmatchedHtml}<section class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">AssignedTo</div><div class="mt-3 flex flex-wrap gap-2">${assigneeButtons}</div></section><div class="flex items-center justify-between gap-3"><div class="text-sm font-black text-slate-800">${escapeHtml(String(state.filteredRowCount || 0))} matching rows</div><div class="text-[10px] font-black uppercase text-slate-400">Frozen at import</div></div><div class="space-y-3">${rowsHtml}</div>${state.rowsHasMore && !state.loading && !state.error ? `<bloomscapes-page-edge data-page="order-rows"></bloomscapes-page-edge>` : ''}</div>`;
-}
-
-function renderManagerOrderSourceCards(sources) {
-    if (!sources.length) return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No order sources are available yet.</div>';
-    return sources.map(renderManagerOrderSourceCard).join('');
-}
-
-function renderManagerOrderSourceCard(source) {
-    return `<button type="button" class="w-full rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm active:scale-[0.99]" onclick="return openManagerOrderSource('${escJsAttrValue(source.sourceKey || 'pikes')}')"><div class="flex items-start justify-between gap-4"><div><div class="text-2xl font-black text-[#007a4d]">${escapeHtml(source.label || 'Pikes')}</div><div class="mt-2 text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">${escapeHtml(String(source.batchCount || 0))} historical batches${Number(source.failedCount || 0) ? ` • ${escapeHtml(String(source.failedCount))} pending failure${Number(source.failedCount) === 1 ? '' : 's'}` : ''}</div>${source.latestDisplayName ? `<div class="mt-2 text-sm font-bold text-slate-600">Latest: ${escapeHtml(source.latestDisplayName)}</div>` : ''}</div><i class="ph-bold ph-caret-right text-2xl text-emerald-500"></i></div></button>`;
-}
-
-function renderManagerOrderBatchCards(batches,sourceLabel) {
-    const cards = batches.length ? batches.map((batch) => `<button type="button" class="w-full rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm active:scale-[0.99]" onclick="return openManagerOrderBatch('${escJsAttrValue(batch.batchId || '')}')"><div class="flex items-start justify-between gap-4"><div class="min-w-0"><div class="truncate text-xl font-black text-[#007a4d]">${escapeHtml(batch.displayName || sourceLabel)}</div><div class="mt-1 break-words text-[11px] font-semibold text-slate-500">${escapeHtml(batch.fileName || '-')}</div><div class="mt-3 flex flex-wrap gap-2 text-[10px] font-black uppercase"><span class="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">${escapeHtml(String(batch.inventoryRowCount || 0))} Drive rows</span><span class="rounded-full bg-sky-50 px-3 py-1 text-sky-800">${escapeHtml(String(batch.distinctItemCount || 0))} Items</span>${Number(batch.unmatchedItemCount || 0) ? `<span class="rounded-full bg-amber-100 px-3 py-1 text-amber-800">${escapeHtml(String(batch.unmatchedItemCount))} unmatched</span>` : ''}</div></div><i class="ph-bold ph-caret-right text-2xl text-emerald-500"></i></div></button>`).join('') : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No processed ${escapeHtml(sourceLabel)} files yet.</div>`;
-    return cards;
-}
-
 /** @returns {string} Historical report panel. */
 function renderManagerHistoricalReportPanel() {
     if (!canViewManagerHistoricalReport()) {

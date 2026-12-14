@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.163';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.164';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -20423,7 +20423,7 @@ let emailRecipientOpenGroupByContext={ bloom: '', av: '', drive: '', advertiseme
         let detailRequestSourceDomIds=[];
         let avRuleColumnsReady=null; let avRuleColumnsProbePromise=null; let avRuleSchemaWarningShown=false; let flyerShadowColumnsReady=null; let flyerShadowColumnsProbePromise=null; let flyerShadowSchemaWarningShown=false; let requestHistorySchemaReady=null; let requestHistorySchemaWarningShown=false; let flyerFolderHistorySchemaReady=null; let flyerFolderHistorySchemaWarningShown=false; let requestCompletionUserColumnsReady=null; let requestCompletionUserColumnsProbePromise=null; let requestCompletionUserSchemaWarningShown=false; let evalTaskColumnsReady=null; let evalTaskColumnsProbePromise=null; let evalTaskSchemaWarningShown=false; let ncrApprovalRequesterColumnsReady=null; let ncrApprovalRequesterColumnsProbePromise=null; let ncrApprovalRequesterSchemaWarningShown=false;
         let activeSalesOfficeTab='season'; let salesOfficeOrderDrillLevel='rep'; let salesOfficeOrderSelectedRepKey=''; let salesOfficeOrderSelectedCustomerKey=''; let salesOfficeOrderSelectedRepTab='orders'; let salesOfficeOrderColumnsReady=null; let salesOfficeOrderSchemaPromise=null; let salesOfficeOrderSchemaWarningShown=false;
-let activeHomeTab='dashboard'; let managersSearchTerm=''; let activeShearApprovalDetailId=''; let activeProductivityTeamTab='inventory'; let selectedProductivityUser=''; let productivityDateStart=''; let productivityDateEnd=''; let productivityViewMode='cards'; let productivityHistoryByUser=new Map(); let productivityHistoryLoadState=new Map(); let productivityHistorySchemaReady=null; let productivityHistorySchemaWarningShown=false; let productivityHistoryBackfillPromise=null; let productivityUserDirectoryState={ rows: [], loading: false, loaded: false, error: '', promise: null }; let inventoryTransactionHistoryState={ rows: [], loading: false, loaded: false, error: '', promise: null, action: 'all', search: '', dateStart: '', dateEnd: '' }; let managerAssignedItemsAssignedToFilter='all'; let managerEvalAssignmentSelection=new Set();
+let activeHomeTab='dashboard'; let managersSearchTerm=''; let activeProductivityTeamTab='inventory'; let selectedProductivityUser=''; let productivityDateStart=''; let productivityDateEnd=''; let productivityViewMode='cards'; let productivityHistoryByUser=new Map(); let productivityHistoryLoadState=new Map(); let productivityHistorySchemaReady=null; let productivityHistorySchemaWarningShown=false; let productivityHistoryBackfillPromise=null; let productivityUserDirectoryState={ rows: [], loading: false, loaded: false, error: '', promise: null }; let inventoryTransactionHistoryState={ rows: [], loading: false, loaded: false, error: '', promise: null, action: 'all', search: '', dateStart: '', dateEnd: '' }; let managerAssignedItemsAssignedToFilter='all'; let managerEvalAssignmentSelection=new Set();
 let activeManagerEvalReport='s1-with-pri'; let activeManagerEvalReportView='name'; let managerEvalReportSelectedCommonName=''; let managerEvalReportSelectedBlock=''; let managerEvalReportSelectedLocation=''; let managerEvalReportSeasonFilter='all'; let managerEvalReportContSizeFilter='all'; let managerEvalReportAssignedToFilter='all'; let managerEvalReportPriorityFilter='all'; let managerEvalReportSettings={lowStockMaxSLts:150,holdAgeDays:5,locationNoteAgeDays:10,updatedBy:'',updatedAt:''}; let managerEvalReportSettingsState={loaded:false,loading:false,fallback:false,error:'',promise:null,saving:false}; let managerEvalReportCacheKey=''; let managerEvalReportCache=null;
 let managerHistoricalReportState={level:'names',commonNames:[],containerSizes:[],rows:[],selectedCommonName:'',selectedContSize:'',selectedColumns:['report_date','itemcode','locationcode','lotcode','ptravailable','holdstopcode','holdstopreason'],loadedColumns:[],dateStart:'',dateEnd:'',displayMode:'cards',loading:false,loadingMore:false,error:'',hasMore:false,nextCursor:null,dirty:false,requestToken:0,lastSearch:''};
 let managerHistoricalReportMode='inventory-history';
@@ -20432,7 +20432,6 @@ let managerImportHistoryModule=null;
 let managerImportHistoryService=null;
 let managerImportHistoryServiceOwner='';
 let managerTransactionsKeyedState={summary:{},availableDates:[],dateMetrics:[],allDates:[],files:[],selectedDate:'',search:'',loading:false,loadingMoreDates:false,loadingMoreFiles:false,loaded:false,error:'',allDatesHasMore:false,filesHasMore:false,allDatesTotal:0,filesTotal:0,requestToken:0};
-let managerOrdersState={level:'sources',sources:[],sourceKey:'',batches:[],batch:null,rows:[],assignees:[],unmatchedItems:[],unmatchedItemsTruncated:false,selectedBatchId:'',selectedAssigneeKeys:new Set(),loading:false,loaded:false,error:'',batchesHasMore:false,batchesNextCursor:null,rowsHasMore:false,rowsNextCursor:null,filteredRowCount:0,requestToken:0};
 let accessControlAdminState={data:null,loading:false,loaded:false,saving:false,publishing:false,error:'',selectedModule:'all',selectedRole:'all',viewMode:'users',editor:null,publishReason:'',requestToken:0,columnOffset:0,columnPageSize:8,subjectOffset:0,subjectPageSize:100,capabilities:null};
 let codexOpsState={capabilities:null,capabilitiesLoading:false,capabilitiesLoaded:false,tasks:[],tasksLoading:false,tasksLoaded:false,activeTaskId:'',activeTask:null,taskLoading:false,error:'',composeOpen:false,draft:'',attachments:[],sending:false,messageDraft:'',pollTimer:null,requestToken:0};
 let managerEvalReportDisplayMode='cards';
@@ -21008,13 +21007,10 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         const NCR_APPROVAL_HOLD_RELEASE_VIEW = 'hold-release-approvals';
         const NCR_APPROVAL_RECOUNT_VIEW = 'recount-approvals';
         const INVENTORY_CHECKS_APPROVAL_VIEW = 'inventory-checks-approvals';
-        const MANAGER_APPROVAL_HOME_VIEW = 'approval';
-        const SHEAR_APPROVAL_VIEW = 'shear-approvals';
         const NOT_ON_INVENTORY_APPROVAL_VIEW = 'not-on-inventory-approvals';
-        const MANAGER_APPROVAL_TAB_VALUES = Object.freeze([SHEAR_APPROVAL_VIEW, NCR_APPROVAL_NEW_CROP_VIEW, NOT_ON_INVENTORY_APPROVAL_VIEW]);
+        const MANAGER_APPROVAL_TAB_VALUES = Object.freeze([NOT_ON_INVENTORY_APPROVAL_VIEW]);
         const INVENTORY_TRANSACTION_HISTORY_VIEW = 'inventory-transaction-history';
         const MANAGER_TRANSACTIONS_KEYED_VIEW = 'transactions-keyed';
-        const MANAGER_ORDERS_VIEW = 'orders';
         const MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW = 'assigned-items-export';
         const MANAGER_TABLE_MANAGEMENT_VIEW = 'table-management';
         const MANAGER_CUSTOMER_REP_MAP_VIEW = 'customer-rep-map';
@@ -21025,7 +21021,6 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         const MANAGER_EVAL_REPORTS_VIEW = 'eval-reports';
         const MANAGER_EVAL_REPORTS_2_VIEW = 'eval-reports-2';
         const MANAGER_HISTORICAL_REPORT_VIEW = 'historical-report';
-        const MANAGER_SHORTAGE_CANCEL_VIEW = 'shortage-cancel';
         const MANAGER_BLOCK_CLEARING_VIEW = 'block-clearing';
         const MANAGER_ACCESS_CONTROL_VIEW = 'access-control';
         const MANAGER_CODEX_OPERATIONS_VIEW = 'codex-operations';
@@ -21780,7 +21775,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.163';
+        const APP_VERSION = '3.1.164';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -23621,10 +23616,10 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
                 'request:recount', 'request:shear-list', 'request:shear-test', 'dialog:item-inquiry',
                 'dialog:shear', 'managers:eval-reports', 'managers:eval-reports-2',
                 'managers:assigned-items-export', 'managers:moves', 'managers:inventory-checks',
-                'managers:approval', 'managers:inventory-checks-approvals', 'managers:move-up-approvals',
+                'managers:inventory-checks-approvals', 'managers:move-up-approvals',
                 'managers:move-down-approvals', 'managers:hold-release-approvals', 'managers:recount-approvals',
-                'managers:ncr-approvals', 'managers:not-on-inventory-approvals', 'managers:shear-approvals',
-                'managers:season-settings', 'managers:av-blanks-photo-bypass', 'managers:shortage-cancel',
+                'managers:not-on-inventory-approvals',
+                'managers:season-settings', 'managers:av-blanks-photo-bypass',
                 'managers:block-clearing', 'managers:sales-reps', 'managers:season-priority'
             ]);
             if (fullViewIds.has(viewId) || surfaces.some((surface) => fullSurfaces.has(surface))) return 'full';
@@ -50851,9 +50846,6 @@ function syncDriveReturnedSelectionToolbar() {
             if (activeReqTab === 'suspend-tag' && (changedSet.has('suspendTag') || changedSet.has('master')) && !affectedViews.includes('request')) {
                 affectedViews.push('request');
             }
-            if (changedSet.has('soc') && activeHomeTab === MANAGER_SHORTAGE_CANCEL_VIEW && !affectedViews.includes('managers')) {
-                affectedViews.push('managers');
-            }
             if (changedSet.has('master') && activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW && !affectedViews.includes('managers')) {
                 affectedViews.push('managers');
             }
@@ -63635,7 +63627,6 @@ function syncDriveReturnedSelectionToolbar() {
         const QUICK_ACCESS_NESTED_ROUTES = Object.freeze({
             eval_reports_2: { parent: 'managers', tab: 'eval-reports-2' },
             'manager-eval-reports': { parent: 'managers', tab: 'eval-reports' },
-            'manager-approval': { parent: 'managers', tab: 'approval' },
             'manager-moves': { parent: 'managers', tab: 'moves' },
             'manager-season-settings': { parent: 'managers', tab: 'app-season-settings' },
             'manager-season-priority': { parent: 'managers', tab: 'season-priority' },
@@ -63646,12 +63637,10 @@ function syncDriveReturnedSelectionToolbar() {
             'manager-inquiry-coverage': { parent: 'managers', tab: 'item-inquiry-coverage' },
             'manager-transactions': { parent: 'managers', tab: 'inventory-transaction-history' },
             'manager-transactions-keyed': { parent: 'managers', tab: 'transactions-keyed' },
-            'manager-orders': { parent: 'managers', tab: 'orders' },
             'manager-assigned-items': { parent: 'managers', tab: 'assigned-items-export' },
             'manager-customer-assignments': { parent: 'managers', tab: 'customer-rep-map' },
             'manager-historical-report': { parent: 'managers', tab: 'historical-report' },
             'manager-table-management': { parent: 'managers', tab: 'table-management' },
-            'manager-shortage-cancel': { parent: 'managers', tab: 'shortage-cancel' },
             'manager-block-clearing': { parent: 'managers', tab: 'block-clearing' },
             'manager-access-control': { parent: 'managers', tab: 'access-control' },
             'manager-codex-operations': { parent: 'managers', tab: 'codex-operations' },
@@ -92340,36 +92329,24 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             return String(tab || '').trim().toLowerCase() === INVENTORY_CHECKS_APPROVAL_VIEW;
         }
 
-        function isShearApprovalTaskView(tab = activeHomeTab) {
-            return String(tab || '').trim().toLowerCase() === SHEAR_APPROVAL_VIEW;
-        }
-
         function canUseManagerApprovalTab(tab = activeHomeTab) {
             const safeTab = String(tab || '').trim().toLowerCase();
-            if (isInventoryChecksApprovalTaskView(safeTab) || isShearApprovalTaskView(safeTab)) return canUseInventoryChecksApprovalView();
-            if (isNcrApprovalTaskView(safeTab)) return canUseNcrApprovalTaskView();
+            if (isInventoryChecksApprovalTaskView(safeTab)) return canUseInventoryChecksApprovalView();
+            if (safeTab !== NCR_APPROVAL_NEW_CROP_VIEW && isNcrApprovalTaskView(safeTab)) return canUseNcrApprovalTaskView();
             if (isNotOnInventoryApprovalTaskView(safeTab)) return canUseNotOnInventoryApprovalTaskView();
             return false;
         }
 
         function getManagerApprovalTabLabel(tab = activeHomeTab) {
             const safeTab = String(tab || '').trim().toLowerCase();
-            if (safeTab === SHEAR_APPROVAL_VIEW) return 'Shear Approvals';
-            if (safeTab === NCR_APPROVAL_NEW_CROP_VIEW) return 'NCR Approvals';
             if (safeTab === NOT_ON_INVENTORY_APPROVAL_VIEW) return 'Not On Inventory';
             return 'Approvals';
         }
 
         function getManagerApprovalTabs(access = null) {
             const safeAccess = access && typeof access === 'object' ? access : {};
-            const canViewShearApprovals = safeAccess.canViewShearApprovals !== undefined ? !!safeAccess.canViewShearApprovals : canUseInventoryChecksApprovalView();
-            const canViewNcrApprovals = safeAccess.canViewNcrApprovals !== undefined ? !!safeAccess.canViewNcrApprovals : canUseNcrApprovalTaskView();
             const canViewNotOnInventoryApprovals = safeAccess.canViewNotOnInventoryApprovals !== undefined ? !!safeAccess.canViewNotOnInventoryApprovals : canUseNotOnInventoryApprovalTaskView();
             const tabs = [];
-            if (canViewShearApprovals) tabs.push({ id: SHEAR_APPROVAL_VIEW, label: 'Shear Approvals' });
-            if (canViewNcrApprovals) {
-                tabs.push({ id: NCR_APPROVAL_NEW_CROP_VIEW, label: 'NCR Approvals' });
-            }
             if (canViewNotOnInventoryApprovals) tabs.push({ id: NOT_ON_INVENTORY_APPROVAL_VIEW, label: 'Not On Inventory' });
             return tabs;
         }
@@ -92411,319 +92388,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 .sort((left, right) => Date.parse(right.stage_updated_at || right.edited_at || right.sent_at || 0) - Date.parse(left.stage_updated_at || left.edited_at || left.sent_at || 0));
         }
 
-        function getShearApprovalOutboxRecords() {
-            return getInventoryEditMockRecords()
-                .filter((record) => normalizeInventoryEditMockStage(record && (record.workflow_stage || record.stage || record.status)) === 'shear-outbox')
-                .filter(inventoryEditMockRecordRequestsShear)
-                .sort((left, right) => Date.parse(right.approved_at || right.stage_updated_at || right.edited_at || right.sent_at || 0) - Date.parse(left.approved_at || left.stage_updated_at || left.edited_at || left.sent_at || 0));
-        }
-
-        function getShearApprovalRecordById(id = '') {
-            const safeId = String(id || '').trim();
-            if (!safeId) return null;
-            return getInventoryEditManagerApprovalRecords({ onlyShear: true }).concat(getShearApprovalOutboxRecords())
-                .find((entry) => String(entry && entry.id || '').trim() === safeId) || null;
-        }
-
-        function getShearApprovalDisplayValues(record = null) {
-            const snapshot = record && record.snapshot ? record.snapshot : {};
-            const current = snapshot.current || {};
-            const item = getInventoryEditMockShearSourceItem(record) || {};
-            const readValue = (...values) => {
-                const value = firstNonEmptyValue(...values, '');
-                const text = String(value == null ? '' : value).trim();
-                return text || '-';
-            };
-            const percent = String(firstNonEmptyValue(getInventoryEditMockShearPercent(record), record && record.percent, '100') || '100').replace(/%$/g, '').trim() || '100';
-            return {
-                id: String(record && record.id || '').trim(),
-                commonname: readValue(snapshot.commonname, current.commonname, item.COMMONNAME, item.commonname, 'Shear Row'),
-                contsize: readValue(snapshot.contsize, current.contsize, item.CONTSIZE, item.contsize),
-                itemcode: readValue(snapshot.itemcode, current.itemcode, item.ITEMCODE, item.itemcode),
-                locationcode: readValue(snapshot.locationcode, current.locationcode, item.LOCATIONCODE, item.locationcode),
-                lotcode: readValue(snapshot.lotcode, current.lotcode, item.LOTCODE, item.lotcode),
-                ptronhand: normalizeCardQuantityValue(firstNonEmptyValue(snapshot.ptronhand, current.ptronhand, item.PTRONHAND, item.ptronhand, item.PTR_ON_HAND, item.ptr_on_hand, snapshot.ptravailable, current.ptravailable, '0')),
-                ptrreviewed: normalizeCardQuantityValue(firstNonEmptyValue(snapshot.ptrreviewed, current.ptrreviewed, item.PTRREVIEWED, item.ptrreviewed, '0')),
-                ptravailable: normalizeCardQuantityValue(firstNonEmptyValue(snapshot.ptravailable, current.ptravailable, item.PTRAVAILABLE, item.ptravailable, '0')),
-                s_lts: normalizeCardQuantityValue(firstNonEmptyValue(snapshot.s_lts, current.s_lts, item.S_LTS, item.s_lts, '0')),
-                percent: `${percent}%`,
-                instructions: String(firstNonEmptyValue(getInventoryEditMockShearInstructions(record), record && record.instructions, '') || '').trim(),
-                updated: formatInventoryEditMockTimestamp(firstNonEmptyValue(record && record.stage_updated_at, record && record.edited_at, record && record.sent_at, '')),
-                submittedBy: String(firstNonEmptyValue(record && record.sent_by_display, record && record.sent_by, record && record.stage_updated_by_display, '') || '').trim() || '-'
-            };
-        }
-
-        function openShearApprovalDetail(id = '') {
-            const safeId = String(id || '').trim();
-            if (!safeId) return false;
-            const record = getShearApprovalRecordById(safeId);
-            if (!record) {
-                showToast('Not Found', 'That shear approval row is no longer waiting.', true);
-                return false;
-            }
-            return runDirectTrackedNavigation('managers', `managers:shear-approval:detail:${safeId}`, () => {
-                activeHomeTab = SHEAR_APPROVAL_VIEW;
-                activeShearApprovalDetailId = safeId;
-                if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-            }, {
-                delay: 0,
-                typingDelay: 32,
-                forceRender: true,
-                resetScrollTopAfterRender: true,
-                scrollResetKey: `managers:shear-approval:detail:${safeId}`,
-                touchDelayMs: 8,
-                interactionDelayMs: 8,
-                scrollDelayMs: 32
-            });
-        }
-
-        function closeShearApprovalDetail(options = {}) {
-            const nextOptions = options && typeof options === 'object' ? options : {};
-            activeShearApprovalDetailId = '';
-            if (!nextOptions.skipRender) {
-                return runDirectTrackedNavigation('managers', 'managers:shear-approval:list', () => {
-                    activeHomeTab = SHEAR_APPROVAL_VIEW;
-                    if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-                }, {
-                    delay: 0,
-                    typingDelay: 32,
-                    forceRender: true,
-                    resetScrollTopAfterRender: true,
-                    scrollResetKey: 'managers:shear-approval:list',
-                    touchDelayMs: 8,
-                    interactionDelayMs: 8,
-                    scrollDelayMs: 32
-                });
-            }
-            return false;
-        }
-
-        async function approveShearApprovalToQue(id = '', button = null) {
-            if (button) {
-                button.disabled = true;
-                button.innerText = 'SENDING...';
-                button.classList.add('opacity-70', 'pointer-events-none');
-            }
-            try {
-                const result = await setInventoryEditMockWorkflowStage(id, 'production', { skipManagerDecisionPrompt: true });
-                activeShearApprovalDetailId = '';
-                return result;
-            } finally {
-                if (button) {
-                    button.disabled = false;
-                    button.innerText = 'Approve To Que';
-                    button.classList.remove('opacity-70', 'pointer-events-none');
-                }
-            }
-        }
-
-        async function approveShearApprovalToSession(id = '', button = null) {
-            if (button) {
-                button.disabled = true;
-                button.innerText = 'SAVING...';
-                button.classList.add('opacity-70', 'pointer-events-none');
-            }
-            try {
-                const result = await setInventoryEditMockWorkflowStage(id, 'shear-outbox', { skipManagerDecisionPrompt: true });
-                activeShearApprovalDetailId = '';
-                return result;
-            } finally {
-                if (button) {
-                    button.disabled = false;
-                    button.innerText = 'Add To Shear Session';
-                    button.classList.remove('opacity-70', 'pointer-events-none');
-                }
-            }
-        }
-
-        async function sendShearApprovalOutboxSession(button = null) {
-            const outboxRows = getShearApprovalOutboxRecords();
-            if (!outboxRows.length) {
-                showToast('No Rows', 'No Shear Approval rows are waiting in the session.', true);
-                return false;
-            }
-            if (button) {
-                button.disabled = true;
-                button.innerText = 'SENDING...';
-                button.classList.add('opacity-70', 'pointer-events-none');
-            }
-            const records = readInventoryEditMockRequests();
-            const actor = String(currentUser || '').trim() || String(currentUserDisplay || '').trim() || 'Unknown';
-            const actorDisplay = String(firstNonEmptyValue(currentUserDisplay, currentUser, 'Unknown') || 'Unknown').trim();
-            const now = new Date();
-            const updatedRows = [];
-            try {
-                outboxRows.forEach((row) => {
-                    const safeId = String(row && row.id || '').trim();
-                    const index = records.findIndex((record) => String(record && record.id || '').trim() === safeId);
-                    if (index < 0) return;
-                    const current = records[index] || {};
-                    const nextRecord = {
-                        ...current,
-                        status: getInventoryEditMockStageLabel('production'),
-                        workflow_stage: 'production',
-                        stage: 'production',
-                        previous_stage: normalizeInventoryEditMockStage(current.workflow_stage || current.stage || current.status) || 'shear-outbox',
-                        stage_updated_by: actor,
-                        stage_updated_by_display: actorDisplay,
-                        stage_updated_at: now.toISOString(),
-                        approved_by: String(firstNonEmptyValue(current.approved_by, actor) || actor),
-                        approved_by_display: String(firstNonEmptyValue(current.approved_by_display, actorDisplay) || actorDisplay),
-                        approved_at: String(firstNonEmptyValue(current.approved_at, now.toISOString()) || now.toISOString())
-                    };
-                    records[index] = nextRecord;
-                    updatedRows.push(nextRecord);
-                });
-                if (!updatedRows.length) {
-                    showToast('No Rows', 'Those Shear Approval session rows are no longer available.', true);
-                    return false;
-                }
-                for (const row of updatedRows) {
-                    const shearResult = await createShearListRowFromInventoryEditMockRecord(row, { requireReady: false, silent: true, renderVisible: false });
-                    if (shearResult && !shearResult.ok && !shearResult.skipped) {
-                        throw new Error(shearResult.message || 'Could not add a row to the Shear List.');
-                    }
-                }
-                if (!writeInventoryEditMockRequests(records)) return false;
-                updatedRows.forEach((row) => appendInventoryEditLiveEvent(row, 'stage:production', '', {
-                    previous_stage: 'shear-outbox',
-                    shear_session: true
-                }));
-                activeShearApprovalDetailId = '';
-                refreshInventoryEditMockWorkflowViews();
-                showToast('Shear Session Sent', `${updatedRows.length} row${updatedRows.length === 1 ? '' : 's'} added to Que > Shear List.`);
-            } catch (error) {
-                console.error('Shear approval session send failed', error);
-                showToast('Could Not Send', error && error.message ? error.message : 'The Shear session was not sent.', true);
-            } finally {
-                if (button) {
-                    button.disabled = false;
-                    button.innerText = 'Send Shear Session';
-                    button.classList.remove('opacity-70', 'pointer-events-none');
-                }
-            }
-            return false;
-        }
-
-        function renderShearApprovalCard(record = null, options = {}) {
-            if (!record) return '';
-            const opts = options && typeof options === 'object' ? options : {};
-            const values = getShearApprovalDisplayValues(record);
-            const safeId = escJsAttrValue(values.id);
-            const stage = normalizeInventoryEditMockStage(record.workflow_stage || record.stage || record.status);
-            const badgeLabel = String(firstNonEmptyValue(opts.badgeLabel, stage === 'shear-outbox' ? 'In Session' : 'Open') || 'Open').trim();
-            const badgeClass = stage === 'shear-outbox'
-                ? 'border-amber-200 bg-amber-50 text-amber-700'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-700';
-            const chip = (label = '', value = '', tone = 'slate') => {
-                const toneClass = tone === 'green'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : (tone === 'blue'
-                        ? 'border-blue-200 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-700');
-                return `<span class="inline-flex min-h-[30px] items-center rounded-full border ${toneClass} px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]">${esc(label)} ${esc(value || '-')}</span>`;
-            };
-            const instructions = values.instructions || 'Open for shear percent and instructions.';
-            return `<div class="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
-                <button type="button" class="block w-full text-left active:scale-[.995]" onclick="return openShearApprovalDetail('${safeId}')">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="min-w-0 flex-1">
-                            <div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Shear Approval</div>
-                            <div class="mt-1 text-xl font-black leading-tight text-slate-900">${esc(values.commonname)} <span class="text-slate-500">${esc(values.contsize)}</span></div>
-                            <div class="mt-1 text-[11px] font-bold uppercase tracking-[0.10em] text-slate-500">Item ${esc(values.itemcode)} | Loc ${esc(values.locationcode)} | Lot ${esc(values.lotcode)}</div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                ${chip('On hand', values.ptronhand)}
-                                ${chip('Review', values.ptrreviewed)}
-                                ${chip('Available', values.ptravailable)}
-                                ${chip('Open Stock', values.s_lts)}
-                                ${chip('Shear', values.percent, 'green')}
-                            </div>
-                            <div class="mt-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] font-bold leading-5 text-blue-800">${esc(instructions)}</div>
-                        </div>
-                        <span class="rounded-full border ${badgeClass} px-3 py-1 text-[9px] font-black uppercase tracking-[0.12em]">${esc(badgeLabel)}</span>
-                    </div>
-                </button>
-            </div>`;
-        }
-
-        function renderShearApprovalDetail(record = null) {
-            if (!record) return '';
-            const values = getShearApprovalDisplayValues(record);
-            const safeId = escJsAttrValue(values.id);
-            const stage = normalizeInventoryEditMockStage(record.workflow_stage || record.stage || record.status);
-            const inSession = stage === 'shear-outbox';
-            const sessionActionHtml = inSession
-                ? `<button type="button" class="min-h-[48px] rounded-xl bg-[#007a4d] px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-white shadow-sm active:scale-95" onclick="return sendShearApprovalOutboxSession(this)">Send Shear Session</button>`
-                : `<button type="button" class="min-h-[48px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-amber-700 shadow-sm active:scale-95" onclick="return approveShearApprovalToSession('${safeId}', this)">Add To Shear Session</button>`;
-            const fieldCard = (label = '', value = '', tone = 'slate') => {
-                const toneClass = tone === 'green'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : (tone === 'blue'
-                        ? 'border-blue-100 bg-blue-50 text-blue-800'
-                        : 'border-slate-200 bg-slate-50 text-slate-900');
-                const labelClass = tone === 'green' ? 'text-emerald-700' : (tone === 'blue' ? 'text-blue-700' : 'text-slate-500');
-                return `<div class="rounded-xl border ${toneClass} px-3 py-2">
-                    <div class="text-[9px] font-black uppercase tracking-[0.14em] ${labelClass}">${esc(label)}</div>
-                    <div class="mt-1 text-sm font-black leading-snug break-words">${esc(value || '-')}</div>
-                </div>`;
-            };
-            return `<div class="space-y-3">
-                <button data-secondary-back="true" aria-hidden="true" type="button" class="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-[#007a4d] shadow-sm active:scale-[0.99]" onclick="return closeShearApprovalDetail()">
-                    <i class="ph-bold ph-arrow-left text-base"></i><span>Back to Shear Approval</span>
-                </button>
-                <div class="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Shear Approval</div>
-                            <div class="mt-2 text-2xl font-black leading-tight text-slate-900">${esc(values.commonname)} <span class="text-slate-500">${esc(values.contsize)}</span></div>
-                            <div class="mt-1 text-sm font-black text-slate-500">Item ${esc(values.itemcode)} | Loc ${esc(values.locationcode)} | Lot ${esc(values.lotcode)}</div>
-                        </div>
-                        <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">${esc(values.percent)}</span>
-                    </div>
-                    <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        ${fieldCard('On hand', values.ptronhand)}
-                        ${fieldCard('Review', values.ptrreviewed)}
-                        ${fieldCard('Available', values.ptravailable)}
-                        ${fieldCard('Open Stock', values.s_lts)}
-                        ${fieldCard('Shear Percent', values.percent, 'green')}
-                    </div>
-                    <div class="mt-4 rounded-2xl border border-blue-100 bg-blue-50 p-4">
-                        <div class="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700">Shear Instructions</div>
-                        <div class="mt-2 whitespace-pre-wrap text-sm font-bold leading-6 text-slate-700">${esc(values.instructions || 'No shear instructions entered.')}</div>
-                    </div>
-                    <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <button type="button" class="min-h-[48px] rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-slate-600 shadow-sm active:scale-95" onclick="return editInventoryEditMockRequest('${safeId}')">Edit Fields</button>
-                        ${sessionActionHtml}
-                        <button type="button" class="min-h-[48px] rounded-xl bg-[#007a4d] px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-white shadow-sm active:scale-95" onclick="return approveShearApprovalToQue('${safeId}', this)">Approve To Que</button>
-                        <button type="button" class="min-h-[48px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-amber-700 shadow-sm active:scale-95" onclick="return setInventoryEditMockWorkflowStage('${safeId}', 'needs-info')">Needs Info</button>
-                        <button type="button" class="min-h-[48px] rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-red-700 shadow-sm active:scale-95" onclick="return setInventoryEditMockWorkflowStage('${safeId}', 'rejected')">Reject</button>
-                    </div>
-                </div>
-            </div>`;
-        }
-
-        function renderShearApprovalOutboxPanel(outboxRows = null) {
-            const rows = Array.isArray(outboxRows) ? outboxRows : getShearApprovalOutboxRecords();
-            const cardsHtml = rows.length
-                ? rows.map((row) => renderShearApprovalCard(row, { badgeLabel: 'In Session' })).join('')
-                : '<div class="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-6 text-center text-[12px] font-bold text-amber-500">No Shear rows are waiting in the session.</div>';
-            return `<div class="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-3 shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-white px-3 py-2.5">
-                    <div class="min-w-0">
-                        <div class="text-[9px] font-black uppercase tracking-[0.16em] text-amber-700">Shear Session Outbox</div>
-                        <div class="mt-0.5 text-lg font-black text-slate-900">${rows.length} row${rows.length === 1 ? '' : 's'}</div>
-                        <div class="mt-0.5 text-[11px] font-semibold text-slate-500">Approved Shear rows wait here until Dylan sends one session to Que.</div>
-                    </div>
-                    <button type="button" class="min-h-[42px] rounded-xl bg-[#007a4d] px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.14em] text-white shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none" ${rows.length ? '' : 'disabled'} onclick="return sendShearApprovalOutboxSession(this)">Send Shear Session</button>
-                </div>
-                <div id="manager-shear-outbox-list" class="space-y-3">${cardsHtml}</div>
-            </div>`;
-        }
-
         function renderNcrApprovalOutboxPanel(tab = activeHomeTab, outboxRows = null, paged = false) {
             const safeTab = String(tab || '').trim().toLowerCase();
             if (!isNcrApprovalTaskView(safeTab)) return '';
@@ -92755,75 +92419,14 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         }
 
         /* @runtime-fragment assets/manager-approval-home.js */
-        function renderManagerApprovalHomePanel(approvalTabs = null) {
-            return renderCanonicalManagerApprovalHome(approvalTabs);
-        }
-        globalThis.renderManagerApprovalHomePanel = renderManagerApprovalHomePanel;
-
         function renderManagerApprovalPanel(tab = activeHomeTab) {
             const safeTab = String(tab || '').trim().toLowerCase();
             if (!canUseManagerApprovalTab(safeTab)) {
                 return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">This approval queue is not available for this login.</div>';
             }
-            if (isInventoryChecksApprovalTaskView(safeTab) || isShearApprovalTaskView(safeTab)) {
-                const isShearApproval = isShearApprovalTaskView(safeTab);
-                const loaded = typeof isDatasetLoaded === 'function' ? (isDatasetLoaded('inventoryEditRequests', 'initial') || isDatasetLoaded('inventoryEditRequests', 'full')) : true;
-                if (!loaded) {
-                    ensureInventoryEditRequestsLoadedForShearListCatchup(false).then(() => {
-                        markViewDirty('managers');
-                        if (isViewVisible('managers')) scheduleManagersRender(true);
-                    }).catch((error) => console.warn('Inventory checks approval load failed', error));
-                }
-                const rows = getInventoryEditManagerApprovalRecords(isShearApproval ? { onlyShear: true } : { excludeShear: true });
-                const shearOutboxRows = isShearApproval ? getShearApprovalOutboxRecords() : [];
-                scheduleManagerApprovalLiveRefresh((rows.length || shearOutboxRows.length) ? MANAGER_APPROVAL_LIVE_REFRESH_MS : 900);
-                const label = getManagerApprovalTabLabel(safeTab);
-                if (isShearApproval) {
-                    const activeDetailId = String(activeShearApprovalDetailId || '').trim();
-                    if (activeDetailId) {
-                        const detailRecord = rows.concat(shearOutboxRows).find((row) => String(row && row.id || '').trim() === activeDetailId);
-                        if (detailRecord) {
-                            return renderShearApprovalDetail(detailRecord);
-                        }
-                        activeShearApprovalDetailId = '';
-                    }
-                    const shearCardsHtml = rows.length
-                        ? rows.map((row) => renderShearApprovalCard(row)).join('')
-                        : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">${loaded ? 'No Shear Approval rows waiting for Dylan review.' : 'Loading Shear Approval rows...'}</div>`;
-                    return `<div class="space-y-3">
-                        <div class="rounded-xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <div class="text-[9px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Dylan Review</div>
-                                    <div class="mt-0.5 text-lg font-black text-slate-900">Shear Approval</div>
-                                    <div class="mt-0.5 text-[11px] font-semibold text-slate-500">${rows.length} row${rows.length === 1 ? '' : 's'} waiting / ${shearOutboxRows.length} in session.</div>
-                                </div>
-                                <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-emerald-700">Live</span>
-                            </div>
-                        </div>
-                        ${renderShearApprovalOutboxPanel(shearOutboxRows)}
-                        <div id="manager-approval-list" class="space-y-3">${shearCardsHtml}</div>
-                    </div>`;
-                }
-                const cardsHtml = rows.length
-                    ? rows.map((row) => renderInventoryEditMockOfficeCard(row, { compact: true })).join('')
-                    : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">${loaded ? `No ${esc(label)} rows waiting for Dylan review.` : `Loading ${esc(label)} rows...`}</div>`;
-                return `<div class="space-y-3">
-                    <div class="rounded-xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <div class="text-[9px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Dylan Review</div>
-                                <div class="mt-0.5 text-lg font-black text-slate-900">${esc(label)}</div>
-                                <div class="mt-0.5 text-[11px] font-semibold text-slate-500">${rows.length} row${rows.length === 1 ? '' : 's'} waiting for approval to ${isShearApproval ? 'the Shear List' : 'Office'}.</div>
-                            </div>
-                            <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-emerald-700">Live</span>
-                        </div>
-                    </div>
-                    <div id="manager-approval-list" class="space-y-3">${cardsHtml}</div>
-                </div>`;
-            }
+            if (isInventoryChecksApprovalTaskView(safeTab)) return renderInventoryReviewPanel(safeTab);
             const isNotOnInventory = isNotOnInventoryApprovalTaskView(safeTab);
-            const pagedApprovalTab = ['ncr-approvals', 'move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(safeTab);
+            const pagedApprovalTab = ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(safeTab);
             const pagedApproval = pagedApprovalTab && useManagerReportPages('approval') && (isNotOnInventory || isNcrApprovalTaskView(safeTab));
             const rows = pagedApproval ? [] : isNotOnInventory ? getNotOnInventoryApprovalTaskQueueItems(safeTab) : getNcrApprovalTaskQueueItems(safeTab);
             const outboxRows = (!pagedApproval && !isNotOnInventory && isNcrApprovalTaskView(safeTab)) ? getNcrApprovalOutboxItems(safeTab) : [];
@@ -92834,10 +92437,11 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const label = getManagerApprovalTabLabel(safeTab);
             const stageLabel = getManagerApprovalStageLabel();
             const outboxHtml = (!isNotOnInventory && isNcrApprovalTaskView(safeTab)) ? renderNcrApprovalOutboxPanel(safeTab, outboxRows, pagedApproval) : '';
+            const renderRow = (row) => isNotOnInventory ? renderNotOnInventoryApprovalTaskCard(row) : renderNcrApprovalTaskCard(row);
             const cardsHtml = pagedApproval
                 ? '<div data-manager-paged-approval="true" role="status" class="space-y-3"></div>'
                 : rows.length
-                ? rows.map((row) => isNotOnInventory ? renderNotOnInventoryApprovalTaskCard(row) : renderNcrApprovalTaskCard(row)).join('')
+                ? rows.map(renderRow).join('')
                 : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">No ${esc(label)} rows waiting for ${esc(stageLabel)}.</div>`;
             const pagedCount = pagedApproval ? (getManagerReportPageController().state('approval').metadata.filteredRowCount ?? getManagerReportPageController().state('approval').page?.total) : null;
             return `<div data-manager-approval-panel="true" class="space-y-4">
@@ -93268,250 +92872,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const desktopRows = safeRows.map((row) => `<tr class="border-b border-slate-100 last:border-b-0"><th scope="row" class="max-w-[22rem] break-words px-3 py-3 text-left text-sm font-black text-slate-900">${escapeHtml(row.file_name || '-')}</th><td class="px-3 py-3 text-right text-sm font-black text-slate-700">${escapeHtml(formatTransactionsKeyedCount(row.row_count))}</td><td class="whitespace-nowrap px-3 py-3 text-sm font-bold text-slate-600">${escapeHtml(formatTransactionsKeyedDate(row.first_transaction_date))} – ${escapeHtml(formatTransactionsKeyedDate(row.last_transaction_date))}</td><td class="px-3 py-3 text-sm font-black ${row.status === 'duplicate' ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(row.status === 'duplicate' ? 'Exact Duplicate' : 'Processed')}</td><td class="px-3 py-3 text-sm font-bold text-slate-500">${escapeHtml(formatTransactionsKeyedDateTime(row.archived_at || row.imported_at))}</td></tr>`).join('');
             const cards = safeRows.map((row) => `<article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div class="break-words text-sm font-black text-slate-900">${escapeHtml(row.file_name || '-')}</div><div class="mt-3 flex flex-wrap gap-2"><span class="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black text-slate-700">${escapeHtml(formatTransactionsKeyedCount(row.row_count))} rows</span><span class="rounded-full ${row.status === 'duplicate' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'} px-3 py-1 text-[10px] font-black">${escapeHtml(row.status === 'duplicate' ? 'Exact Duplicate' : 'Processed')}</span></div><div class="mt-3 text-[11px] font-bold text-slate-500">${escapeHtml(formatTransactionsKeyedDate(row.first_transaction_date))} – ${escapeHtml(formatTransactionsKeyedDate(row.last_transaction_date))}</div>${row.duplicate_of_file_name ? `<div class="mt-1 break-words text-[10px] font-bold text-amber-700">Counted through ${escapeHtml(row.duplicate_of_file_name)}</div>` : ''}</article>`).join('');
             return `<div class="space-y-3 md:hidden">${cards}</div><div class="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block"><table class="min-w-full border-collapse"><thead><tr class="bg-slate-50"><th class="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.12em] text-slate-600">File</th><th class="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.12em] text-slate-600">Rows</th><th class="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.12em] text-slate-600">Transaction Dates</th><th class="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.12em] text-slate-600">Status</th><th class="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.12em] text-slate-600">Processed</th></tr></thead><tbody>${desktopRows}</tbody></table></div>`;
-        }
-
-        function canViewManagerOrders() {
-            const audited = getAuditedAppPermission('manager.orders.view');
-            if (audited && audited.allowed === true) return true;
-            const role = normalizeRoleAccessToken(firstNonEmptyValue(safeRole, currentRole, ''));
-            return role === 'ADMIN' || role === 'ADMINISTRATOR' || role === 'MANAGER';
-        }
-
-        function resetManagerOrdersDetailState() {
-            const state = managerOrdersState;
-            state.batch = null;
-            state.rows = [];
-            state.assignees = [];
-            state.unmatchedItems = [];
-            state.unmatchedItemsTruncated = false;
-            state.selectedBatchId = '';
-            state.selectedAssigneeKeys = new Set();
-            state.rowsHasMore = false;
-            state.rowsNextCursor = null;
-            state.filteredRowCount = 0;
-        }
-
-        async function loadManagerOrderSources(force = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) return ensureProductionLiveSyncSideData('managerOrders', force, { state: managerOrdersState }).then(() => managerOrdersState);
-            if (!canViewManagerOrders()) return false;
-            const state = managerOrdersState;
-            if (state.loading) return false;
-            if (state.loaded && state.sources.length && !force) return state;
-            const requestToken = ++state.requestToken;
-            state.loading = true;
-            state.error = '';
-            try {
-                const result = await supabaseRpc('get_manager_order_sources_v1', {}, { timeoutMs: 15000 });
-                if (requestToken !== state.requestToken) return false;
-                state.sources = Array.isArray(result && result.sources) ? result.sources : [];
-                state.loaded = true;
-                return state;
-            } catch (error) {
-                if (requestToken !== state.requestToken) return false;
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not load Orders.');
-                return false;
-            } finally {
-                if (requestToken === state.requestToken) {
-                    state.loading = false;
-                    if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_ORDERS_VIEW) scheduleManagersRender(true);
-                }
-            }
-        }
-
-        async function loadManagerOrderBatches(append = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
-                const ctx = getProductionLiveSyncSideContext();
-                if (append) ctx.managerOrders.batchCount += 25;
-                return ensureProductionLiveSyncSideData('managerOrders', true, { state: managerOrdersState, context: { managerOrders: ctx.managerOrders } }).then(() => managerOrdersState);
-            }
-            if (!canViewManagerOrders()) return false;
-            const state = managerOrdersState;
-            if (state.loading || !state.sourceKey) return false;
-            const cursor = append ? state.batchesNextCursor : null;
-            const requestToken = ++state.requestToken;
-            state.loading = true;
-            state.error = '';
-            try {
-                const result = await supabaseRpc('get_manager_order_batches_v1', {
-                    p_source_key: state.sourceKey,
-                    p_before_imported_at: cursor && cursor.importedAt || null,
-                    p_before_batch_id: cursor && cursor.batchId || null,
-                    p_limit: 25
-                }, { timeoutMs: 15000 });
-                if (requestToken !== state.requestToken) return false;
-                const rows = Array.isArray(result && result.batches) ? result.batches : [];
-                state.batches = append ? state.batches.concat(rows) : rows;
-                state.batchesHasMore = !!(result && result.hasMore);
-                state.batchesNextCursor = result && result.nextCursor || null;
-                state.loaded = true;
-                return state;
-            } catch (error) {
-                if (requestToken !== state.requestToken) return false;
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not load this order history.');
-                return false;
-            } finally {
-                if (requestToken === state.requestToken) {
-                    state.loading = false;
-                    if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_ORDERS_VIEW) scheduleManagersRender(true);
-                }
-            }
-        }
-
-        async function loadManagerOrderBatch(append = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
-                const ctx = getProductionLiveSyncSideContext();
-                if (append) ctx.managerOrders.rowCount += 100;
-                return ensureProductionLiveSyncSideData('managerOrders', true, { state: managerOrdersState, context: { managerOrders: ctx.managerOrders } }).then(() => managerOrdersState);
-            }
-            if (!canViewManagerOrders()) return false;
-            const state = managerOrdersState;
-            if (state.loading || !state.selectedBatchId) return false;
-            const cursor = append ? state.rowsNextCursor : null;
-            const requestToken = ++state.requestToken;
-            state.loading = true;
-            state.error = '';
-            try {
-                const result = await supabaseRpc('get_manager_order_batch_v1', {
-                    p_batch_id: state.selectedBatchId,
-                    p_assignedto_keys: Array.from(state.selectedAssigneeKeys || []),
-                    p_after_itemcode: cursor && cursor.itemcode || null,
-                    p_after_unique_id: cursor && cursor.uniqueId || null,
-                    p_limit: 100
-                }, { timeoutMs: 20000 });
-                if (requestToken !== state.requestToken) return false;
-                const rows = Array.isArray(result && result.rows) ? result.rows : [];
-                state.batch = result && result.batch || state.batch;
-                state.rows = append ? state.rows.concat(rows) : rows;
-                state.assignees = Array.isArray(result && result.assignees) ? result.assignees : [];
-                state.unmatchedItems = Array.isArray(result && result.unmatchedItems) ? result.unmatchedItems : [];
-                state.unmatchedItemsTruncated = !!(result && result.unmatchedItemsTruncated);
-                state.filteredRowCount = Number(result && result.filteredRowCount || 0);
-                state.rowsHasMore = !!(result && result.hasMore);
-                state.rowsNextCursor = result && result.nextCursor || null;
-                state.loaded = true;
-                return state;
-            } catch (error) {
-                if (requestToken !== state.requestToken) return false;
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not load this order batch.');
-                return false;
-            } finally {
-                if (requestToken === state.requestToken) {
-                    state.loading = false;
-                    if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_ORDERS_VIEW) scheduleManagersRender(true);
-                }
-            }
-        }
-
-        function openManagerOrderSource(sourceKey = 'pikes') {
-            const state = managerOrdersState;
-            state.level = 'batches';
-            state.sourceKey = String(sourceKey || 'pikes').trim().toLowerCase();
-            state.batches = [];
-            state.batchesHasMore = false;
-            state.batchesNextCursor = null;
-            resetManagerOrdersDetailState();
-            scheduleManagersRender(true);
-            loadManagerOrderBatches(false).catch(() => {});
-            return false;
-        }
-
-        function openManagerOrderBatch(batchId = '') {
-            const safeBatchId = String(batchId || '').trim();
-            if (!safeBatchId) return false;
-            const state = managerOrdersState;
-            resetManagerOrdersDetailState();
-            state.level = 'detail';
-            state.selectedBatchId = safeBatchId;
-            scheduleManagersRender(true);
-            loadManagerOrderBatch(false).catch(() => {});
-            return false;
-        }
-
-        function backManagerOrders() {
-            const state = managerOrdersState;
-            state.requestToken += 1;
-            state.loading = false;
-            state.error = '';
-            if (state.level === 'detail') {
-                state.level = 'batches';
-                resetManagerOrdersDetailState();
-            } else if (state.level === 'batches') {
-                state.level = 'sources';
-                state.sourceKey = '';
-                state.batches = [];
-                state.batchesHasMore = false;
-                state.batchesNextCursor = null;
-            }
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function toggleManagerOrderAssignee(key = '') {
-            const state = managerOrdersState;
-            const safeKey = String(key || '').trim().toLowerCase();
-            if (!safeKey || safeKey === 'all') state.selectedAssigneeKeys = new Set();
-            else {
-                const next = new Set(state.selectedAssigneeKeys || []);
-                if (next.has(safeKey)) next.delete(safeKey); else next.add(safeKey);
-                state.selectedAssigneeKeys = next;
-            }
-            state.rows = [];
-            state.rowsHasMore = false;
-            state.rowsNextCursor = null;
-            scheduleManagersRender(true);
-            loadManagerOrderBatch(false).catch(() => {});
-            return false;
-        }
-
-        function refreshManagerOrders() {
-            const state = managerOrdersState;
-            if (state.level === 'detail') {
-                state.rows = [];
-                state.rowsNextCursor = null;
-                return loadManagerOrderBatch(false);
-            }
-            if (state.level === 'batches') {
-                state.batches = [];
-                state.batchesNextCursor = null;
-                return loadManagerOrderBatches(false);
-            }
-            state.loaded = false;
-            return loadManagerOrderSources(true);
-        }
-
-        function getManagerOrderSourceLabel(sourceKey = '') {
-            const safeKey = String(sourceKey || managerOrdersState.sourceKey || '').trim().toLowerCase();
-            const source = (managerOrdersState.sources || []).find((entry) => String(entry && entry.sourceKey || '').trim().toLowerCase() === safeKey);
-            if (source && String(source.label || '').trim()) return String(source.label).trim();
-            return safeKey === 'stine_lumber' ? 'Stine Lumber' : 'Pikes';
-        }
-
-        function renderManagerOrderSourceEntries(entries = []) {
-            const safeEntries = Array.isArray(entries) ? entries : [];
-            if (!safeEntries.length) return '';
-            return `<div class="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 p-3"><div class="text-[9px] font-black uppercase tracking-[0.14em] text-sky-700">${escapeHtml(getManagerOrderSourceLabel())} source rows</div><div class="mt-2 space-y-2">${safeEntries.map((entry) => `<div class="grid gap-1 rounded-lg border border-sky-100 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 sm:grid-cols-[auto_1fr]"><span class="text-slate-400">Row ${escapeHtml(String(entry.sourceRowNumber || '-'))}</span><span><strong class="text-slate-700">Order TOT:</strong> ${escapeHtml(entry.orderTot || '-')} <span class="mx-1 text-slate-300">•</span> <strong class="text-slate-700">Pick Notes:</strong> ${escapeHtml(entry.pickNotes || '-')}</span></div>`).join('')}</div></div>`;
-        }
-
-        function renderManagerOrderDriveCard(row = null) {
-            const safeRow = row && typeof row === 'object' ? row : {};
-            const inventoryRow = {
-                PTRONHAND: safeRow.ptronhand,
-                PTRREVIEWED: safeRow.ptrreviewed,
-                PTRAVAILABLE: safeRow.ptravailable,
-                S_LTS: safeRow.sLts,
-                DESIGITEM: safeRow.desigitem,
-                DESIGLOC: safeRow.desigloc,
-                FIELDTAGCOLOR: safeRow.fieldtagcolor
-            };
-            const quantityHtml = buildInventoryQuantityChipsHtml(inventoryRow, { compact: true, layout: 'row' });
-            const dataPills = buildInventoryCardFieldChipsHtml(inventoryRow, { compact: true });
-            const assignee = String(safeRow.assignedto || '').trim() || 'Unassigned';
-            const block = [safeRow.blockalpha, safeRow.blocknumber].filter((value) => String(value || '').trim()).join(' / ');
-            const holdHtml = safeRow.holdstopcode || safeRow.holdstopreason
-                ? `<div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900"><strong>Hold:</strong> ${escapeHtml(safeRow.holdstopcode || '-')} ${safeRow.holdstopreason ? `• ${escapeHtml(safeRow.holdstopreason)}` : ''}</div>` : '';
-            const notesHtml = safeRow.locationnote
-                ? `<div data-location-note class="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600"><strong>Location Note:</strong> ${escapeHtml(safeRow.locationnote)}${safeRow.locationnotedate ? ` • ${escapeHtml(safeRow.locationnotedate)}` : ''}</div>` : '';
-            return `<article class="item-row app-smart-card app-smart-card--inventory app-drive-compact-card relative w-full overflow-hidden rounded-xl border border-emerald-200 bg-white p-4 shadow-sm"><div class="app-drive-card-grid app-drive-card-grid--no-actions app-drive-card-grid--no-photo"><div class="app-drive-card-main"><div class="app-drive-card-itemcode">${escapeHtml(safeRow.itemcode || '-')}</div><div class="app-drive-card-title-row"><div class="app-drive-card-title">${escapeHtml(safeRow.contsize || '-')} ${escapeHtml(safeRow.commonname || 'Unknown')}</div><div class="app-drive-card-meta">${escapeHtml(safeRow.locationcode || 'No Loc')} ${escapeHtml(safeRow.lotcode || '-')} PRI ${escapeHtml(safeRow.priority || '-')}</div></div><div class="app-drive-card-quantity-band">${quantityHtml}</div><div class="app-drive-card-chip-row"><span class="app-drive-card-source-chip"><i class="ph-bold ph-user mr-1"></i>${escapeHtml(assignee)}</span>${safeRow.season ? `<span class="app-drive-card-source-chip">Season ${escapeHtml(safeRow.season)}</span>` : ''}${block ? `<span class="app-drive-card-source-chip">Block ${escapeHtml(block)}</span>` : ''}${dataPills}</div>${holdHtml}${notesHtml}${renderManagerOrderSourceEntries(safeRow.sourceEntries)}</div></div></article>`;
         }
 
         function canViewAssignedItemsExport(userOverride = '') {
@@ -98553,257 +97913,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             return true;
         }
 
-        function canViewManagerShortageCancel(userOverride = '') {
-            return [userOverride, currentUser, currentUserDisplay]
-                .filter((value) => String(value || '').trim())
-                .some((value) => DYLAN_EQUIVALENT_USER_KEYS.has(normalizePushUsername(value)));
-        }
-
-        function getSocRawFieldValue(row = null, keys = []) {
-            if (!row || typeof row !== 'object') return '';
-            for (const key of keys) {
-                if (!key || !Object.prototype.hasOwnProperty.call(row, key)) continue;
-                const value = row[key];
-                if (value === null || value === undefined) continue;
-                if (typeof value === 'string' && !value.trim()) continue;
-                return value;
-            }
-            return '';
-        }
-
-        function getSocItemcodeValue(row = null) {
-            return getSocRawFieldValue(row, ['ITEMCODE', 'itemcode', 'ITEM_CODE', 'item_code', 'ITEM', 'item']);
-        }
-
-        function getSocCommonNameValue(row = null) {
-            return getSocRawFieldValue(row, ['COMMONNAME', 'commonname', 'COMMON_NAME', 'common_name', 'DESCRIPTION', 'description']);
-        }
-
-        function getSocContSizeValue(row = null) {
-            return getSocRawFieldValue(row, ['CONTSIZE', 'contsize', 'CONT_SIZE', 'cont_size']);
-        }
-
-        function getSocCustomerNameValue(row = null) {
-            return getSocRawFieldValue(row, ['CUSTOMERNAME', 'customername', 'CUSTOMER_NAME', 'customer_name', 'CUSTOMER', 'customer']);
-        }
-
-        function getSocConsigneeNameValue(row = null) {
-            return getSocRawFieldValue(row, ['CONSIGNEENAME', 'consigneename', 'CONSIGNEE_NAME', 'consignee_name', 'CONSIGNEE', 'consignee']);
-        }
-
-        function getSocLotCodeValue(row = null) {
-            return getSocRawFieldValue(row, ['LOTCODE', 'lotcode', 'LOT_CODE', 'lot_code']);
-        }
-
-        function getSocLocationCodeValue(row = null) {
-            return getSocRawFieldValue(row, ['LOCATIONCODE', 'locationcode', 'LOCATION_CODE', 'location_code', 'LOC', 'loc']);
-        }
-
-        function getSocQuantityOrderedValue(row = null) {
-            return getSocRawFieldValue(row, ['QUANTITYORDERED', 'quantityordered', 'QUANTITY_ORDERED', 'quantity_ordered', 'QTYORDERED', 'qtyordered', 'QTY_ORDERED', 'qty_ordered', 'ORDERED', 'ordered']);
-        }
-
-        function getSocQuantityShippedValue(row = null) {
-            return getSocRawFieldValue(row, ['QUANTITYSHIPPED', 'quantityshipped', 'QUANTITY_SHIPPED', 'quantity_shipped', 'QTYSHIPPED', 'qtyshipped', 'QTY_SHIPPED', 'qty_shipped', 'SHIPPED', 'shipped']);
-        }
-
-        function hasPresentSocValue(value = null) {
-            return value !== null && value !== undefined && String(value).trim() !== '';
-        }
-
-        function getSocQuantityMismatch(row = null) {
-            const orderedRaw = getSocQuantityOrderedValue(row);
-            const shippedRaw = getSocQuantityShippedValue(row);
-            if (!hasPresentSocValue(orderedRaw) || !hasPresentSocValue(shippedRaw)) return null;
-            const orderedNum = parseAppNumber(orderedRaw);
-            const shippedNum = parseAppNumber(shippedRaw);
-            if (orderedNum !== null && shippedNum !== null) {
-                const diff = orderedNum - shippedNum;
-                if (Math.abs(diff) < 0.000001) return null;
-                return { orderedRaw, shippedRaw, orderedNum, shippedNum, diff, numeric: true };
-            }
-            const orderedText = String(orderedRaw).trim();
-            const shippedText = String(shippedRaw).trim();
-            if (orderedText === shippedText) return null;
-            return { orderedRaw, shippedRaw, orderedNum, shippedNum, diff: null, numeric: false };
-        }
-
-        function isShortageCancelSocRow(row = null) {
-            return !!getSocQuantityMismatch(row);
-        }
-
-        function formatShortageCancelQuantity(value = null) {
-            const num = typeof value === 'number' ? value : parseAppNumber(value);
-            if (num !== null) return num.toLocaleString('en-US', { maximumFractionDigits: 2 });
-            const text = String(value == null ? '' : value).trim();
-            return text || '-';
-        }
-
-        function formatShortageCancelDifference(mismatch = null) {
-            if (!mismatch || !mismatch.numeric) return '-';
-            const diff = mismatch.orderedNum - mismatch.shippedNum;
-            const label = diff > 0 ? 'Short' : 'Over';
-            return `${formatShortageCancelQuantity(Math.abs(diff))} ${label}`;
-        }
-
-        function getManagerShortageCancelRows() {
-            return (Array.isArray(socInventory) ? socInventory : [])
-                .map((row, index) => {
-                    const copy = Object.assign({ _shortageCancelIndex: index }, row || {});
-                    try { normalizeSocDockRowAliases(copy); } catch (_) { globalThis.reportHandledRuntimeIssue?.("getManagerShortageCancelRows", 'HANDLED_OPERATION_FAILURE'); }
-                    return copy;
-                })
-                .filter(isShortageCancelSocRow)
-                .sort((a, b) => {
-                    const buildKey = (row) => [
-                        getSocCustomerNameValue(row),
-                        getSocConsigneeNameValue(row),
-                        getSocCommonNameValue(row),
-                        getSocItemcodeValue(row),
-                        getSocLocationCodeValue(row),
-                        getSocLotCodeValue(row)
-                    ].map((value) => String(value || '').trim().toLowerCase()).join('|');
-                    return buildKey(a).localeCompare(buildKey(b), undefined, { numeric: true, sensitivity: 'base' });
-                });
-        }
-
-        function getFilteredManagerShortageCancelRows(rows = null) {
-            const sourceRows = Array.isArray(rows) ? rows : getManagerShortageCancelRows();
-            return sourceRows.filter((row) => {
-                const mismatch = getSocQuantityMismatch(row);
-                return managerTextMatchesSearch([
-                    getSocItemcodeValue(row),
-                    getSocCommonNameValue(row),
-                    getSocContSizeValue(row),
-                    getSocCustomerNameValue(row),
-                    getSocConsigneeNameValue(row),
-                    getSocQuantityOrderedValue(row),
-                    getSocQuantityShippedValue(row),
-                    mismatch ? formatShortageCancelDifference(mismatch) : '',
-                    getSocLotCodeValue(row),
-                    getSocLocationCodeValue(row)
-                ]);
-            });
-        }
-
-        function renderManagerShortageCancelCard(row = null) {
-            const mismatch = getSocQuantityMismatch(row);
-            if (!mismatch) return '';
-            const itemCode = String(getSocItemcodeValue(row) || '-');
-            const commonName = String(getSocCommonNameValue(row) || 'SOC Row');
-            const contSize = String(getSocContSizeValue(row) || '');
-            const customer = String(getSocCustomerNameValue(row) || '').trim();
-            const consignee = String(getSocConsigneeNameValue(row) || '').trim();
-            const customerLabel = [customer, consignee].filter(Boolean).join(' | ') || '-';
-            const lot = String(getSocLotCodeValue(row) || '').trim();
-            const loc = String(getSocLocationCodeValue(row) || '').trim();
-            const orderedLabel = formatShortageCancelQuantity(mismatch.orderedRaw);
-            const shippedLabel = formatShortageCancelQuantity(mismatch.shippedRaw);
-            const diffLabel = formatShortageCancelDifference(mismatch);
-            const chips = [
-                contSize ? `<span class="rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[#1d4ed8]">${escapeHtml(contSize)}</span>` : '',
-                itemCode ? `<span class="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-[#007a4d]">${escapeHtml(itemCode)}</span>` : '',
-                lot ? `<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-600">Lot ${escapeHtml(lot)}</span>` : '',
-                loc ? `<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-600">Loc ${escapeHtml(loc)}</span>` : ''
-            ].filter(Boolean).join('');
-            return `<div class="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                        <div class="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">Shortage / Cancel</div>
-                        <div class="mt-1 text-xl font-black leading-tight text-slate-900">${escapeHtml(commonName)}</div>
-                        <div class="mt-2 flex flex-wrap gap-2 text-[11px] font-black uppercase tracking-[0.12em]">${chips || `<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-500">${escapeHtml(itemCode)}</span>`}</div>
-                    </div>
-                    <div class="min-w-[8rem] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-right">
-                        <div class="text-[10px] font-black uppercase tracking-[0.14em] text-amber-700">Difference</div>
-                        <div class="mt-1 text-lg font-black text-slate-900">${escapeHtml(diffLabel)}</div>
-                    </div>
-                </div>
-                <div class="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">${escapeHtml(customerLabel)}</div>
-                <div class="mt-3 grid gap-2 sm:grid-cols-3">
-                    <div class="rounded-xl border border-blue-100 bg-blue-50 px-3 py-3">
-                        <div class="text-[10px] font-black uppercase tracking-[0.14em] text-[#1d4ed8]">Quantity Ordered</div>
-                        <div class="mt-1 text-2xl font-black text-slate-900">${escapeHtml(orderedLabel)}</div>
-                    </div>
-                    <div class="rounded-xl border border-rose-100 bg-rose-50 px-3 py-3">
-                        <div class="text-[10px] font-black uppercase tracking-[0.14em] text-rose-600">Quantity Shipped</div>
-                        <div class="mt-1 text-2xl font-black text-slate-900">${escapeHtml(shippedLabel)}</div>
-                    </div>
-                    <div class="rounded-xl border border-amber-100 bg-amber-50 px-3 py-3">
-                        <div class="text-[10px] font-black uppercase tracking-[0.14em] text-amber-700">Shortage / Over</div>
-                        <div class="mt-1 text-2xl font-black text-slate-900">${escapeHtml(diffLabel)}</div>
-                    </div>
-                </div>
-            </div>`;
-        }
-
-        async function refreshManagerShortageCancelRows() {
-            if (!canViewManagerShortageCancel()) return false;
-            try {
-                await ensureDatasetLoaded('soc', 'full', { force: true, preserveRequestedMode: true });
-                scheduleManagersRender(true);
-                showToast('Shortage/Cancel Refreshed', 'Loaded the latest SOC shortage/cancel rows.');
-            } catch (error) {
-                showToast('Refresh Failed', String(error && error.message || 'Could not refresh SOC rows.'), true);
-            }
-            return false;
-        }
-
-        function renderManagerShortageCancelPanel() {
-            if (!canViewManagerShortageCancel()) {
-                return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">Shortage/Cancel is available to Dylan only.</div>';
-            }
-            if (!isDatasetLoaded('soc', 'full') && getDatasetRenderRowCount('soc') <= 0) {
-                ensureDatasetLoaded('soc', 'full').then(() => scheduleManagersRender(true)).catch(() => scheduleManagersRender(true));
-                return '<div class="rounded-2xl border border-emerald-100 bg-white/80 p-8 text-center text-sm font-black uppercase tracking-[0.14em] text-slate-400">Loading Shortage/Cancel rows...</div>';
-            }
-            const allRows = getManagerShortageCancelRows();
-            const filteredRows = getFilteredManagerShortageCancelRows(allRows);
-            const orderedTotal = filteredRows.reduce((sum, row) => {
-                const mismatch = getSocQuantityMismatch(row);
-                return sum + (mismatch && mismatch.orderedNum !== null ? mismatch.orderedNum : 0);
-            }, 0);
-            const shippedTotal = filteredRows.reduce((sum, row) => {
-                const mismatch = getSocQuantityMismatch(row);
-                return sum + (mismatch && mismatch.shippedNum !== null ? mismatch.shippedNum : 0);
-            }, 0);
-            const diffTotal = orderedTotal - shippedTotal;
-            const netDiffLabel = Math.abs(diffTotal) < 0.000001 ? 'Net' : (diffTotal > 0 ? 'Short' : 'Over');
-            const cardsHtml = filteredRows.length
-                ? filteredRows.map(renderManagerShortageCancelCard).join('')
-                : '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">No Shortage/Cancel rows match the current search.</div>';
-            return `<div class="space-y-4">
-                <div class="rounded-2xl border border-amber-100 bg-white/90 p-4 shadow-sm">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <div class="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">Dylan Only</div>
-                            <div class="mt-1 text-xl font-black text-slate-900">Shortage/Cancel</div>
-                            <div class="mt-1 text-[12px] font-semibold text-slate-500">SOC rows where ordered and shipped quantities are both present and do not match.</div>
-                        </div>
-                        <button type="button" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-amber-800 shadow-sm transition hover:bg-amber-100 active:scale-95" onclick="return refreshManagerShortageCancelRows()"><i class="ph ph-arrow-clockwise mr-2"></i>Refresh</button>
-                    </div>
-                    <div class="mt-4 grid gap-3 md:grid-cols-4">
-                        <div class="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-                            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-[#007a4d]">Visible Rows</div>
-                            <div class="text-2xl font-black text-slate-900">${filteredRows.length}</div>
-                        </div>
-                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
-                            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Total Mismatches</div>
-                            <div class="text-2xl font-black text-slate-900">${allRows.length}</div>
-                        </div>
-                        <div class="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
-                            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-[#1d4ed8]">Ordered / Shipped</div>
-                            <div class="text-lg font-black text-slate-900">${escapeHtml(formatShortageCancelQuantity(orderedTotal))} / ${escapeHtml(formatShortageCancelQuantity(shippedTotal))}</div>
-                        </div>
-                        <div class="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3">
-                            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-amber-700">Net Difference</div>
-                            <div class="text-lg font-black text-slate-900">${escapeHtml(formatShortageCancelQuantity(Math.abs(diffTotal)))} ${netDiffLabel}</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="space-y-3">${cardsHtml}</div>
-            </div>`;
-        }
-
         const BLOCK_CLEARING_PDF_CONTRACT = 'block-clearing-pdf-v1';
         const BLOCK_CLEARING_ACTIONS = Object.freeze({ ta: 'TA', move: 'Move To', grade_save_best: 'Grade & Save Best' });
         const managerBlockClearingDraftState = { locations: new Map(), views: new Map(), decisions: new Map(), restore: null, downloading: false, prepared: null, error: '' };
@@ -100498,28 +99607,21 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
 
 
         function getManagersToolAccess() {
-            const canViewShearApprovals = canUseInventoryChecksApprovalView();
-            const canViewNcrApprovals = canUseNcrApprovalTaskView();
             const access = {
                 canViewMoves: canAccessView('moves'),
                 canViewProductivity: canViewProductivityHome(),
-                canViewApproval: canViewShearApprovals || canViewNcrApprovals,
-                canViewShearApprovals,
-                canViewNcrApprovals,
                 canViewNotOnInventoryApprovals: canUseNotOnInventoryApprovalTaskView(),
                 canManageSeasonSettings: canManageCurrentSeasonSettings(),
                 canManageAvBlanksPhotoBypass: canManageAvBlanksPhotoBypassSettings(),
                 canManageItemInquiryCoverage: canManageItemInquiryCoverage(),
                 canViewInventoryTransactions: canViewInventoryTransactionHistory(),
                 canViewTransactionsKeyed: canViewTransactionsKeyed(),
-                canViewOrders: canViewManagerOrders(),
                 canViewTableManagement: canAccessView('managers'),
                 canViewAssignedItemsExport: canViewAssignedItemsExport(),
                 canManageCustomerRepMappings: canManageCustomerRepMappings(),
                 canViewEvalReports: canViewManagerEvalReports(),
                 canViewEvalReports2: canViewManagerEvalReports2(),
                 canViewHistoricalReport: canViewManagerHistoricalReport(),
-                canViewShortageCancel: canViewManagerShortageCancel(),
                 canViewBlockClearing: canViewManagerBlockClearing(),
                 canManageAccessControl: canViewAccessControl(),
                 canViewCodexOperations: canViewCodexOperations(),
@@ -100556,7 +99658,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const tab = String(activeHomeTab || '').trim().toLowerCase();
             if (tab === 'dashboard') return 'Search manager modules...';
             if (tab === MANAGER_TRANSACTIONS_KEYED_VIEW) return 'Search Created By names...';
-            if (tab === MANAGER_ORDERS_VIEW) return 'Orders uses its AssignedTo filters...';
             if (tab === MANAGER_ACCESS_CONTROL_VIEW) return 'Search usernames, names, roles, or permissions...';
             if (tab === MANAGER_CODEX_OPERATIONS_VIEW) return 'Search Codex tasks and statuses...';
             if (tab === MANAGER_HISTORICAL_REPORT_VIEW) {
