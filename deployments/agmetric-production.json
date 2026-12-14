@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "4c47ce101d0b17c49d8cb6df3fff15c05203c5f1",
-  "rollbackMainCommit": "f90c441b4f3bb88114b0dfcbf3bbabe09eb420e6",
-  "liveBaseCommit": "017df0797a8014f88ab10df26f381fd02656d65e",
-  "version": "3.1.160",
-  "pagesTree": "7028b48198371b5bdbd907f005228a1058f01332",
-  "sealSha256": "7de61f5f1848c31924fd76937f8202d75e3639f7f32bf0ac93d4e61c2a0ebbad",
-  "release": "AgMetric v3.1.160",
+  "engineSourceCommit": "be3447cdb1aa2dfd2224de5d0c8a8b501a482116",
+  "rollbackMainCommit": "d08dcae994d06ce6cc3b549f0329c0d3ffe2274d",
+  "liveBaseCommit": "89488d19ddbc96fd0fc1a73983d7fcfdd17bab4d",
+  "version": "3.1.161",
+  "pagesTree": "99420903c2ced77e1d2e58f09f3762820e44252f",
+  "sealSha256": "2731eab14b8cd07e0861b14468e58ad92385a1ead4e411fd2c0006d50de856b9",
+  "release": "AgMetric v3.1.161",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -263,5 +263,42 @@
       "source": "supabase/migrations/agmetric/20261214005900_quota_duplicate_indexes_rls_initplans_and_watchdog_ttl.sql",
       "sha256": "a7eb79bc8fe1c1b253c62ce63ad69ea932a35c499138a72d8a50a66ec2c9b3b5"
     }
-  ]
+  ],
+  "v31161Migrations": [
+    {
+      "version": "20261214032208",
+      "name": "self_healing_watchdog_bridge286_and_thumbnails",
+      "source": "supabase/migrations/agmetric/20261214033000_self_healing_watchdog_bridge286_and_thumbnails.sql",
+      "sha256": "69ab2e51f511c33c67ccbfbf217817c138249f8a67edc3673281b733b4103abd"
+    },
+    {
+      "version": "20261214045725",
+      "name": "scope_consolidation_epoch_invalidation_690",
+      "source": "supabase/migrations/agmetric/20261214045725_scope_consolidation_epoch_invalidation_690.sql",
+      "sha256": "8cf93921e865a9820c514e932da728ba8ee0d289d8bae6e2c095575287942573"
+    },
+    {
+      "version": "20261214144608",
+      "name": "scope_revision_pulse_actor_lookup_693",
+      "source": "supabase/migrations/agmetric/20261214144608_scope_revision_pulse_actor_lookup_693.sql",
+      "sha256": "1f453b648f23cbdd57e17f853daf57948d390267d25a51c6488bf161d4bc0768"
+    },
+    {
+      "version": "20261214161554",
+      "name": "direct_password_reset_biometrics_and_all_104_logins",
+      "source": "supabase/migrations/agmetric/20261214030000_direct_password_reset_biometrics_and_all_104_logins.sql",
+      "sha256": "c2de2ee14f6437304d453c66c838b18543f6c93cdca7dc6330d65a7c0664c882"
+    }
+  ],
+  "v31161Edge": {
+    "name": "prod-app-api",
+    "version": 69,
+    "verifyJwt": false,
+    "sha256": "1996c7bd7f03fd60e5e2393b3bb83ff572556d0e889cc0d84ce9c7d28cff6e8e"
+  },
+  "v31161PhotoArchive": {
+    "priorVersion": 403,
+    "version": 404
+  },
+  "qualificationCommit": "2380fe848e87ab6ae477b5b99c22cb0cfacb39c5"
 }
