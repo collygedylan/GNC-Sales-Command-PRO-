@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.160';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.161';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -15850,7 +15850,7 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
             if (!bucketKeys.length || !previewUrl) return null;
             const clientPhotoId = createPendingPhotoToken();
             const preview = {
-                id: clientPhotoId, clientPhotoId, scope: getSupabaseReadIdentityScope(), status: 'Uploading',
+                id: clientPhotoId, clientPhotoId, scope: getSupabaseReadIdentityScope(), status: 'Uploading', publicPreviewReady: false,
                 url: String(previewUrl || '').trim(), localPreviewUrl: String(previewUrl || '').trim(),
                 name: String(fileName || '').trim(),
                 createdAt: new Date().toISOString()
@@ -15869,15 +15869,10 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
         }
 
         function clearPendingPhotoPreview(item, prefix, previewId, revokeUrl = true) {
-            const bucketKeys = getPhotoBucketKeysForItem(item, prefix);
-            if (!item || !previewId || !bucketKeys.length) return;
-            // Removing a slot must not revoke a preview still displayed elsewhere this session.
-            bucketKeys.forEach(bucketKey => {
-                const mapKey = String(item.UNIQUE_ID || '').trim() + '::' + bucketKey;
-                const remaining = (pendingPhotoPreviews.get(mapKey) || []).filter(entry => entry?.id !== previewId || !revokeUrl && entry.status === 'Uploaded' && entry.localPreviewUrl);
-                if (remaining.length) pendingPhotoPreviews.set(mapKey,remaining);
-                else pendingPhotoPreviews.delete(mapKey);
-            });
+            if (!item || !previewId) return;
+            const key = String(item.UNIQUE_ID || '').trim();
+            const keys = getPhotoBucketKeysForItem(item, prefix).map(bucket => key + '::' + bucket);
+            removePendingPhotoSlots(keys, previewId, revokeUrl);
         }
 
         function findPendingPhotoPreviewByUrl(url = '') {
@@ -19100,39 +19095,10 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
 
 
 
-        const HARD_REQUIRED_PASSWORD_CHANGE_VALUES = Object.freeze(['GREENLEAF 25', 'GREENLEAF25']);
-
-        function normalizePasswordForComparison(value = '') {
-            return String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
-        }
-
-        function normalizeForcedPasswordForComparison(value = '') {
-            return normalizePasswordForComparison(value).replace(/\s+/g, '');
-        }
-
-        function isHardRequiredDefaultPassword(password = '') {
-            const normalized = normalizeForcedPasswordForComparison(password);
-            return HARD_REQUIRED_PASSWORD_CHANGE_VALUES.some((candidate) => normalizeForcedPasswordForComparison(candidate) === normalized);
-        }
-
-        function isDefaultPasswordForUser(username = '', displayName = '', password = '') {
-            const normalizedPassword = String(password || '').trim();
-            if (!normalizedPassword) return false;
-            if (isHardRequiredDefaultPassword(normalizedPassword)) return true;
-            const passwordCompareValue = normalizePasswordForComparison(normalizedPassword);
-            const candidates = ['1234', '12345', 'welcome', 'password'];
-            const normalizedUsername = String(username || '').trim();
-            const normalizedDisplayName = String(displayName || '').trim();
-            if (normalizedUsername) candidates.push(normalizedUsername);
-            if (normalizedDisplayName) candidates.push(normalizedDisplayName);
-            return candidates.some((candidate) => normalizePasswordForComparison(candidate) === passwordCompareValue);
-        }
-
         function shouldRequirePasswordChangeForUser(username = '', password = '', isBiometricLogin = false, displayName = '') {
             const normalizedUsername = normalizeSessionIdentity(username);
-            if (!normalizedUsername) return false;
+            if (isBiometricLogin || !normalizedUsername) return false;
             if (!isDefaultPasswordForUser(normalizedUsername, displayName, password)) return false;
-            if (isHardRequiredDefaultPassword(password)) return true;
             const hasChangedLocally = localStorage.getItem('gnc_pw_changed_' + normalizedUsername) === 'true';
             return !hasChangedLocally;
         }
@@ -21814,7 +21780,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.160';
+        const APP_VERSION = '3.1.161';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -94755,8 +94721,11 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const hasSavedDisplayCohort = typeof hasProgressiveViewData === 'function' && hasProgressiveViewData();
             if (canUseProductionLiveSync() && getCurrentVisibleViewId() === 'managers'
                 && productionLiveSyncVerifiedView !== productionVerifiedViewKey() && !hasSavedDisplayCohort) return managerEvalReport2Cache;
-            if (managerEvalReport2LoadState.loading && !allowSynchronousBuild && !hasSavedDisplayCohort) return managerEvalReport2Cache;
-            if (managerEvalReport2LoadState.error && managerEvalReport2Cache) return managerEvalReport2Cache;
+            const state = managerEvalReport2LoadState;
+            if (!state.promise) {
+                if (managerEvalReport2LoadState.loading && !allowSynchronousBuild && !hasSavedDisplayCohort) return managerEvalReport2Cache;
+                if (managerEvalReport2LoadState.error && managerEvalReport2Cache) return managerEvalReport2Cache;
+            }
             if (!managerEvalReport2DisplaySourcesReady()) return managerEvalReport2Cache;
             const currentSeason = getConfiguredCurrentSeasonCode();
             const currentSalesYear = getConfiguredCurrentSalesYearCode();
@@ -94767,72 +94736,12 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 return managerEvalReport2Cache;
             }
             if (!allowSynchronousBuild && fullInventory.length >= 1000) {
-                // Rendering a large invalidated snapshot must use the same
-                // identity-guarded loading path as Refresh, not block the UI.
-                // That lifecycle retains complete results and disables edits.
-                if (typeof buildManagerEvalReport2IndexAsync === 'function'
-                    && (typeof managerEvalReport2IndexJob === 'undefined' || !managerEvalReport2IndexJob)) {
-                    void buildManagerEvalReport2IndexAsync().then(() => scheduleManagersRender(true));
-                } else if (!managerEvalReport2LoadState.error && typeof loadManagerEvalReports2 === 'function') void loadManagerEvalReports2(false);
+                if (state.error && (!state.indexKey || state.indexKey === cacheKey)) return managerEvalReport2Cache;
+                if (typeof buildManagerEvalReport2IndexAsync === 'function') void scheduleManagerEvalReport2Index(cacheKey);
+                else if (typeof loadManagerEvalReports2 === 'function') void loadManagerEvalReports2(false);
                 return managerEvalReport2Cache;
             }
-            const startedAt = performance.now();
-            const assignmentModel = api.buildAuthoritativeAssignmentModel(fullInventory, warehouseAssignedItemsInventory, { assignmentContract: 'inventory-row-assignments-v1' });
-            managerEvalReport2Cache = api.classifyScriptCompatibleRows(assignmentModel.rows, {
-                currentSeason,
-                currentSalesYear,
-                nextSeason: nextTarget.season,
-                nextSalesYear: nextTarget.salesYear,
-                settings: managerEvalReportSettings,
-                now: new Date()
-            });
-            managerEvalReport2Cache.assignedToOptions = assignmentModel.assignedToOptions;
-            managerEvalReport2Cache.assignmentStats = {
-                assignmentCount: assignmentModel.assignmentCount,
-                matchedCount: assignmentModel.matchedCount,
-                unassignedCount: assignmentModel.unassignedCount
-            };
-            managerEvalReport2Cache.allRows = assignmentModel.rows;
-            managerEvalReport2Cache.rowsByItemCode = new Map();
-            managerEvalReport2Cache.rowByKey = new Map();
-            const rowKeyByRow = new Map();
-            assignmentModel.rows.forEach((row, sourceIndex) => {
-                if (row && typeof row === 'object') {
-                    try {
-                        Object.defineProperty(row, '__evalReport2SourceIndex', { value: sourceIndex, enumerable: false, configurable: false });
-                    } catch (error) {
-                        row.__evalReport2SourceIndex = sourceIndex;
-                    }
-                }
-                const itemCode = getManagerEvalReport2ItemCode(row);
-                if (itemCode) {
-                    if (!managerEvalReport2Cache.rowsByItemCode.has(itemCode)) managerEvalReport2Cache.rowsByItemCode.set(itemCode, []);
-                    managerEvalReport2Cache.rowsByItemCode.get(itemCode).push(row);
-                }
-                const rowKey = getManagerEvalReport2RowKey(row, sourceIndex);
-                rowKeyByRow.set(row, rowKey);
-                managerEvalReport2Cache.rowByKey.set(rowKey, row);
-            });
-            managerEvalReport2Cache.reportMembershipByKey = new Map();
-            api.REPORT_IDS.forEach((reportId) => {
-                const reportRows = Array.isArray(managerEvalReport2Cache.reports[reportId]) ? managerEvalReport2Cache.reports[reportId] : [];
-                reportRows.forEach((row, reportIndex) => {
-                    const key = rowKeyByRow.get(row) || getManagerEvalReport2RowKey(row, reportIndex);
-                    if (!managerEvalReport2Cache.reportMembershipByKey.has(key)) managerEvalReport2Cache.reportMembershipByKey.set(key, new Set());
-                    managerEvalReport2Cache.reportMembershipByKey.get(key).add(reportId);
-                });
-            });
-            managerEvalReport2CacheKey = cacheKey;
-            prepareManagerEvalReport2GroupLookups(managerEvalReport2Cache);
-            reconcileManagerEvalReport2Navigation();
-            const elapsed = performance.now() - startedAt;
-            if (elapsed > 500) {
-                reportSemanticHealthEvent('eval_report_2_classification_slow', 'eval_reports_2', 'EVAL_REPORT_2_CLASSIFICATION_SLOW', {
-                    affected_count: fullInventory.length,
-                    duration_bucket: Math.ceil(elapsed / 250) * 250
-                });
-            }
-            return managerEvalReport2Cache;
+            return classifyManagerEvalReport2Snapshot(api,cacheKey,{currentSeason,currentSalesYear,nextTarget});
         }
 
         let managerEvalReport2SelectedReportIds = [];
@@ -99027,17 +98936,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             latestPostRenderMainAreaTopResetTokensByKey['interactive:managers'] = Number(latestPostRenderMainAreaTopResetTokensByKey['interactive:managers'] || 0) + 1;
             scheduleManagersRender(true);
             updateGlobalBackButton();
-        }
-        function restoreManagerBlockClearingScrollAfterRender() {
-            const pending = managerBlockClearingDraftState.restore;
-            if (!pending) return;
-            managerBlockClearingDraftState.restore = null;
-            requestAnimationFrame(() => {
-                if (activeHomeTab !== MANAGER_BLOCK_CLEARING_VIEW || getManagerBlockClearingViewKey() !== pending.key) return;
-                const scroller = getMainAreaScrollTarget();
-                if (scroller && typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: pending.scroll, behavior: 'instant' });
-                else if (scroller) scroller.scrollTop = pending.scroll;
-            });
         }
         function selectManagerBlockClearingBlock(block = '') {
             saveManagerBlockClearingNavigation();
@@ -104924,19 +104822,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 ? refreshResult.changedDatasetKeys
                 : ['master', 'avOpen'];
             return propagateCommittedEdit('ph_master_inventory', target, changedKeys, getVisibleAffectedViewIds(changedKeys), { prefix, delay: 0, typingDelay: 140 });
-        }
-
-        function applyOptimisticMasterSyncArtifacts(artifacts = null, prefix = '') {
-            if (!artifacts || !artifacts.masterSyncPayload) return null;
-            const masterItem = resolveOptimisticMasterSyncItem(artifacts);
-            const uid = String(firstNonEmptyValue(masterItem && masterItem.UNIQUE_ID, artifacts.masterSyncId, '')).trim();
-            if (!masterItem || !uid) return null;
-            if (!optimisticMasterSyncSnapshots.has(uid)) {
-                optimisticMasterSyncSnapshots.set(uid, { row: { ...masterItem } });
-            }
-            applyMasterSyncPayloadToLocalRow(masterItem, artifacts.masterSyncPayload);
-            refreshOptimisticMasterSyncState(masterItem, prefix);
-            return masterItem;
         }
 
         function rollbackOptimisticMasterSyncArtifacts(artifacts = null, prefix = '') {

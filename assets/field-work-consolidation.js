@@ -148,8 +148,7 @@ function paintConsolidationRecords(state) {
     const maxPage=capacity ? state.page+Number(rows.length===pageSize) : Math.max(0,Math.ceil(rows.length/pageSize)-1);
     state.page=Math.min(state.page,maxPage);
     state.viewRows=capacity ? rows : rows.slice(state.page*pageSize,(state.page+1)*pageSize);
-    state.host.querySelector('[data-consolidation-page="-1"]').disabled=state.page===0;
-    state.host.querySelector('[data-consolidation-page="1"]').disabled=state.page>=maxPage && !state.input?.partial;
+    state.more=state.page<maxPage || !capacity && Boolean(state.input?.partial);
     const records=state.host.querySelector('[data-consolidation-records]');
     releaseConsolidationCardImages(records);
     records.innerHTML=state.viewRows.length
@@ -206,9 +205,78 @@ function renderConsolidationCapacityPreview(row) {
 function paintConsolidationPreview(state) {
     const cards=state.preview.slice(0,consolidationSuggestionPageSize);
     state.viewRows=[];
-    state.host.querySelector('[data-consolidation-page="-1"]').disabled=true;
-    state.host.querySelector('[data-consolidation-page="1"]').disabled=true;
+    state.more=false;
     state.host.querySelector('[data-consolidation-records]').innerHTML=cards.map(renderConsolidationCapacityPreview).join('');
+}
+
+function boundaryDirection(node,delta) {
+    if (delta>0 && node.scrollTop+node.clientHeight>=node.scrollHeight-2) return 1;
+    if (delta<0 && node.scrollTop<=2) return -1;
+    return 0;
+}
+
+function turnWindowFromKey(node,event,turn) {
+    if (event.defaultPrevented || event.target.closest('input,textarea,select,[contenteditable]')) return;
+    const keys={PageDown:1,ArrowDown:1,PageUp:-1,ArrowUp:-1};
+    const direction=boundaryDirection(node,keys[event.key]);
+    if (direction && turn(direction)) event.preventDefault();
+}
+
+/** @param {HTMLElement} node Scrollable card region. @param {Function} move Signed page command.
+ * @returns {Function} Remove the owned gesture and keyboard readers. */
+function bindBoundedCardPages(node,move) {
+    const host=node.ownerDocument.defaultView;
+    const cancel=new host.AbortController();
+    const options={passive:true,signal:cancel.signal};
+    node.setAttribute('aria-description','Scroll again at an edge, or press Page Up or Page Down, for adjacent records.');
+    let origin=null, pending=false, lastWheel=-Infinity;
+    const turn=direction=>{
+        if (!direction || pending || !node.isConnected || cancel.signal.aborted) return false;
+        const focused=node.contains(node.ownerDocument.activeElement);
+        const command=move(direction);
+        if (!command) return false;
+        pending=true;
+        if (focused) node.focus({preventScroll:true});
+        Promise.resolve(command).then(changed=>{
+            if (changed!==true || cancel.signal.aborted || !node.isConnected) return;
+            node.scrollTop=direction>0 ? 0 : node.scrollHeight;
+        }).catch(error=>host.GncRuntimeWatchdog?.capture?.(error,'window-navigation')).finally(()=>{pending=false;});
+        return true;
+    };
+    node.addEventListener('keydown',event=>turnWindowFromKey(node,event,turn),{signal:cancel.signal});
+    node.addEventListener('wheel',event=>{
+        const fresh=event.timeStamp-lastWheel>200;
+        lastWheel=event.timeStamp;
+        if (fresh && !event.ctrlKey) turn(boundaryDirection(node,event.deltaY));
+    },options);
+    node.addEventListener('touchstart',event=>{
+        const edge=boundaryDirection(node,1) || boundaryDirection(node,-1);
+        origin=edge && event.touches.length===1 ? {y:event.touches[0].clientY,top:node.scrollTop} : null;
+    },options);
+    node.addEventListener('touchend',event=>{
+        const delta=origin ? origin.y-event.changedTouches[0].clientY : 0;
+        if (Math.abs(delta)>36 && Math.abs(node.scrollTop-origin.top)<3) turn(boundaryDirection(node,delta));
+        origin=null;
+    },options);
+    return ()=>cancel.abort();
+}
+
+function moveConsolidationWindow(state,step,load) {
+    if (!state.current() || state.read || state.preview || state.busy.size || state.chooser) return false;
+    const page=state.page+step;
+    if (page<0 || step>0 && !state.more) return false;
+    if (state.tab==='capacity') return load(state,state.tab,page);
+    if (step>0 && state.input?.partial) return load(state,state.tab,page,true);
+    state.page=page;
+    paintConsolidationRecords(state);
+    return true;
+}
+
+/** @param {object} state Active capacity and suggestion list. @param {Function} load Existing guarded read.
+ * @returns {Function} Release only this list's navigation handlers. */
+function bindConsolidationPages(state,load) {
+    const records=state.host.querySelector('[data-consolidation-records]');
+    return bindBoundedCardPages(records,step=>moveConsolidationWindow(state,step,load));
 }
 
 function consolidationYear() {
@@ -235,9 +303,8 @@ function renderNativeConsolidationWorkspace() {
             <option value="total">Aggregated Total</option></select></label>
           <label>Clear Source Block <select data-consolidation-filter="block"><option value="">All blocks</option></select></label>
         </div>
-        <p data-consolidation-status role="status"></p><div data-consolidation-records></div>
-        <nav class="consolidation-actions" aria-label="Consolidation pages"><button data-consolidation-page="-1" type="button">Previous</button>
-            <button data-consolidation-page="1" type="button">Next</button></nav></section>`;
+        <p data-consolidation-status role="status"></p>
+        <div data-consolidation-records class="agmetric-bounded-list" tabindex="0" role="region" aria-label="Consolidation records"></div></section>`;
 }
 
 async function hydrateConsolidationOwners(state) {
@@ -269,6 +336,7 @@ function publishConsolidationPreview(state,read,groups) {
 }
 
 function publishConsolidationWorkspace(state,tab,page,input) {
+    if (tab!==state.tab) state.host.querySelector('[data-consolidation-records]').scrollTop=0;
     Object.assign(state,{tab,page,preview:null});
     if (tab==='capacity') state.rows=input.rows;
     else {
@@ -302,7 +370,14 @@ async function loadConsolidationWorkspace(state,tab,page,complete=false) {
     try {
         const input=tab==='capacity' ? {rows:await state.service.read(tab,{page,signal:read.signal})}
             : await state.service.suggestionInputs(tab,read.signal,{onPreview,complete});
-        if (state.read===read && state.current()) publishConsolidationWorkspace(state,tab,page,input);
+        if (state.read!==read || !state.current()) return false;
+        if (tab==='capacity' && page>state.page && !input.rows.length) {
+            state.more=false;
+            state.status.textContent='End of capacity records.';
+            return false;
+        }
+        publishConsolidationWorkspace(state,tab,page,input);
+        return state.page===page;
     } catch (error) { if (state.read===read && state.current()) state.status.textContent=error.message; }
     finally { if (state.read===read) state.read=null; }
 }
@@ -367,18 +442,9 @@ function onConsolidationWorkspaceClick(state,event) {
     if (openConsolidationThumbnail(event)) return;
     const control=event.target.closest('button');
     if (!control) return;
-    const {consolidationTab,consolidationPage,consolidationCapacityBlock,consolidationCapacityItem,consolidationChooser}=control.dataset;
+    const {consolidationTab,consolidationCapacityBlock,consolidationCapacityItem,consolidationChooser}=control.dataset;
     if (consolidationTab) return loadConsolidationWorkspace(state,consolidationTab,0);
     if (consolidationChooser!==undefined) return toggleConsolidationChooser(state,consolidationChooser);
-    if (consolidationPage) {
-        if (state.preview || state.read && state.read.tab!==state.tab) return;
-        const page=Math.max(0,state.page+Number(consolidationPage));
-        if (state.tab==='capacity') return loadConsolidationWorkspace(state,state.tab,page);
-        if (state.input?.partial && page>state.page) return loadConsolidationWorkspace(state,state.tab,page,true);
-        state.page=page;
-        state.chooser=null;
-        return paintConsolidationRecords(state);
-    }
     if (consolidationCapacityBlock) return editConsolidationWorkspaceCapacity(state,null,consolidationCapacityBlock);
     if (consolidationCapacityItem!==undefined) return editConsolidationWorkspaceCapacity(state,
         state.viewRows[Number(consolidationCapacityItem)].itemcode,null);
@@ -411,12 +477,14 @@ function mountNativeConsolidationWorkspace(host,current) {
         commands:new Map(),busy:new Set(),queued:new Set(),owners:new Map()};
     const click=event=>onConsolidationWorkspaceClick(state,event);
     const focus=event=>{if (event.target.matches('[data-consolidation-filter="owner"]')) void hydrateConsolidationOwners(state);};
+    const release=bindConsolidationPages(state,loadConsolidationWorkspace);
     host.addEventListener('click',click,true);
     host.addEventListener('focusin',focus);
     host.onsubmit=event=>dispatchConsolidationInventory(state,event);
     host.oninput=event=>onConsolidationFilter(state,event);
     void loadConsolidationWorkspace(state,state.tab,0);
     return ()=>{
+        release();
         state.read?.abort('view_navigation');
         clearConsolidationRecords(state);
         state.preview=null;

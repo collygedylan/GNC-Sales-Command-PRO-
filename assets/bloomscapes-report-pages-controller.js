@@ -1,9 +1,105 @@
+function indexManagerEvalReport2Membership(api,assignmentModel) {
+    const rowKeyByRow = new Map();
+    assignmentModel.rows.forEach((row, sourceIndex) => {
+        if (row && typeof row === 'object') {
+            try {
+                Object.defineProperty(row, '__evalReport2SourceIndex', { value: sourceIndex, enumerable: false, configurable: false });
+            } catch {
+                row.__evalReport2SourceIndex = sourceIndex;
+            }
+        }
+        const itemCode = getManagerEvalReport2ItemCode(row);
+        if (itemCode) {
+            if (!managerEvalReport2Cache.rowsByItemCode.has(itemCode)) managerEvalReport2Cache.rowsByItemCode.set(itemCode, []);
+            managerEvalReport2Cache.rowsByItemCode.get(itemCode).push(row);
+        }
+        const rowKey = getManagerEvalReport2RowKey(row, sourceIndex);
+        rowKeyByRow.set(row, rowKey);
+        managerEvalReport2Cache.rowByKey.set(rowKey, row);
+    });
+    managerEvalReport2Cache.reportMembershipByKey = new Map();
+    api.REPORT_IDS.forEach((reportId) => {
+        const reportRows = Array.isArray(managerEvalReport2Cache.reports[reportId]) ? managerEvalReport2Cache.reports[reportId] : [];
+        reportRows.forEach((row, reportIndex) => {
+            const key = rowKeyByRow.get(row) || getManagerEvalReport2RowKey(row, reportIndex);
+            if (!managerEvalReport2Cache.reportMembershipByKey.has(key)) managerEvalReport2Cache.reportMembershipByKey.set(key, new Set());
+            managerEvalReport2Cache.reportMembershipByKey.get(key).add(reportId);
+        });
+    });
+}
+
+/** @param {string} key Current inventory and settings revision. @returns {Promise<object|null>} Shared index refresh. */
+function scheduleManagerEvalReport2Index(key) {
+    const state = managerEvalReport2LoadState;
+    const owner = getSupabaseReadIdentityScope();
+    const generation = managerModuleReadGeneration;
+    if (state.promise && state.owner === owner && state.indexKey === key && state.generation === generation) return state.promise;
+    const current = () => state.promise === promise && owner === getSupabaseReadIdentityScope()
+        && generation === managerModuleReadGeneration && canViewManagerEvalReports2();
+    const promise = buildManagerEvalReport2IndexAsync().then(index => {
+        if (!current() || key !== getManagerEvalReport2CacheKeyValue()) return null;
+        return index;
+    }).catch(() => {
+        if (!current() || key !== getManagerEvalReport2CacheKeyValue()) return null;
+        state.error = 'The latest report could not be prepared. Refresh to retry.';
+        reportSemanticHealthEvent('eval_report_2_load_failed','eval_reports_2','EVAL_REPORT_2_LOAD_FAILED',{});
+        return managerEvalReport2Cache;
+    }).finally(() => {
+        if (state.promise !== promise) return;
+        const render = current();
+        state.promise = null;
+        state.loading = false;
+        if (render) scheduleManagersRender(true);
+    });
+    Object.assign(state,{owner,indexKey:key,generation,loading:true,error:'',promise});
+    return promise;
+}
+
+/** @param {object} api Classifier. @param {string} cacheKey Revision. @param {object} season Report periods. @returns {object} Index for small snapshots. */
+function classifyManagerEvalReport2Snapshot(api,cacheKey,season) {
+    const startedAt = performance.now();
+    const assignmentModel = api.buildAuthoritativeAssignmentModel(fullInventory, warehouseAssignedItemsInventory, { assignmentContract: 'inventory-row-assignments-v1' });
+    managerEvalReport2Cache = api.classifyScriptCompatibleRows(assignmentModel.rows, {
+        currentSeason:season.currentSeason,
+        currentSalesYear:season.currentSalesYear,
+        nextSeason:season.nextTarget.season,
+        nextSalesYear:season.nextTarget.salesYear,
+        settings: managerEvalReportSettings,
+        now: new Date()
+    });
+    managerEvalReport2Cache.assignedToOptions = assignmentModel.assignedToOptions;
+    managerEvalReport2Cache.assignmentStats = {
+        assignmentCount: assignmentModel.assignmentCount,
+        matchedCount: assignmentModel.matchedCount,
+        unassignedCount: assignmentModel.unassignedCount
+    };
+    managerEvalReport2Cache.allRows = assignmentModel.rows;
+    managerEvalReport2Cache.rowsByItemCode = new Map();
+    managerEvalReport2Cache.rowByKey = new Map();
+    indexManagerEvalReport2Membership(api,assignmentModel);
+    managerEvalReport2CacheKey = cacheKey;
+    prepareManagerEvalReport2GroupLookups(managerEvalReport2Cache);
+    reconcileManagerEvalReport2Navigation();
+    const elapsed = performance.now() - startedAt;
+    if (elapsed > 500) {
+        reportSemanticHealthEvent('eval_report_2_classification_slow', 'eval_reports_2', 'EVAL_REPORT_2_CLASSIFICATION_SLOW', {
+            affected_count: fullInventory.length,
+            duration_bucket: Math.ceil(elapsed / 250) * 250
+        });
+    }
+    return managerEvalReport2Cache;
+}
+
 let reportPagesModulePromise = null;
 
+/** @returns {Promise<object>} Versioned report module with one recoverable import retry. */
 function loadReportPagesModule() {
     if (!reportPagesModulePromise) {
         const moduleUrl = new URL('./assets/report-pages.js?v=' + encodeURIComponent(APP_VERSION), document.baseURI);
-        reportPagesModulePromise = import(moduleUrl.href).catch(error => {
+        const load = href => import(href);
+        const recovery = globalThis.GncAutonomousRecovery;
+        const pending = recovery ? recovery.module(moduleUrl.href,load) : load(moduleUrl.href);
+        reportPagesModulePromise = pending.catch(error => {
             reportPagesModulePromise = null;
             throw error;
         });
@@ -123,6 +219,7 @@ function onManagerReportPageState(surface, state) {
     if (!state.revision && isViewVisible('managers')) scheduleManagersRender(true);
 }
 
+/** @returns {object} Scope-bound controller for authorized manager report pages. */
 function createManagerReportPageController() {
     return GncReportPagesLive.createController({
         scope: getSupabaseReadIdentityScope,
@@ -141,6 +238,7 @@ function createManagerReportPageController() {
     });
 }
 
+/** @param {string} surface Report key. @returns {boolean} Whether the page controller owns this view. */
 function useManagerReportPages(surface) {
     if (nativeAuthSessionActive) return false;
     if (!window.GncReportPagesLive || !currentUser) return false;
@@ -148,16 +246,26 @@ function useManagerReportPages(surface) {
     return getManagerReportPageController().enabled(surface);
 }
 
+async function loadNativeManagerEvalReport2(state,force) {
+    const owner = getSupabaseReadIdentityScope();
+    const generation = managerModuleReadGeneration;
+    if (force || !isDatasetLoaded('master','full')) await ensureDatasetLoaded('master','full');
+    if (owner !== getSupabaseReadIdentityScope() || generation !== managerModuleReadGeneration || !canViewManagerEvalReports2()) return null;
+    if (state.error && state.indexKey && state.owner === owner && !force
+        && state.indexKey === getManagerEvalReport2CacheKeyValue()) return managerEvalReport2Cache;
+    state.error = '';
+    if (!state.promise) state.loading = false;
+    const index = getManagerEvalReport2Index();
+    if (state.promise) return state.promise;
+    scheduleManagersRender(true);
+    return index;
+}
+
+/** @param {boolean} [force] Refresh the evaluation report. @returns {Promise<object|null>} Authorized report or last snapshot. */
 async function loadManagerEvalReports2(force = false) {
     if (!canViewManagerEvalReports2()) return null;
     const state = managerEvalReport2LoadState;
-    if (nativeAuthSessionActive) {
-        await ensureDatasetLoaded('master','full');
-        state.error = ''; state.loading = false;
-        const index = getManagerEvalReport2Index();
-        scheduleManagersRender(true);
-        return index;
-    }
+    if (nativeAuthSessionActive) return loadNativeManagerEvalReport2(state,force);
     if (typeof window === 'undefined' || !window.GncReportPagesLive) {
         state.error = 'Reports report data is not available right now.';
         state.loading = false;

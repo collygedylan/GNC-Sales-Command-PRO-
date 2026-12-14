@@ -1,5 +1,90 @@
 const nurseryTableLocal_global = window;
 'use strict';
+/** @param {object} context Mounted table and reference state. @returns {object} Loading and coalesced rendering for that mount. */
+function createNurseryInventoryLifecycle(context) {
+    return {
+        load: () => nurseryTable_load(context),
+        scheduleStableViewRender: () => nurseryTable_scheduleStableViewRender(context)
+    };
+}
+
+function nurseryTable_scheduleStableViewRender(context) {
+    if (context.stableRenderPending || context.state.destroyed) return;
+    context.stableRenderPending = true;
+    (context.global.requestAnimationFrame || context.global.setTimeout)(() => {
+        context.stableRenderPending = false;
+        context.draw();
+    });
+}
+
+async function nurseryTable_load(context) {
+    context.state.loading = true;
+    context.state.error = '';
+    context.draw();
+    const tables = Object.keys(context.model.FIELDS);
+    try {
+        await Promise.all(tables.map(table => nurseryTable_loadReference(context,table)));
+    } catch (error) {
+        context.state.error = error.message || 'Reference refresh failed; retained data is still shown.';
+    } finally {
+        context.model.publishBunchDecisions?.(context.options.identity,context.state.refs.ph_dylan_decisions_store || []);
+        context.state.loading = false;
+        context.cache.loaded = !context.state.error && Object.keys(context.state.refs).length === tables.length;
+        context.draw();
+    }
+}
+
+async function nurseryTable_loadReference(context, table) {
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+        const result = await context.request({table, operation:'read', payload:{offset,limit:1000}});
+        rows.push(...result.rows);
+        if (result.rows.length < 1000) break;
+    }
+    if (!context.state.destroyed && ![...context.state.pending.keys()].some(key => key.startsWith(table + ':'))) {
+        context.state.refs[table] = rows;
+    }
+}
+
+let nurseryInventoryObserverSequence = 0;
+
+/** @param {object} context Mounted table state and revision readers. @returns {Function} Cancels just this mount's refresh. */
+function startNurseryInventoryObserver(context) {
+    let inventory = context.options.inventory(), revision = context.options.revision?.();
+    let inFlight = false, retryNotBefore = 0;
+    function poll() {
+        if (context.state.destroyed || !context.root.isConnected || document.hidden || inFlight || Date.now() < retryNotBefore) return;
+        inFlight = true;
+        try {
+            if (context.options.authorized?.() === false) {
+                context.state.destroyed = true;
+                context.root.replaceChildren();
+                timer();
+                return;
+            }
+            const next = context.options.inventory(), rev = context.options.revision?.();
+            if (next !== inventory || rev !== revision) {
+                inventory = next;
+                revision = rev;
+                nurseryTable_scheduleInventoryRefresh(context);
+            }
+        } catch (error) {
+            retryNotBefore = Date.now() + 5000;
+            context.state.error = String(error?.message || error);
+            globalThis.GncRuntimeWatchdog?.captureHandled?.('nursery_inventory_refresh');
+        } finally { inFlight = false; }
+    }
+    const name = 'nursery-inventory-' + ++nurseryInventoryObserverSequence;
+    const timer = window.BloomscapesBatteryGovernor.schedule(name, poll, 45000);
+    return timer;
+}
+
+function nurseryTable_scheduleInventoryRefresh(context) {
+    if (context.state.draft || context.state.pending.size
+        || document.activeElement?.matches('[data-nursery-edit],[data-bunch-inline-note],[data-bunch-inline-target]')) return;
+    context.scheduleStableViewRender();
+}
+
   const nurseryTableLocal_model=nurseryTableLocal_global.GncNurseryModel;
   let nurseryTableLocal_cache={scope:'',refs:{},loaded:false,pending:new Map(),retries:new Map(),failedDrafts:new Map()};
   const nurseryTableLocal_escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

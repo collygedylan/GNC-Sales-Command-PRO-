@@ -869,7 +869,12 @@ function cacheDockItemProgress(uniqueId = '', progress = null) {
     if (!normalizedUid) return getDefaultDockItemProgress();
     const normalized = normalizeDockItemProgress(progress);
     dockItemProgressByUid.set(normalizedUid, normalized);
-    localStorage.setItem('gnc_dock_item_' + normalizedUid, JSON.stringify(normalized));
+    try {
+        localStorage.setItem('gnc_dock_item_' + normalizedUid, JSON.stringify(normalized));
+    } catch (error) {
+        if (!isPendingEditsQuotaError(error) && error?.name !== 'SecurityError') throw error;
+        globalThis.GncRuntimeWatchdog?.trackEnterpriseBreadcrumb?.('transport','WRITE_FAILED');
+    }
     invalidateDockWorkflowResolvedState();
     return normalized;
 }

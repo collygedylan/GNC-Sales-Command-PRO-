@@ -1081,28 +1081,21 @@ function toggleArgosReclassRowCard(button = null) {
             }
             const uid = card.getAttribute('data-reclass-row-card');
             if (!getArgosReclassRowEditorEntry(uid)) return false;
-            return focusArgosReclassRow(uid);
+            return focusArgosReclassRow(uid, card);
         }
 
 window.toggleArgosReclassRowCard = toggleArgosReclassRowCard;
 
-function focusArgosReclassRow(uid = '') {
+function focusArgosReclassRow(uid = '', sourceCard = null) {
             const state = argosInventoryTransactionState;
             if (!state) return false;
+            const root = resolveArgosReclassEditor(state);
+            if (!root || (sourceCard && !root.contains(sourceCard))) return false;
             state.focusedReclassRowUid = String(uid || '');
             state.expandedReclassRows ||= new Set();
             if (uid) state.expandedReclassRows.add(String(uid));
             state.reclassDraftsByRowUid = argosReclassMultiActionState.rowProposals;
-            const modal = document.getElementById('argos-inventory-transaction-modal');
-            modal.querySelectorAll('[data-reclass-row-card]').forEach(card => {
-                const selected = !!uid && card.getAttribute('data-reclass-row-card') === uid;
-                card.hidden = false;
-                if (selected) card.setAttribute('data-reclass-row-expanded', 'true');
-                card.querySelector('.argos-reclass-row-toggle')?.setAttribute('aria-expanded', selected ? 'true' : 'false');
-                if (selected) hydrateArgosReclassRowCard(card);
-            });
-            const body = modal.querySelector('.argos-tx-body');
-            if (body) body.scrollTop = 0;
+            renderFocusedReclassRows(root, state.focusedReclassRowUid);
             return false;
         }
 

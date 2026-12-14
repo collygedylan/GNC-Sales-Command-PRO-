@@ -1,4 +1,3 @@
-/** @param {object|Array|null} value Signed access payload. @param {string} expectedUsername @returns {object|null} Validated account grants. */
 function normalizeAppAccessSnapshot(value = null, expectedUsername = currentUser) {
     const source = Array.isArray(value) ? value.find((entry) => entry && typeof entry === 'object') : value;
     if (!source || typeof source !== 'object') return null;
@@ -36,8 +35,6 @@ function normalizeAppAccessSnapshot(value = null, expectedUsername = currentUser
 function appAccessIndexedKey(username,profileId) {
     return 'bloomscapes-access-v1:'+profileId+':'+username;
 }
-
-/** @param {object|null} snapshot Verified grants. @param {number} loadedAt @returns {void} */
 function persistAppAccessSnapshot(snapshot = null, loadedAt = Date.now()) {
     const profileId = nativeAuthProfile?.id || '';
     if (!snapshot?.username) return;
@@ -53,8 +50,6 @@ function persistAppAccessSnapshot(snapshot = null, loadedAt = Date.now()) {
             && getCurrentVisibleViewId() === 'home') syncRoleAccessUi();
     });
 }
-
-/** @param {string} username @param {string} profileId @param {Function} isCurrentAccount @returns {Promise<void>} */
 async function hydrateIndexedAppAccess(username,profileId,isCurrentAccount) {
     if (!profileId || appAccessSnapshotState.snapshot) return;
     const cached = await loadCacheValue(appAccessIndexedKey(username,profileId));
@@ -67,8 +62,6 @@ async function hydrateIndexedAppAccess(username,profileId,isCurrentAccount) {
     if (snapshot.viewAsRoster && typeof mountSuperAdminViewAs === 'function') mountSuperAdminViewAs();
     if (typeof promoteNavigationDisplayAfterAccess === 'function') promoteNavigationDisplayAfterAccess();
 }
-
-/** @param {object|null} cached Account-bound grants. @returns {object|null} Grants safe to retain. */
 function retainCachedAppAccessAfterFailure(cached) {
     if (hasConfirmedCurrentAccountRevocation()) return null;
     return cached || (appAccessSnapshotState.snapshot ? appAccessSnapshotState : null);
@@ -80,7 +73,6 @@ function normalizeViewAsBootRoster(value) {
         && typeof profile.username === 'string' && typeof profile.label === 'string');
     return Object.freeze({users:Object.freeze(users),roles:value.roles});
 }
-/** @param {string} username @returns {object|null} Grants bound to the active account. */
 function readCachedAppAccessSnapshot(username = currentUser) {
     const usernameKey = getRequestCapabilityUsernameKey(username);
     if (!usernameKey) return null;
@@ -132,4 +124,166 @@ function retainAdoptedAccessBinding(cacheKey,cached,binding) {
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error,'readCachedAppAccessSnapshot');
     }
+}
+
+function isPasskeyPromptDismissal(error) {
+    const names = ['NotAllowedError','AbortError','TimeoutError'];
+    return names.includes(error?.name) || names.includes(error?.cause?.name)
+        || error?.code === 'ERROR_CEREMONY_ABORTED';
+}
+async function readPasskeySession(client) {
+    const signIn = () => client.auth.signInWithPasskey();
+    try {
+        const {data, error} = await (window.GncLoginTrace?.measure('native-sign-in', signIn) ?? signIn());
+        if (error || !data?.session?.user?.id) throw error || new Error('Passkey sign-in failed.');
+        return data.session;
+    } catch (error) {
+        if (isPasskeyPromptDismissal(error)) return null;
+        throw error;
+    } finally {
+        passkeyIntent = '';
+    }
+}
+function installPasskeySession(session, sameAccount) {
+    const sessionUserId = String(session.user?.id || '').trim();
+    nativeAuthReadRequired = true;
+    nativeAuthSessionActive = true;
+    nativeAuthSessionUserId = sessionUserId;
+    nativeAuthAccessToken = String(session.access_token || '').trim();
+    if (!sameAccount) {
+        inventoryFieldCountingMode = false;
+        destroyFieldCountingIsland();
+        destroyHistoricalRequestsIsland();
+        nativeAuthProfile = null;
+        if (window.BunchNote) BunchNote.reset();
+        window.BunchQueueShell?.reset();
+        if (window.SalesWorkspace) SalesWorkspace.reset();
+        if (typeof window.GncNavigationPreferences?.reset === 'function') window.GncNavigationPreferences.reset();
+        navigationPreferencesAccount = '';
+        if (window.LocationCode) LocationCode.reset();
+    }
+}
+async function verifyPasskeyProfile(client, sameAccount) {
+    const profile = await loadNativeAuthProfile(true);
+    if (!profile || profile.id !== nativeAuthSessionUserId || profile.passkey_pilot !== true) {
+        const denied = new Error('This account is not enabled for passkeys.');
+        if (sameAccount) {
+            await client.auth.signOut({ scope: 'local' }).catch(() => {});
+            nativeAuthSessionActive = false;
+            nativeAuthReadRequired = false;
+            nativeAuthSessionUserId = '';
+            nativeAuthAccessToken = '';
+            nativeAuthProfile = null;
+            clearCachedNativeAuthProfile();
+            clearInMemorySessionIdentity({ confirmedBoundary: true });
+            resetLoginUiState();
+        }
+        throw denied;
+    }
+    return profile;
+}
+async function completePasskeySignIn(profile) {
+    await (window.GncLoginTrace?.measure('session-bridge', () => ensureNativeAppSessionBridge(true)) ?? ensureNativeAppSessionBridge(true)).catch(() => null);
+    currentUser = String(profile.username || '').trim().toLowerCase();
+    if (currentUser) localStorage.setItem(LAST_PASSKEY_USERNAME_STORAGE_KEY, currentUser);
+    currentUserDisplay = String(profile.display_name || profile.username || '').trim();
+    currentRole = String(profile.role || 'User');
+    currentUserDivision = String(profile.division || '10');
+    currentUserLanguage = normalizeAppUserLanguage(profile.language || 'English');
+    safeRole = String(currentRole).toUpperCase().replace(/\s+/g, '');
+    beginInitialAppLoad('Signing in...', true);
+    await finalizeLogin(currentUser, '', false, { restoredSession: true, sessionSource: 'native-passkey' });
+}
+
+let passkeyIntent = '';
+let passkeyDevice;
+const passkeyHintPrefix = 'agmetric.webauthn.';
+
+function platformAvailable() {
+    const probe = globalThis.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable;
+    if (!probe || !navigator.credentials || !globalThis.isSecureContext) return Promise.resolve(false);
+    passkeyDevice ??= probe.call(PublicKeyCredential).catch(() => false);
+    return passkeyDevice;
+}
+
+function capturePasskeyIntent(event) {
+    const value = document.getElementById('username-input')?.value.trim() || '';
+    passkeyIntent = normalizeNativeAuthAlias(value).split('@')[0].replace(/^ben_harvison$/, 'ben_harveson');
+    return event;
+}
+
+function localCredential(username, id) {
+    if (!username) return '';
+    try {
+        const key = passkeyHintPrefix + username;
+        if (id) localStorage.setItem(key, id);
+        return localStorage.getItem(key) || '';
+    } catch (error) {
+        globalThis.safeIgnoreProbeError?.('passkey-device-hint', error.name);
+        return '';
+    }
+}
+
+function platformOptions(action, options) {
+    const register = action === 'passkey_register_options';
+    const domain = register ? options.rp?.id : options.rpId;
+    if (!globalThis.isSecureContext || !domain || domain !== location.hostname) {
+        throw Error('This passkey belongs to a different site.');
+    }
+    if (!register) {
+        const id = localCredential(passkeyIntent);
+        return {...options, userVerification:'required', allowCredentials:id ? [{type:'public-key', id}] : []};
+    }
+    const pubKeyCredParams = options.pubKeyCredParams.filter(item => [-7,-257].includes(item.alg));
+    if (!pubKeyCredParams.length) throw Error('No supported passkey algorithm.');
+    return {...options, pubKeyCredParams, excludeCredentials:options.excludeCredentials || [],
+        authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required',
+            residentKey:'preferred', requireResidentKey:false}};
+}
+
+function verifyPasskeyAccount(action, data, credential) {
+    if (action === 'passkey_register_verify') {
+        if (data.id && nativeAuthProfile?.id === nativeAuthSessionUserId) {
+            localCredential(nativeAuthProfile.username, credential.id);
+        }
+        return;
+    }
+    const username = data.user?.email?.toLowerCase().split('@')[0];
+    if (!data.user?.id || !data.access_token || !username || passkeyIntent && passkeyIntent !== username) {
+        throw Error('Select a passkey for the entered username or clear the username to choose an account.');
+    }
+    localCredential(username, credential.id);
+}
+
+async function applyPlatformCeremony(action, body, response) {
+    if (!response.ok) return response;
+    const data = await response.json();
+    if (data.options) data.options = platformOptions(action, data.options);
+    else verifyPasskeyAccount(action, data, body.credential);
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    headers.set('cache-control','no-store');
+    return Response.json(data, {status:response.status, headers});
+}
+
+async function offerPlatformPasskey(username) {
+    if (!await platformAvailable() || username !== currentUser || nativeAuthProfile?.username !== username
+        || !nativeAuthProfile.passkey_pilot || nativeAuthProfile.id !== nativeAuthSessionUserId) return;
+    const owner = nativeAuthSessionUserId;
+    const client = getSupabaseBrowserClient();
+    const {data,error} = await client.auth.passkey.list();
+    if (error || owner !== nativeAuthSessionUserId || username !== currentUser) return;
+    const keys = Array.isArray(data) ? data : data?.passkeys;
+    if (!Array.isArray(keys) || keys.length && localCredential(username)) return;
+    window.dispatchEvent(new CustomEvent('agmetric-offer-passkey',{detail:{owner, username}}));
+}
+
+function offerAfterPasswordLogin(username) {
+    void offerPlatformPasskey(username).catch(error =>
+        globalThis.reportHandledRuntimeIssue?.('passkey-offer', error.name));
+}
+
+if (typeof window !== 'undefined') {
+    window.GncPlatformPasskey = Object.freeze({intent:capturePasskeyIntent, offer:offerAfterPasswordLogin,
+        available:platformAvailable, ceremony:applyPlatformCeremony});
 }

@@ -1295,7 +1295,7 @@ async function fetchProductionSmartHoldContext(codes) {
         ['summaries','ph_hold_stop_itemcode_summaries',identity,30],
         ['cycles','ph_hold_stop_itemcode_cycles',{codes,order:'episode_start_date',ascending:false},1500],
         ['profiles','ph_hold_learning_profiles',identity,1500],
-        ['observations','ph_drive_around_report_rows',{codes,order:'report_date',ascending:false,
+        ['observations','ph_drive_around_report_rows_snapshot_v3039',{codes,order:'report_date',ascending:false,
             columns:'unique_id,file_id,file_name,report_date,itemcode,locationcode,lotcode,holdstopcode,holdstopreason,hold_reason_category,holdstopbegindate,hsreasonbegin,itemspec,locationnote'},1500],
         ['weather','ph_weather_daily',{order:'date',ascending:false,columns:'date,temperature_high_f,temperature_low_f'},90]
     ];

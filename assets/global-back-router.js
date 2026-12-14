@@ -1,3 +1,16 @@
+/** @returns {void} Restores the mounted worksheet before the next paint. */
+function restoreManagerBlockClearingScrollAfterRender() {
+    const pending = managerBlockClearingDraftState.restore;
+    if (!pending) return;
+    managerBlockClearingDraftState.restore = null;
+    if (getCurrentVisibleViewId() !== 'managers') return;
+    if (activeHomeTab !== MANAGER_BLOCK_CLEARING_VIEW || getManagerBlockClearingViewKey() !== pending.key) return;
+    const scroller = getMainAreaScrollTarget();
+    if (!scroller) return;
+    if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: pending.scroll, behavior: 'instant' });
+    else scroller.scrollTop = pending.scroll;
+}
+
 /** @returns {void} Synchronizes the global Back control after a modal transition. */
 function syncGlobalModalBack() {
     updateGlobalBackButton();
@@ -45,6 +58,8 @@ function goBackUniversal() {
         }
         if (typeof backFromManagerHubTable==='function' && backFromManagerHubTable()) return false;
         if (typeof backFromHomeProductionSchedule==='function' && backFromHomeProductionSchedule()) return false;
+        if (typeof MANAGER_BLOCK_CLEARING_VIEW !== 'undefined' && activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW
+            && !getActiveBloomscapesUserDirectory()) return backManagerBlockClearing();
         return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
     }
     const parent=Array.isArray(viewHistoryStack)?viewHistoryStack.at(-1):null;

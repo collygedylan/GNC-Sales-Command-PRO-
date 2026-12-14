@@ -19,14 +19,10 @@ function fitDimensions(width, height, maxEdge) {
   };
 }
 
-async function encodeAtAvailableQuality(canvas, type, qualities, maxBytes) {
-  let blob;
-  for (const quality of qualities) {
-    blob = await canvas.convertToBlob({ type, quality });
-    if (!(blob instanceof Blob) || !blob.size || !(await blobHasEncoding(blob, type))) {
-      throw new Error(type === 'image/webp' ? 'WEBP_ENCODER_UNAVAILABLE' : 'IMAGE_ENCODER_UNAVAILABLE');
-    }
-    if (blob.size <= maxBytes) break;
+async function encodePhotoJpeg(canvas, type) {
+  const blob = await canvas.convertToBlob({ type, quality: 0.80 });
+  if (!(blob instanceof Blob) || !blob.size || !(await blobHasEncoding(blob, type))) {
+    throw new Error('IMAGE_ENCODER_UNAVAILABLE');
   }
   return blob;
 }
@@ -34,7 +30,6 @@ async function encodeAtAvailableQuality(canvas, type, qualities, maxBytes) {
 async function encodeBounded(bitmap, target, type, maxBytes) {
   let width = target.width;
   let height = target.height;
-  const qualities = type === 'image/webp' ? [0.82, 0.74, 0.66, 0.56] : [0.82];
   for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
@@ -44,7 +39,7 @@ async function encodeBounded(bitmap, target, type, maxBytes) {
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
     context.drawImage(bitmap, 0, 0, width, height);
-    const blob = await encodeAtAvailableQuality(canvas, type, qualities, maxBytes);
+    const blob = await encodePhotoJpeg(canvas, type);
     if (blob.size <= maxBytes) return { blob, width, height };
     const shrink = Math.max(0.62, Math.min(0.88, Math.sqrt(maxBytes / blob.size) * 0.94));
     width = Math.max(1, Math.round(width * shrink));
@@ -69,15 +64,8 @@ self.onmessage = async (event) => {
   try {
     if (!(input instanceof Blob)) throw new Error('Missing image blob.');
     bitmap = await decodeResizedPhotoBitmap(input, DISPLAY_MAX_EDGE);
-    let type = 'image/jpeg';
-    let encoded;
-    try {
-      encoded = await encodePhotoSet(bitmap, type, event.data?.mainOnly === true);
-    } catch (error) {
-      if (!/WEBP_ENCODER_UNAVAILABLE/i.test(String(error && error.message || error))) throw error;
-      type = 'image/jpeg';
-      encoded = await encodePhotoSet(bitmap, type, event.data?.mainOnly === true);
-    }
+    const type = 'image/jpeg';
+    const encoded = await encodePhotoSet(bitmap, type, event.data?.mainOnly === true);
     const digest = await crypto.subtle.digest('SHA-256', await encoded.display.blob.arrayBuffer());
     const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     self.postMessage({
@@ -87,7 +75,7 @@ self.onmessage = async (event) => {
       thumbnail144Blob: encoded.thumbnail144?.blob,
       thumbnail320Blob: encoded.thumbnail320?.blob,
       type,
-      extension: type === 'image/webp' ? 'webp' : 'jpg',
+      extension: 'jpg',
       hash,
       width: encoded.display.width,
       height: encoded.display.height,

@@ -122,8 +122,26 @@ function renderAvInventoryCardMarkup(context) {
     </div>`;
 }
 
+function renderPrivateAvCard({item,canonicalCardPhotoUrls}) {
+    const name = escapeHtml(item.COMMONNAME || 'AV Item');
+    const size = escapeHtml(item.CONTSIZE || '');
+    const source = canonicalCardPhotoUrls?.[0];
+    const photo = source && normalizeStoragePublicUrl(getDirectImageUrl(source,'card-feature'));
+    const image = photo ? `<img src="${escapeHtml(photo)}" alt="${name}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+    const evidence = getLiveDriveNoteRow(item) || item;
+    const note = firstNonEmptyValue(evidence.AV_NOTE,evidence.av_note,item.AV_NOTE,item.av_note,item.AVNOTE,item.AV_NOTES);
+    return `<article class="app-av-catalog-card app-inventory-card-overhaul">
+        <div class="app-av-catalog-frame">
+            <h3 class="app-av-catalog-title">${name}<span class="app-av-catalog-size">${size}</span></h3>
+            <div class="app-av-catalog-media">${image}</div>
+            <div class="app-av-catalog-info">${renderAvCardNote('AV Note',note)}</div>
+        </div>
+    </article>`;
+}
+
 /** @param {object} context @returns {string} */
 function renderAvInventoryCard(context) {
+    if (context.item && typeof window!=='undefined' && window.__agdataAvKioskState?.active === true) return renderPrivateAvCard(context);
     if (context.frozenSnapshot) return context.renderFrozen(context.frozenSnapshot, 'av');
     return renderAvInventoryCardMarkup({ ...context, ...createAvInventoryCardModel(context) });
 }

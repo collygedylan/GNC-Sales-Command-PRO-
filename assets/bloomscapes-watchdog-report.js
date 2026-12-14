@@ -1,53 +1,8 @@
-const shellReadEndpoints = new Set([
-    'gnc_comm_inbox','get_my_app_permissions_v1','get_my_erp_sync_progress_v23116','inventory_read',
-    'gnc_get_sync_revision_pulse','get_sync_revision_pulse','gnc_read_farm_snapshot_revision','get_my_dataset_revisions_v1'
-]);
-
-/** @param {object} operation Normalized operation. @returns {boolean} Whether this is a background read with no write effect. */
-function isEnterpriseShellRead(operation) {
-    if (operation?.readOnly === false) return false;
-    const endpoint = String(operation?.rpcName || operation?.action || '').replace(/^prod_/,'');
-    return shellReadEndpoints.has(endpoint) || endpoint === 'navigation_preferences' && operation.mode === 'get';
-}
-
-/** @param {object} error Failure metadata. @returns {boolean} Whether the read has no HTTP response. */
-function isShellReadTransportFailure(error) {
-    return !Number(error?.status || error?.httpStatus || 0) &&
-        (['AbortError','TimeoutError','NetworkError','TypeError'].includes(error?.name)
-            || ['REQUEST_ABORTED','TRANSPORT_TIMEOUT','ABORT_ERR'].includes(error?.code));
-}
-
-/** @param {object} operation Request metadata. @param {object} error Failure. @param {object} lifecycle Browser lifecycle.
- * @returns {boolean} Whether the background event is expected lifecycle noise. */
-function isEnterpriseShellNoise(operation,error,lifecycle) {
-    if (!isEnterpriseShellRead(operation) || !isShellReadTransportFailure(error)) return false;
-    return ['view_navigation','superseded_poll'].includes(error?.reason)
-        || lifecycle.unloading || lifecycle.offline || lifecycle.waking || lifecycle.recovered === true;
-}
-
-/** @param {object} event Previous Watchdog envelope. @returns {object} Bounded failure class and priority. */
-function classifyWatchdogEnvelope(event) {
-    if (/^UNHANDLED_(JS_EXCEPTION|PROMISE_REJECTION)$/.test(event.event_type)) {
-        return {failure_class:'uncaught_js',severity:'P0'};
-    }
-    const text = String(event.error_message || '');
-    const status = Number(text.match(/\bHTTP[\s=_]+([45][0-9]{2})\b/i)?.[1]);
-    const operation = String(event.suspected_functions?.[0] || '');
-    if (/(?:^|_)(?:save|complete|upload|assign|upsert|release)(?:_|$)/i.test(operation) || /SAVE_FAILED|MUTATION_FAILED/.test(text)) {
-        return {failure_class:'mutation',severity:'P0'};
-    }
-    if (status >= 400 && status < 500) return {failure_class:'permission_or_request',severity:'P0'};
-    if (status >= 500) return {failure_class:'server',severity:'P0'};
-    return {failure_class:'runtime',severity:'P1'};
-}
-
 const breadcrumbCodes = new Set([
     'VIEW_CHANGE','READ_BEGIN','READ_OK','READ_RETRY','READ_FAILED','WRITE_FAILED','WAKE','OFFLINE','ONLINE','UNLOAD'
 ]);
 const minuteMs = 60000;
 const fingerprintWindowMs = 5 * minuteMs;
-
-/** @param {Function} [now] Clock in milliseconds. @returns {object} Bounded metadata, cleared on account change. */
 function createWatchdogBreadcrumbLedger(now = Date.now) {
     const trail = [];
     return {
@@ -59,8 +14,6 @@ function createWatchdogBreadcrumbLedger(now = Date.now) {
         snapshot:()=>trail.slice()
     };
 }
-
-/** @param {Function} [now] Clock in milliseconds. @returns {object} Rate budget for a single signed-in session. */
 function createWatchdogReportBudget(now = Date.now) {
     const fingerprints = new Map();
     let minutes = [];
@@ -87,208 +40,141 @@ function updateWatchdogBudgetKey(fingerprints,key,count) {
     if (fingerprints.size > 200) fingerprints.delete(fingerprints.keys().next().value);
 }
 
-function shellAbort(reason) {
-    return Object.assign(new DOMException('Shell read cancelled.','AbortError'),{reason});
+// Recovery stays with the caller's authenticated session and canonical write queue.
+function recoverableAsset(env, raw) {
+    const url = new URL(raw, env.origin);
+    if (url.origin !== env.origin || url.username || url.password || url.hash) return null;
+    if (!/^\/assets\/[\w.-]+\.m?js$/.test(url.pathname)) return null;
+    if (!env.version || url.searchParams.get('v') !== env.version) return null;
+    return url;
 }
 
-function shellRetryDelay(delay,signal) {
-    return new Promise((resolve,reject)=>{
-        const cancel = () => {
-            clearTimeout(timer);
-            reject(shellAbort(signal.reason));
-        };
-        const timer = setTimeout(()=>{
-            signal.removeEventListener('abort',cancel);
-            resolve();
-        },delay);
-        signal.addEventListener('abort',cancel,{once:true});
+async function removeStaleEntry(env, url) {
+    if (!env.caches) return;
+    const prefix = 'agdata-v' + env.version + '-';
+    const names = await env.caches.keys();
+    const current = names.filter(name => name.startsWith(prefix));
+    if (current.length !== 1) return;
+    const cache = await env.caches.open(current[0]);
+    await cache.delete(url.href);
+}
+
+function loadRecoverableChunk(env, attempted, raw, load) {
+    const owner = env.owner();
+    return load(raw).catch(async error => {
+        const url = recoverableAsset(env, raw);
+        const reason = String(error?.name) + ' ' + String(error?.message);
+        if (!url || !/ChunkLoadError|dynamically imported module|loading chunk|module script failed/i.test(reason)) throw error;
+        if (!owner || owner !== env.owner() || !env.online() || attempted.has(url.href) || attempted.size >= 24) throw error;
+        attempted.add(url.href);
+        try {
+            await removeStaleEntry(env, url);
+        } catch (failure) {
+            env.failure(failure, 'asset-cache');
+        }
+        if (owner !== env.owner() || !env.online()) throw error;
+        // A new module-map key avoids a cached import rejection without changing the network URL.
+        url.hash = 'retry';
+        return load(url.href);
     });
 }
 
-function activeShellLifecycle(env,state,now) {
-    return {unloading:state.unloading,offline:env.navigator?.onLine===false,
-        waking:now()<state.wakeUntil,hidden:env.document?.hidden===true};
+function authenticatedRead(env, request) {
+    const url = new URL(request.url);
+    if (url.origin !== env.project || !url.pathname.startsWith('/rest/v1/')) return false;
+    if (!['GET', 'HEAD'].includes(request.method)) return false;
+    const bearer = request.headers.get('authorization');
+    return bearer && bearer === env.authorization();
 }
 
-async function dispatchShellPoll(task) {
-    const {entry,operation,run,observe,random,wait,lifecycle} = task;
-    if (entry.signal.aborted) throw shellAbort(entry.signal.reason);
-    observe('READ_BEGIN');
+function renewReadHeaders(env, state, owner, bearer) {
+    if (state.flight?.owner === owner) return state.flight.promise;
+    const live = env.authorization();
+    if (live && live !== bearer) return Promise.resolve({Authorization:live});
+    const promise = env.refresh().finally(() => {
+        if (state.flight?.promise === promise) state.flight = null;
+    });
+    state.flight = {owner, promise};
+    return promise;
+}
+
+async function authorizedRead(env, state, request, options, send) {
+    const owner = env.owner();
+    const eligible = owner && authenticatedRead(env, request);
+    const first = await send(request, options);
+    if (!eligible || first.status !== 401 || owner !== env.owner() || !env.online() || request.signal.aborted) return first;
+    const bearer = request.headers.get('authorization');
+    const refreshed = await renewReadHeaders(env, state, owner, bearer);
+    if (owner !== env.owner() || !refreshed?.Authorization || refreshed.Authorization === bearer) return first;
+    if (request.signal.aborted || !env.online() || refreshed.Authorization !== env.authorization()) return first;
+    const headers = new Headers(request.headers);
+    headers.set('authorization', refreshed.Authorization);
+    return send(new Request(request, {headers}), options);
+}
+
+async function healSnapshot(env, task) {
+    const owner = env.owner();
+    const active = () => owner && owner === env.owner() && task.current();
+    if (!active() || !env.online() || !task.prior || task.prior === task.watermark) return false;
+    const rows = await task.pull();
+    if (!active() || !Array.isArray(rows)) return false;
+    // Compare and replace the caller's exact farm/dataset only after the fresh read.
+    if (!await task.replace(task.prior, rows) || !active()) return false;
     try {
-        return await readShellResponse(entry,run);
+        await env.receipt(task.farm, task.watermark, task.dataset);
     } catch (error) {
-        const status = lifecycle();
-        if (entry.signal.aborted) throw shellAbort(entry.signal.reason);
-        if (isEnterpriseShellNoise(operation,error,{...status,waking:false}) || status.hidden && isShellReadTransportFailure(error)) {
-            throw shellAbort('background_lifecycle');
-        }
-        if (!isShellReadTransportFailure(error)) throw error;
-        observe('READ_RETRY');
-        await wait(300 + Math.floor(random()*401),entry.signal);
-        if (entry.signal.aborted) throw shellAbort(entry.signal.reason);
-        return finishShellPollRetry(task);
+        env.failure(error, 'snapshot-receipt');
     }
+    return true;
 }
 
-async function readShellResponse(entry,run) {
-    const response = await run(entry.signal);
-    if (entry.signal.aborted) throw shellAbort(entry.signal.reason);
-    return response;
+function enqueueDeadPointer(env, pending, event) {
+    const data = event.data;
+    if (!env.worker?.controller || event.source !== env.worker.controller) return;
+    if (data?.type !== 'AGDATA_STORAGE_FAILURE' || data.status !== 404) return;
+    const url = URL.parse(data.url);
+    if (!url || url.origin !== env.project || url.username || url.password) return;
+    if (!/^\/storage\/v1\/object\/public\/[\w-]+\/.+/.test(url.pathname)) return;
+    const owner = env.owner();
+    if (!owner || pending.size >= 64 || pending.has(url.href)) return;
+    pending.add(url.href);
+    env.idle(() => {
+        if (env.owner() === owner) env.dropPointer(url.href);
+    });
 }
 
-async function finishShellPollRetry({entry,operation,run,lifecycle,observe}) {
+async function withScannerFallback(env, scan, history) {
+    const owner = env.owner();
+    if (!owner) throw Error('Signed-in scanner required');
     try {
-        return await readShellResponse(entry,run);
+        if (!env.online()) return history();
+        return await scan();
     } catch (error) {
-        if (entry.signal.aborted || isEnterpriseShellNoise(operation,error,lifecycle())) throw shellAbort(entry.signal.reason);
-        if (!isShellReadTransportFailure(error)) throw error;
-        observe('READ_FAILED');
-        throw Object.assign(new Error('Shell poll exhausted.'),{code:'SHELL_POLL_EXHAUSTED'});
+        if (owner !== env.owner() || error?.name === 'AbortError' || [401,403].includes(error?.status)) throw error;
+        return history(error);
     }
 }
-
-/** @param {object} env Browser lifecycle. @param {object} [options] Clock, wait and telemetry adapters.
- * @returns {object} Account-fenced, coalesced controller. */
-function createShellPollController(env,{now=Date.now,random=Math.random,wait=shellRetryDelay,observe=()=>{}} = {}) {
-    const flights = new Map();
-    const state = {unloading:false,wakeUntil:0};
-    const lifecycle = () => activeShellLifecycle(env,state,now);
-    function cancelRoute(reason = 'view_navigation') {
-        for (const entry of flights.values()) {
-            if (entry.routeBound || reason !== 'view_navigation') entry.controller.abort(reason);
-        }
-    }
-    function read(key,operation,run,{allowed,signal,routeBound=true} = {}) {
-        const status = lifecycle();
-        if (!allowed?.() || status.unloading || status.offline || status.hidden || signal?.aborted) {
-            return Promise.reject(shellAbort(signal?.reason || 'background_lifecycle'));
-        }
-        const existing = flights.get(key);
-        if (existing && !existing.signal.aborted) return existing.promise;
-        const controller = new AbortController();
-        const start = now();
-        const entry = {controller,routeBound,signal:signal ? AbortSignal.any([signal,controller.signal]) : controller.signal};
-        entry.promise = dispatchShellPoll({entry,operation,run,observe,random,wait,lifecycle}).then(value=>{
-            observe('READ_OK',now()-start);
-            return value;
-        }).finally(()=>{
-            if (flights.get(key) === entry) flights.delete(key);
-        });
-        flights.set(key,entry);
-        return entry.promise;
-    }
-    const wake = () => {
-        state.unloading=false;
-        state.wakeUntil=now()+2500;
-        observe('WAKE');
-    };
-    const unload = () => {state.unloading=true;cancelRoute('unload');};
-    env.addEventListener?.('pagehide',unload);
-    env.addEventListener?.('beforeunload',()=>cancelRoute('unload'));
-    env.addEventListener?.('pageshow',wake);
-    env.addEventListener?.('offline',()=>{observe('OFFLINE');cancelRoute('offline');});
-    env.addEventListener?.('online',()=>{observe('ONLINE');wake();});
-    env.document?.addEventListener?.('visibilitychange',()=>{
-        if (!env.document.hidden) wake();
-        else cancelRoute('superseded_poll');
+function createAutonomousSelfHealer(env) {
+    const state = {flight:null};
+    const attempted = new Set();
+    const pending = new Set();
+    const onStorage = event => enqueueDeadPointer(env, pending, event);
+    env.worker?.addEventListener('message', onStorage);
+    return Object.freeze({
+        read:(request, options, send) => authorizedRead(env, state, request, options, send),
+        module:(url, load) => loadRecoverableChunk(env, attempted, url, load),
+        snapshot:task => healSnapshot(env, task),
+        scan:(scan, history) => withScannerFallback(env, scan, history),
+        dispose:() => env.worker?.removeEventListener('message', onStorage)
     });
-    return {read,cancelRoute};
 }
-
-/** @param {string} path Resolved native endpoint. @param {string} method HTTP method. @param {unknown} body Request body.
- * @returns {object|null} Read-only background operation metadata. */
-function describeAgMetricShellRead(path,method,body) {
-    if (method !== 'POST' || typeof body !== 'string' || body.length > 12000) return null;
-    const rpcName = path.match(/^\/rest\/v1\/rpc\/([a-z_0-9]+)$/)?.[1];
-    if (!rpcName && !/^\/functions\/v1\/prod-app-api\/?$/.test(path)) return null;
-    try {
-        const data = JSON.parse(body);
-        if (!rpcName && !(data.action === 'navigation_preferences' && data.operation === 'get'
-          || data.action === 'inventory_read' && data.operation === 'master_page')) return null;
-        const operation = {rpcName,action:data.action,mode:data.operation,farm:data.p_farm || data.p_farm_code || data.params?.farm_code};
-        return isEnterpriseShellRead(operation) ? operation : null;
-    } catch { return null; }
-}
-
-function canSendAgMetricShellRead(operation) {
-    if (!nativeAuthSessionActive || !nativeAuthProfile?.id || !currentUser) return false;
-    const endpoint = String(operation.rpcName || operation.action).replace(/^prod_/,'');
-    if (endpoint === 'gnc_comm_inbox') return bloomscapesCommAccess('messages') === true;
-    if (endpoint === 'get_my_erp_sync_progress_v23116') return canViewDashboardSyncStatus() || hasActiveManualSync();
-    if (operation.farm && !getBloomscapesAllowedFarms().includes(operation.farm)) return false;
-    if (endpoint !== 'inventory_read') return true;
-    return ['drive','av','inventory','docks','request','managers'].some(view=>canAccessView(view));
-}
-
-function quotaSession() {
-    if (typeof nativeAuthSessionActive==='undefined' || !nativeAuthSessionActive || !nativeAuthProfile?.id || !currentUser) return '';
-    return JSON.stringify([getSupabaseReadIdentityScope(),getBloomscapesFarm()]);
-}
-
-function quotaBoundTransport(url,request,send) {
-    const quota=window.AgMetricQuota;
-    if (!quota || url.pathname.startsWith('/auth/')) return send;
-    const owner=quotaSession();
-    const signed=owner && typeof nativeAuthAccessToken==='string' && nativeAuthAccessToken
-        && request.headers.get('authorization')==='Bearer '+nativeAuthAccessToken;
-    const normalize=typeof normalizeStoragePublicUrl==='function' ? normalizeStoragePublicUrl : window.AgDataStorageGuard?.normalize;
-    const onMutation=()=>{
-        if (signed && !document.hidden) void window.BloomscapesBatteryGovernor?.wake('access');
-    };
-    return quota.transport({url,request,normalize,identity:signed ? owner : '',onMutation,current:()=>owner===quotaSession()},send);
-}
-
-async function readQuotaWatermark(farm,signal) {
-    const client=getSupabaseBrowserClient();
-    const lifetime=AbortSignal.any([signal,AbortSignal.timeout(4500)]);
-    const {data,error}=await client.rpc('gnc_get_sync_revision_pulse',{p_farm_code:farm,p_include_quota:true})
-        .abortSignal(lifetime);
-    if (signal.aborted) throw shellAbort('superseded_poll');
-    if (error) throw error;
-    return data;
-}
-
-function checkShellRevision(signal,run,force) {
-    const quota=window.AgMetricQuota;
-    const owner=quotaSession();
-    if (!quota || !owner) return run(signal);
-    const farm=getBloomscapesFarm();
-    const view=getCurrentVisibleViewId();
-    const current=()=>owner===quotaSession() && view===getCurrentVisibleViewId() && !document.hidden;
-    const refresh=async active=>{
-        const result=await run(active);
-        if (current() && !active.aborted && typeof signalProductionLiveSync==='function') {
-            signalProductionLiveSync('quota-revision',0);
-        }
-        return result;
-    };
-    return quota.check({owner,farm,view,signal,force,read:readQuotaWatermark,refresh,current});
-}
-
-function quotaPreferenceRead(operation,run) {
-    const quota=window.AgMetricQuota;
-    if (operation.action!=='navigation_preferences' || operation.mode!=='get' || !quota) return run;
-    const scope=quotaSession();
-    return active=>quota.preferences(scope,()=>run(active));
-}
-
-if (typeof window !== 'undefined' && document.documentElement.hasAttribute('data-agmetric-shadow')) {
-    const polls = createShellPollController(window,{observe:(code,duration)=>window.GncRuntimeWatchdog?.trackEnterpriseBreadcrumb?.('transport',code,duration)});
-    window.GncEnterpriseShellPoll = Object.freeze({
-        cancelRoute:polls.cancelRoute,
-        transport:quotaBoundTransport,
-        revision:checkShellRevision,
-        describe:describeAgMetricShellRead,
-        request(operation,key,signal,run) {
-            const owner = getSupabaseReadIdentityScope();
-            // Farm snapshot and Home unread badge reads remain owned by the signed session across routes.
-            const sessionRead = /^(?:prod_)?(?:get_my_app_permissions_v1|gnc_read_farm_snapshot_revision|gnc_comm_inbox)$/.test(operation.rpcName || '');
-            const id = JSON.stringify([owner,sessionRead?'session':getCurrentVisibleViewId(),key]);
-            const read=quotaPreferenceRead(operation,run);
-            return polls.read(id,operation,read,{signal,routeBound:!sessionRead,
-                allowed:()=>owner===getSupabaseReadIdentityScope() && canSendAgMetricShellRead(operation)}).then(response=>response.clone());
-        }
-    });
+function normalizedWatchdogKey(event) {
+    if (event.dataset_revisions_snapshot?.drive_command?.revision) return event.fingerprint;
+    const message = String(event.error_message || '').toLowerCase().slice(0,3000)
+        .replace(/https?:\/\/[^\s]+/g, '<url>')
+        .replace(/\b[a-f0-9]{8}-[a-f0-9-]{27,}\b/g, '<id>')
+        .replace(/\b\d{4,}\b/g, '#').replace(/\s+/g, ' ').trim();
+    return [event.event_type, event.view_id, event.sub_module, message].join('|').slice(0,500);
 }
 
 const WATCHDOG_RETRY_MS = 300000;
@@ -312,7 +198,8 @@ function watchdogNativeOwner(username) {
 
 async function sendNativeWatchdogReport(event, headers) {
     const transportEvent = window.GncRuntimeWatchdog.toTransportEvent?.(event) || event;
-    const body = JSON.stringify({p_event:transportEvent});
+    const fingerprint = normalizedWatchdogKey(transportEvent);
+    const body = JSON.stringify({p_event:{...transportEvent, fingerprint}});
     if (new TextEncoder().encode(body).length > 15000) throw watchdogSessionError('WATCHDOG_REPORT_TOO_LARGE');
     const response = await fetchWithTimeout(SUPABASE_URL + '/rest/v1/rpc/record_bloomscapes_watchdog_event', {
         method: 'POST',
@@ -408,23 +295,66 @@ async function deliverWatchdogReport(event, headers, backoff) {
     }
 }
 
-/** @returns {boolean} Whether the authenticated session configured its Watchdog reporter. */
+let runtimeRecoveryOwner = '';
+
+function invalidateAvPhotoProjection() {
+    avResolvedBaseStateKey = '';
+    avSharedFilteredRowsCacheKey = '';
+    if (getCurrentVisibleViewId() === 'av') scheduleAVRender(0);
+}
+
+async function sendSnapshotRepair(username, owner, farm, watermark, dataset) {
+    const headers = getPassiveNativeAuthRequestHeaders();
+    if (!headers?.Authorization || watchdogNativeOwner(username) !== owner || !visibleWatchdogSession()) return;
+    const response = await fetchWithTimeout(SUPABASE_URL + '/rest/v1/rpc/prod_record_snapshot_recovery_v3161', {
+        method:'POST', headers, cache:'no-store', referrerPolicy:'no-referrer',
+        body:JSON.stringify({p_farm_code:farm, p_watermark:watermark, p_dataset:dataset})
+    }, 3000, 'Snapshot recovery');
+    if (!response.ok) throw watchdogSessionError('SNAPSHOT_RECOVERY_HTTP_' + response.status);
+    const result = await response.json();
+    if (!result.ok && result.reason !== 'revision_changed') throw watchdogSessionError('SNAPSHOT_UNCONFIRMED');
+}
+
+function installRuntimeRecovery(username, owner) {
+    if (owner === runtimeRecoveryOwner) return;
+    runtimeRecoveryOwner = owner;
+    window.GncAutonomousRecovery?.dispose();
+    if (!owner) {
+        delete window.GncAutonomousRecovery;
+        return;
+    }
+    window.GncAutonomousRecovery = createAutonomousSelfHealer({
+        owner:() => watchdogNativeOwner(username) === owner ? owner : '',
+        authorization:() => {
+            const token = readCachedNativeAuthSession(true)?.access_token;
+            return token ? 'Bearer ' + token : '';
+        },
+        refresh:() => getNativeAuthRequestHeaders(true),
+        online:() => navigator.onLine !== false,
+        origin:location.origin, project:new URL(SUPABASE_URL).origin, version:APP_VERSION,
+        worker:navigator.serviceWorker,
+        get caches() { return window.caches; },
+        idle:callback => runAfterShellInteractive(callback, 0),
+        dropPointer:url => {
+            if (window.AgDataStorageGuard?.blocked(url)) invalidateAvPhotoProjection();
+        },
+        receipt:(farm, watermark, dataset) => sendSnapshotRepair(username, owner, farm, watermark, dataset),
+        failure:(error, scope) => window.GncRuntimeWatchdog?.capture?.(error, scope)
+    });
+}
 function configureRuntimeWatchdogForCurrentSession() {
     runAfterShellInteractive(syncRuntimeWatchdogHeaderVisibility, 0);
     const username = String(currentUser || '').trim().toLowerCase();
     const role = String(currentRole || '').trim();
     if (!username || !role || typeof window.GncRuntimeWatchdog?.configure !== 'function') return false;
     const owner = watchdogNativeOwner(username);
+    installRuntimeRecovery(username, owner);
     if (owner) window.GncRuntimeWatchdog.configureEnterprise?.(()=>createEnterpriseWatchdogSession(username,owner),owner);
     window.GncRuntimeWatchdog.configure({
         memoryOnly: true,
         durableRuntimeErrors: true,
         getAvPhotoAudit: () => getAvCrossSeasonPhotoAudit(),
-        recoverAvPhotoScope() {
-            avResolvedBaseStateKey = '';
-            avSharedFilteredRowsCacheKey = '';
-            scheduleAVRender(0);
-        },
+        recoverAvPhotoScope:invalidateAvPhotoProjection,
         getExcelFilterAudit: () => getInventoryExcelParityAudit(),
         recoverExcelFilters() {
             for (const scope of getInventoryExcelState.cache?.scopes?.keys() || []) mountInventoryExcelFilters(scope);

@@ -457,6 +457,27 @@ html[data-agmetric-shadow] body:has(#side-drawer.open) #toast-notification[data-
   }
 }
 
+html[data-agmetric-shadow] :is(#drive-content, #av-content, .roster-card-list) > [data-card-window-index] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+
+html[data-agmetric-shadow] .roster-card-list > li:focus-within {
+  content-visibility: visible;
+}
+
+html[data-agmetric-shadow] .agmetric-bounded-list {
+  max-block-size: min(62dvh, 46rem);
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+
+html[data-agmetric-shadow] .agmetric-bounded-list:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 @media (width >= 1024px) {
   html[data-agmetric-shadow] {
     --agmetric-workspace-size: 1360px;
@@ -788,14 +809,12 @@ body[data-ops-theme="light"] .user-roster-access {
   --roster-inactive-bg: #f7dfe5;
   --roster-inactive-ink: #782839;
 }
-
 .user-roster-access :is(.roster-tabs,.roster-actions,.roster-filters) {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
   margin-block: .5rem;
 }
-
 .user-roster-access :is(button,input:not([type="checkbox"]),select) {
   min-height: 36px;
   max-width: 100%;
@@ -805,7 +824,6 @@ body[data-ops-theme="light"] .user-roster-access {
   color: inherit;
   background: var(--roster-bg);
 }
-
 .user-roster-access button[aria-pressed="true"] { background: var(--roster-selected); }
 .user-roster-access * { box-sizing: border-box; }
 .roster-filters input[type=search] { flex: 1 1 20rem; min-width: 0; }
@@ -815,7 +833,6 @@ body[data-ops-theme="light"] .user-roster-access {
 .roster-switch:has(:disabled) input { cursor: not-allowed; }
 .user-roster-access :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .user-roster-access :is(button,fieldset):disabled { opacity: .6; }
-
 .roster-farm-toggles,.roster-module {
   min-width: 0;
   border: 1px solid var(--roster-line);
@@ -823,7 +840,6 @@ body[data-ops-theme="light"] .user-roster-access {
   margin-block: .45rem;
   padding: .5rem;
 }
-
 .roster-module summary { cursor: pointer; padding: .3rem; }
 .roster-switch {
   position: relative;
@@ -832,7 +848,6 @@ body[data-ops-theme="light"] .user-roster-access {
   align-items: center;
   gap: .45rem;
 }
-
 .roster-switch input {
   position: absolute;
   inline-size: 2.45rem;
@@ -840,7 +855,6 @@ body[data-ops-theme="light"] .user-roster-access {
   opacity: 0;
   cursor: pointer;
 }
-
 .roster-switch-track {
   flex: 0 0 2.45rem;
   height: 1.45rem;
@@ -849,7 +863,6 @@ body[data-ops-theme="light"] .user-roster-access {
   background: #526458;
   pointer-events: none;
 }
-
 .roster-switch-track::after {
   display: block;
   width: 1.03rem;
@@ -860,13 +873,11 @@ body[data-ops-theme="light"] .user-roster-access {
   content: '';
   transition: translate .15s ease;
 }
-
 .roster-switch input:checked + .roster-switch-track { background: #128353; }
 .roster-switch input:checked + .roster-switch-track::after { translate: 1rem; }
 .roster-switch input:focus-visible + .roster-switch-track { outline: 2px solid currentColor; outline-offset: 2px; }
 .roster-switch small { opacity: .82; }
 .roster-switch :is(span,small) { min-width: 0; overflow-wrap: anywhere; }
-
 .roster-profile-dialog {
   box-sizing: border-box;
   width: min(42rem,calc(100% - 1rem));
@@ -889,7 +900,6 @@ body[data-ops-theme="light"] .user-roster-access {
 
 
 .roster-body { min-width: 0; }
-
 .roster-card-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -901,7 +911,6 @@ body[data-ops-theme="light"] .user-roster-access {
   padding: .2rem;
   list-style: none;
 }
-
 .roster-card-list[hidden], .user-roster-access [hidden] { display: none; }
 .roster-card-list > li { min-width: 0; }
 
@@ -937,7 +946,6 @@ body[data-ops-theme="light"] .user-roster-access {
   clip-path: inset(50%);
   pointer-events: none;
 }
-
 .user-roster-access .roster-card {
   display: grid;
   gap: .7rem;
@@ -951,7 +959,6 @@ body[data-ops-theme="light"] .user-roster-access {
   background: linear-gradient(155deg, var(--roster-selected), var(--roster-bg) 75%);
   cursor: pointer;
 }
-
 .roster-card:hover { border-color: currentColor; }
 .roster-card-heading, .roster-detail-meta {
   display: flex;
@@ -961,7 +968,6 @@ body[data-ops-theme="light"] .user-roster-access {
   min-width: 0;
 }
 .roster-card-heading strong { flex: 1 1 100%; font-size: 1.12rem; }
-
 .roster-badge {
   display: inline-block;
   width: fit-content;
@@ -972,16 +978,13 @@ body[data-ops-theme="light"] .user-roster-access {
   color: var(--roster-ink);
   font-size: .78rem;
 }
-
 .roster-badge.roster-active { background: var(--roster-active-bg); color: var(--roster-active-ink); }
 .roster-badge.roster-inactive { background: var(--roster-inactive-bg); color: var(--roster-inactive-ink); }
-
 .roster-card-metrics {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   gap: .4rem;
 }
-
 .roster-card-metric {
   display: flex;
   flex-direction: column;
@@ -994,7 +997,6 @@ body[data-ops-theme="light"] .user-roster-access {
   background: color-mix(in srgb,var(--roster-bg) 84%,transparent);
   font-size: .88rem;
 }
-
 .roster-card-metrics > .roster-card-metric:nth-child(5) { grid-column: 1 / -1; }
 .roster-card-metric > span, .roster-card-heading > :is(span,strong),
 .roster-detail-meta > span, .roster-org-person > :is(strong,span), .roster-detail-header h2 {
@@ -1004,7 +1006,6 @@ body[data-ops-theme="light"] .user-roster-access {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .roster-tree-heading,.roster-tree-bucket { grid-column: 1 / -1; }
 .roster-tree-heading,.roster-owner-notice,.roster-templates {
   display: flex;
@@ -1061,19 +1062,16 @@ body[data-ops-theme="light"] .user-roster-access {
   grid-template-columns: repeat(2,minmax(0,1fr));
   margin-block: .25rem;
 }
-
 .user-roster-access .roster-detail-tabs button {
   min-height: 44px;
   padding: .4rem;
   line-height: 1.2;
   font-weight: 650;
 }
-
 .roster-detail-tabs button[aria-pressed="true"] {
   border-color: currentColor;
   box-shadow: inset 0 -3px currentColor;
 }
-
 .roster-metric-label {
   font-size: .69rem;
   font-weight: 700;
@@ -1081,7 +1079,6 @@ body[data-ops-theme="light"] .user-roster-access {
   text-transform: uppercase;
 }
 .roster-card-open { justify-self: end; font-weight: 600; }
-
 .roster-detail-header {
   position: sticky;
   z-index: 1;
@@ -1094,10 +1091,8 @@ body[data-ops-theme="light"] .user-roster-access {
   overflow-wrap: anywhere;
   isolation: isolate;
 }
-
 .roster-detail-header > :is(button,h2) { justify-self: start; margin: 0; }
 .roster-quick-controls > label { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
-
 .user-roster-access :is(.roster-control-panel,.roster-profile-editor fieldset) {
   min-inline-size: 0;
   width: 100%;
@@ -1105,14 +1100,12 @@ body[data-ops-theme="light"] .user-roster-access {
   padding: 0;
   border: 0;
 }
-
 .roster-profile-section {
   padding: .7rem;
   margin-block: .6rem;
   border: 1px solid var(--roster-line);
   border-radius: .6rem;
 }
-
 .roster-profile-section input {
   box-sizing: border-box;
   min-width: 0;
@@ -1137,3 +1130,30 @@ body[data-ops-theme="light"] .user-roster-access {
 @media (prefers-reduced-motion: reduce) {
   .roster-switch-track::after { transition: none; }
 }
+.roster-credentials { justify-content: space-between; }
+.roster-credential-dialog {
+  width: min(24rem,92vw);
+  color: var(--roster-ink);
+  background: var(--roster-bg);
+  border: 1px solid var(--roster-line);
+  border-radius: 1rem;
+  margin: auto;
+  padding: 1rem;
+}
+.roster-credential-dialog::backdrop { background: #001b11a8; }
+.roster-credential-dialog fieldset { display: grid; gap: .75rem; border: none; margin-block: .75rem; min-width: 0; }
+.roster-credential-dialog input { width: 100%; }
+.device-signin-offer {
+  position: fixed;
+  inset: auto 1rem calc(5rem + env(safe-area-inset-bottom)) auto;
+  display: flex;
+  gap: .75rem;
+  max-width: calc(100vw - 2rem);
+  z-index: 2000;
+  background: #064e3b;
+  color: white;
+  padding: .75rem;
+  border-radius: .75rem;
+}
+.device-signin-offer button { min-height: 44px; padding-inline: .4rem; color: inherit; }
+.device-signin-offer button:first-child { font-weight: 700; }

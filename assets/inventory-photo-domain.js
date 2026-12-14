@@ -158,6 +158,16 @@ function capturedPhotoSourceFields(job) {
         : {requestId:job.identity.UNIQUE_ID,queuedPhotoId:job.id};
 }
 
+/** @param {object} job Current attachment. Resume only a confirmed Drive upload with its original save identity. @returns {void} */
+function prepareRowPhotoRetry(job) {
+    const resumeSave = job.upload?.publicUrl && SECURE_DRIVE_EVIDENCE_PREFIXES.has(job.prefix);
+    if (job.status === 'Save failed' && !resumeSave) {
+        Object.assign(job, {upload:null, commandRow:null, payload:null});
+    }
+    const prepare = isQueuedDetailPhoto(job.prefix) && !job.optimizedPhoto;
+    setDrivePhotoAttachmentStatus(job,resumeSave ? 'Saving' : prepare ? 'Optimizing' : 'Uploading');
+}
+
 /** @param {object} job Current owner’s photo attachment. @param {string} status Photo transfer or publication state. @returns {void} */
 function setDrivePhotoAttachmentStatus(job, status) {
     if (!isCurrentDrivePhotoAttachment(job)) return;
@@ -344,20 +354,17 @@ function runRowPhotoAttachmentWithRetry(job) {
     return enqueueRowPhotoSave(job, uploaded);
 }
 
-/** @param {string} id Pending photo attachment ID. @returns {boolean} False after handling a retry interaction. */
+/** Register independent row appends for update and session safety. @param {string} id Pending photo ID. @returns {boolean} False after handling retry. */
 function retryDrivePhotoAttachment(id) {
     const job = drivePhotoAttachments.get(id);
     if (!job || job.running || !isCurrentDrivePhotoAttachment(job)) return false;
     const conflict = job.commandRow?.__driveEvidenceConflict;
     if (conflict && !resetPhotoAttachmentConflict(job,conflict)) return false;
     if (!isPhotoMutationSurface(job.prefix,job.sourceView)) return false;
-    if (job.status === 'Save failed') { job.upload = null; job.commandRow = null; job.payload = null; }
-    setDrivePhotoAttachmentStatus(job,isQueuedDetailPhoto(job.prefix) && !job.optimizedPhoto ? 'Optimizing' : 'Uploading');
+    prepareRowPhotoRetry(job);
     job.running = true;
     const run = runRowPhotoAttachmentWithRetry(job);
     job.promise = run;
-    // An exact-row Drive job owns its append independently of the text evaluation.
-    // Keep it in the shared activity registry for update and session safety.
     registerPendingPhotoUpload(job.item,job.prefix,run,isQueuedDetailPhoto(job.prefix));
     if (isQueuedDetailPhoto(job.prefix)) globalThis.protectCameraPhotoUpload?.(run);
     run.catch(error => {

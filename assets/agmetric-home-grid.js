@@ -29,6 +29,161 @@
     return rosterRequestRepDecision(currentRosterRequestPolicy(actor), actor, rep, true) !== false;
   }
 
+  // src/ui/virtual-card-window.js
+  var maxCards = 36;
+  var routeModules = /* @__PURE__ */ new Map([
+    ["historical-requests", "historical-requests.js"],
+    ["request-history", "historical-requests.js"],
+    ["assigned-items", "assigned-items-table.js"],
+    ["assigned-items-export", "assigned-items-table.js"],
+    ["eval-reports-2", "report-pages.js"],
+    ["eval-reports", "report-pages.js"],
+    ["grower-inspections", "grower-workspace.mjs"]
+  ]);
+  var displayRoutes = /* @__PURE__ */ new Set(["drive", "av", "request", "docks", "inventory", "access-control"]);
+  var boundDocuments = /* @__PURE__ */ new WeakSet();
+  function warmModule(doc, file, prefetched) {
+    const env = doc.defaultView;
+    if (!file || prefetched.has(file) || env.navigator.connection?.saveData) return;
+    const version = env.__APP_SHELL_VERSION__ || doc.querySelector('script[src*="agmetric-home-grid.js?"]')?.src;
+    if (!version) return;
+    const release = version.includes("?") ? new URL(version).searchParams.get("v") : version;
+    if (!/^\d+\.\d+\.\d+$/.test(release)) return;
+    const url = new URL("./assets/" + file, doc.baseURI);
+    if (url.origin !== doc.location.origin) return;
+    url.searchParams.set("v", release);
+    if (file === "grower-workspace.mjs") {
+      const owner = doc.querySelector('script[src*="/prod-shadow-transport.js"]');
+      if (!owner) return;
+      url.search = new URL(owner.src).search;
+    }
+    const link = doc.createElement("link");
+    link.rel = "modulepreload";
+    link.referrerPolicy = "no-referrer";
+    link.href = url.href;
+    link.addEventListener("error", () => {
+      prefetched.delete(file);
+      link.remove();
+    }, { once: true });
+    prefetched.add(file);
+    doc.head.append(link);
+  }
+  function prewarmLogin(doc) {
+    const link = doc.querySelector('link[rel="preconnect"][crossorigin][href$=".supabase.co"]');
+    if (!link || link.dataset.loginWarm) return;
+    link.dataset.loginWarm = "true";
+    doc.head.append(link);
+  }
+  function installCardIntent(doc) {
+    if (!doc?.documentElement?.hasAttribute("data-agmetric-shadow") || boundDocuments.has(doc)) return;
+    boundDocuments.add(doc);
+    const prefetched = /* @__PURE__ */ new Set();
+    let lastRoute = "";
+    let at = -Infinity;
+    function anticipate(event) {
+      if (doc.hidden || event.button > 0 || event.isPrimary === false) return;
+      if (event.target.id === "username-input") return prewarmLogin(doc);
+      const tile = event.target.closest?.("[data-home-module-view],[data-manager-module],[data-manager-table-card],[data-table-select]");
+      if (!tile || tile.closest('[hidden],[disabled],[aria-disabled="true"],[aria-hidden="true"],.hidden')) return;
+      const route = tile.dataset.homeModuleView || tile.dataset.managerModule || tile.dataset.managerTableCard || tile.dataset.tableSelect;
+      if (route === lastRoute && event.timeStamp - at < 400) return;
+      lastRoute = route;
+      at = event.timeStamp;
+      if (displayRoutes.has(route)) doc.defaultView.GncEnterpriseShellPoll?.prime?.();
+      warmModule(doc, routeModules.get(route), prefetched);
+    }
+    for (const type of ["pointerdown", "touchstart", "focusin"]) {
+      doc.addEventListener(type, anticipate, { passive: true, capture: true });
+    }
+  }
+  var rosterSearchIndex = /* @__PURE__ */ new WeakMap();
+  function rosterSearchToken(user, roleLabel) {
+    const { cell_phone, work_phone, home_phone, extension, email, department, job_title, salesrepid, fax } = user.contact || {};
+    const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
+    const token = [
+      user.username,
+      user.display_name,
+      roleLabel(user.role),
+      ...user.effective_farms,
+      cell_phone,
+      work_phone,
+      home_phone,
+      extension,
+      email,
+      department,
+      user.contact?.department_number,
+      user.reports_to,
+      job_title,
+      salesrepid,
+      fax,
+      ...phones
+    ].join(" ").toLowerCase();
+    rosterSearchIndex.set(user, token);
+    return token;
+  }
+  function indexRosterSearch(users, roleLabel) {
+    for (const user of users) rosterSearchToken(user, roleLabel);
+  }
+  function visibleRosterUsers(state, roleLabel) {
+    const { search, roles, farms, statuses } = state.filters;
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const words = terms.map((term) => term.replace(/^@/, ""));
+    return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && words.every((term) => (rosterSearchIndex.get(user) ?? rosterSearchToken(user, roleLabel)).includes(term)));
+  }
+  function rosterRange(layout2, limit) {
+    const { heights, scrollRoot, columns, rows, baseOffset, stickBottom } = layout2;
+    const restore = layout2.options.restoreIndex;
+    if (restore >= 0) {
+      const band = Math.floor(restore / columns);
+      const distance = heights.sum(band) + baseOffset;
+      const offset = layout2.options.origin;
+      const outside = offset > distance + scrollRoot.clientHeight || offset + scrollRoot.clientHeight <= distance;
+      layout2.setScroll(outside ? distance : offset);
+      layout2.options.restoreIndex = -1;
+    }
+    const capacity = Math.max(1, Math.floor((maxCards - Number(limit < 50)) / columns));
+    const top = Math.max(0, scrollRoot.scrollTop - baseOffset);
+    const anchor = heights.at(top);
+    const bottom = stickBottom ? heights.count - 1 : heights.at(top + scrollRoot.clientHeight);
+    const first = Math.max(0, Math.min(heights.count - capacity, Math.max(anchor - 3, bottom - capacity + 1)));
+    return { start: first * columns, end: Math.min(rows.length, (first + capacity) * columns) };
+  }
+  function placeRosterEntry(state, node, row, index, count, render) {
+    node.append(...render(row).childNodes);
+    node.setAttribute("aria-posinset", String(index + 1));
+    node.setAttribute("aria-setsize", String(count));
+    node.style.setProperty("contain-intrinsic-size", "auto 84px", "important");
+    if (state.restoreId !== row.roster_id) return;
+    node.querySelector("button")?.focus({ preventScroll: true });
+    state.restoreId = null;
+  }
+  function renderRosterWindow(state, rows, render) {
+    const { list, doc, current } = state;
+    const cards = doc.defaultView?.GncCardWindow;
+    if (rows.length <= maxCards || !cards) {
+      cards?.destroy(list);
+      state.restoreId = null;
+      list.replaceChildren(...rows.map(render));
+      list.dataset.rosterTotal = String(rows.length);
+      return;
+    }
+    list.dataset.rosterTotal = String(rows.length);
+    const restoreIndex = state.restoreId == null ? -1 : rows.findIndex((row) => row.roster_id === state.restoreId);
+    if (restoreIndex < 0) state.restoreId = null;
+    cards.mount(list, {
+      restoreIndex,
+      origin: state.listOrigin,
+      rows,
+      scope: state.username,
+      estimatedHeight: 275,
+      initialRows: 4,
+      readRange: rosterRange,
+      isCurrent: () => current() && !list.hidden,
+      renderRow: () => "<li></li>",
+      onMount: (node, row, index) => placeRosterEntry(state, node, row, index, rows.length, render)
+    });
+  }
+
   // src/ui/module-permission-taxonomy.js
   var ROSTER_FARMS = Object.freeze({
     "10-PH": "Park Hill, OK",
@@ -419,6 +574,7 @@
   }
   function mountHomeOrganizedLayout(grid, controls) {
     bindCollapsedMenuExit(grid);
+    installCardIntent(grid.ownerDocument);
     const model = {
       owner: "",
       selected: "all",
@@ -1258,6 +1414,17 @@
     }
     return saved;
   }
+  async function administerRosterCredential(user, { password, clearVersion = null } = {}) {
+    const { scope } = rosterCommandContext(ownRosterPolicyState(), user);
+    if (!user.is_active || !(scope.chief || scope.actor?.role === "admin")) throw Error("Administrator access required.");
+    const target = { p_target_username: user.username };
+    const receipt = password === void 0 ? await runRosterCommand("admin_roster_passkeys_v1", { ...target, p_clear_version: clearVersion }) : await runRosterCommand("admin_direct_reset_user_password_v1", { ...target, p_custom_password: password, p_use_company_default: false });
+    const verified = password === void 0 ? Number.isSafeInteger(receipt?.passkeys) && receipt.passkeys >= 0 && (clearVersion === null || receipt.cleared > 0 && receipt.passkeys === 0) : receipt?.reset === true && Number.isSafeInteger(receipt.revision);
+    if (!verified || receipt.username !== user.username || receipt.roster_id !== user.roster_id) {
+      throw Error("The account change could not be confirmed. Refresh the roster.");
+    }
+    return receipt;
+  }
   var rosterPolicyColumns = "record_type,roster_id,username,role,is_active,tier_level,reports_to,manage_roster,effective_farms,effective_modules,effective_sub_features,request_rep_policy,request_rep_default_view_all";
   var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
   var signedRosterPolicy;
@@ -1293,15 +1460,12 @@
     if (typeof syncRoleAccessUi === "function") syncRoleAccessUi();
     if (typeof mountSuperAdminViewAs === "function") mountSuperAdminViewAs();
   }
-  function warmSignedRosterPolicy() {
-    const policy = ownRosterPolicyState();
-    if (!policy || policy.requested) return;
-    policy.requested = true;
-    void loadRosterNavigationPolicy(policy, false);
-  }
   function rosterPolicyReadyForHome() {
-    warmSignedRosterPolicy();
     const policy = ownRosterPolicyState();
+    if (policy && !policy.requested) {
+      policy.requested = true;
+      void loadRosterNavigationPolicy(policy, false);
+    }
     return !policy || policy.settled === true || !!policy.self;
   }
   function warmRosterPreviewPolicy() {
@@ -1816,7 +1980,6 @@
       renderRosterRoleChoice(doc, model),
       rosterLeaderField(doc, model, (reports_to) => model.save({ contact: { reports_to } }))
     );
-    if (commands.issue) controls.append(rosterButton(doc, "Reset Password", () => void commands.issue()));
     controls.append(reset);
     return controls;
   }
@@ -2075,7 +2238,6 @@
     const submit = rosterElement(doc, "button", "Save User Info");
     submit.type = "submit";
     fields.append(submit);
-    if (commands.issue) fields.append(rosterButton(doc, "Reset Password", () => void commands.issue()));
     form.append(fields);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -2086,6 +2248,34 @@
   }
   function rosterTableItems(items, selected) {
     return items.filter((item) => item.id === selected || !["user-controls", "company-directory", "user-role-access"].includes(item.id)).map((item) => item.id === "user-role-access" ? { ...item, label: "User Roster & Access" } : item);
+  }
+  function offerDeviceSignIn({ detail }) {
+    const shell = document.getElementById("app-wrapper");
+    if (!shell || nativeAuthSessionUserId !== detail.owner || currentUser !== detail.username) return;
+    shell.querySelector(".device-signin-offer")?.remove();
+    const prompt = rosterElement(document, "aside");
+    prompt.className = "device-signin-offer";
+    prompt.setAttribute("aria-label", "Faster sign-in");
+    const enable = rosterButton(document, "Enable Face ID / Fingerprint", (event) => {
+      prompt.remove();
+      if (nativeAuthSessionUserId === detail.owner && currentUser === detail.username) void registerAppPasskey(event);
+    });
+    prompt.append(enable, rosterButton(document, "Not now", () => prompt.remove()));
+    shell.append(prompt);
+    setTimeout(() => prompt.remove(), 15e3);
+  }
+  function showPlatformAvailability() {
+    const button = document.getElementById("login-passkey-button");
+    if (!button || !window.GncPlatformPasskey) return;
+    void window.GncPlatformPasskey.available().then((available) => {
+      button.disabled = !available;
+      button.title = available ? "Use a passkey on this device" : "A device screen lock with passkey support is required.";
+    });
+  }
+  if (typeof window !== "undefined" && typeof document !== "undefined" && window.addEventListener) {
+    window.addEventListener("agmetric-offer-passkey", offerDeviceSignIn);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showPlatformAvailability, { once: true });
+    else showPlatformAvailability();
   }
 
   // src/views/user-roster-card-drilldown.js
@@ -2213,7 +2403,13 @@
     const back = rosterBackButton(doc, roleMode ? "\u2039 Back to Roles" : "\u2039 Back to User Roster", model.back);
     const title = rosterElement(doc, "h2", roleMode ? rosterRoleLabel(entry.role) : entry.username.toLowerCase());
     title.tabIndex = -1;
-    header.append(back, title);
+    const actions = rosterElement(doc, "div");
+    actions.className = "roster-actions roster-credentials";
+    actions.append(back);
+    if (!roleMode && entry.is_active && model.scope?.canEdit(entry) && (model.scope.chief || model.scope.actor?.role === "admin")) {
+      actions.append(credentialControls(doc, entry));
+    }
+    header.append(actions, title);
     if (!roleMode) {
       const meta = rosterElement(doc, "div");
       meta.className = "roster-detail-meta";
@@ -2225,6 +2421,88 @@
     if (!roleMode && entry.assigned_item_count > 0) frame.append(assignedItemsNotice(doc, model));
     frame.append(roleMode || activeTab === "controls" ? renderRosterControls(doc, model) : renderRosterProfileEditor(doc, model));
     return frame;
+  }
+  function credentialControls(doc, entry) {
+    const dialog = rosterElement(doc, "dialog");
+    dialog.className = "roster-credential-dialog";
+    dialog.setAttribute("aria-label", "Account security for " + entry.username);
+    const open = rosterButton(doc, "Reset Password", () => {
+      if (!dialog.open) dialog.showModal();
+      void loadCredentialControls(doc, entry, dialog);
+    });
+    dialog.addEventListener("close", () => {
+      dialog.replaceChildren();
+      open.focus();
+    });
+    const fragment = doc.createDocumentFragment();
+    fragment.append(open, dialog);
+    return fragment;
+  }
+  async function loadCredentialControls(doc, entry, dialog) {
+    const status = rosterElement(doc, "p", "Checking passkeys\u2026");
+    status.setAttribute("role", "status");
+    const fields = rosterElement(doc, "fieldset");
+    const close = rosterButton(doc, "Close", () => dialog.close());
+    const form = rosterElement(doc, "form");
+    const label = rosterElement(doc, "label", "Custom Password");
+    const password = rosterElement(doc, "input");
+    password.type = "password";
+    password.autocomplete = "new-password";
+    password.minLength = 15;
+    password.placeholder = "Leave blank for a unique password";
+    label.append(password);
+    const reset = rosterElement(doc, "button", "Reset Password");
+    reset.type = "submit";
+    fields.append(label, reset);
+    form.append(fields);
+    dialog.replaceChildren(rosterElement(doc, "strong", entry.username), status, form, close);
+    const controls = { dialog, fields, status, entry, password };
+    const revoke = (version) => {
+      if (doc.defaultView.confirm("Revoke all passkeys and sessions for " + entry.username + "?")) {
+        void changeCredentials(controls, version);
+      }
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void changeCredentials(controls, null);
+    });
+    try {
+      const keys = await administerRosterCredential(entry);
+      if (!status.isConnected || fields.disabled) return;
+      status.textContent = "Face ID / Fingerprint \xB7 " + keys.passkeys + " registered";
+      if (keys.passkeys && keys.version) fields.append(rosterButton(doc, "Clear lost-device passkeys", () => revoke(keys.version)));
+    } catch {
+      if (!fields.disabled) status.textContent = "Passkey status unavailable.";
+    }
+  }
+  async function changeCredentials({ dialog, fields, status, entry, password }, clearVersion) {
+    if (fields.disabled || !dialog.open || !fields.isConnected) return;
+    fields.disabled = true;
+    const generated = !password.value && !clearVersion;
+    const chosen = generated ? crypto.randomUUID() : password.value;
+    password.value = "";
+    status.textContent = clearVersion ? "Revoking passkeys\u2026" : "Resetting password\u2026";
+    try {
+      const command = clearVersion ? { clearVersion } : { password: chosen };
+      const receipt = await administerRosterCredential(entry, command);
+      if (!dialog.open || !fields.isConnected) return;
+      status.textContent = clearVersion ? receipt.cleared + " passkeys revoked. Sessions ended." : "Password reset for " + entry.username + " \u2014 ready to log in now.";
+      entry.revision = receipt.revision ?? entry.revision;
+      fields.replaceChildren();
+      if (generated) {
+        const label = rosterElement(dialog.ownerDocument, "label", "Share privately. Shown only once.");
+        password.readOnly = true;
+        password.type = "text";
+        password.value = chosen;
+        label.append(password);
+        fields.append(label);
+        fields.disabled = false;
+        password.select();
+      }
+    } catch {
+      status.textContent = "Change unconfirmed. Check the account and use a unique password of 15\u201372 bytes.";
+      fields.disabled = false;
+    }
   }
 
   // src/views/user-roster-access-view.js
@@ -2267,34 +2545,6 @@
     state.toolbar.append(tabs, tools, state.templates);
     host.append(state.toolbar);
   }
-  function rosterMatchesSearch(user, terms) {
-    const { cell_phone, work_phone, home_phone, extension, email, department, job_title, salesrepid, fax } = user.contact || {};
-    const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
-    const search = [
-      user.username,
-      user.display_name,
-      rosterRoleLabel(user.role),
-      ...user.effective_farms,
-      cell_phone,
-      work_phone,
-      home_phone,
-      extension,
-      email,
-      department,
-      user.contact?.department_number,
-      user.reports_to,
-      job_title,
-      salesrepid,
-      fax,
-      ...phones
-    ].join(" ").toLowerCase();
-    return terms.every((term) => search.includes(term.replace(/^@/, "")));
-  }
-  function visibleRosterUsers(state) {
-    const { search, roles, farms, statuses } = state.filters;
-    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && rosterMatchesSearch(user, terms));
-  }
   function selectRosterEntry(state, id) {
     state.listOrigin = state.list.scrollTop;
     state.selected = id;
@@ -2307,10 +2557,13 @@
   function returnToRosterList(state) {
     const id = state.selected;
     state.selected = null;
+    state.restoreId = id;
     paintRosterWorkspace(state);
     state.list.scrollTop = state.listOrigin;
     state.host.querySelectorAll("button[data-roster-entry]").forEach((button) => {
-      if (button.dataset.rosterEntry === String(id)) button.focus({ preventScroll: true });
+      if (button.dataset.rosterEntry !== String(id)) return;
+      state.restoreId = null;
+      button.focus({ preventScroll: true });
     });
     globalThis.updateGlobalBackButton?.();
   }
@@ -2322,7 +2575,16 @@
     state.add.textContent = userMode ? "+ Add User" : "Add role";
     state.templates.hidden = true;
     const pick = (id) => selectRosterEntry(state, id);
-    const entries = mode === "tree" ? rosterTreeRows(state, visibleRosterUsers(state), pick) : userMode ? visibleRosterUsers(state).map((user) => renderRosterUserCard(state.doc, user, pick)) : rosterRoleEntries(state, pick);
+    if (state.restoreId == null) list.scrollTop = 0;
+    if (mode === "users") {
+      const users = visibleRosterUsers(state, rosterRoleLabel);
+      renderRosterWindow(state, users, (user) => renderRosterUserCard(state.doc, user, pick));
+      if (!users.length) list.append(rosterElement(state.doc, "li", "No matches"));
+      return;
+    }
+    state.doc.defaultView?.GncCardWindow?.destroy(list);
+    delete list.dataset.rosterTotal;
+    const entries = mode === "tree" ? rosterTreeRows(state, visibleRosterUsers(state, rosterRoleLabel), pick) : rosterRoleEntries(state, pick);
     list.replaceChildren(...entries);
     if (!entries.length && state.templates.hidden) list.append(rosterElement(state.doc, "li", "No matches"));
   }
@@ -2379,6 +2641,7 @@
     state.list.hidden = Boolean(entry);
     state.detail.hidden = !entry;
     if (entry) {
+      state.doc.defaultView?.GncCardWindow?.destroy(state.list);
       state.list.replaceChildren();
       paintRosterInspector(state, entry);
       return;
@@ -2428,7 +2691,9 @@
     try {
       const data = await loadUserRosterAccess();
       if (!state.current() || state.read !== read) return;
+      indexRosterSearch(data.users, rosterRoleLabel);
       Object.assign(state, data);
+      state.doc.defaultView?.GncEnterpriseShellPoll?.rememberRoster?.(data.users);
       const roleFilter = state.filters.roles;
       const selection = roleFilter.value;
       const roles = rosterFilterSelect(state.doc, "Filter role", [["", "All roles"], ...data.roles.map(({ role }) => [role, rosterRoleLabel(role)])]);
@@ -2477,7 +2742,10 @@
     host.append(state.status, body);
     paintRosterWorkspace(state);
     void refreshRosterWorkspace(state);
-    return { destroy: () => host.remove() };
+    return { destroy: () => {
+      doc.defaultView?.GncCardWindow?.destroy(state.list);
+      host.remove();
+    } };
   }
 
   // src/core/network-lifecycle-guard.js
@@ -3216,6 +3484,313 @@
     else mountDispatchCalls();
   }
 
+  // src/core/indexeddb-snapshot-cache.js
+  var SNAPSHOT_DATABASE = "agmetric_snapshot_v1";
+  var SNAPSHOT_STORE = "farms";
+  var SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
+  var SNAPSHOT_READ_DEADLINE_MS = 90;
+  var pendingSnapshotWrites = /* @__PURE__ */ new Map();
+  function openInventorySnapshotDatabase(factory) {
+    return new Promise((resolve) => {
+      const request = factory.open(SNAPSHOT_DATABASE, 1);
+      let expired = false;
+      const finish = (database) => {
+        clearTimeout(deadline);
+        resolve(database);
+      };
+      const deadline = setTimeout(() => {
+        expired = true;
+        finish(null);
+      }, SNAPSHOT_READ_DEADLINE_MS);
+      request.onupgradeneeded = () => request.result.createObjectStore(SNAPSHOT_STORE);
+      request.onerror = request.onblocked = () => {
+        expired = true;
+        finish(null);
+      };
+      request.onsuccess = () => {
+        const database = request.result;
+        if (expired) return database.close();
+        database.onversionchange = () => database.close();
+        finish(database);
+      };
+    });
+  }
+  function inventorySnapshotKey(farm, scope, part) {
+    return [farm, scope, part];
+  }
+  function readInventorySnapshotEntry(database, key, deadlineMs) {
+    return new Promise((resolve) => {
+      const request = database.transaction(SNAPSHOT_STORE).objectStore(SNAPSHOT_STORE).get(key);
+      const deadline = setTimeout(() => resolve(null), deadlineMs);
+      request.onsuccess = () => {
+        clearTimeout(deadline);
+        resolve(request.result || null);
+      };
+      request.onerror = () => {
+        clearTimeout(deadline);
+        resolve(null);
+      };
+    });
+  }
+  async function readIndexedFarmSnapshot(farm, scope, viewport = false, factory) {
+    let database;
+    try {
+      factory ??= globalThis.indexedDB;
+      if (!factory || !farm || !scope) return null;
+      database = await openInventorySnapshotDatabase(factory);
+      if (!database) return null;
+      if (viewport === "window") {
+        const key2 = inventorySnapshotKey(farm, scope, "window");
+        return await readInventorySnapshotEntry(database, key2, SNAPSHOT_READ_DEADLINE_MS);
+      }
+      const part = viewport === true ? "viewport" : "snapshot";
+      const key = inventorySnapshotKey(farm, scope, part);
+      const saved = await readInventorySnapshotEntry(database, key, part === "viewport" ? SNAPSHOT_READ_DEADLINE_MS : 500);
+      if (viewport === false && saved?.masterOnly) return null;
+      const age = Date.now() - saved?.loadedAt;
+      if (saved?.farm !== farm || saved.cacheScope !== scope || !saved.revision || !saved.lastSyncRevisionAt || !Array.isArray(saved.inventory) || saved.inventory.length !== saved.inventoryRowCount || !(age >= 0 && age < SNAPSHOT_MAX_AGE_MS)) return null;
+      return saved;
+    } catch {
+      return null;
+    } finally {
+      database?.close();
+    }
+  }
+  function sameSnapshotActor(scope, actor) {
+    if (!actor || typeof scope !== "string") return false;
+    try {
+      const key = JSON.parse(scope);
+      return Array.isArray(key) && key[0] === actor;
+    } catch {
+      return false;
+    }
+  }
+  function pruneSnapshotKeys(store, actor, retainedScope, current) {
+    const scan = store.openKeyCursor();
+    scan.onsuccess = () => {
+      const cursor = scan.result;
+      if (!cursor || !current()) return;
+      const key = cursor.primaryKey;
+      if (Array.isArray(key) && key[1] !== retainedScope && sameSnapshotActor(key[1], actor)) {
+        store.delete(key);
+      }
+      cursor.continue();
+    };
+  }
+  function updateSnapshotWindow(store, change, accepted) {
+    const { actor, scope, farm, current, record, expected } = change;
+    if (!record) {
+      pruneSnapshotKeys(store, actor, null, current);
+      return accepted();
+    }
+    const key = inventorySnapshotKey(farm, scope, "window");
+    const read = store.get(key);
+    read.onsuccess = () => {
+      if (!current() || (read.result?.stamp ?? null) !== expected) return;
+      pruneSnapshotKeys(store, actor, scope, current);
+      store.put(record, key);
+      accepted();
+    };
+  }
+  function commitSnapshotWindow(database, change) {
+    return new Promise((resolve) => {
+      let applied = false;
+      const transaction = database.transaction(SNAPSHOT_STORE, "readwrite");
+      transaction.oncomplete = () => resolve(applied);
+      transaction.onabort = transaction.onerror = () => resolve(false);
+      updateSnapshotWindow(transaction.objectStore(SNAPSHOT_STORE), change, () => {
+        applied = true;
+      });
+    });
+  }
+  async function changeIndexedFarmWindow(change, factory) {
+    if (!change.actor) return false;
+    if (change.record && (!change.farm || !sameSnapshotActor(change.scope, change.actor))) return false;
+    if (!change.record) cancelActorCheckpoints(change.actor);
+    if (!factory) return false;
+    const database = await openInventorySnapshotDatabase(factory);
+    try {
+      if (!database || !change.current()) return false;
+      return await commitSnapshotWindow(database, change);
+    } finally {
+      database?.close();
+    }
+  }
+  function cancelActorCheckpoints(actor) {
+    for (const [key, pending] of pendingSnapshotWrites) {
+      if (!sameSnapshotActor(pending.snapshot.cacheScope, actor)) continue;
+      clearTimeout(pending.timer);
+      pendingSnapshotWrites.delete(key);
+    }
+  }
+
+  // src/core/zero-wait-snapshot-store.js
+  var datasets = ["ph_master_inventory", "ph_soc_master", "ph_requests_pending", "ph_suspend_tags", "v_user_roster_access"];
+  var windowLifetime = 7 * 24 * 60 * 60 * 1e3;
+  var maxFarms = 4;
+  function marker(value) {
+    const token = typeof value === "number" ? String(value) : value;
+    return typeof token === "string" && /^[a-zA-Z0-9.,_+:/ |-]{1,128}$/.test(token) ? token : "";
+  }
+  function compactRow(row) {
+    const key = row?.roster_id ?? row?.request_id ?? row?.tag_line_id ?? row?.unique_id ?? row?.id ?? row?.row_id ?? row?.itemcode;
+    return [marker(key), marker(row?.revision ?? row?.updated_at ?? row?.last_updated)];
+  }
+  function compactWindow(source) {
+    if (!Array.isArray(source?.rows)) return null;
+    const rows = source.rows.slice(0, 36).map(compactRow).filter(([id]) => id);
+    return { count: source.rows.length, revision: marker(source.revision), epoch: marker(source.epoch), rows };
+  }
+  function displayIndex(record) {
+    const index = {};
+    for (const name of datasets) {
+      const saved = record?.windows?.[name];
+      if (!Number.isSafeInteger(saved?.count) || saved.count < 0 || !Array.isArray(saved.rows)) continue;
+      if (saved.rows.length > Math.min(36, saved.count)) continue;
+      index[name] = {
+        count: saved.count,
+        revision: marker(saved.revision),
+        epoch: marker(saved.epoch),
+        rows: saved.rows.filter(Array.isArray).map(([id, stamp]) => [marker(id), marker(stamp)])
+      };
+    }
+    return index;
+  }
+  function currentWindow(record, session) {
+    if (record?.scope !== session.scope || record.farm !== session.farm) return null;
+    const age = Date.now() - record.savedAt;
+    if (!(age >= 0 && age < windowLifetime)) return null;
+    return { windows: displayIndex(record), watermark: marker(record.watermark), stamp: record.stamp };
+  }
+  function yieldForPaint() {
+    if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  function sessionKey({ scope, farm }) {
+    return JSON.stringify([scope, farm]);
+  }
+  function openWindowSession(state, session) {
+    const key = sessionKey(session);
+    if (state.scope !== session.scope) {
+      state.entries.clear();
+      state.scope = session.scope;
+    }
+    if (!state.entries.has(key)) {
+      if (state.entries.size >= maxFarms) state.entries.delete(state.entries.keys().next().value);
+      state.entries.set(key, { actor: session.actor, tail: Promise.resolve() });
+    }
+    const entry = state.entries.get(key);
+    const current = () => state.entries.get(key) === entry && session.current();
+    return { ...session, entry, current };
+  }
+  async function readWindow(session, env) {
+    const { entry, farm, scope } = session;
+    if (currentWindow(entry.memory, session)) return entry.memory;
+    if (!entry.loading) {
+      entry.loading = readIndexedFarmSnapshot(farm, scope, "window", env.indexedDB).finally(() => {
+        entry.loading = null;
+      });
+    }
+    const record = await entry.loading;
+    if (session.current() && !entry.memory) entry.memory = record;
+    return entry.memory;
+  }
+  function nextWindows(previous, sources, changed) {
+    const windows = changed ? {} : displayIndex(previous);
+    for (const key of datasets) {
+      const compact = compactWindow(sources[key]);
+      if (compact) windows[key] = compact;
+    }
+    return windows;
+  }
+  function staleInventory(previous, next) {
+    const oldMaster = previous?.windows.ph_master_inventory;
+    const master = next.windows.ph_master_inventory;
+    if (!oldMaster || !master || !previous.watermark || previous.watermark === next.watermark) return false;
+    return Boolean(master.epoch && master.epoch !== oldMaster.epoch || master.revision && master.revision !== oldMaster.revision);
+  }
+  async function saveWindow(session, env, prior, next, cold) {
+    const { current, entry, farm, scope, actor } = session;
+    const previous = currentWindow(prior, session);
+    if (!current()) return false;
+    const replace = async () => {
+      if (!current()) return false;
+      const change = { actor, farm, scope, current, record: next, expected: prior?.stamp ?? null };
+      const saved = await changeIndexedFarmWindow(change, env.indexedDB);
+      if (current()) entry.memory = saved || !env.indexedDB ? next : null;
+      return saved && current();
+    };
+    const healer = env.GncAutonomousRecovery;
+    if (!cold || !healer || !staleInventory(previous, next)) return replace();
+    return healer.snapshot({
+      farm,
+      current,
+      prior: previous.watermark,
+      watermark: next.watermark,
+      dataset: "ph_master_inventory",
+      pull: async () => next.windows.ph_master_inventory.rows,
+      replace
+    });
+  }
+  async function persistWindow(session, env, pulse, collect) {
+    const cold = !session.entry.checked;
+    await yieldForPaint();
+    if (!session.current()) return false;
+    const prior = await readWindow(session, env);
+    if (!session.current()) return false;
+    const previous = currentWindow(prior, session);
+    const watermark = pulse?.watermark || previous?.watermark || "";
+    const sources = collect(session);
+    const windows = nextWindows(previous, sources, watermark !== previous?.watermark);
+    if (!Object.keys(windows).length) return false;
+    const next = { scope: session.scope, farm: session.farm, watermark, windows, savedAt: Date.now(), stamp: crypto.randomUUID() };
+    const saved = await saveWindow(session, env, prior, next, cold);
+    if (saved && pulse) session.entry.checked = true;
+    return saved;
+  }
+  function reportWindowFailure(env, error) {
+    env.GncRuntimeWatchdog?.capture?.(error, "snapshot-window");
+    return false;
+  }
+  function createZeroWaitSnapshotStore(env) {
+    const state = { entries: /* @__PURE__ */ new Map(), scope: "" };
+    const failed = (error) => reportWindowFailure(env, error);
+    function prime(session, warm) {
+      if (!session.current()) return false;
+      const active = openWindowSession(state, session);
+      const apply = (saved) => {
+        const index = currentWindow(saved, active);
+        if (!index || !active.current()) return false;
+        warm(active, index.windows);
+        return true;
+      };
+      if (active.entry.memory) return apply(active.entry.memory);
+      return readWindow(active, env).then(apply).catch(failed);
+    }
+    function checkpoint(session, pulse, collect) {
+      if (!session.current() || pulse && pulse.farm_code !== session.farm) return false;
+      const active = openWindowSession(state, session);
+      const write = () => persistWindow(active, env, pulse, collect);
+      active.entry.tail = active.entry.tail.then(write).catch(failed);
+      return active.entry.tail;
+    }
+    function roster(session, rows) {
+      return checkpoint(session, null, () => ({ v_user_roster_access: { rows } }));
+    }
+    async function retire(actor) {
+      if (!actor) return false;
+      for (const [key, entry] of state.entries) {
+        if (entry.actor === actor) state.entries.delete(key);
+      }
+      try {
+        return await changeIndexedFarmWindow({ actor, current: () => true }, env.indexedDB);
+      } catch (error) {
+        return failed(error);
+      }
+    }
+    return Object.freeze({ prime, checkpoint, roster, retire });
+  }
+
   // src/core/quota-egress-governor.js
   var quotaReadTtl = 15 * 60 * 1e3;
   var quotaRelations = /* @__PURE__ */ new Set([
@@ -3264,7 +3839,7 @@
     if (!validQuotaPulse(pulse, farm)) throw Error("Invalid farm revision receipt.");
     const key = JSON.stringify([input.owner, farm, input.view, pulse.watermark]);
     if (!input.force && state.applied === key && state.revision === revision) return false;
-    const refreshed = await refresh(signal);
+    const refreshed = await refresh(signal, pulse);
     checkQuotaSignal(signal);
     if (!current()) throw quotaAbort();
     if (refreshed !== false && state.revision === revision) state.applied = key;
@@ -3280,7 +3855,7 @@
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
     if (method !== "POST") return false;
     if (path.startsWith("/rest/v1/rpc/")) {
-      return /^\/rest\/v1\/rpc\/(?:prod_)?(?:gnc_)?(?:apply|save|set|update|upsert|delete|insert|complete|create|remove|publish|submit|commit|record_eval|sync|request_queue_remove)_/.test(path);
+      return /^\/rest\/v1\/rpc\/(?:prod_)?(?:gnc_)?(?:admin_direct_reset_user_password|admin_roster_passkeys|apply|save|set|update|upsert|delete|insert|complete|create|remove|publish|submit|commit|record_eval|sync|request_queue_remove)_/.test(path);
     }
     return path.startsWith("/rest/v1/") || path.startsWith("/functions/v1/prod-app-api");
   }
@@ -3346,7 +3921,9 @@
     });
   }
   if (typeof window !== "undefined" && window.document?.documentElement?.hasAttribute("data-agmetric-shadow")) {
-    window.AgMetricQuota = createQuotaEgressGovernor();
+    const governor = createQuotaEgressGovernor();
+    const snapshots = createZeroWaitSnapshotStore(window);
+    window.AgMetricQuota = Object.freeze({ ...governor, snapshots });
   }
 
   // src/core/farm-weather-forecast-service.js
@@ -3670,14 +4247,14 @@
     }
   }
   function bindAgMetricBootCurtain(html) {
-    const marker = "<script data-agmetric-boot-curtain>guardRememberedSessionBeforePaint();<\/script>";
-    if (html.split(marker).length !== 2 || html.split("<head>").length !== 2) throw Error("AgMetric boot curtain marker missing.");
+    const marker2 = "<script data-agmetric-boot-curtain>guardRememberedSessionBeforePaint();<\/script>";
+    if (html.split(marker2).length !== 2 || html.split("<head>").length !== 2) throw Error("AgMetric boot curtain marker missing.");
     const style = [
       "html[data-boot-mode=authenticated].agdata-authenticated-boot,html[data-boot-mode=authenticated].agdata-authenticated-boot body{background:#081c12!important}",
       "html[data-boot-mode=authenticated].agdata-authenticated-boot #view-login{display:none!important}",
       "html[data-agmetric-shadow] body:not([data-agmetric-nav-ready]) :is(#bottom-nav,#global-header-inline-back),html[data-agmetric-shadow] #home-dashboard-grid:not([data-agmetric-home-ready]){visibility:hidden}"
     ].join("\n");
     const head = "<head>\n<script data-agmetric-boot-curtain>(" + markAgMetricBootMode.toString() + ")();<\/script>\n<style>" + style + "</style>";
-    return html.replace(marker, "<script>guardRememberedSessionBeforePaint();<\/script>").replace("<head>", head);
+    return html.replace(marker2, "<script>guardRememberedSessionBeforePaint();<\/script>").replace("<head>", head);
   }
 })();

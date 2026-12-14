@@ -1,4 +1,3 @@
-/** @param {string} username Entered account. @param {string} password Exact credential. @returns {Promise<object>} Verified sign-in result. */
 async function fetchLoginUser(username, password) {
     startGlobalProgress();
     try {
@@ -19,7 +18,7 @@ async function fetchLoginUser(username, password) {
 
 async function getMatchingSavedSignIn(user, code) {
     if (typeof getApplicationDisplayName === 'function' && getApplicationDisplayName() === 'AgMetric' &&
-        (isForcedSetupCredential(code) || code.trim() !== code)) return null;
+        (isForcedSetupCredential(code) || code.trim() !== code || await isRetiredSignInValue(code))) return null;
     const access = window.GncUserAccessControl?.getSelfState?.();
     if (access?.denied === true && normalizeNativeAuthAlias(access.username).split('@')[0] === user) return null;
     const verified = await tryVerifiedLoginRecord(user, code);
@@ -60,8 +59,8 @@ function loginFailure(reason) {
         mismatch: 'Incorrect Username or Password.',
         disabled: 'This account is inactive. Contact an administrator to reactivate it.',
         unconfirmed: 'Your email is unconfirmed. Contact an administrator to verify it.',
-        enrollment: 'Set your password using your single-use enrollment link. Ask the super-admin for a new link if needed.',
-        session: 'Sign-in could not start. For a new or reactivated account, use your single-use enrollment link or ask the super-admin for one.',
+        enrollment: 'Ask your administrator to reset your password, then sign in again.',
+        session: 'Sign-in could not start. Try again or ask your administrator to check your account.',
         profile: 'Your profile could not be verified. Retry sign-in or contact an administrator.',
         offline: 'You are offline. Reconnect and retry sign-in.',
         rate: 'Too many sign-in attempts. Wait a moment before retrying.',
@@ -147,8 +146,6 @@ async function loadAuraWidgetForActiveSession(owner, ticket) {
         return false;
     }
 }
-
-/** @returns {Promise<unknown>} Settles when the current account widget is synchronized. */
 function syncAuraWidgetForSession() {
     const owner = auraSessionOwner();
     const standby = document.getElementById('aura-standby-control');
@@ -170,16 +167,12 @@ function syncAuraWidgetForSession() {
     auraSessionLoad = flight;
     return flight.promise;
 }
-
-/** @param {object} detail Settled access event. @returns {void} Refreshes the matching account widget. */
 function syncAuraAfterCanonicalAccess(detail) {
     if (detail?.reason !== 'self-settled') return;
     const self = detail.self;
     if (self?.denied || (self?.verified && self.profile?.id === nativeAuthProfile?.id
         && self.profile?.username === nativeAuthProfile?.username)) void syncAuraWidgetForSession();
 }
-
-/** @param {object} result Verified native session and profile. @returns {object} Sign-in result for that subject. */
 function verifiedNativeLoginResult(result) {
     const bridge = ensureNativeAppSessionBridge(true);
     void bridge.catch(error => reportHandledRuntimeIssue('session-bridge',error?.message || 'Bridge unavailable'));
@@ -195,97 +188,97 @@ function verifiedNativeLoginResult(result) {
     };
 }
 
-function isPasskeyPromptDismissal(error) {
-    const names = ['NotAllowedError','AbortError','TimeoutError'];
-    return names.includes(error?.name) || names.includes(error?.cause?.name)
-        || error?.code === 'ERROR_CEREMONY_ABORTED';
+function createSessionSingleFlight() {
+    let pending;
+    return (owner, run) => {
+        if (pending?.owner === owner) return pending.promise;
+        const entry = {owner, promise:null};
+        entry.promise = Promise.resolve().then(run).finally(() => {
+            if (pending === entry) pending = undefined;
+        });
+        pending = entry;
+        return entry.promise;
+    };
 }
 
-/** @param {object} client Native Auth client. @returns {Promise<object|null>} Verified session or a dismissed prompt. */
-async function readPasskeySession(client) {
-    const signIn = () => client.auth.signInWithPasskey();
-    try {
-        const {data, error} = await (window.GncLoginTrace?.measure('native-sign-in', signIn) ?? signIn());
-        if (error || !data?.session) throw error || new Error('Passkey sign-in failed.');
-        return data.session;
-    } catch (error) {
-        if (isPasskeyPromptDismissal(error)) return null;
-        throw error;
+const runNativeBridgeFlight = createSessionSingleFlight();
+const refreshRejectedAuthorization = createSessionSingleFlight();
+function getNativeSessionBridgeRequestOwner() {
+    const id = String(nativeAuthSessionUserId || '').trim();
+    if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
+        || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at) return '';
+    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
+    return username ? JSON.stringify([id,username,nativeAuthProfile.role,nativeAuthProfile.division]) : '';
+}
+
+function persistNativeBridgeReceipt(payload, subject) {
+    const session = payload?.session;
+    if (payload?.ok !== true || !session?.token) return null;
+    const username = normalizeSignedAppUsername(session.username);
+    if (!username || username !== normalizeSignedAppUsername(nativeAuthProfile?.username)) return null;
+    const saved = persistAppSessionRecord({
+        token: session.token,
+        displayProfileId: subject,
+        expiresAt: Number(session.expiresAt || 0),
+        username,
+        displayName: String(firstNonEmptyValue(session.displayName, nativeAuthProfile?.display_name, currentUserDisplay, currentUser) || '').trim(),
+        role: String(firstNonEmptyValue(session.role, nativeAuthProfile?.role, currentRole) || '').trim(),
+        mustChangePassword: session.mustChangePassword === true
+    });
+    return saved ? {ok:true, token:session.token, source:'native-bridge', homeSyncMetadata:payload.homeSyncMetadata || null} : null;
+}
+async function ensureNativeAppSessionBridge(force = false, waitForReceipt = false) {
+    const owner = getNativeSessionBridgeRequestOwner();
+    if (!NATIVE_AUTH_ENABLED || !owner) return null;
+    const epoch = nativeAuthRecoveryEpoch;
+    const subject = nativeAuthSessionUserId;
+    const current = () => epoch === nativeAuthRecoveryEpoch && owner === getNativeSessionBridgeRequestOwner();
+    if (!force) {
+        const token = getCurrentAppSessionToken();
+        const record = readPersistedAppSessionRecord();
+        const cached = reuseNativeBridgeReceipt(record, token, subject);
+        if (cached) return cached;
     }
+    const receipt = runNativeBridgeFlight(JSON.stringify([epoch, owner]), async () => {
+        if (!current()) return null;
+        const payload = await postAppFunctionJson(APP_API_FUNCTION_URL, {action:'native_session_bridge'},
+            {includeSession:false, timeoutMs:15000, label:'Native session bridge'});
+        return current() ? persistNativeBridgeReceipt(payload, subject) : null;
+    });
+    return waitForReceipt ? receipt : (globalThis.withBootDeadline?.(receipt) ?? receipt);
 }
 
-/** @param {object} session Native session. @param {boolean} sameAccount Existing verified account match. @returns {void} */
-function installPasskeySession(session, sameAccount) {
-    const sessionUserId = String(session.user?.id || '').trim();
-    nativeAuthReadRequired = true;
-    nativeAuthSessionActive = true;
-    nativeAuthSessionUserId = sessionUserId;
-    nativeAuthAccessToken = String(session.access_token || '').trim();
-    if (!sameAccount) {
-        inventoryFieldCountingMode = false;
-        destroyFieldCountingIsland();
-        destroyHistoricalRequestsIsland();
-        nativeAuthProfile = null;
-        if (window.BunchNote) BunchNote.reset();
-        window.BunchQueueShell?.reset();
-        if (window.SalesWorkspace) SalesWorkspace.reset();
-        if (typeof window.GncNavigationPreferences?.reset === 'function') window.GncNavigationPreferences.reset();
-        navigationPreferencesAccount = '';
-        if (window.LocationCode) LocationCode.reset();
-    }
+function reuseNativeBridgeReceipt(record, token, subject) {
+    if (!token || !record || (record.displayProfileId && record.displayProfileId !== subject)) return null;
+    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
+    if (record.token !== token || normalizeSignedAppUsername(record.username) !== username) return null;
+    const saved = persistAppSessionRecord({...record, username, displayProfileId:subject});
+    return saved ? {ok:true, token, source:'cached-bridge'} : null;
+}
+async function recoverRejectedNativeAuthorization(rejected, current, readHeaders = getNativeAuthRequestHeaders,
+    readPassive = getPassiveNativeAuthRequestHeaders) {
+    if (!current()) return null;
+    const replacement = headers => headers?.Authorization && headers.Authorization !== rejected;
+    const passive = readPassive();
+    if (replacement(passive)) return passive;
+    const fresh = await refreshRejectedAuthorization(rejected, () => current() ? readHeaders(true) : null);
+    if (!current()) return null;
+    if (replacement(fresh)) return fresh;
+    const rotated = readPassive();
+    return replacement(rotated) ? rotated : null;
 }
 
-/** @param {object} client Native Auth client. @param {boolean} sameAccount Existing verified account match. @returns {Promise<object>} Active profile. */
-async function verifyPasskeyProfile(client, sameAccount) {
-    const profile = await loadNativeAuthProfile(true);
-    if (!profile) {
-        const denied = new Error('This account is not enabled for passkeys.');
-        if (sameAccount) {
-            await client.auth.signOut({ scope: 'local' }).catch(() => {});
-            nativeAuthSessionActive = false;
-            nativeAuthReadRequired = false;
-            nativeAuthSessionUserId = '';
-            nativeAuthAccessToken = '';
-            nativeAuthProfile = null;
-            clearCachedNativeAuthProfile();
-            clearInMemorySessionIdentity({ confirmedBoundary: true });
-            resetLoginUiState();
-        }
-        throw denied;
-    }
-    return profile;
-}
-
-/** @param {object} profile Verified active profile. @returns {Promise<void>} */
-async function completePasskeySignIn(profile) {
-    await (window.GncLoginTrace?.measure('session-bridge', () => ensureNativeAppSessionBridge(true)) ?? ensureNativeAppSessionBridge(true)).catch(() => null);
-    currentUser = String(profile.username || '').trim().toLowerCase();
-    if (currentUser) localStorage.setItem(LAST_PASSKEY_USERNAME_STORAGE_KEY, currentUser);
-    currentUserDisplay = String(profile.display_name || profile.username || '').trim();
-    currentRole = String(profile.role || 'User');
-    currentUserDivision = String(profile.division || '10');
-    currentUserLanguage = normalizeAppUserLanguage(profile.language || 'English');
-    safeRole = String(currentRole).toUpperCase().replace(/\s+/g, '');
-    beginInitialAppLoad('Signing in...', true);
-    await finalizeLogin(currentUser, '', false, { restoredSession: true, sessionSource: 'native-passkey' });
-}
-
-/** @param {Error} error Error from an optional transport. @returns {boolean} Whether connectivity interrupted the attempt. */
 function isBackgroundTransportDrop(error) {
     if (!error || Number(error.status || 0) > 0) return false;
     return ['TRANSPORT_TIMEOUT','TIMEOUT','57014'].includes(error.code)
         || ['TimeoutError','NetworkError'].includes(error.name)
         || /(?:failed to fetch|networkerror|network request failed|load failed|timed? ?out|^timeout$)/i.test(error.message || '');
 }
-
-/** @param {Error} error Transport failure. @param {object} operation Endpoint metadata. @returns {boolean} Whether to retain existing background state. */
 function isBackgroundWatchdogDrop(error, operation) {
     const endpoint = String(operation?.rpcName || operation?.action || '').replace(/^prod_/, '');
     return ['gnc_get_sync_revision_pulse','get_sync_revision_pulse','av_note_options',
         'walkie_push_enrollment','report_app_health_event'].includes(endpoint) && isBackgroundTransportDrop(error);
 }
-
-/** @param {object} body Reclass command. @param {object} request Replay options. @param {string} scope Verified owner. @param {Error} initial Edge failure. @returns {Promise<object>} Confirmed receipt. */
 async function recoverReclassCommand(body, request, scope, initial) {
     let failure = initial;
     if (nativeAuthSessionActive && isOperationalTransientError(initial)) {
@@ -299,8 +292,6 @@ async function recoverReclassCommand(body, request, scope, initial) {
 }
 
 const pendingSupervisorResets = new Set();
-
-/** @returns {Promise<object>} A printable private code and its server verifier. */
 async function generateSupervisorSetupCode() {
     const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const entropy = crypto.getRandomValues(new Uint8Array(24));
@@ -311,11 +302,6 @@ async function generateSupervisorSetupCode() {
     const digest = Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
     return {code,digest};
 }
-
-/** @param {HTMLButtonElement} button Original reset control. @param {string} username Employee identity.
- * @param {Function} issue Publishes the verifier and confirms the target.
- * @param {Function} current Checks the original supervisor and view.
- * @returns {Promise<boolean>} Whether the supervisor saw a committed handoff. */
 async function issueSupervisorSetupCode(button,username,issue,current) {
     if (pendingSupervisorResets.has(username) || !current()) return false;
     if (!window.confirm('Issue a private setup code for @'+username+'? Their current password will stop working.')) return false;
@@ -334,23 +320,14 @@ async function issueSupervisorSetupCode(button,username,issue,current) {
         button.disabled = false;
     }
 }
-
-/** @returns {boolean} Whether the AgMetric setup-code reset contract applies. */
 function individualSetupWorkspace() {
     return typeof getApplicationDisplayName === 'function' && getApplicationDisplayName() === 'AgMetric';
 }
-
-/** @param {HTMLElement} container Current editor. @param {object} defaults Current render selection.
- * @returns {object} Selection retained across a background refresh. */
 function readAccessEditorSelection(container,defaults) {
     return {selectedRole:container.dataset.selectedRole || defaults.selectedRole,
         selectedUsername:container.dataset.selectedUsername ?? defaults.selectedUsername,
         query:container.dataset.query ?? defaults.query,roleFilter:container.dataset.roleFilter ?? defaults.roleFilter};
 }
-
-/** @param {HTMLElement} container Access editor. @param {object} user Selected employee.
- * @param {object} services Authenticated lifecycle command and identity reader.
- * @returns {void} Binds the selected employee once for this render. */
 function bindAccessEmployeeReset(container,user,services) {
     const button=container.querySelector('[data-user-reset-code]');
     if (!button || !user) return;
@@ -389,10 +366,6 @@ async function resetLegacyEditorPassword(container,user,button,current,services)
         }
     } finally {button.disabled=false;}
 }
-
-/** @param {string} directoryStatus Load state. @param {string} directoryError Last error.
- * @param {object} self Verified profile. @param {boolean} canManage Access grant. @param {object} directory Directory snapshot.
- * @returns {string} Current directory status displayed to the supervisor. */
 function accessEditorStatus(directoryStatus,directoryError,self,canManage,directory) {
     if (directoryStatus==='loading') return 'Refreshing active user access…';
     if (directoryError) return directoryStatus==='stale' ? 'Showing cached access directory; refresh failed.' : 'Unable to load the access directory.';
@@ -402,14 +375,10 @@ function accessEditorStatus(directoryStatus,directoryError,self,canManage,direct
     const users=directory?.users || [];
     return `${users.length} users · ${users.filter(user=>user.active===true).length} active profiles loaded from the server.`;
 }
-
-/** @param {object} context Mounted directory. @param {HTMLButtonElement} control Reset button.
- * @param {object} row Selected employee. @param {Function} refresh Reloads the directory after confirmation.
- * @returns {Promise<void>} Completes the employee handoff or reports a retry. */
 async function resetDirectoryEmployee(context,control,row,refresh) {
     const username=row.fields.username;
     if (!individualSetupWorkspace()) {
-        if (confirm('Reset @'+username+' to GREENLEAF25 and require a change at sign-in?')) context.editor.queue(row,{},'reset-password');
+        if (confirm('Reset @'+username+' and require individual setup at sign-in?')) context.editor.queue(row,{},'reset-password');
         return;
     }
     const current=()=>context.current() && context.state.selected===String(row.id);

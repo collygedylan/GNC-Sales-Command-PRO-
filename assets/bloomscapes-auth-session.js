@@ -76,86 +76,6 @@ async function readNativeSdkAccessToken() {
     return readCachedNativeAuthSession()?.access_token || null;
 }
 
-function createSessionSingleFlight() {
-    let pending;
-    return (owner, run) => {
-        if (pending?.owner === owner) return pending.promise;
-        const entry = {owner, promise:null};
-        entry.promise = Promise.resolve().then(run).finally(() => {
-            if (pending === entry) pending = undefined;
-        });
-        pending = entry;
-        return entry.promise;
-    };
-}
-
-const runNativeBridgeFlight = createSessionSingleFlight();
-const refreshRejectedAuthorization = createSessionSingleFlight();
-function getNativeSessionBridgeRequestOwner() {
-    const id = String(nativeAuthSessionUserId || '').trim();
-    if (!nativeAuthSessionActive || !id || id !== String(nativeAuthProfile?.id || '').trim()
-        || nativeAuthProfile.active === false || nativeAuthProfile.disabled_at) return '';
-    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
-    return username ? JSON.stringify([id,username,nativeAuthProfile.role,nativeAuthProfile.division]) : '';
-}
-
-function persistNativeBridgeReceipt(payload, subject) {
-    const session = payload?.session;
-    if (payload?.ok !== true || !session?.token) return null;
-    const username = normalizeSignedAppUsername(session.username);
-    if (!username || username !== normalizeSignedAppUsername(nativeAuthProfile?.username)) return null;
-    const saved = persistAppSessionRecord({
-        token: session.token,
-        displayProfileId: subject,
-        expiresAt: Number(session.expiresAt || 0),
-        username,
-        displayName: String(firstNonEmptyValue(session.displayName, nativeAuthProfile?.display_name, currentUserDisplay, currentUser) || '').trim(),
-        role: String(firstNonEmptyValue(session.role, nativeAuthProfile?.role, currentRole) || '').trim(),
-        mustChangePassword: session.mustChangePassword === true
-    });
-    return saved ? {ok:true, token:session.token, source:'native-bridge', homeSyncMetadata:payload.homeSyncMetadata || null} : null;
-}
-async function ensureNativeAppSessionBridge(force = false, waitForReceipt = false) {
-    const owner = getNativeSessionBridgeRequestOwner();
-    if (!NATIVE_AUTH_ENABLED || !owner) return null;
-    const epoch = nativeAuthRecoveryEpoch;
-    const subject = nativeAuthSessionUserId;
-    const current = () => epoch === nativeAuthRecoveryEpoch && owner === getNativeSessionBridgeRequestOwner();
-    if (!force) {
-        const token = getCurrentAppSessionToken();
-        const record = readPersistedAppSessionRecord();
-        const cached = reuseNativeBridgeReceipt(record, token, subject);
-        if (cached) return cached;
-    }
-    const receipt = runNativeBridgeFlight(JSON.stringify([epoch, owner]), async () => {
-        if (!current()) return null;
-        const payload = await postAppFunctionJson(APP_API_FUNCTION_URL, {action:'native_session_bridge'},
-            {includeSession:false, timeoutMs:15000, label:'Native session bridge'});
-        return current() ? persistNativeBridgeReceipt(payload, subject) : null;
-    });
-    return waitForReceipt ? receipt : (globalThis.withBootDeadline?.(receipt) ?? receipt);
-}
-
-function reuseNativeBridgeReceipt(record, token, subject) {
-    if (!token || !record || (record.displayProfileId && record.displayProfileId !== subject)) return null;
-    const username = normalizeSignedAppUsername(nativeAuthProfile.username);
-    if (record.token !== token || normalizeSignedAppUsername(record.username) !== username) return null;
-    const saved = persistAppSessionRecord({...record, username, displayProfileId:subject});
-    return saved ? {ok:true, token, source:'cached-bridge'} : null;
-}
-async function recoverRejectedNativeAuthorization(rejected, current, readHeaders = getNativeAuthRequestHeaders,
-    readPassive = getPassiveNativeAuthRequestHeaders) {
-    if (!current()) return null;
-    const replacement = headers => headers?.Authorization && headers.Authorization !== rejected;
-    const passive = readPassive();
-    if (replacement(passive)) return passive;
-    const fresh = await refreshRejectedAuthorization(rejected, () => current() ? readHeaders(true) : null);
-    if (!current()) return null;
-    if (replacement(fresh)) return fresh;
-    const rotated = readPassive();
-    return replacement(rotated) ? rotated : null;
-}
-
 let pendingEmployeeSetup = null;
 function beginEmployeeSetup(username, password) {
     if (document.documentElement?.hasAttribute?.('data-agmetric-shadow')
@@ -183,7 +103,7 @@ async function submitEmployeeSetup(setup) {
     const password = document.getElementById('new-password').value;
     const confirm = document.getElementById('confirm-password').value;
     if (password !== confirm || password.length < 6 || new TextEncoder().encode(password).length > 72 ||
-        !password.trim() || isForcedSetupCredential(password)) {
+        !password.trim() || isForcedSetupCredential(password) || await isRetiredSignInValue(password)) {
         await showAppAlert('Enter the same personal password in both fields. Use at least 6 characters and avoid starter passwords.',{title:'Choose a password'});
         return;
     }
@@ -213,8 +133,26 @@ async function submitEmployeeSetup(setup) {
 }
 function isForcedSetupCredential(value) {
     const normalized = value.toUpperCase().replace(/\s/g,'');
-    return /^(?:GREENLEAF25|1234|12345|WELCOME|PASSWORD)$/.test(normalized) ||
+    return /^(?:1234|12345|WELCOME|PASSWORD)$/.test(normalized) ||
         /^AG[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{24}$/.test(normalized.replace(/-/g,''));
+}
+async function isRetiredSignInValue(value) {
+    const normalized = String(value).toUpperCase().replace(/\s/g,'');
+    if (normalized.length !== 11) return false;
+    if (!globalThis.crypto?.subtle) return true;
+    const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normalized));
+    const fingerprint = Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+    return fingerprint === 'c967f1bde439acab2dbf2b416baaff44f3fb5d09cfc0943bcc32a5fb81009da5';
+}
+
+function normalizePasswordForComparison(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
+}
+function isDefaultPasswordForUser(username, displayName, password) {
+    const normalized = normalizePasswordForComparison(password);
+    if (!normalized) return false;
+    const candidates = ['1234', '12345', 'welcome', 'password', username, displayName];
+    return candidates.some(candidate => normalizePasswordForComparison(candidate) === normalized);
 }
 
 let passwordSaveInFlight = false;
@@ -237,6 +175,8 @@ function clearForeignLoginCredentials(user) {
         invalidateNativeAuthRecovery();
         localStorage.removeItem(nativeKey);
         sessionStorage.removeItem(nativeKey);
+        window.AgMetricQuota?.snapshots?.retire(profile?.id);
+        if (typeof destroyHistoricalRequestsIsland==='function') destroyHistoricalRequestsIsland();
         nativeAuthProfile = null;
         nativeAuthAccessToken = nativeAuthSessionUserId = '';
         nativeAuthSessionActive = nativeAuthReadRequired = nativeAuthProfileRestorePending = false;
@@ -317,11 +257,9 @@ function presentSignInFailure(result) {
         showToast('Error', getLoginFailureMessage(result?.error), true);
         return;
     }
-    const hint = result.reason === 'mismatch' && window.GncAccountEnrollment
-        ? ' If you have not set a password, open your single-use enrollment link.' : '';
     const message = result.reason === 'mismatch' ? 'Incorrect Username or Password.' : result.error.message;
     document.getElementById('pin-code').value = '';
-    showAppAlert(message + hint, {title:'Sign-in unsuccessful',confirmLabel:'OK',tone:'danger'});
+    showAppAlert(message, {title:'Sign-in unsuccessful',confirmLabel:'OK',tone:'danger'});
 }
 
 function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricLogin,loginPushPermissionPromise}) {
@@ -341,7 +279,10 @@ function finishCredentialLogin(result, {rawUser,inputUser,inputPass,isBiometricL
         showForcedPasswordChangeGate(currentUser, inputPass, currentRole, currentUserDisplay);
     }
     else{
-        finalizeLogin(currentUser,inputPass,isBiometricLogin).catch(err => {
+        const owner = currentUser;
+        finalizeLogin(owner,inputPass,isBiometricLogin).then(() => {
+            if (owner===currentUser && !isBiometricLogin) window.GncPlatformPasskey?.offer(owner);
+        }).catch(err => {
             if (recoverShellAfterLoginRuntimeFailure(err, 'login-finalization-failure')) return;
             finishInitialAppLoad();
             setBootingSession(false);

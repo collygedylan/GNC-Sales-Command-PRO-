@@ -103,14 +103,15 @@
     const headers = mlSessionHeaders();
     if (!headers) return null;
     if (body instanceof FormData === false) headers["Content-Type"] = "application/json";
-    const response = await fetch(APP_API_FUNCTION_URL + "/ml-photo-" + route, {
+    const response = await fetchWithTimeout(APP_API_FUNCTION_URL + "/ml-photo-" + route, {
       method: "POST",
       headers,
       body,
       signal,
       cache: "no-store",
-      redirect: "error"
-    });
+      redirect: "error",
+      referrerPolicy: "no-referrer"
+    }, route === "precheck" ? checkBudget : auditBudget, "Plant photo check");
     return response.ok ? response.json() : null;
   }
   async function photoDigest(blob) {
@@ -119,10 +120,74 @@
       (byte) => byte.toString(16).padStart(2, "0")
     ).join("");
   }
-  async function requestPhotoCheck(optimized, identity, signal) {
+  function photoQualityTip(rgba, width) {
+    const count2 = rgba.length / 4;
+    if (width < 3 || count2 < width * 3 || count2 > 4096 || count2 % width) return "";
+    const light = new Uint8Array(count2);
+    let total = 0;
+    let edges = 0;
+    for (let i = 0; i < count2; i++) {
+      const p = 4 * i;
+      light[i] = 77 * rgba[p] + 150 * rgba[p + 1] + 29 * rgba[p + 2] >> 8;
+      total += light[i];
+    }
+    if (total / count2 < 10) return "The frame is very dark. Move into brighter light and retake the photo.";
+    for (let i = width; i < count2 - width; i++) {
+      if (!((i + 1) % width) || !(i % width)) continue;
+      const laplace = light[i] * 4 - light[i - 1] - light[i + 1] - light[i - width] - light[i + width];
+      edges += laplace * laplace;
+    }
+    return edges / count2 < 9 ? "Little detail is visible. Steady the camera and tap the plant to focus." : "";
+  }
+  async function cameraTip(thumbnail) {
+    if (!thumbnail || !globalThis.createImageBitmap || typeof showAppConfirm !== "function") return "";
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(thumbnail);
+      const canvas = globalThis.OffscreenCanvas ? new OffscreenCanvas(40, 40) : document.createElement("canvas");
+      canvas.width = canvas.height = 40;
+      const painter = canvas.getContext("2d", { willReadFrequently: true });
+      if (!painter) return "";
+      painter.drawImage(bitmap, 0, 0, 40, 40);
+      return photoQualityTip(painter.getImageData(0, 0, 40, 40).data, 40);
+    } catch (error) {
+      if (error instanceof DOMException) return "";
+      throw error;
+    } finally {
+      bitmap?.close();
+    }
+  }
+  var qualityChoice = Promise.resolve();
+  function confirmLowDetail(tip, current, signal) {
+    const reply = qualityChoice.then(async () => {
+      if (!current() || signal.aborted) return { cancelled: true };
+      const keep = await showAppConfirm(tip, {
+        title: "Check photo detail",
+        cancelLabel: "Retake photo",
+        confirmLabel: "Keep without visual check"
+      });
+      return keep && !signal.aborted && current() ? {} : { cancelled: true };
+    });
+    qualityChoice = reply.then(() => true, () => false);
+    return reply;
+  }
+  var reviewedPhotos = /* @__PURE__ */ new Map();
+  async function checkCache(optimized, identity, signal) {
+    const hash = /^[a-f0-9]{64}$/.test(optimized.hash) ? optimized.hash : await photoDigest(optimized.blob);
+    if (signal.aborted) return null;
+    const farm = globalThis.getBloomscapesFarm?.();
+    const key = JSON.stringify([currentUser, farm, identity.itemCode, identity.rowUid, identity.projectRow, hash]);
+    if (reviewedPhotos.get(key) > Date.now()) return null;
+    const receipt = await requestPhotoCheck(optimized, identity, signal, hash);
+    if (receipt?.is_mismatch === false && !signal.aborted) {
+      if (reviewedPhotos.size >= 64) reviewedPhotos.delete(reviewedPhotos.keys().next().value);
+      reviewedPhotos.set(key, Date.now() + 9e5);
+    }
+    return receipt;
+  }
+  async function requestPhotoCheck(optimized, identity, signal, hash) {
     const thumbnail = optimized.thumbnail320Blob;
     if (!thumbnail || thumbnail.size > 96e3 || !optimized.blob) return null;
-    const hash = await photoDigest(optimized.blob);
     if (signal.aborted) return null;
     const body = new FormData();
     body.set("image", thumbnail, "plant-preview");
@@ -145,7 +210,7 @@
     let timer;
     try {
       return await Promise.race([
-        requestPhotoCheck(optimized, identity, AbortSignal.any([signal, timeout.signal])).catch(() => null),
+        checkCache(optimized, identity, AbortSignal.any([signal, timeout.signal])).catch(() => null),
         new Promise((resolve) => {
           timer = setTimeout(() => {
             timeout.abort();
@@ -164,6 +229,10 @@
   }
   async function reviewPhotoBeforeUpload({ optimized, identity, current, signal = new AbortController().signal }) {
     if (!current() || signal.aborted) return { cancelled: true };
+    const thumbnail = optimized.thumbnail144Blob || optimized.thumbnail320Blob;
+    const tip = await cameraTip(thumbnail);
+    if (!current() || signal.aborted) return { cancelled: true };
+    if (tip) return confirmLowDetail(tip, current, signal);
     if (navigator.onLine === false || !mlSessionHeaders() || !identity.itemCode || !identity.locationCode || !identity.rowUid && !identity.projectRow) return {};
     const match = await getTimelyPhotoCatch(optimized, identity, signal);
     if (!current() || signal.aborted) return { cancelled: true };

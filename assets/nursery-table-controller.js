@@ -1,5 +1,6 @@
+/** @param {object} context Table state, options and rendering commands. @returns {object} Operations bound to this table. */
 function createNurseryTableController(context) {
-    const methods = {
+    return {
         keyFor: (...args) => nurseryTable_keyFor(...args),
         writable: (...args) => nurseryTable_writable(context, ...args),
         request: (...args) => nurseryTable_request(context, ...args),
@@ -27,14 +28,13 @@ function createNurseryTableController(context) {
         commitBunchMarkup: (...args) => nurseryTable_commitBunchMarkup(context, ...args),
         drawBunchDrill: (...args) => nurseryTable_drawBunchDrill(context, ...args),
         approvePlanting: (...args) => nurseryTable_approvePlanting(context, ...args),
-        scheduleStableViewRender: (...args) => nurseryTable_scheduleStableViewRender(context, ...args),
+        ...createNurseryInventoryLifecycle(context),
         pdfCards: (...args) => nurseryTable_pdfCards(context, ...args),
         downloadBunchPdf: (...args) => nurseryTable_downloadBunchPdf(context, ...args),
         approveInline: (...args) => nurseryTable_approveInline(context, ...args),
         approveLocation: (...args) => nurseryTable_approveLocation(context, ...args),
         handleBunchDrillClick: (...args) => nurseryTable_handleBunchDrillClick(context, ...args),
         draw: (...args) => nurseryTable_draw(context, ...args),
-        load: (...args) => nurseryTable_load(context, ...args),
         save: (...args) => nurseryTable_save(context, ...args),
         preparePlantingChoices: (...args) => nurseryTable_preparePlantingChoices(context, ...args),
         change: (...args) => nurseryTable_change(context, ...args),
@@ -42,42 +42,6 @@ function createNurseryTableController(context) {
         onSearchInput: (...args) => nurseryTable_onSearchInput(context, ...args),
         onBunchSettled: (...args) => nurseryTable_onBunchSettled(context, ...args)
     };
-    return methods;
-}
-
-function startNurseryInventoryObserver(context) {
-    let inventory = context.options.inventory(), revision = context.options.revision?.();
-    let inFlight = false, retryNotBefore = 0;
-    function poll() {
-        if (context.state.destroyed || !context.root.isConnected || document.hidden || inFlight || Date.now() < retryNotBefore) return;
-        inFlight = true;
-        try {
-            if (context.options.authorized?.() === false) {
-                context.state.destroyed = true;
-                context.root.replaceChildren();
-                timer();
-                return;
-            }
-            const next = context.options.inventory(), rev = context.options.revision?.();
-            if (next !== inventory || rev !== revision) {
-                inventory = next;
-                revision = rev;
-                nurseryTable_scheduleInventoryRefresh(context);
-            }
-        } catch (error) {
-            retryNotBefore = Date.now() + 5000;
-            context.state.error = String(error?.message || error);
-            globalThis.GncRuntimeWatchdog?.captureHandled?.('nursery_inventory_refresh');
-        } finally { inFlight = false; }
-    }
-    const timer = window.BloomscapesBatteryGovernor.schedule(context.root,poll,45000);
-    return timer;
-}
-
-function nurseryTable_scheduleInventoryRefresh(context) {
-    if (context.state.draft || context.state.pending.size
-        || document.activeElement?.matches('[data-nursery-edit],[data-bunch-inline-note],[data-bunch-inline-target]')) return;
-    context.scheduleStableViewRender();
 }
 
 function nurseryTable_issueReasons(context, p){return p.bunchNoteIssues.map(i=>'<li><strong>Rule '+i.rule+'</strong> · '+context.escape(i.reason)+'</li>').join('');}
@@ -178,8 +142,6 @@ function nurseryTable_approvePlanting(context, id){
       Promise.resolve().then(()=>context.request({table:'ph_dylan_decisions_store',operation:'save',payload})).then(result=>{if(result.row?.plan_id!==id||result.row.override_loc!==target||result.row.decision!==updated.decision)throw Error('Planting receipt did not match the reviewed plan.');list[list.findIndex(x=>x.plan_id===id)]=result.row;context.state.bunchRetries.delete(signature);context.state.error='✅ Planting saved; Bunch Notes reservations synchronized.';}).catch(()=>{const index=list.findIndex(x=>x.plan_id===id);if(before)list[index]=before;else list.splice(index,1);context.state.error='Planting was not saved. Prior reservation restored; target draft retained.';context.options.onBunchNoteError?.(context.state.error);}).finally(()=>{context.state.pending.delete(token);context.scheduleStableViewRender();});
     }
 
-function nurseryTable_scheduleStableViewRender(context){if(context.stableRenderPending||context.state.destroyed)return;context.stableRenderPending=true;(context.global.requestAnimationFrame||context.global.setTimeout)(()=>{context.stableRenderPending=false;context.draw();});}
-
 function nurseryTable_pdfCards(context, rows){return rows.map(p=>{const d=context.cardDraft(p);return {plan_id:p.plan_id,itemcode:p.itemcode,commonname:p.commonname,contsize:p.contsize,lotcode:String(context.readRow(p.row,'lotcode')),notes:p.saved?.notes||d.note,target:p.saved?.override_loc||d.choices.target,crew:d.choices.crew,tape:d.choices.tape,direction:d.choices.direction,qty:p.qty,available:p.available,updated_at:p.saved?.updated_at||''};});}
 
 async function nurseryTable_downloadBunchPdf(context, location,rows,metrics){
@@ -232,13 +194,6 @@ function nurseryTable_handleBunchDrillClick(context, el){
       if(el.hasAttribute('data-bunch-send')){void context.approveLocation();return true;}return false;
     }
 
-async function nurseryTable_load(context){
-      context.state.loading=true;context.state.error='';context.draw();
-      try{await Promise.all(Object.keys(context.model.FIELDS).map(table => nurseryTable_loadReference(context, table)));}
-      catch(error){context.state.error=error.message||'Reference refresh failed; retained data is still shown.';}
-      finally{context.model.publishBunchDecisions?.(context.options.identity,context.state.refs.ph_dylan_decisions_store||[]);context.state.loading=false;context.cache.loaded=!context.state.error&&Object.keys(context.state.refs).length===Object.keys(context.model.FIELDS).length;context.draw();}
-    }
-
 async function nurseryTable_save(context, inputElement){
       const {nurseryTable:table,nurseryKey:key,nurseryEdit:field}=inputElement.dataset,token=table+':'+key;
       if(context.state.pending.has(token)){inputElement.value=String(context.state.pending.get(token)[field]??'');return;}
@@ -279,15 +234,3 @@ function nurseryTable_roundBeds(value) { return Number(value||0).toFixed(2); }
 function nurseryTable_isNurseryWorkspace(context) { return ['bunch-notes-simulator','prod-schedule'].includes(context.state.view); }
 
 function nurseryTable_metricStrip(context, values) { return '<div class="bunch-card-metrics">'+values.map(([label,value])=>'<span>'+context.escape(label)+'<b>'+context.escape(value??'Unverified')+'</b></span>').join('')+'</div>'; }
-
-async function nurseryTable_loadReference(context, table) {
-    const rows = [];
-    for (let offset = 0; ; offset += 1000) {
-        const result = await context.request({table, operation:'read', payload:{offset,limit:1000}});
-        rows.push(...result.rows);
-        if (result.rows.length < 1000) break;
-    }
-    if (!context.state.destroyed && ![...context.state.pending.keys()].some(key => key.startsWith(table + ':'))) {
-        context.state.refs[table] = rows;
-    }
-}

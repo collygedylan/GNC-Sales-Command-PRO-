@@ -57,6 +57,10 @@ async function readIndexedFarmSnapshot(farm,scope,viewport=false,factory) {
         if (!factory || !farm || !scope) return null;
         database = await openInventorySnapshotDatabase(factory);
         if (!database) return null;
+        if (viewport === 'window') {
+            const key = inventorySnapshotKey(farm,scope,'window');
+            return await readInventorySnapshotEntry(database,key,SNAPSHOT_READ_DEADLINE_MS);
+        }
         const part = viewport === true ? 'viewport' : 'snapshot';
         const key = inventorySnapshotKey(farm,scope,part);
         const saved = await readInventorySnapshotEntry(database,key,part === 'viewport' ? SNAPSHOT_READ_DEADLINE_MS : 500);
@@ -121,6 +125,118 @@ async function writeIndexedFarmSnapshot(snapshot,factory,isCurrent = () => true)
         return false;
     } finally {
         database?.close();
+    }
+}
+
+/** @returns {object|null} Visible, verified actor and exact farm scope for the display index. */
+function farmWindowSession() {
+    if (typeof getProductionLiveSyncContext!=='function' || !nativeAuthSessionActive || !nativeAuthProfile?.id || !currentUser) return null;
+    const farm=getBloomscapesFarm();
+    const context=getProductionLiveSyncContext();
+    if (!context.visible || !context.authenticated || context.accessDenied || !context.dataPermissionSnapshotFresh
+        || !context.dataPermissionVersion || !context.readIdentity || !getBloomscapesAllowedFarms().includes(farm)) return null;
+    const owner=bloomscapesFarmCacheOwner();
+    const scope=bloomscapesFarmStorageScope(owner);
+    const current=()=>!document.hidden && nativeAuthSessionActive && nativeAuthProfile?.id===nativeAuthSessionUserId
+        && owner===bloomscapesFarmCacheOwner() && farm===getBloomscapesFarm()
+        && appAccessSnapshotState.status==='ready' && !appAccessSnapshotState.stale
+        && !hasConfirmedCurrentAccountRevocation() && getSupabaseReadIdentityScope()===context.readIdentity;
+    return {actor:nativeAuthProfile.id,farm,scope,current,context};
+}
+
+function verifiedWindowRows(key,context,rows) {
+    const state=getDatasetState(key);
+    if (!state.liveVerifiedRevision || state.liveVerifiedScope!==context.scope
+        || state.liveVerifiedPermission!==context.dataPermissionVersion || state.rowCompleteness!=='complete') return null;
+    if (key==='suspendTag' && suspendTagInventoryScope!==context.readIdentity) return null;
+    return {rows,revision:state.liveVerifiedRevision};
+}
+
+/** @param {object} session Current farm lease. @returns {object} Verified sources for compact display hints. */
+function collectFarmWindow(session) {
+    const {farm,context}=session;
+    const master=getBloomscapesFarmCache().snapshots.get(farm);
+    const pulse=master?.lastSyncRevisionAt;
+    const published=pulse && master.inventory===fullInventory;
+    return {
+        ph_master_inventory:published ? {rows:master.inventory,revision:pulse.overrides_max_updated_at,
+            epoch:pulse.erp_sync_max_updated_at} : verifiedWindowRows('master',context,fullInventory),
+        ph_soc_master:verifiedWindowRows('soc',context,socInventory),
+        ph_requests_pending:verifiedWindowRows('requests',context,requestsInventory),
+        ph_suspend_tags:verifiedWindowRows('suspendTag',context,suspendTagInventory)
+    };
+}
+
+function sameSnapshotActor(scope, actor) {
+    if (!actor || typeof scope !== 'string') return false;
+    try {
+        const key = JSON.parse(scope);
+        return Array.isArray(key) && key[0] === actor;
+    } catch {
+        return false;
+    }
+}
+
+function pruneSnapshotKeys(store, actor, retainedScope, current) {
+    const scan = store.openKeyCursor();
+    scan.onsuccess = () => {
+        const cursor = scan.result;
+        if (!cursor || !current()) return;
+        const key = cursor.primaryKey;
+        if (Array.isArray(key) && key[1] !== retainedScope && sameSnapshotActor(key[1],actor)) {
+            store.delete(key);
+        }
+        cursor.continue();
+    };
+}
+
+function updateSnapshotWindow(store, change, accepted) {
+    const {actor,scope,farm,current,record,expected} = change;
+    if (!record) {
+        pruneSnapshotKeys(store,actor,null,current);
+        return accepted();
+    }
+    const key = inventorySnapshotKey(farm,scope,'window');
+    const read = store.get(key);
+    read.onsuccess = () => {
+        if (!current() || (read.result?.stamp ?? null) !== expected) return;
+        pruneSnapshotKeys(store,actor,scope,current);
+        store.put(record,key);
+        accepted();
+    };
+}
+
+function commitSnapshotWindow(database, change) {
+    return new Promise(resolve => {
+        let applied = false;
+        const transaction = database.transaction(SNAPSHOT_STORE,'readwrite');
+        transaction.oncomplete = () => resolve(applied);
+        transaction.onabort = transaction.onerror = () => resolve(false);
+        updateSnapshotWindow(transaction.objectStore(SNAPSHOT_STORE),change,() => { applied = true; });
+    });
+}
+
+/** @param {object} change Verified, actor-bound window compare-and-swap or sign-out.
+ * @param {IDBFactory} factory @returns {Promise<boolean>} Whether the exact change committed. */
+async function changeIndexedFarmWindow(change, factory) {
+    if (!change.actor) return false;
+    if (change.record && (!change.farm || !sameSnapshotActor(change.scope,change.actor))) return false;
+    if (!change.record) cancelActorCheckpoints(change.actor);
+    if (!factory) return false;
+    const database = await openInventorySnapshotDatabase(factory);
+    try {
+        if (!database || !change.current()) return false;
+        return await commitSnapshotWindow(database,change);
+    } finally {
+        database?.close();
+    }
+}
+
+function cancelActorCheckpoints(actor) {
+    for (const [key,pending] of pendingSnapshotWrites) {
+        if (!sameSnapshotActor(pending.snapshot.cacheScope,actor)) continue;
+        clearTimeout(pending.timer);
+        pendingSnapshotWrites.delete(key);
     }
 }
 

@@ -1,10 +1,3 @@
-const PHOTO_MAX_WIDTH = 1280;
-const PHOTO_JPEG_QUALITY = 0.80;
-const PHOTO_DISPLAY_MAX_BYTES = 220 * 1024;
-const PHOTO_THUMB_144_MAX_BYTES = 80 * 1024;
-const PHOTO_THUMB_320_MAX_BYTES = 160 * 1024;
-const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.160';
-const PHOTO_WORKER_UNAVAILABLE = 'PHOTO_WORKER_UNAVAILABLE';
 let photoOptimizerWorker = null;
 let photoOptimizerWorkerUnavailable = false;
 let photoOptimizerRequestId = 0;
@@ -21,27 +14,25 @@ function finishPhotoOptimizerMessage(event) {
     else pending.reject(new Error(String(payload.error || 'Image optimization failed.')));
 }
 
-function retirePhotoOptimizerWorker(worker,event) {
-    event.preventDefault();
+function retirePhotoOptimizerWorker(worker, event) {
+    event?.preventDefault();
     if (photoOptimizerWorker !== worker) return;
     photoOptimizerWorker = null;
     photoOptimizerWorkerUnavailable = true;
     worker.terminate();
-    const failure = Object.assign(new Error('Image optimization worker unavailable.'),{code:PHOTO_WORKER_UNAVAILABLE});
+    const failure = Object.assign(new Error('Image optimization worker unavailable.'), {code:'PHOTO_WORKER_UNAVAILABLE'});
     for (const pending of photoOptimizerPending.values()) {
         clearTimeout(pending.timeoutId);
         pending.reject(failure);
     }
     photoOptimizerPending.clear();
 }
-
-/** @returns {Worker|null} Photo encoding worker when supported. */
-function getPhotoOptimizerWorker() {
+function openPhotoResizeWorker(url) {
     if (photoOptimizerWorker || photoOptimizerWorkerUnavailable || typeof Worker !== 'function'
         || typeof OffscreenCanvas === 'undefined') return photoOptimizerWorker;
     try {
-        const worker = new Worker(PHOTO_OPTIMIZER_WORKER_URL);
-        const retire = event => retirePhotoOptimizerWorker(worker,event);
+        const worker = new Worker(url);
+        const retire = event => retirePhotoOptimizerWorker(worker, event);
         worker.onmessage = finishPhotoOptimizerMessage;
         worker.onerror = retire;
         worker.onmessageerror = retire;
@@ -51,11 +42,32 @@ function getPhotoOptimizerWorker() {
     }
     return photoOptimizerWorker;
 }
+function requestPhotoOptimizerWorker(worker, blob, fileName, options) {
+    return new Promise((resolve, reject) => {
+        if (photoOptimizerWorker !== worker) {
+            reject(new Error('Image worker retired.'));
+            return;
+        }
+        const id = ++photoOptimizerRequestId;
+        const timeoutId = setTimeout(() => retirePhotoOptimizerWorker(worker), 30000);
+        photoOptimizerPending.set(id, {resolve, reject, timeoutId});
+        try {
+            worker.postMessage({id, blob, fileName, mainOnly:options.mainOnly === true});
+        } catch {
+            retirePhotoOptimizerWorker(worker);
+        }
+    });
+}
 
-/**
- * @param {Blob} [blob]
- * @returns {Promise<unknown>} Encoding detected from the image header.
- */
+const PHOTO_MAX_WIDTH = 1280;
+const PHOTO_JPEG_QUALITY = 0.80;
+const PHOTO_DISPLAY_MAX_BYTES = 220 * 1024;
+const PHOTO_THUMB_144_MAX_BYTES = 80 * 1024;
+const PHOTO_THUMB_320_MAX_BYTES = 160 * 1024;
+const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.161';
+function getPhotoOptimizerWorker() {
+    return openPhotoResizeWorker(PHOTO_OPTIMIZER_WORKER_URL);
+}
 async function getPhotoBlobEncoding(blob = null) {
     if (!(blob instanceof Blob)) return '';
     return detectImageEncoding(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
@@ -79,8 +91,9 @@ function canvasToPhotoBlob(canvas, type, quality) {
 async function encodeMainThreadPhotoBlob(source, target, type, maxBytes) {
     let width = target.width;
     let height = target.height;
-    const qualities = type === 'image/webp' ? [0.82, 0.74, 0.66, 0.56] : [PHOTO_JPEG_QUALITY];
     for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
+        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        else await new Promise(resolve => setTimeout(resolve, 0));
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -91,9 +104,12 @@ async function encodeMainThreadPhotoBlob(source, target, type, maxBytes) {
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, width, height);
         context.drawImage(source, 0, 0, width, height);
-        const lastBlob = await encodePhotoCanvasAttempts(canvas,type,qualities,maxBytes);
+        const lastBlob = await canvasToPhotoBlob(canvas, type, PHOTO_JPEG_QUALITY);
         canvas.width = 1;
         canvas.height = 1;
+        if (!(lastBlob instanceof Blob) || !lastBlob.size || await getPhotoBlobEncoding(lastBlob) !== type) {
+            throw new Error('IMAGE_ENCODER_UNAVAILABLE');
+        }
         if (lastBlob.size<=maxBytes) return {blob:lastBlob,width,height};
         const shrink = Math.max(0.62, Math.min(0.88, Math.sqrt(maxBytes / lastBlob.size) * 0.94));
         width = Math.max(1, Math.round(width * shrink));
@@ -129,36 +145,30 @@ async function loadMainThreadPhotoSource(blob) {
         throw error;
     }
 }
-
-/**
- * @param {Blob} blob
- * @returns {Promise<object>} Encoded display and thumbnail blobs with their dimensions and hash.
- */
-async function optimizePhotoBlobOnMainThread(blob) {
+async function optimizePhotoBlobOnMainThread(blob, mainOnly = false) {
     const loaded = await loadMainThreadPhotoSource(blob);
     try {
-        const encodeSet = async (type) => ({
-            display: await encodeMainThreadPhotoBlob(loaded.source, getPhotoFitDimensions(loaded.width, loaded.height, PHOTO_MAX_WIDTH), type, PHOTO_DISPLAY_MAX_BYTES),
-            thumbnail144: await encodeMainThreadPhotoBlob(loaded.source, getPhotoFitDimensions(loaded.width, loaded.height, 144), type, PHOTO_THUMB_144_MAX_BYTES),
-            thumbnail320: await encodeMainThreadPhotoBlob(loaded.source, getPhotoFitDimensions(loaded.width, loaded.height, 320), type, PHOTO_THUMB_320_MAX_BYTES)
-        });
         const contentType = 'image/jpeg';
-        const encoded = await encodeSet(contentType);
-        const digest = await crypto.subtle.digest('SHA-256', await encoded.display.blob.arrayBuffer());
+        const encode = (edge, bytes) => encodeMainThreadPhotoBlob(loaded.source,
+            getPhotoFitDimensions(loaded.width, loaded.height, edge), contentType, bytes);
+        const display = await encode(PHOTO_MAX_WIDTH, PHOTO_DISPLAY_MAX_BYTES);
+        const small = mainOnly ? null : await encode(144, PHOTO_THUMB_144_MAX_BYTES);
+        const medium = mainOnly ? null : await encode(320, PHOTO_THUMB_320_MAX_BYTES);
+        const digest = await crypto.subtle.digest('SHA-256', await display.blob.arrayBuffer());
         const hash = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
         return {
-            blob: encoded.display.blob,
-            thumbnail144Blob: encoded.thumbnail144.blob,
-            thumbnail320Blob: encoded.thumbnail320.blob,
+            blob: display.blob,
+            thumbnail144Blob: small?.blob,
+            thumbnail320Blob: medium?.blob,
             contentType,
-            extension: contentType === 'image/webp' ? 'webp' : 'jpg',
+            extension: 'jpg',
             hash,
-            width: encoded.display.width,
-            height: encoded.display.height,
-            thumbnail144Width: encoded.thumbnail144.width,
-            thumbnail144Height: encoded.thumbnail144.height,
-            thumbnail320Width: encoded.thumbnail320.width,
-            thumbnail320Height: encoded.thumbnail320.height
+            width: display.width,
+            height: display.height,
+            thumbnail144Width: small?.width,
+            thumbnail144Height: small?.height,
+            thumbnail320Width: medium?.width,
+            thumbnail320Height: medium?.height
         };
     } finally {
         loaded.cleanup();
@@ -184,59 +194,28 @@ function normalizeOptimizedPhotoResult(result = {}) {
         thumbnail320Height: Number(result.thumbnail320Height || 0)
     };
 }
-
-/**
- * @param {Blob} blob
- * @param {string} [fileName]
- * @param {object} [options]
- * @returns {Promise<object>} Size-bounded photo blobs ready for the authenticated upload.
- */
 async function optimizePhotoBlobForUpload(blob, fileName = 'photo.jpg', options = {}) {
     if (!(blob instanceof Blob) || !String(blob.type || '').toLowerCase().startsWith('image/')) {
         throw new Error('Select a supported plant photo.');
     }
     const worker = getPhotoOptimizerWorker();
-    const id = ++photoOptimizerRequestId;
     if (worker) try {
-        const result = await requestPhotoOptimizerWorker(worker,id,blob,fileName,options);
+        const result = await requestPhotoOptimizerWorker(worker, blob, fileName, options);
         const normalized = normalizeOptimizedPhotoResult(result);
-        if (normalized.blob && normalized.blob.size <= PHOTO_DISPLAY_MAX_BYTES
+        if (normalized.contentType === 'image/jpeg' && normalized.blob?.size > 0
+            && normalized.blob.size <= PHOTO_DISPLAY_MAX_BYTES && /^[a-f0-9]{64}$/.test(normalized.hash)
+            && Math.min(normalized.width, normalized.height) > 0
+            && Math.max(normalized.width, normalized.height) <= PHOTO_MAX_WIDTH
             && (options.mainOnly === true || (normalized.thumbnail144Blob && normalized.thumbnail320Blob
             && normalized.thumbnail144Blob.size <= PHOTO_THUMB_144_MAX_BYTES
             && normalized.thumbnail320Blob.size <= PHOTO_THUMB_320_MAX_BYTES))) return normalized;
         throw new Error('PHOTO_OPTIMIZER_CONTRACT_INVALID');
     } catch (error) {
-        if (error?.code !== PHOTO_WORKER_UNAVAILABLE) globalThis.reportHandledRuntimeIssue?.('photo_optimizer','WORKER_FALLBACK');
+        if (error?.code !== 'PHOTO_WORKER_UNAVAILABLE') globalThis.reportHandledRuntimeIssue?.('photo_optimizer','WORKER_FALLBACK');
     }
     try {
-        return normalizeOptimizedPhotoResult(await optimizePhotoBlobOnMainThread(blob));
+        return normalizeOptimizedPhotoResult(await optimizePhotoBlobOnMainThread(blob, options.mainOnly === true));
     } catch {
         throw new Error('Could not safely compress this photo. Try taking it again.');
     }
-}
-
-
-
-
-async function encodePhotoCanvasAttempts(canvas,type,qualities,maxBytes) {
-    let blob;
-    for (const quality of qualities) {
-        blob = await canvasToPhotoBlob(canvas,type,quality);
-        if (!(blob instanceof Blob) || !blob.size || await getPhotoBlobEncoding(blob)!==type) {
-            throw new Error('IMAGE_ENCODER_UNAVAILABLE');
-        }
-        if (blob.size<=maxBytes) break;
-    }
-    return blob;
-}
-
-function requestPhotoOptimizerWorker(worker,id,blob,fileName,options) {
-    return new Promise((resolve,reject)=>{
-        const timeoutId=setTimeout(()=>{
-            photoOptimizerPending.delete(id);
-            reject(new Error('Image optimization timed out.'));
-        },30000);
-        photoOptimizerPending.set(id,{resolve,reject,timeoutId});
-        worker.postMessage({id,blob,fileName,mainOnly:options.mainOnly===true});
-    });
 }

@@ -87,7 +87,42 @@ function prepareInventoryRowEvaluation(item,patch,options) {
     if (!options.receipt) patch = withCanonicalEvaluationMatchQuantity(target,patch);
     const baseline = options.baseline ?? (options.receipt ? null : buildSecureDriveEvidenceBaseline(target));
     const rollback = !options.receipt && options.photoOnly !== true ? options.memoryRollback || beginRowEvaluationMemoryPublication(target,patch,scope) : () => {};
-    return {target,patch,scope,baseline,rollback};
+    return {item,target,patch,scope,baseline,rollback};
+}
+
+function hasPendingDriveCompletion(master,uid,prefix) {
+    if (!SECURE_DRIVE_EVIDENCE_PREFIXES.has(prefix)) return false;
+    const owner = getManagerAssignedColumnState().rowEvaluationMemoryOwners?.get(uid);
+    if (!owner || owner.scope !== getSupabaseReadIdentityScope() || owner.context.prefix !== prefix) return false;
+    return owner.target === master && !owner.failed && !owner.confirmed;
+}
+
+/** @param {object} artifacts Completion effects. @param {string} prefix Editor. @returns {object|null} Projected master row. */
+function applyOptimisticMasterSyncArtifacts(artifacts = null, prefix = '') {
+    if (!artifacts || !artifacts.masterSyncPayload) return null;
+    const masterItem = resolveOptimisticMasterSyncItem(artifacts);
+    const uid = String(firstNonEmptyValue(masterItem && masterItem.UNIQUE_ID, artifacts.masterSyncId, '')).trim();
+    if (!masterItem || !uid) return null;
+    if (hasPendingDriveCompletion(masterItem,uid,prefix)) {
+        // A second snapshot here would capture the pending completion as its own rollback.
+        artifacts.masterSyncPayload = null;
+        return masterItem;
+    }
+    if (!optimisticMasterSyncSnapshots.has(uid)) {
+        optimisticMasterSyncSnapshots.set(uid, { row: { ...masterItem } });
+    }
+    applyMasterSyncPayloadToLocalRow(masterItem, artifacts.masterSyncPayload);
+    refreshOptimisticMasterSyncState(masterItem, prefix);
+    return masterItem;
+}
+
+function driveCompletionReceiptTarget({item,target}, options) {
+    if (item === target || !options.complete || options.receipt || options.orderEvaluation || options.photoOnly) return target;
+    if (!SECURE_DRIVE_EVIDENCE_PREFIXES.has(options.prefix)) return target;
+    if ((item.SOURCE_TABLE || item.source_table) !== 'ph_master_inventory') return target;
+    // The deferred Drive finalizer publishes the captured command snapshot again.
+    if (canonicalInventoryRowUid(item) !== canonicalInventoryRowUid(target)) return target;
+    return canonicalInventorySameLot(item,target) && isSameDriveEvidenceLocation(item,target,true) ? item : target;
 }
 
 function settleInventoryRowEvaluation(result,context,options) {
@@ -102,7 +137,10 @@ function settleInventoryRowEvaluation(result,context,options) {
         scanInventoryPhoto(canonical,context,options);
     }
     try {
-        const applied = reconcileConfirmedDriveEvidence(result,target,options.prefix,{scope,photoOnly:options.photoOnly === true,preserveDetailDraft:options.preserveDetailDraft === true});
+        const recipient = driveCompletionReceiptTarget(context,options);
+        const applied = reconcileConfirmedDriveEvidence(result,recipient,options.prefix,{
+            scope,photoOnly:options.photoOnly === true,preserveDetailDraft:options.preserveDetailDraft === true
+        });
         if (!options.photoOnly && !result.noOp && patch?.photo_link) {
             schedulePublishedPlantHealthPhoto(target,patch,context.baseline,scope);
             scanInventoryPhoto(applied?.row,context,options);

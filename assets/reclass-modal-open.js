@@ -37,6 +37,28 @@ function mountReclassTaListAction(form,row,actions) {
     form.prepend(panel);
 }
 
+/** @param {object} state Current inquiry. @returns {Element|null} Active editor for this inquiry. */
+function resolveArgosReclassEditor(state) {
+    if (state.sourceView !== 'eval-work') return document.getElementById('argos-inventory-transaction-modal');
+    if (activeReqTab !== 'eval-work' || !isViewVisible('request')) return null;
+    if (!state.evalWorkId || state.evalWorkId !== activeEvalWorkDetailId) return null;
+    return document.querySelector('#request-content .eval-work-inquiry');
+}
+
+/** @param {Element} root @param {string} uid @returns {void} */
+function renderFocusedReclassRows(root, uid) {
+    for (const card of root.querySelectorAll('[data-reclass-row-card]')) {
+        card.hidden = false;
+        const selected = !!uid && card.getAttribute('data-reclass-row-card') === uid;
+        if (selected) card.setAttribute('data-reclass-row-expanded', 'true');
+        const expanded = card.getAttribute('data-reclass-row-expanded') === 'true';
+        card.querySelector('.argos-reclass-row-toggle')?.setAttribute('aria-expanded', String(expanded));
+        if (selected) hydrateArgosReclassRowCard(card);
+    }
+    const body = root.querySelector('.argos-tx-body');
+    if (body) body.scrollTop = 0;
+}
+
 function resolveArgosReclassOpenContext(uid, sourceView, options) {
     const safeUid = String(uid || '').trim();
     const displayedItem = options.inquiryRow || findItemByUniqueId(safeUid);
