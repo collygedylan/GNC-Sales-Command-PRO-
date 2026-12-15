@@ -303,10 +303,7 @@ function resetPhotoAttachmentConflict(job, conflict) {
     delete job.commandRow.__driveEvidenceIdempotencyKey;
     delete job.commandRow.__driveEvidenceIdempotencySignature;
     delete job.commandRow.__driveEvidenceConflict;
-    job.payload = {
-        photo_link:appendPhotoCsvValue(job.baseline.photo_link,job.upload.publicUrl),
-        photo_name:appendPhotoCsvValue(job.baseline.photo_name,job.upload.fileName)
-    };
+    job.payload = buildRowPhotoAppend(job);
     return true;
 }
 

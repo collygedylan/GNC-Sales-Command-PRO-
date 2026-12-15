@@ -1,3 +1,4 @@
+/** @param {string} farm Selected farm. @param {string} scope Account scope. @returns {Promise<object>} Validated borrowed card board. */
 async function readBloomscapesBorrowedCards(farm,scope) {
     const board = await runBloomscapesBorrowedCardRpc(farm,scope,'gnc_borrowed_card_board',{p_farm:farm});
     if (!Array.isArray(board.people) || !Array.isArray(board.assignments) || typeof board.can_borrow !== 'boolean') {
@@ -6,6 +7,7 @@ async function readBloomscapesBorrowedCards(farm,scope) {
     return board;
 }
 
+/** @param {string} farm Selected farm. @param {string} scope Account scope. @param {string} action Card command. @param {object} input Command fields. @returns {Promise<object>} Matching command receipt. */
 async function commandBloomscapesBorrowedCard(farm,scope,action,input) {
     const receipt = await runBloomscapesBorrowedCardRpc(farm,scope,'gnc_borrowed_card_command',{
         p_farm:farm,p_action:action,p_input:input
@@ -22,7 +24,8 @@ async function runBloomscapesBorrowedCardRpc(farm,scope,name,args) {
     if (farm !== getBloomscapesFarm() || scope !== getSupabaseReadIdentityScope()) {
         throw new Error('Borrowed work changed account or farm.');
     }
-    const result = await client.rpc(name,args).abortSignal(AbortSignal.timeout(6500));
+    const deadline = name === 'gnc_borrowed_card_board' ? 26000 : 6500;
+    const result = await client.rpc(name,args).abortSignal(AbortSignal.timeout(deadline));
     await requireBloomscapesOwner(owner);
     const receipt = bloomscapesData(result);
     if (farm !== getBloomscapesFarm() || scope !== getSupabaseReadIdentityScope() || receipt?.ok !== true || receipt.farm_code !== farm) {

@@ -87,6 +87,29 @@ function readPendingArgosInventoryReclassMove(identityKey = '', commandId = '') 
     return !commandId || legacy?.command.commandId === commandId ? legacy : null;
 }
 
+function writeReclassMoveRecord(key,record) {
+    const serialized = JSON.stringify(record);
+    try {
+        localStorage.setItem(key,serialized);
+    } catch (error) {
+        if (error?.name !== 'QuotaExceededError' && error?.code !== 22) throw error;
+        compactReclassDeliveryHistory();
+        localStorage.setItem(key,serialized);
+    }
+    return localStorage.getItem(key) === serialized;
+}
+
+function compactReclassDeliveryHistory() {
+    const raw = localStorage.getItem(RECLASS_DELIVERY_STORAGE_KEY);
+    if (!raw) return;
+    const jobs = JSON.parse(raw);
+    if (!Array.isArray(jobs)) return;
+    const retained = jobs.filter(job => job?.status !== 'delivered' || job.pendingCreate);
+    if (retained.length < jobs.length && localStorage.getItem(RECLASS_DELIVERY_STORAGE_KEY) === raw) {
+        localStorage.setItem(RECLASS_DELIVERY_STORAGE_KEY,JSON.stringify(retained));
+    }
+}
+
 function clearLegacyReclassMoveOutbox(identityKey, commandId) {
     if (readLegacyReclassMoveOutbox(identityKey)?.command.commandId !== commandId) return;
     const key = ARGOS_PENDING_INVENTORY_RECLASS_MOVE_KEY;
@@ -118,8 +141,7 @@ function persistPendingArgosInventoryReclassMove(state, identityKey, completedCo
             movedUids: pending.movedUids || [], sourceUid: String(state.snapshot?.uniqueId || ''),
             sourceView: String(state.sourceView || 'drive')
         };
-        localStorage.setItem(key, JSON.stringify(record));
-        return true;
+        return writeReclassMoveRecord(key,record);
     } catch (error) {
         window.GncRuntimeWatchdog?.capture?.(error, 'reclass_move_outbox_write');
         return false;

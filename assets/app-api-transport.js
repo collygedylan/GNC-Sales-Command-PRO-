@@ -131,6 +131,12 @@ function createSupabaseTransportClient(sdk, url, key, readAccessToken) {
     });
 }
 
+function sdkOperationDeadline(operation) {
+    if (operation.action === 'auth_token_refresh') return 35000;
+    if (/^(?:prod_)?gnc_(?:borrowed_card_board|read_job_board_revision)$/.test(operation.rpcName)) return 8000;
+    return SUPABASE_WRITE_TIMEOUT_MS;
+}
+
 async function fetchObservedSupabaseRequest(input, init) {
     const operation = describeWatchdogRequest(input, init);
     if (operation.tableName === 'profiles' || operation.rpcName === 'get_my_app_permissions_v1') {
@@ -143,7 +149,7 @@ async function fetchObservedSupabaseRequest(input, init) {
     }
     const label = operation.rpcName || operation.tableName || operation.action || 'Supabase SDK';
     try {
-        const response = await fetchWithTimeout(input, init, SUPABASE_WRITE_TIMEOUT_MS, label);
+        const response = await fetchWithTimeout(input, init, sdkOperationDeadline(operation), label);
         if (!response.ok && !isSupabaseAccessFailure(response) && !isWatchdogTelemetryEndpoint(operation)) {
             reportTerminalWatchdogFailure(Object.assign(new Error('Endpoint failed'),
                 operation, {status:response.status, code:'HTTP_' + response.status}), operation);
@@ -223,7 +229,6 @@ async function fetchAppFunctionPayload(url, request, timeoutMs, label, detached)
     return fetchWithTimeout(url, request, timeoutMs, label, async (response, signal) =>
         ({response, payload:await decodeAppFunctionResponse(response, signal)}));
 }
-
 async function waitForReclassRecovery(body, options, scope) {
     let reply = await postReclassRecoveryRpc({ p_command: body }, options, scope);
     const ticket = reply.ticket;
@@ -287,7 +292,6 @@ function buildAppFunctionFetchRequest(body, options, headers, detached) {
             || body.action === 'native_session_bridge'
     };
 }
-
 async function postAppFunctionAttempt(url, body, options = {}) {
     if (!isAllowedAppHostname()) throw Object.assign(new Error('Origin not allowed'), { code: 'APP_ORIGIN_DENIED' });
     const safeOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : {};

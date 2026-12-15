@@ -15,8 +15,9 @@ export function operationalRpcIsReplaySafe(name, body = {}) {
 
 /** @param {string} name RPC name. @returns {boolean} Whether the operation is a read. */
 export function operationalRpcIsRead(name) {
+    if (/^(?:prod_)?gnc_(?:borrowed_card_board|borrowed_work_routes|read_job_board_revision)$/.test(name)) return true;
     return /^(?:prod_)?(?:get_|read_|list_)/.test(name) ||
-        ['gnc_pull_board','gnc_borrowed_work_routes','gnc_get_my_user_access_snapshot','gnc_farm_access_rows'].includes(name);
+        ['gnc_pull_board','gnc_get_my_user_access_snapshot','gnc_farm_access_rows'].includes(name);
 }
 
 /** @param {object} body Edge command. @returns {boolean} Whether the endpoint is read-only. */

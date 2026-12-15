@@ -59,6 +59,16 @@ function clearDrivePhotoAttachments() {
 function isCurrentDrivePhotoAttachment(job) {
     return drivePhotoAttachments.get(job.id) === job && job.scope === getSupabaseReadIdentityScope();
 }
+/** @param {object} job Serialized upload with the original conflict baseline. @returns {object} Current photo pairs only. */
+function buildRowPhotoAppend(job) {
+    const captured = rowPhotoCaptureDate(new Date(job.preview.createdAt));
+    const pairs = priorUploadPhotos(job,captured);
+    return {
+        photo_link:appendPhotoCsvValue(pairs.photoCsv || '',job.upload.publicUrl),
+        photo_name:appendPhotoCsvValue(pairs.photoNameCsv || '',job.upload.fileName),
+        photo_date:captured
+    };
+}
 
 async function persistDrivePhotoAttachment(job) {
     if (!isCurrentDrivePhotoAttachment(job)) throw new Error('Photo session changed.');
@@ -71,11 +81,7 @@ async function persistDrivePhotoAttachment(job) {
     if (!job.commandRow) {
         job.commandRow = { ...current, __drivePhotoAttachment: true, __drivePhotoIsCurrent: () => isCurrentDrivePhotoAttachment(job) };
         job.baseline = buildSecureDriveEvidenceBaseline(current);
-        job.payload = {
-            photo_link: appendPhotoCsvValue(job.baseline.photo_link, job.upload.publicUrl),
-            photo_name: appendPhotoCsvValue(job.baseline.photo_name, job.upload.fileName),
-            photo_date:rowPhotoCaptureDate(new Date(job.preview.createdAt))
-        };
+        job.payload = buildRowPhotoAppend(job);
     }
     // The location-scoped RPC owns authorization, replay, and serialization.
     const {applied:reconciled,projectionDeferred} = await publishRowEvaluationToMasterAndNotes(job.commandRow,job.payload,{

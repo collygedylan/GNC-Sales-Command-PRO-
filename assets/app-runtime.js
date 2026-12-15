@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.175';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.176';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21766,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.175';
+        const APP_VERSION = '3.1.176';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -33780,7 +33780,7 @@ let searchRenderToken = {};
         const RECLASS_ACTION_WORKFLOW_V7_POLICY_VERSION = 'reclass-action-workflow-v7-editable-fields-20261009';
         const RECLASS_INVENTORY_EDIT_FIELDS = Object.freeze([
             { key: 'locationnote', label: 'Location Note', limit: 4000 },
-            { key: 'locationptn1', label: 'Loc PTN1', limit: 2000 },
+            { key: 'locationptn1', label: 'LOCPTN1', limit: 2000 },
             { key: 'desigitem', label: 'Desig Item', limit: 4000 },
             { key: 'desigcust', label: 'Desig Cust', limit: 4000 },
             { key: 'desigloc', label: 'Desig Loc', limit: 4000 },
@@ -35766,10 +35766,12 @@ let searchRenderToken = {};
             if (getCurrentReclassDeliveryActor() !== String(pending.actorUsername || '').trim()) {
                 throw Object.assign(new Error('The saved inquiry belongs to a different signed-in account.'), { code: 'REQUEST_ABORTED' });
             }
+            const identity = getArgosReclassLiveEditIdentityKey();
             const result = await postArgosInventoryTransactionPayload(pending.payload);
             if (!result || result.ok === false && !result.liveEdits?.length) {
                 throw new Error(result && (result.message || result.error) || 'The Reclass inquiry was not accepted.');
             }
+            if (result.liveEdits) applyConfirmedArgosReclassLiveEdits(result, identity);
             return rememberQueuedReclassDelivery(pending.payload, result, pending.actorUsername, pending.sourceView);
         }
 
@@ -35898,17 +35900,7 @@ let searchRenderToken = {};
                     return rows;
                 },
                 onRows: (rows) => {
-                    rows.forEach((raw) => {
-                        const uid = String(raw.unique_id || raw.UNIQUE_ID || '');
-                        const current = findItemByUniqueId(uid);
-                        const incomingRevision = window.GncDatabase.driveEvidenceRevision(raw.last_updated || raw.LAST_UPDATED);
-                        const currentRevision = window.GncDatabase.driveEvidenceRevision(current?.last_updated || current?.LAST_UPDATED);
-                        if (currentRevision > incomingRevision || !incomingRevision) return;
-                        const status = {};
-                        ['priority', 'holdstopcode', 'holdstopreason'].forEach(key => { status[key] = status[key.toUpperCase()] = raw[key] ?? raw[key.toUpperCase()] ?? ''; });
-                        const evidence = Object.fromEntries(window.GncDatabase.driveEvidenceColumns.map(key => [key, raw[key] ?? null]));
-                        applyArgosInventoryTransactionReturnedRow({ ...raw, ...status }, uid, { confirmedEvidence: evidence });
-                    });
+                    rows.forEach(reconcileReclassStatusRead);
                     const revision = String(rows[0]?.loc_on_hand_revision || rows[0]?.LOC_ON_HAND_REVISION || '');
                     const identity = getArgosReclassLiveEditIdentityKey();
                     if (/^[1-9]\d*$/.test(revision) && BigInt(revision) > BigInt(confirmedArgosReclassLiveEditRevisions.get(identity) || '0')) {
@@ -35980,7 +35972,8 @@ let searchRenderToken = {};
                 if (proposal) { const patch = patchFor(overlay.unique_id); if (patch) patch.priority = proposal.priority ?? ''; }
             });
             (payload.transaction?.holdStopProposals || []).forEach(proposal => {
-                const targets = getArgosReclassHoldTargetEntries(proposal.action, proposal.sourceUid);
+                const exact = usesAgMetricReclassDestinationFields();
+                const targets = exact ? [{unique_id:proposal.sourceUid}] : getArgosReclassHoldTargetEntries(proposal.action, proposal.sourceUid);
                 const source = sourceRow(proposal.sourceUid);
                 const inferredTargets = !targets.length && source && isArgosReclassHoldScopeEntry({ sourceRow: source })
                     ? (masterInventoryByItemCode.get(getItemInquiryItemCode(source)) || []).filter(row => isArgosReclassHoldScopeEntry({ sourceRow: row })).map(row => row.UNIQUE_ID || row.unique_id) : [];
@@ -35989,14 +35982,7 @@ let searchRenderToken = {};
                     const patch = patchFor(uid);
                     if (!patch) return;
                     const display = getInventoryStatusSync()?.getDisplayRow(sourceRow(uid)) || sourceRow(uid);
-                    let code = String(patch.holdstopcode ?? display.HOLDSTOPCODE ?? display.holdstopcode ?? '').trim().toUpperCase();
-                    if (proposal.action === 'hold' && !code.includes('H')) code += 'H';
-                    if (proposal.action === 'stop_ship' && !code.includes('S')) code += 'S';
-                    if (proposal.action === 'take_off_hold') code = code.replaceAll('H', '');
-                    if (proposal.action === 'off_stop_ship') code = code.replaceAll('S', '');
-                    patch.holdstopcode = code;
-                    if (['hold', 'stop_ship'].includes(proposal.action)) patch.holdstopreason = String(proposal.reason || '').trim();
-                    else if (!code) patch.holdstopreason = '';
+                    Object.assign(patch,reclassStatusChange(proposal,display));
                 });
             });
             return [...patches.values()];
@@ -36200,6 +36186,7 @@ let searchRenderToken = {};
                     formatted[key.toUpperCase()] = fields.stamps[key];
                 });
             }
+            normalizeReclassReceiptFields(formatted,{...rawRow,...options.confirmedInventoryFields?.after});
             formatted.SOURCE_TABLE = sourceTable;
             formatted.source_table = sourceTable;
             const uid = String(firstNonEmptyValue(formatted.UNIQUE_ID, fallbackUid, '') || '').trim();
@@ -53482,6 +53469,7 @@ function syncDriveReturnedSelectionToolbar() {
                 attempt = { pending: false, payload: {
                     workflowPolicyVersion: RECLASS_ACTION_WORKFLOW_V7_POLICY_VERSION,
                     idempotencyToken: generateArgosInventoryTransactionId('hold_removal'),
+                    reclassExplanations: { [snapshot.uniqueId]: 'Take off hold confirmed after Mark Done' },
                     sourceContext: { sourceMode: 'drive' },
                     source: { unique_id: snapshot.uniqueId, source_table: 'ph_master_inventory', itemcode: snapshot.itemCode,
                         lotcode: snapshot.lotCode, locationcode: snapshot.locationCode },
@@ -53499,7 +53487,10 @@ function syncDriveReturnedSelectionToolbar() {
             attempt.pending = true;
             try {
                 const result = await postArgosInventoryTransactionPayload(attempt.payload);
-                if (!result || result.ok === false) throw new Error(getFriendlyBackendErrorMessage(result && (result.message || result.error), 'The Hold removal could not be confirmed. Retry to check the same inquiry.'));
+                if (!result?.ok || result.idempotencyToken !== attempt.payload.idempotencyToken
+                    || !result.liveEdits?.some(edit => edit.unique_id === snapshot.uniqueId && !String(edit.holdstopcode || '').includes('H'))) {
+                    throw new Error(getFriendlyBackendErrorMessage(result?.message || result?.error, 'The Hold removal could not be confirmed. Retry to check the same inquiry.'));
+                }
                 rememberQueuedReclassDelivery(attempt.payload, result, actor, 'drive');
                 liveHoldRemovalAttempts.delete(key);
                 if (identity !== getArgosReclassLiveEditIdentityKey()) return false;
@@ -81796,7 +81787,7 @@ function syncDriveReturnedSelectionToolbar() {
             { key: 'locationnote', label: 'Loc Note', aliases: ['LOCATIONNOTE', 'locationnote', 'LOCATION_NOTE', 'location_note', 'LOCNOTE', 'locnote'], multiline: true },
             { key: 'pulltagnote1', label: 'PULLTAGNOTE1', aliases: ['PULLTAGNOTE1', 'pulltagnote1', 'PULL_TAG_NOTE_1', 'pull_tag_note_1'], multiline: true },
             { key: 'pulltagnote2', label: 'PULLTAGNOTE2', aliases: ['PULLTAGNOTE2', 'pulltagnote2', 'PULL_TAG_NOTE_2', 'pull_tag_note_2'], multiline: true },
-            { key: 'locationptn1', label: 'Loc PTN1', aliases: ['LOCATIONPTN1', 'locationptn1', 'LOC_PTN1', 'loc_ptn1'], multiline: true },
+            { key: 'locationptn1', label: 'Loc PTN1', aliases: ['LOCATIONPTN1', 'locationptn1', 'LOC_PTN1', 'loc_ptn1', 'LOCPTN1', 'locptn1'], multiline: true },
             { key: 'locationptn2', label: 'LOCATIONPTN2', aliases: ['LOCATIONPTN2', 'locationptn2', 'LOC_PTN2', 'loc_ptn2'], multiline: true },
             { key: 'holdstopcode', label: 'HOLDSTOPCODE', aliases: ['HOLDSTOPCODE', 'holdstopcode', 'HOLSTOPCODE', 'holstopcode'], type: 'hold' },
             { key: 'holdstopreason', label: 'HOLDSTOPREASON', aliases: ['HOLDSTOPREASON', 'holdstopreason', 'HOLSTOPREASON', 'holstopreason'], multiline: true },

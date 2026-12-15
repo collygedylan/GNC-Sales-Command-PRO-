@@ -345,6 +345,19 @@ async function submitArgosInventoryTransaction(event = null, confirmedPayload = 
     return false;
 }
 
+function stageReclassSplitInput(split,field,input) {
+    const value = String(input.value ?? '');
+    if (field === 'destinationHoldStopCode' && !value && split.destinationHoldStopCode) {
+        split.clearDestinationHold = true;
+        split.destinationHoldStopReason = '';
+        const reason = input.closest('.argos-reclass-move-split')?.querySelector('[data-reclass-v3-proposal-field="destinationHoldStopReason"]');
+        if (reason) reason.value = '';
+    }
+    if (field === 'destinationHoldStopCode' && value) delete split.clearDestinationHold;
+    if (field === 'destinationLocationNote' && !value && !Object.hasOwn(split,field) && input.ownerDocument?.activeElement !== input) return;
+    split[field] = value;
+}
+
 function confirmArgosReclassHoldReplacement(normalized, rule, globalHoldProposal) {
     if (!globalHoldProposal || globalHoldProposal.action === normalized) return true;
     const conflictingRule = getReclassActionWorkflowV2Config(globalHoldProposal.action);
@@ -375,7 +388,7 @@ function createArgosReclassActionProposal(normalized, uid, entry, rule, globalHo
     }
     if (!confirmArgosReclassHoldReplacement(normalized, rule, globalHoldProposal)) return false;
     argosReclassMultiActionState.holdStopProposals = {
-        [normalized]: { action: normalized, reason: '', sourceUid: uid, holdstopbegindate: new Date().toLocaleDateString('en-CA') }
+        [normalized]: { action: normalized, reason: '', sourceUid: uid, holdstopbegindate: rule.kind === 'hold_off' ? null : new Date().toLocaleDateString('en-CA') }
     };
     return true;
 }
@@ -425,7 +438,7 @@ function handleArgosReclassV3ProposalInput(input = null) {
     if (!proposal || !field) return false;
     if (['move_up', 'move_down'].includes(action)) {
         const splitIndex = Number(input.getAttribute('data-reclass-split-index'));
-        if (['quantity', 'destinationSeason', 'destinationLocation', 'destinationHoldStopCode', 'destinationHoldStopReason', 'destinationLocationNote'].includes(field) && Number.isInteger(splitIndex) && proposal.splits && proposal.splits[splitIndex]) proposal.splits[splitIndex][field] = String(input.value ?? '');
+        if (['quantity', 'destinationSeason', 'destinationLocation', 'destinationHoldStopCode', 'destinationHoldStopReason', 'destinationLocationNote'].includes(field) && Number.isInteger(splitIndex) && proposal.splits && proposal.splits[splitIndex]) stageReclassSplitInput(proposal.splits[splitIndex],field,input);
         else return false;
         const entry = getArgosReclassRowEditorEntry(uid);
         card.querySelectorAll('[data-reclass-move-balance]').forEach((node) => {
@@ -518,4 +531,16 @@ function focusEvalWorkSetupAssignee(button) {
             globalThis.safeIgnoreProbeError?.('openEvalWorkSetupFromReclass');
         }
     }, 30);
+}
+function reconcileReclassStatusRead(raw) {
+    const uid = String(raw.unique_id || raw.UNIQUE_ID || '');
+    const current = findItemByUniqueId(uid);
+    const incomingRevision = window.GncDatabase.driveEvidenceRevision(raw.last_updated || raw.LAST_UPDATED);
+    const currentRevision = window.GncDatabase.driveEvidenceRevision(current?.last_updated || current?.LAST_UPDATED);
+    if (currentRevision > incomingRevision || !incomingRevision) return;
+    const status = {};
+    ['priority', 'holdstopcode', 'holdstopreason'].forEach(key => { status[key] = status[key.toUpperCase()] = raw[key] ?? raw[key.toUpperCase()] ?? ''; });
+    const evidence = Object.fromEntries(window.GncDatabase.driveEvidenceColumns.map(key => [key,
+        Object.hasOwn(raw,key) ? raw[key] : current?.[key] ?? current?.[key.toUpperCase()] ?? null]));
+    applyArgosInventoryTransactionReturnedRow({ ...current, ...raw, ...status }, uid, { confirmedEvidence: evidence });
 }

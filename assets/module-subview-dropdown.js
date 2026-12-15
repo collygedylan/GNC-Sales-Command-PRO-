@@ -3,7 +3,7 @@ const moduleSubviewPickers = new WeakMap();
  * @returns {HTMLButtonElement} Active menu trigger. */
 function mountModuleSubviewDropdown(host, { label = 'View', choices, value, select, search = '', onOpen, tools = '' }) {
     let picker = moduleSubviewPickers.get(host);
-    if (!picker) {
+    if (!picker || !host.contains(picker.trigger)) {
         picker = createModuleSubviewDropdown(host);
         moduleSubviewPickers.set(host, picker);
     }

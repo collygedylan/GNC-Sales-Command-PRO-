@@ -242,7 +242,8 @@ function collectReclassDestinationFields(split) {
         throw new Error('Dest Hold/Stop Code H or S requires a reason.');
     }
     if (reason.length > 1000 || note.length > 4000) throw new Error('The destination reason or Location Note is too long.');
-    return {...(code ? {holdstopcode:code,holdstopreason:reason} : {}),
+    const release = split.clearDestinationHold ? {holdstopcode:'',holdstopreason:''} : {};
+    return {...(code ? {holdstopcode:code,holdstopreason:reason} : release),
         ...(Object.hasOwn(split,'destinationLocationNote') ? {locationnote:note} : {})};
 }
 
@@ -250,7 +251,8 @@ function collectReclassDestinationFields(split) {
 function describeReclassDestinationFields(fields = {}) {
     const code = fields.holdstopcode ? ' | Dest Hold/Stop: ' + fields.holdstopcode + ' | Reason: ' + fields.holdstopreason : '';
     const note = Object.hasOwn(fields,'locationnote') ? ' | Location Note: ' + (fields.locationnote || 'blank') : '';
-    return code + note;
+    const off = fields.holdstopcode === '' ? ' | Dest Hold/Stop: cleared' : '';
+    return code + off + note;
 }
 
 function renderReclassDestinationFields(split, attrs, uid, entry) {
@@ -433,4 +435,38 @@ function stripReclassDestinationMove(move) {
 /** @param {object} command Destination command. @returns {object} Canonical legacy command shape. */
 function stripReclassDestinationFields(command) {
     return {...command,moves:command.moves.map(stripReclassDestinationMove)};
+}
+
+/** @param {object} proposal Confirmed action. @param {object} row Current physical row.
+ * @returns {object} Status patch for the exact selected row. */
+function reclassStatusChange(proposal, row) {
+    const action = proposal.action;
+    const add = action === 'hold' || action === 'stop_ship';
+    const flag = action === 'hold' || action === 'take_off_hold' ? 'H' : 'S';
+    const current = String(row.HOLDSTOPCODE ?? row.holdstopcode ?? '').trim().toUpperCase();
+    const code = add ? (current.includes(flag) ? current : current + flag) : current.replaceAll(flag, '');
+    if (!code) return {holdstopcode:'',holdstopreason:'',holdstopbegindate:null};
+    if (!add) return {holdstopcode:code};
+    return {holdstopcode:code,holdstopreason:String(proposal.reason || '').trim()};
+}
+
+/** @param {object} row Formatted receipt. @param {object} raw Authoritative fields. @returns {void} */
+function normalizeReclassReceiptFields(row,raw) {
+    const code = raw.holdstopcode !== undefined ? raw.holdstopcode : raw.HOLDSTOPCODE;
+    if (code !== undefined && !String(code ?? '').trim()) {
+        for (const key of ['HOLDSTOPCODE','HOLSTOPCODE','HOLD_STOP_CODE','HOLDSTOPREASON','HOLSTOPREASON','HOLD_STOP_REASON']) {
+            row[key] = row[key.toLowerCase()] = '';
+        }
+        for (const key of ['HOLDSTOPBEGINDATE','HOLDSTOP_BEGIN_DATE','HOLD_STOP_BEGIN_DATE']) {
+            row[key] = row[key.toLowerCase()] = null;
+        }
+    }
+    if (Object.hasOwn(raw,'locationnote')) {
+        const note = raw.locationnote ?? '';
+        row.LOCATIONNOTE = row.locationnote = row.LOCATION_NOTE = row.location_note = row.LOCNOTE = row.locnote = note;
+    }
+    if (Object.hasOwn(raw,'locationptn1')) {
+        const ptn = raw.locationptn1 ?? '';
+        row.LOCATIONPTN1 = row.locationptn1 = row.LOC_PTN1 = row.loc_ptn1 = row.LOCPTN1 = row.locptn1 = ptn;
+    }
 }

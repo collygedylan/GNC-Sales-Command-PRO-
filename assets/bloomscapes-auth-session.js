@@ -20,6 +20,21 @@ function nativeTokenHasLifetime(session) {
     return Number.isFinite(expiry) && expiry*1000>Date.now()+90000;
 }
 
+async function readRecoverableNativeSession(client,epoch) {
+    const subject = nativeAuthProfile?.id;
+    const current = () => epoch === nativeAuthRecoveryEpoch && subject === nativeAuthProfile?.id;
+    try {
+        const result = await readLocalNativeSession(client,epoch);
+        if (!result?.error || !isTransientNativeAuthReadFailure(result.error)) return result;
+    } catch (error) {
+        if (!isTransientNativeAuthReadFailure(error)) throw error;
+    }
+    if (!current() || globalThis.navigator?.onLine === false) throw nativeAuthReadRetryError();
+    await new Promise(resolve => setTimeout(resolve,750));
+    if (!current()) throw nativeAuthReadRetryError();
+    return readLocalNativeSession(client,epoch);
+}
+
 async function readLocalNativeSession(client,epoch) {
     const result=await client.auth.getSession();
     const session=result?.data?.session;
@@ -46,7 +61,7 @@ async function getNativeAuthSession() {
         if (!client || !client.auth) return null;
         let result;
         try {
-            const read=()=>readLocalNativeSession(client,epoch);
+            const read=()=>readRecoverableNativeSession(client,epoch);
             result = await (window.GncLoginTrace?.measure('session-read', read) ?? read());
         } catch (error) {
             if (isTransientNativeAuthReadFailure(error)) throw nativeAuthReadRetryError(error);

@@ -1,6 +1,6 @@
-import { formatQuantity } from "./primitives.js?v=AgData%20v3.1.175";
-import { canonicalAuraSize } from "../../../utils/auraLingo.js?v=AgData%20v3.1.175";
-import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.175";
+import { formatQuantity } from "./primitives.js?v=AgData%20v3.1.176";
+import { canonicalAuraSize } from "../../../utils/auraLingo.js?v=AgData%20v3.1.176";
+import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.176";
 
 async function matchProduct(widget, intent, signal) {
   const query = { operation: "match", commonName: intent.commonName, contSize: intent.contSize ? canonicalAuraSize(intent.contSize) : null,
