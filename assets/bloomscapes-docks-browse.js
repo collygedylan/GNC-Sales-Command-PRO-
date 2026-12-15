@@ -261,6 +261,7 @@ function renderBloomscapesDocksBrowse() {
     renderBloomscapesSelectedDock(container,crumb,items);
 }
 
+/** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {string} term Search. @returns {void} Paints exceptions. */
 function renderBloomscapesLegacyDockExceptions(container, crumb, term) {
     document.querySelector('[data-dock-filter-status]')?.classList.add('hidden');
     if (dockIssueStatusSchemaReady === false || dockIssueAllocationSchemaReady === false) {
@@ -278,10 +279,15 @@ function renderBloomscapesLegacyDockExceptions(container, crumb, term) {
 
 /** @param {object[]} rows Active SOC rows. @returns {object[]} Assigned actionable lines or oversight browse. */
 function visibleDockWork(rows) {
-    if (!usesScopedProductionSoc() || dockStageAdmin() || getRoleAccessState().isRep) return rows;
+    if (!usesScopedProductionSoc() || getRoleAccessState().isRep) return rows;
+    const complete = currentBloomscapesDockBoard()?.loaded_orders || [];
+    const loaded = new Set(complete.map(line=>line.id));
+    rows = rows.filter(row=>!loaded.has(dockStageUid(row)));
+    if (dockStageAdmin()) return rows;
     return rows.filter(row=>dockStageAllowed(row,'checker') || dockStageAllowed(row,'inspector'));
 }
 
+/** @param {string} term Search. @returns {object[]} Visible orders. */
 function getBloomscapesDockBrowseRows(term) {
     const scopedRows = visibleDockWork(getActiveBloomscapesDockBrowseRows());
     syncDockFilterControls(scopedRows);
@@ -291,6 +297,7 @@ function getBloomscapesDockBrowseRows(term) {
     return items;
 }
 
+/** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {object[]} items Orders. @returns {void} Paints the current level. */
 function renderBloomscapesDockList(container, crumb, items) {
     rememberOperationalExport('docks',items.slice(),(a,b)=>sortBloomscapesDockLabels(a.DOCK_NUM,b.DOCK_NUM) || sortBloomscapesDockRows(a,b));
     const cards = Array.from(collectBloomscapesDocks(items),([dock,rows]) => summarizeBloomscapesDockCard(dock,rows));
@@ -306,6 +313,7 @@ function renderBloomscapesDockList(container, crumb, items) {
         });
 }
 
+/** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {object[]} items Orders. @returns {void} Paints the current level. */
 function renderBloomscapesSelectedDock(container, crumb, items) {
     const selectedDockKey = normalizeDockViewDockKey(selectedDockNum);
     const label = formatDockViewDockLabel(selectedDockNum);
@@ -324,42 +332,39 @@ function renderBloomscapesSelectedDock(container, crumb, items) {
     renderBloomscapesDockDropRows(container,crumb,label,rows);
 }
 
+/** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {string} label Dock. @param {object[]} rows Orders. @returns {void} Paints the current level. */
 function renderBloomscapesDockDrops(container, crumb, label, rows) {
     rememberOperationalExport('docks',rows);
-    const grouped = new Map();
-    for (const row of rows) {
-        const stop = normalizeDockViewStopKey(row?.STOPNUMBER);
-        if (!grouped.has(stop)) grouped.set(stop,[]);
-        grouped.get(stop).push(row);
-    }
-    const cards = Array.from(grouped,([stop,items]) => ({
-        stop,items,summary:buildDockBrowseSummary(items),done:countBloomscapesCompletedDockRows(items),
-        identity:getBloomscapesDockDropIdentity(items[0]),planStarts:[...new Set(items.map(getDockCardPlanStartValue).filter(Boolean))]
-    })).sort((a,b) => sortBloomscapesDockLabels(b.stop,a.stop));
+    const cards = dockDropCards(rows);
     renderBloomscapesDockPage('docks-stops',container,crumb,cards,label + ' › Select a Drop',
         card => renderBloomscapesDockDropCard(card,label),{
             approxCardHeight:140, emptyHtml:'<div class="p-8 text-center text-gray-400">No stops remain in this Dock.</div>'
         });
 }
 
+/** @param {string} value Plan date. @returns {string} Date badge. */
 function renderBloomscapesDockDropStart(value) {
     const info = getDockSuspendDcRequestPlanstartInfo({PLANSTART:value});
     const colors = {monday:'#7C3AED',tuesday:'#DC2626',wednesday:'#16A34A',thursday:'#2563EB',friday:'#64748B'};
     return `<span class="rounded px-2 py-1 text-white" style="background:${colors[info.tone] || '#475569'}">Plan Start ${pullHtml(formatDockCardPlanStartValue(value))}</span>`;
 }
 
-function renderBloomscapesDockDropCard(card, label) {
+/** @param {object} card Drop. @param {string} label Dock label. @param {string} [trafficDock] Read-only dock. @returns {string} Drop markup. */
+function renderBloomscapesDockDropCard(card, label, trafficDock) {
     const {stop,summary,done,identity,items,planStarts} = card;
     const statuses = [['Suspended',summary.suspended],['Approved',summary.approved],['Ready',summary.ready]];
     const badges = statuses.filter(([,qty]) => qty).map(([name,qty]) => `<span>${name} ${pullHtml(qty)}</span>`).join('');
     return `<button type="button" class="bloomscapes-dock-card mb-2 block w-full space-y-1 p-3 text-left"
-        data-docks-drop-card="${pullHtml(stop)}" ${buildFastInvokeAttrs('selectDockStop',[stop],`Open Drop ${stop}`)}>
-        <span class="flex items-center justify-between"><strong>Drop ${pullHtml(stop)}</strong><span class="text-xs">${done}/${items.length} Done</span></span>${phDockUnloadBadge(items)}${agMetricDockTaggingSlot(selectedDockNum,stop)}
+        data-docks-drop-card="${pullHtml(stop)}" ${trafficDock ? 'data-pull-click="traffic-drop"' : buildFastInvokeAttrs('selectDockStop',[stop],`Open Drop ${stop}`)}>
+        <span class="flex items-center justify-between"><strong>Drop ${pullHtml(stop)}</strong><span class="text-xs">${trafficDock ? items.length : done}/${items.length} Done</span></span>${phDockUnloadBadge(items)}${agMetricDockTaggingSlot(trafficDock || selectedDockNum,stop)}${trafficDock ? dockLoadingNotes(items) : ''}
         <span class="block text-xs">${pullHtml(label)} · ${items.length} Rows · Qty ${pullHtml(summary.quantity)}</span>
         <strong class="block text-sm">${pullHtml(identity.cust)}${identity.cons && identity.cons !== identity.cust ? ' · '+pullHtml(identity.cons) : ''}</strong>
         <span class="flex flex-wrap items-center gap-2 text-xs"><span>${pullHtml(identity.rep)} · ${pullHtml(identity.state)}</span>${badges}${planStarts.map(renderBloomscapesDockDropStart).join('')}</span></button>`;
 }
 
+/** @param {string} key List. @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail.
+ * @param {object[]} rows Page source. @param {string} label Dock. @param {Function} render Card.
+ * @param {object} options Layout. @returns {*} Chunked render result. */
 function renderBloomscapesDockPage(key,container,crumb,rows,label,render,options) {
     const search = document.getElementById('docks-search').value.trim().toLowerCase();
     const page = getClientBrowsePage('docks',dockBrowsePageKey(key,label,search),rows,dockBrowsePageLimit(key));

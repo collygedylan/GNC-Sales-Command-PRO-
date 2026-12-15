@@ -214,6 +214,7 @@ function pullWorkerFilters(board) {
         .filter(([key])=>!key || names.has(key)).map(([key,label])=>[key,names.get(key) || label]);
 }
 
+/** @param {HTMLElement} host Host. @param {string} viewId ViewId. @param {object} state State. @returns {void} Paint docks workspace. */
 function paintBloomscapesDocksWorkspace(host, viewId, state) {
     const board = state.board;
     const heading = `<h2 class="text-lg font-bold">${bloomscapesDockWorkspaceTitles[viewId]}</h2>`;
@@ -225,6 +226,7 @@ function paintBloomscapesDocksWorkspace(host, viewId, state) {
     if (borrow) restoreBloomscapesDockDrafts(borrow);
 }
 
+/** @param {HTMLElement} host Host. @param {object} state State. @param {string} key Key. @param {object[]} rows Rows. @param {Function} render Render. @param {string} empty Empty. @returns {void} Mount pull list. */
 function mountPullList(host,state,key,rows,render,empty) {
     const list = host.querySelector('[data-pull-'+key+']');
     if (!list) return;
@@ -235,11 +237,13 @@ function mountPullList(host,state,key,rows,render,empty) {
     });
 }
 
+/** @param {HTMLElement} chunk Chunk. @param {object} state State. @returns {void} Restore pull list chunk. */
 function restorePullListChunk(chunk,state) {
     for (const details of chunk.querySelectorAll('[data-pull-disclosure][open]')) paintBloomscapesDockDisclosure(details,state);
     restoreBloomscapesDockDrafts(chunk);
 }
 
+/** @param {HTMLElement} section Section. @param {object} state State. @returns {void} Paint dock list section. */
 function paintBloomscapesDockListSection(section,state) {
     const board=state.board;
     if (!board) return;
@@ -250,6 +254,61 @@ function paintBloomscapesDockListSection(section,state) {
         row=>renderPullTrip(row,state.openDisclosures.has('trip:'+pullKey(row))));
 }
 
+/** @param {object} board Authorized farm board. @returns {object[]} Complete SOC rows with canonical aliases and stamps. */
+function trafficDockOrders(board) {
+    const tags = board.loaded_orders || [];
+    if (!tags.length) return [];
+    const source = new Map(getBloomscapesDockBrowseSource().map(row=>[dockStageUid(row),row]));
+    const normalized = dockBrowseRowsFromBoard({farm_code:board.farm_code,tags});
+    return normalized.map((row,index)=>({...source.get(tags[index].id),...tags[index],...row,
+        MASTER_UNIQUE_ID:tags[index].master_unique_id,SUBBED_FROM_ITEMCODE:tags[index].subbed_from_itemcode,
+        OKLAHOMALOADINGINSTRUCTIONS:tags[index].oklahomaloadinginstructions}));
+}
+
+/** @param {object} row Loaded line. @returns {string} Stage history accompanying its order card. */
+function trafficStageHistory(row) {
+    const stages = [['Verified',row.checker_done_at],['Inspected',row.inspector_done_at],
+        ['Tagged',row.tagged_at],['Loaded',row.loaded_at]];
+    return '<p class="block text-xs">'+stages.filter(([,stamp])=>stamp)
+        .map(([name,stamp])=>name+' '+pullHtml(stamp)).join(' · ')+'</p>';
+}
+
+/** @param {object[]} rows Full drop. @param {Map} trips Current team and driver status. @returns {Function} Docks order renderer. */
+function trafficOrderRenderer(rows,trips) {
+    const positions = pullStopLineIndex(rows);
+    const splits = getDockSplitReceiptIndex(rows);
+    return row=>'<section>'+renderFulfilledDockOrderCard(row,positions,trips,null,
+        splits.get(getDockSuspendDcRequestSourceUid(row)))+trafficStageHistory(row)+'</section>';
+}
+
+/** @param {object} state Account-scoped board and navigation. @returns {object} Current Docks drill level. */
+function trafficDockLevel(state) {
+    const docks = collectBloomscapesDocks(trafficDockOrders(state.board));
+    const trips = new Map(state.board.trips.map(trip=>[pullTripIdentity(trip.dock,trip.trip),trip]));
+    const rows = docks.get(state.trafficDock);
+    if (!rows) {
+        const cards = Array.from(docks,([dock,items])=>summarizeBloomscapesDockCard(dock,items));
+        cards.sort((a,b)=>getDockBrowseUrgency(a,trips)-getDockBrowseUrgency(b,trips) || sortBloomscapesDockLabels(a.dockNum,b.dockNum));
+        return {items:cards,render:card=>renderBloomscapesCompactDockCard({...card,traffic:true},false,trips)};
+    }
+    const label = formatDockViewDockLabel(state.trafficDock);
+    const cards = dockDropCards(rows.sort(sortBloomscapesDockRows));
+    const drop = cards.find(card=>card.stop===state.trafficStop);
+    if (!drop) return {label,items:cards,render:card=>renderBloomscapesDockDropCard(card,label,state.trafficDock)};
+    return {label:label+' › Drop '+drop.stop,notes:dockLoadingNotes(drop.items),
+        items:drop.items,render:trafficOrderRenderer(drop.items,trips)};
+}
+
+/** @param {HTMLElement} host Traffic workspace. @param {object} state Current visit. @returns {void} Renders a single drill level. */
+function mountTrafficDockLevel(host,state) {
+    const level = trafficDockLevel(state);
+    const list = host.querySelector('[data-pull-traffic]');
+    if (level.label) list.insertAdjacentHTML('beforebegin','<button type="button" class="'+pullWorkspacePill+
+        '" data-pull-click="traffic-back">Back</button> '+pullHtml(level.label)+(level.notes || ''));
+    mountPullList(host,state,'traffic',level.items,level.render,'No completed Docks have reached Traffic Office.');
+}
+
+/** @param {HTMLElement} host Host. @param {string} viewId ViewId. @param {object} board Board. @param {object} state State. @returns {void} Mount pull lists. */
 function mountPullLists(host,viewId,board,state) {
     mountPullList(host,state,'borrows',board.borrows,row=>renderPullBorrowAssignment(row,board));
     if (viewId === 'mistake-fix') {
@@ -258,6 +317,7 @@ function mountPullLists(host,viewId,board,state) {
             'No open mistakes or tagging shortages.');
     }
     if (viewId === 'traffic-office') {
+        if (usesScopedProductionSoc()) return mountTrafficDockLevel(host,state);
         return mountPullList(host,state,'traffic',board.traffic,
             row=>renderPullTrafficReceipt(row,state.openDisclosures.has('traffic:'+pullTrafficKey(row))),
             'No completed Docks have reached Traffic Office.');
@@ -271,11 +331,13 @@ function mountPullLists(host,viewId,board,state) {
     }
 }
 
+/** @param {object} board Board. @param {object} filters Filters. @returns {object[]} Pull editable trips. */
 function pullEditableTrips(board,filters) {
     return board.trips.filter(trip => (!filters.dock || trip.dock === filters.dock) && (!filters.trip || trip.trip === filters.trip)
         && (pullAllowed(trip,'set_truck') || pullAllowed(trip,'set_team')));
 }
 
+/** @param {string} viewId ViewId. @param {object} board Board. @param {object} state State. @returns {string} Render pull view. */
 function renderPullView(viewId, board, state) {
     const refresh = `<button type="button" class="${pullWorkspacePill}" data-pull-click="refresh">Refresh</button>`;
     if (viewId === 'mistake-fix') return refresh+renderPullBorrows(board)+'<div data-pull-mistakes class="space-y-2"></div>';
@@ -290,4 +352,38 @@ function renderPullView(viewId, board, state) {
         ${renderPullBorrows(board)}
         ${selected ? `<button type="button" class="${pullWorkspacePill}" data-pull-click="reset">All docks</button>` : ''}
         ${teams}<div data-pull-assigned-drops class="space-y-2"></div><div data-pull-tags class="space-y-2"></div>`;
+}
+
+/** @param {HTMLElement} rail Rail. @param {object} state State. @returns {void} Draw pipeline selector. */
+function drawPipelineSelector(rail,state) {
+    const select = rail.querySelector('select');
+    const allowed = dockPipelineViews.filter(([key])=>state.permissions?.[key] === 'Y');
+    const signature = allowed.map(([key])=>key).join('|');
+    if (rail.dataset.allowedViews !== signature) {
+        select.replaceChildren(new Option('Order browse',''),...allowed.map(([key,label])=>new Option(key === 'docks_tagging_view' && usesScopedProductionSoc() ? 'Tagging' : label,key)));
+        rail.dataset.allowedViews = signature;
+    }
+    select.value = state.view;
+    rail.hidden = !allowed.length;
+}
+
+/** @param {HTMLElement} container Container. @param {object} state State. @param {object} handlers Pipeline commands. @returns {HTMLElement} Mount pipeline selector. */
+function mountPipelineSelector(container,state,handlers) {
+    const {selectPipelineView,refreshPipelineSelection,handleDockPipelineClick} = handlers;
+    const root = container.closest('#view-docks');
+    mountDocksFilterDisclosure(root);
+    const upper = root.querySelector('.docks-filter-disclosure');
+    let rail = upper.querySelector('[data-dock-pipeline-selector]');
+    if (rail) return rail;
+    rail = document.createElement('div');
+    rail.dataset.dockPipelineSelector = '';
+    rail.hidden = true;
+    rail.innerHTML = '<select aria-label="Docks View" class="input-field"></select>'
+        + '<button type="button" class="ml-2 rounded-lg border px-2 py-1" data-dock-pipeline-refresh hidden>Refresh</button>';
+    upper.appendChild(rail);
+    rail.addEventListener('change',selectPipelineView);
+    rail.addEventListener('click',refreshPipelineSelection);
+    container.addEventListener('click',handleDockPipelineClick);
+    drawPipelineSelector(rail,state);
+    return rail;
 }

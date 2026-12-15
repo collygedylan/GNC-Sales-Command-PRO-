@@ -72,6 +72,7 @@ function refreshBloomscapesDockBoard(force=false) {
     return state.read;
 }
 
+/** @param {object} state State. @returns {Promise<object|undefined>} Load dock board. */
 async function loadBloomscapesDockBoard(state) {
     let changed = false;
     try {
@@ -122,6 +123,7 @@ function renderBloomscapesDocksWorkspace(viewId) {
     if (!host) return false;
     mountBloomscapesDockWorkspaceEvents(host);
     const state = getBloomscapesDockBoardState();
+    if (viewId === 'traffic-office') startDockHandoffSubscription(currentDockPipelineState());
     bindBloomscapesDockChoiceFields(host,state);
     paintBloomscapesDocksWorkspace(host,viewId,state);
     return true;
@@ -137,6 +139,7 @@ function openBloomscapesDockTrip(dock,trip,edit = '') {
     return false;
 }
 
+/** @param {HTMLElement} host Host. @returns {void} Mount dock workspace events. */
 function mountBloomscapesDockWorkspaceEvents(host) {
     if (host.dataset.dockWorkspaceBound) return;
     host.dataset.dockWorkspaceBound = 'true';
@@ -147,6 +150,7 @@ function mountBloomscapesDockWorkspaceEvents(host) {
     host.addEventListener('toggle',handleBloomscapesDockDisclosure,true);
 }
 
+/** @param {Event} event Event. @returns {void} Handle dock disclosure. */
 function handleBloomscapesDockDisclosure(event) {
     const details = event.target;
     if (!details.isConnected || !details.matches('[data-pull-disclosure],[data-pull-list-section]')) return;
@@ -166,10 +170,24 @@ function mountBloomscapesDockDropEvents() {
     bindBloomscapesDockChoiceFields(host,getBloomscapesDockBoardState());
 }
 
+/** @param {HTMLElement} host Workspace. @param {HTMLElement} button Drill control. @param {object} state Farm board. @returns {void} Updates the Traffic selection only. */
+function navigateTrafficDock(host,button,state) {
+    const action = button.dataset.pullClick;
+    if (action === 'traffic-dock') {
+        state.trafficDock = button.closest('[data-docks-dock-card]').dataset.docksDockCard;
+        state.trafficStop = null;
+    } else if (action === 'traffic-drop') state.trafficStop = button.dataset.docksDropCard;
+    else if (state.trafficStop != null) state.trafficStop = null;
+    else state.trafficDock = null;
+    paintBloomscapesDocksWorkspace(host,'traffic-office',state);
+}
+
+/** @param {Event} event Workspace click. @returns {void} Dispatches the selected command. */
 function handleBloomscapesDockClick(event) {
     const button = event.target.closest('[data-pull-click]');
     if (!button) return;
     const state = getBloomscapesDockBoardState();
+    if (button.dataset.pullClick.startsWith('traffic-')) return navigateTrafficDock(event.currentTarget,button,state);
     if (button.dataset.pullClick === 'refresh') void refreshBloomscapesDockBoard(true);
     if (button.dataset.pullClick === 'reset') {
         state.filters = {};
@@ -185,6 +203,7 @@ function handleBloomscapesDockClick(event) {
     if (button.dataset.pullClick === 'print-browse') printDockBrowseCheckerCopy(button);
 }
 
+/** @param {Event} event Event. @returns {void} Handle dock filter. */
 function handleBloomscapesDockFilter(event) {
     const filter = event.target.closest('[data-pull-filter]');
     if (!filter) {
@@ -204,6 +223,7 @@ function handleBloomscapesDockFilter(event) {
     (current?.matches('[data-bloom-choice-value]') ? current.previousElementSibling : current)?.focus();
 }
 
+/** @param {Event} event Event. @returns {void} Handle dock submit. */
 function handleBloomscapesDockSubmit(event) {
     const form = event.target.closest('form[data-pull-command]');
     if (!form) return;
@@ -226,6 +246,7 @@ function handleBloomscapesDockSubmit(event) {
     void applyBloomscapesDockCommand({state,form,input,action,key,host:event.currentTarget});
 }
 
+/** @param {object} options Options. @returns {Promise<void>} Apply dock command. */
 async function applyBloomscapesDockCommand({state,form,input,action,key,host}) {
     const submit = form.querySelector('button[type="submit"]');
     if (submit) submit.disabled = true;

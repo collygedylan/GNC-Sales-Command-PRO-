@@ -17,6 +17,7 @@ async function readDockDropHandoff(farm,query) {
     return page;
 }
 
+/** @param {string} farm Farm. @param {string} action Command. @param {object} data Bound drop. @returns {object} RPC inputs. */
 function dockHandoffCommandArgs(farm,action,data) {
     const {id,record,racks} = data;
     if (action.startsWith('mta_')) return {p_farm:farm,p_dock:record.dock_number,p_trip:record.trip_number,
@@ -38,7 +39,9 @@ async function writeDockDropHandoff(farm,action,data) {
     if (receipt?.farm_code !== farm || !receipt.trip_number || !Number.isInteger(receipt.stop_number)) {
         throw Error('The Docks handoff response did not match this drop.');
     }
-    if (action === 'complete_loading' && (receipt.drop_status !== 'loaded' || !receipt.loaded_at)) {
+    if (action === 'complete_loading' && (receipt.dock_number !== data.record?.dock_number
+        || receipt.trip_number !== data.record?.trip_number || receipt.stop_number !== data.record?.stop_number
+        || receipt.drop_status !== 'loaded' || !receipt.loaded_at)) {
         throw Error('The server did not confirm loading for this drop.');
     }
     return receipt;

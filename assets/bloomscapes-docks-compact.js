@@ -36,6 +36,7 @@ function requestBloomscapesDockBrowseMetadata() {
 
 const dockCompactTripTeam = [['checker','Checker'],['inspector','Inspector'],['mistake_guy','Mistake Guy']];
 
+/** @param {object} saved Trip. @param {object} workflow Driver state. @returns {string} Truck status. */
 function compactDockTripStatus(saved,workflow) {
     if (workflow?.truck === 'live') return 'LIVE DRIVER';
     const status = String(saved.status || workflow?.status || '').toUpperCase();
@@ -43,13 +44,15 @@ function compactDockTripStatus(saved,workflow) {
     return status || (workflow?.truck === 'trailer' ? 'DROP TRAILER' : '—');
 }
 
+/** @param {string} label Title. @param {*} value Fact. @param {string} fallback Missing value. @returns {string} Definition markup. */
 function dockCompactFact(label,value,fallback = '—') {
     return `<div><dt>${label}</dt><dd${value ? '' : ' class="dock-level1-missing"'}>${pullHtml(value || fallback)}</dd></div>`;
 }
 
+/** @param {object} card Dock. @param {object} trip Trip. @param {boolean} canEdit Access. @param {object} workflow Assignment. @param {boolean} showTripHeading Multiple trips. @returns {string} Trip markup. */
 function renderBloomscapesCompactTrip(card, trip, canEdit, workflow, showTripHeading) {
     const {tripNumber,savedInfo,count} = trip;
-    const edit = workflow ? pullAllowed(workflow,'set_team') || pullAllowed(workflow,'set_truck') : canEdit;
+    const edit = !card.traffic && (workflow ? pullAllowed(workflow,'set_team') || pullAllowed(workflow,'set_truck') : canEdit);
     const attrs = edit ? buildFastInvokeAttrs(workflow ? 'openBloomscapesDockTrip' : 'openDockInfoModal',
         workflow ? [workflow.dock,tripNumber,'Team & Status'] : [card.dockNum,tripNumber],'Edit Trip Team & Status') : '';
     const team = dockCompactTripTeam.map(([key,label]) => {
@@ -67,6 +70,7 @@ function renderBloomscapesCompactTrip(card, trip, canEdit, workflow, showTripHea
     </section>`;
 }
 
+/** @param {object} trip Trip. @param {object} workflow Assignment. @returns {string} Header badges. */
 function dockLevelOneHeaderBadges(trip,workflow) {
     return `<span class="dock-level1-pill">TRIP ${pullHtml(trip.tripNumber)}</span>
         <span class="dock-level1-pill dock-level1-status">${pullHtml(compactDockTripStatus(trip.savedInfo,workflow))}</span>`;
@@ -81,7 +85,7 @@ function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) 
     const trips = card.trips.map(trip=>renderBloomscapesCompactTrip(card,trip,canEdit,workflowFor(trip),!singleTrip)).join('');
     return `<article data-docks-dock-card="${pullHtml(card.dockNum)}" class="bloomscapes-dock-card dock-level1-card">
         <button type="button" class="dock-level1-open"
-            ${buildFastInvokeAttrs('selectDock',[card.dockNum],`Open ${card.dockLabel}`)}>
+            ${card.traffic ? 'data-pull-click="traffic-dock"' : buildFastInvokeAttrs('selectDock',[card.dockNum],`Open ${card.dockLabel}`)}>
             <span class="dock-level1-badges">
                 <strong class="dock-level1-title">${pullHtml(card.dockLabel)}</strong>
                 ${singleTrip ? dockLevelOneHeaderBadges(singleTrip,workflowFor(singleTrip)) : ''}
@@ -202,4 +206,25 @@ function getBloomscapesDockDropIdentity(row = {}) {
         rep:row.SALESREPNAME || row.SALESREPID || 'Unknown Rep',cust:row.CUSTOMERNAME || 'Unknown Customer',
         cons:row.CONSIGNEENAME || row.CONSIGNEE || '',state:row.CONSIGNEESTATE || row.STATE || 'N/A'
     };
+}
+
+/** @param {object[]} rows Active order lines. @returns {string} Escaped, distinct drop notes. */
+function dockLoadingNotes(rows) {
+    const values = rows.map(row=>String(row.oklahomaloadinginstructions || row.OKLAHOMALOADINGINSTRUCTIONS || row.okloadinstructions || '').trim());
+    const notes = [...new Set(values.filter(Boolean))].join(' · ');
+    return notes ? '<span class="block text-xs">OKLAHOMALOADINGINSTRUCTIONS '+pullHtml(notes)+'</span>' : '';
+}
+
+/** @param {object[]} rows Full dock. @returns {object[]} Drop summaries in Docks order. */
+function dockDropCards(rows) {
+    const grouped = new Map();
+    for (const row of rows) {
+        const stop = normalizeDockViewStopKey(row?.STOPNUMBER);
+        if (!grouped.has(stop)) grouped.set(stop,[]);
+        grouped.get(stop).push(row);
+    }
+    return Array.from(grouped,([stop,items]) => ({
+        stop,items,summary:buildDockBrowseSummary(items),done:countBloomscapesCompletedDockRows(items),
+        identity:getBloomscapesDockDropIdentity(items[0]),planStarts:[...new Set(items.map(getDockCardPlanStartValue).filter(Boolean))]
+    })).sort((a,b) => sortBloomscapesDockLabels(b.stop,a.stop));
 }

@@ -334,20 +334,23 @@ const dockPipelineFields = [
     ['printedcontainercode','PRINTEDCONTAINERCODE'],['locationcode','LOCATIONCODE'],['lotcode','LOTCODE']
 ];
 
+/** @param {string[]} field Name and label. @param {object} row Order. @returns {string} Fact markup. */
 function dockPipelineFact([key,label], row) {
     return `<div><dt class="text-emerald-200">${label}</dt><dd class="break-words">${pullHtml(row[key])}</dd></div>`;
 }
 
+/** @param {object} row Order. @param {string} view Stage. @param {boolean} readOnly Preview. @returns {string} Stage controls. */
 function dockPipelineRowButtons(row, view, readOnly) {
-    const actions = row.stage === 'loaded' || readOnly ? [] : dockPipelineActions[view] || [];
+    const actions = row.stage === 'loaded' || readOnly || view === 'docks_loading_crew' && usesScopedProductionSoc() ? [] : dockPipelineActions[view] || [];
     return actions.map(([action,label]) => `<button type="button" data-dock-pipeline-action="${action}"
         data-order-id="${pullHtml(row.unique_id)}" class="rounded-lg border border-emerald-400 px-3 py-2">${label}</button>`).join('');
 }
 
+/** @param {object} row Order. @param {string} view Stage. @param {boolean} readOnly Preview. @returns {string} Order card. */
 function renderDockPipelineCard(row, view, readOnly) {
     const fieldMarkup = dockPipelineFields.map(field=>dockPipelineFact(field,row)).join('');
     const instructions = view === 'docks_loading_crew' ? [
-        ['generalloadinstr','GENERALLOADINSTR'],['okloadinstructions','OKLOADINSTRUCTIONS']
+        ['generalloadinstr','GENERALLOADINSTR']
     ].map(field=>dockPipelineFact(field,row)).join('') : '';
     const fixed = view === 'docks_inspector_copy' && row.fixed_at ? '<p>🔧 Mistake Fixed — Re-Inspect</p>' : '';
     const loaded = row.stage === 'loaded' ? '<p>✓ Loaded</p>' : '';
@@ -357,13 +360,14 @@ function renderDockPipelineCard(row, view, readOnly) {
         <dl class="space-y-2 text-sm">${instructions}</dl><div class="flex flex-wrap gap-2">${dockPipelineRowButtons(row,view,readOnly)}</div></article>`;
 }
 
+/** @param {object} group Group. @param {number} index Directory index. @param {number} level Browse depth. @returns {string} Directory button. */
 function renderDockPipelineGroup(group, index, level) {
     const label = level ? 'STOPNUMBER '+(group.stopnumber || 'Unassigned') : 'DOCK '+(group.dock || 'Unassigned');
     const trip = level && group.trip ? ` · Trip ${pullHtml(group.trip)}` : '';
     const progress = level && group.total ? ` · ${Math.floor(100*group.completed/group.total)}% inspector complete` : '';
     return `<button type="button" data-dock-pipeline-group="${index}"
         class="block w-full rounded-xl border border-emerald-700 bg-emerald-950 p-3 text-left text-white">
-        <strong>${pullHtml(label)}</strong>${trip} · ${group.rows} rows${progress}</button>`;
+        <strong>${pullHtml(label)}</strong>${trip} · ${group.rows} rows${progress}${dockLoadingNotes([group])}</button>`;
 }
 
 /** @param {HTMLElement} container Docks lane. @param {HTMLElement} crumb Docks summary. @param {object} state Verified drop state. @returns {void} Updates the Docks lane. */
@@ -377,13 +381,14 @@ function paintDockPipeline(container, crumb, {view, page, query, error, busy, re
     const tag = page?.handoff && (rows.length || !page.rows?.length) ? renderDockHandoffControls(view,page.handoff,readOnly) : rows.length && view === 'docks_tagging_view' && !readOnly
         ? `<button type="button" data-dock-pipeline-action="tag" data-order-id="${pullHtml(rows[0].unique_id)}"
             class="rounded-lg border border-emerald-700 p-3">✓ Tagging Done — Send STOPNUMBER to Loading Crew</button>` : '';
+    const notes = view === 'docks_loading_crew' && level === 2 ? dockLoadingNotes(rows) : '';
     const summary = page?.summary;
     const completion = summary?.total ? `<p>${summary.completed}/${summary.total} Inspector completed (${Math.floor(summary.completed*100/summary.total)}%)</p>` : '';
     const message = error || (writing ? 'Saving change…' : busy && !page ? 'Loading orders…' : !rows.length && !groups.length ? 'No orders in this view.' : '');
     const tagging = Boolean(page?.handoff && view === 'docks_tagging_view');
     const blocked = ['mta_hold','tagged_waiting'].includes(page?.handoff?.record?.drop_status);
     container.innerHTML = '<div '+(tagging ? 'data-legacy-docks-tagging ' : '')+'class="space-y-2"><p role="status">'+pullHtml(message)
-        +'</p>'+completion+'<div class="dock-handoff-controls" data-checker-copy-card>'+tag+'</div>'
+        +'</p>'+notes+completion+'<div class="dock-handoff-controls" data-checker-copy-card>'+tag+'</div>'
         +(groups.length ? '<div data-dock-pipeline-directory></div>' : '<div data-dock-pipeline-cards></div>')+'</div>';
     const cards = container.querySelector('[data-dock-pipeline-cards]');
     if (cards) renderBloomscapesScrollCards(cards,rows,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked)),
