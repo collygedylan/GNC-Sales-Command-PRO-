@@ -156,6 +156,10 @@ function handleDockPipelineClick(event) {
     if (!button || !state.view || state.read || state.writing) return;
     const {dockPipelineGroup:group,dockPipelineAction:action,orderId:id} = button.dataset;
     if (group !== undefined) return openDockPipelineGroup(state,state.page?.groups[Number(group)]);
+    if (['check','inspect'].includes(action) && id && !state.preview) {
+        void toggleDockItemState(id,action==='check' ? 'checker' : 'inspector');
+        return;
+    }
     if (action && id && !state.preview) void commitDockPipelineAction(state,action,id,
         button.closest('#docks-content')?.querySelector('[data-dock-racks]')?.valueAsNumber);
 }

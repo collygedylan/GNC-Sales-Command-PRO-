@@ -283,21 +283,81 @@ function dockStageAdmin() {
     return currentUser === 'dylan_collyge' || /^(super[-_ ]?admin|admin|administrator)$/i.test(nativeAuthProfile?.role);
 }
 
-/** @param {object} row SOC line. @param {string} stage Requested stage. @returns {boolean} Current actor and receipt eligibility. */
-function dockStageAllowed(row,stage) {
+/** @param {object} row Current SOC order. @returns {boolean} Whether the order is awaiting release. */
+function dockStageSuspended(row) {
+    if (row.__dockChoosingLocation) return true;
+    if (typeof suspendTagInventory!=='undefined' && suspendTagInventory?.length) {
+        const tag = getDockSuspendDcSourceRowLookup(suspendTagInventory).get(dockStageUid(row));
+        if (tag && !isPhysicalSuspendTagClosed(tag) && isDockSuspendDcRequestSource(tag)) return true;
+    }
+    const state = String(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state || '').toLowerCase();
+    if (['approved','fulfilled'].includes(state)) return false;
+    if (/^suspend(ed)?$/i.test(String(row.SUSPEND || row.suspend || '').trim())) return true;
+    return String(row.LOCATIONCODE || row.locationcode || '').trim()==='0.00.111'
+        && !(row.DATE_COMPLETED || row.date_completed);
+}
+
+/** @param {object} row Live order. @param {string} stage Selected operation. @returns {string} Confirmation text. */
+function dockStageMessage(row,stage) {
+    const dock = row.DOCK_NUM || row.dock_num || row.DOCK || row.dock;
+    const drop = row.STOPNUMBER ?? row.stopnumber ?? row.DROP_NUMBER ?? row.drop_number;
+    const name = row.COMMONNAME || row.commonname || '';
+    const size = row.CONTSIZE || row.contsize || row.PRINTEDCONTAINERCODE || row.printedcontainercode || '';
+    const qty = row.QTYORDERED ?? row.qtyordered ?? row.QUANTITYORDERED ?? row.quantityordered ?? row.order_qty;
+    const verb = stage==='checker' ? 'verifying' : 'inspecting';
+    return `By clicking OK, you are ${verb} that on Dock ${dock}, Drop ${drop} you have ${name} ${size} (Qty: ${qty}).`;
+}
+
+/** @param {string} message Exact order summary. @returns {Promise<boolean>} Only OK authorizes a write. */
+function askDockStage(message) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'm-auto max-w-sm rounded-2xl bg-emerald-950 p-6 text-white shadow-xl';
+    dialog.setAttribute('aria-label','Confirm Dock order');
+    dialog.innerHTML = '<p class="font-bold"></p><form method="dialog" class="mt-5 flex justify-end gap-4">'
+        + '<button value="cancel" autofocus>Cancel</button>'
+        + '<button class="rounded-lg bg-emerald-700 px-5 py-2 text-white" value="ok">OK</button></form>';
+    dialog.querySelector('p').textContent = message;
+    document.body.append(dialog);
+    return new Promise(resolve=>{
+        dialog.addEventListener('close',()=>{
+            dialog.remove();
+            resolve(dialog.returnValue==='ok');
+        },{once:true});
+        dialog.showModal();
+    });
+}
+
+/** @param {object} row Order. @param {string} stage Selected stage. @returns {Promise<object|null>} Revalidated order. */
+async function confirmDockStage(row,stage) {
+    const message = dockStageMessage(row,stage);
+    const owner = getSupabaseReadIdentityScope();
+    const farm = getBloomscapesFarm();
+    if (!await askDockStage(message)) return null;
+    if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm() || !requireCurrentDocksWriteProof()) return null;
+    const current = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item)===dockStageUid(row));
+    if (!current || !dockStageAllowed(current,stage) || dockStageMessage(current,stage)!==message) {
+        showToast('Order changed','Review the current Dock order before confirming.',true);
+        return null;
+    }
+    return current;
+}
+
+/** @param {object} row SOC line. @param {string} stage Requested stage. @param {boolean} [visibilityOnly] Include locked rows for display. @returns {boolean} Current actor and receipt eligibility. */
+function dockStageAllowed(row,stage,visibilityOnly=false) {
+    if (!visibilityOnly && dockStageSuspended(row)) return false;
     if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage);
     const id = dockStageUid(row);
     if (!id || isBloomscapesDriveTour() || borrowedHelpPreview() || !bloomscapesFarmRowIsVisible(row)) return false;
     const work = currentDockPipelineState().work;
-    if (work) return work[id] === stage;
+    if (work) return work[id]===stage;
     const progress = getDockItemProgress(id);
     if (progress.inspector || stage !== (progress.checker ? 'inspector' : 'checker')) return false;
     if (pullOrderCanceled(row) || /^(complete[d]?|deleted)$/i.test(row.STATUS || row.status || '')) return false;
-    if (stage === 'inspector' && !dockItemProgressLoaded) return false;
     if (getDockIssueStatus(id)?.issueState === 'open') return false;
     if (dockStageAdmin()) return true;
     if (stage === 'checker' && resolveUserAccessMatrix(currentUser)?.edit_any_row === 'Y') return true;
     const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
+    if (stage==='checker' && team.inspector && isAssignedToCurrentUser(team.inspector)) return true;
     const owner = team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
     return !!owner && isAssignedToCurrentUser(owner);
 }
@@ -330,7 +390,9 @@ async function toggleDockItemState(uid,type) {
     if (bloomscapesDockProgressFlights.has(key)) return false;
     bloomscapesDockProgressFlights.add(key);
     try {
-        const receipt = await saveBloomscapesDockProgress(row,stage);
+        const confirmed = await confirmDockStage(row,stage);
+        if (!confirmed) return false;
+        const receipt = await saveBloomscapesDockProgress(confirmed,stage);
         if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) return false;
         cacheDockItemProgress(uid,normalizeDockItemProgress(receipt));
         invalidateDockStagePages();

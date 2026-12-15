@@ -1,17 +1,44 @@
 const bloomscapesDockBrowseMetadata={owner:'',visit:null,checkedAt:0};
 
+/** @param {object} visit Active Docks navigation. @returns {Promise<void>} Shared farm projection reads. */
+function warmDockEvidence(visit) {
+    const owner = bloomscapesDockBrowseMetadataOwner();
+    const state = bloomscapesDockBrowseMetadata;
+    if (state.warmVisit===visit && state.warmOwner===owner) return state.warming;
+    state.warmVisit = visit;
+    state.warmOwner = owner;
+    const current = ()=>!visit.aborted && owner===bloomscapesDockBrowseMetadataOwner();
+    const reads = ['master','warehouseAssignedItems'].map(async key=>{
+        if (isDatasetLoaded(key,'full')) return;
+        try {
+            await ensureDatasetLoaded(key,'full',{preserveRequestedMode:true,signal:visit});
+            if (!current()) return;
+            if (key==='warehouseAssignedItems') getBloomscapesAssignmentIndex();
+            scheduleDocksRender(0);
+        } catch (error) {
+            if (current()) window.GncRuntimeWatchdog?.capture?.(error,{action:'docks-evidence',tableName:key});
+        }
+    });
+    state.warming = Promise.all(reads).then(()=>undefined);
+    return state.warming;
+}
+
+/** @returns {string} Account and farm key. */
 function bloomscapesDockBrowseMetadataOwner() {
     return JSON.stringify([getSupabaseReadIdentityScope(),getBloomscapesFarm()]);
 }
 
+/** @returns {string} Current board readiness. */
 function bloomscapesDockBrowseMetadataRevision() {
     return [dockWorkflowStateEpoch,dockTeamStatusRenderVersion,dockTeamStatusLoaded,dockItemProgressLoaded,
         dockIssueDataLoaded,dockTeamSchemaReady,dockItemSchemaReady,dockIssueStatusSchemaReady,dockIssueAllocationSchemaReady].join('|');
 }
 
+/** @returns {void} Start shared Docks reads for this visit. */
 function requestBloomscapesDockBrowseMetadata() {
     const visit=currentDocksReadVisit();
     if (!visit || visit.aborted) return;
+    if (usesScopedProductionSoc()) void warmDockEvidence(visit);
     const owner=bloomscapesDockBrowseMetadataOwner();
     const state=bloomscapesDockBrowseMetadata;
     if (state.owner===owner && state.visit===visit && Date.now()-state.checkedAt<45000) return;

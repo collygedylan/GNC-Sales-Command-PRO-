@@ -31,3 +31,46 @@ async function runDockTripStatusRequest(operation='list',payload={}) {
     }
     return receipt;
 }
+
+/** @param {Blob} image Prepared JPEG. @param {Function} current Session and draft check.
+ * @returns {Promise<object>} Confirmed issue attachment, separate from inventory. */
+async function uploadDockReportImage(image,current) {
+    const {client,owner} = await requireBloomscapesSession();
+    if (!current()) throw staleSupabaseReadScopeError();
+    const bucket = PHOTO_BUCKETS['dock-'];
+    const storage = client.storage.from(bucket);
+    const fileName = 'issue-'+crypto.randomUUID()+'.jpg';
+    const path = new Date().toISOString().slice(0,10)+'/issues/'+fileName;
+    const result = await storage.upload(path,image,{contentType:'image/jpeg',cacheControl:'31536000',upsert:false});
+    await requireBloomscapesOwner(owner);
+    if (!current()) throw staleSupabaseReadScopeError();
+    if (result.error || result.data?.path!==path) throw new Error('Issue photo upload was not confirmed.');
+    const publicUrl = storage.getPublicUrl(path).data?.publicUrl;
+    if (!publicUrl) throw new Error('Missing issue photo URL.');
+    return {publicUrl,fileName};
+}
+
+/** @param {object} item Exact inventory row. @param {Blob} image Prepared JPEG.
+ * @param {Function} current Active order identity. @returns {Promise<void>} Publish only confirmed photo evidence. */
+async function publishDockCardImage(item,image,current) {
+    const scope = getSupabaseReadIdentityScope();
+    const form = new FormData();
+    form.set('prefix','lsn-');
+    form.set('masterUid',item.UNIQUE_ID);
+    form.set('file',image,'dock.jpg');
+    const upload = await uploadDrivePhotoWithNativeSession(form,{isCurrent:current,attachPhoto:false});
+    if (!current() || !upload.ok || !upload.publicUrl) throw new Error('Dock photo upload was not confirmed.');
+    const baseline = buildSecureDriveEvidenceBaseline(item);
+    const patch = {
+        photo_link:appendPhotoCsvValue(baseline.photo_link,upload.publicUrl),
+        photo_name:appendPhotoCsvValue(baseline.photo_name,upload.filePath.split('/').pop()),
+        photo_date:rowPhotoCaptureDate()
+    };
+    const receipt = await publishRowEvaluationToMasterAndNotes(item,patch,{
+        prefix:'lsn-',sourceView:'docks',scope,baseline,photoOnly:true,complete:false,isCurrent:current
+    });
+    const row = receipt?.applied?.row;
+    if (!current() || row?.UNIQUE_ID!==item.UNIQUE_ID || !parsePhotoCsvValues(row.PHOTO_LINK).includes(upload.publicUrl)) {
+        throw new Error('Dock photo publication was not confirmed.');
+    }
+}

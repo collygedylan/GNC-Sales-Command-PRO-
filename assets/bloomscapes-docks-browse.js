@@ -1,3 +1,4 @@
+/** @param {object} row Order. @param {Map} positions Sequence. @param {Map} trips Dispatch. @param {object} firstCancel First canceled order. @param {object} split Allocation. @returns {string} Card. */
 function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
     const status = trips.get(pullTripIdentity(row.DOCK_NUM,row.TRIPNUMBER))?.truck;
     const __pullDockStatus = {live:'Live Driver',trailer:'Trailer',blank:'Blank'}[status];
@@ -13,11 +14,14 @@ function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
     return '<section '+identity+'>'+badge+allocation+card+'</section>';
 }
 
+/** @param {object[]} rows Drop lines. @returns {string} Evidence and command revision. */
 function getBloomscapesDockRowEvidenceSignature(rows) {
     return JSON.stringify(rows.map(row => {
         const live = getQueueDisplayEvidenceRow({...row,SOURCE_TABLE:'ph_soc_master'}) || {};
         const {inventory,available} = readDockOrderMetrics(row);
-        return [inventory?.UNIQUE_ID,inventory?.SPEC,inventory?.SOURCE,inventory?.SPECIALPULLER,available,
+        const progress = getDockItemProgress(row.UNIQUE_ID);
+        return [progress.checker,progress.inspector,row.__dockChoosingLocation,row.SUSPEND,row.suspend,
+            inventory?.UNIQUE_ID,inventory?.PHOTO_LINK,inventory?.SPEC,inventory?.SOURCE,inventory?.SPECIALPULLER,available,
             currentDockPipelineState().work?.[dockStageUid(row)],row.UNIQUE_ID,row.ITEMCODE,row.LOCATIONCODE,row.LOTCODE,row.QUANTITYORDERED,row.SUBBED_FROM_ITEMCODE,live.UNIQUE_ID,live.PHOTO_LINK,live.SPEC,live.AV_NOTE,live.MATCH,live.LOC_MATCH_QTY,live.PTRONHAND,live.LAST_UPDATED];
     }));
 }
@@ -42,7 +46,7 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     const splits = getDockSplitReceiptIndex(complete);
     const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(label,selectedDockStop,complete,splits) : '';
     const prefixHtml = checkerCopy + renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop,Boolean(checkerCopy));
-    const signature = buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
+    const signature = String(getManagerAssignedColumnState().dataEpoch) + ':' + buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
         + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy + ':' + JSON.stringify([...splits]);
     renderBloomscapesDockPage('docks-stop-items',container,crumb,rows,crumbText,
         row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel,splits.get(getDockSuspendDcRequestSourceUid(row))),{
@@ -53,9 +57,32 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     restoreBloomscapesDockDrafts(container);
 }
 
+/** @param {object} row Order. @returns {boolean} Current drop membership. */
 function matchesSelectedDockDrop(row) {
     return normalizeDockViewDockKey(row.DOCK_NUM) === normalizeDockViewDockKey(selectedDockNum)
         && normalizeDockViewStopKey(row.STOPNUMBER) === normalizeDockViewStopKey(selectedDockStop);
+}
+
+/** @param {object} item Order. @param {string} thumbnail Canonical image. @returns {string} Current photo or capture control. */
+function dockPhotoSlot(item,thumbnail) {
+    if (!isViewVisible('docks') || getRoleAccessState().isRep || borrowedHelpPreview() || isBloomscapesDriveTour()) return thumbnail;
+    const uid = escapeHtml(dockStageUid(item));
+    const links = getDockOwnedPhotoLinkCsv(item,{includePending:false});
+    const uploaded = links && thumbnail;
+    const badge = '<span class="rounded bg-emerald-800 px-1 text-xs text-white">✓ UPLOADED</span>';
+    const label = uploaded ? 'Retake' : 'NO PHOTO · Take photo';
+    const capture = `<button type="button" data-fast-press-ignore data-dock-camera="${uid}">${label}</button>`;
+    return (uploaded ? thumbnail+badge : '')+capture;
+}
+
+/** @param {object} item Order. @returns {string} Available commands. */
+function compactDockOrderActions(item) {
+    if (!resolveCanonicalRowAccess(currentUser,item).canManageLocations) return '';
+    const id = getDockSuspendDcRequestSourceUid(item);
+    if (!id) return '';
+    const uid = escJsAttrValue(id);
+    return `<button type="button" data-fast-press-ignore onclick="event.stopPropagation();return openCompactDockOrderLocation('${uid}')">Loc / Sub</button>
+        <button type="button" data-fast-press-ignore onclick="event.stopPropagation();return reviewEvaluatedDrop('${uid}')">Rep</button>`;
 }
 
 let salesRepDockBrowse;
@@ -238,13 +265,14 @@ function renderBloomscapesDocksBrowse() {
     const crumb = document.getElementById('docks-crumb');
     if (isBloomscapesDriveTour()) return renderSalesRepDockBrowse(container,crumb);
     clearSalesRepDockBrowse(container,crumb);
+    mountDockCapture(container);
+    requestBloomscapesDockBrowseMetadata();
     if (ensureViewDataForRender('docks')) return;
     rememberOperationalExport('docks',[]);
     updateDockModeToggleUi();
     mountBloomscapesDockDropEvents();
     const access = getRoleAccessState();
     const awaitingProgress = access.isQc && !access.isAdmin && !access.isQcSupervisor;
-    requestBloomscapesDockBrowseMetadata();
     const term = document.getElementById('docks-search').value.toLowerCase().trim();
     if (renderBloomscapesDockPipeline(container,crumb,term)) return;
     if (dockViewMode === 'mistakes' || dockViewMode === 'dropoff') {
@@ -253,6 +281,12 @@ function renderBloomscapesDocksBrowse() {
     }
 
     const items = getBloomscapesDockBrowseRows(term);
+    if (!items.length && (!isDatasetLoaded('soc','full') || currentDockPipelineState().meta)) {
+        setContainerHtml(container,'<div role="status" class="p-8 text-center">Loading dock items…</div>');
+        setContainerUiState(container,'loading');
+        crumb.innerText = 'Loading Docks';
+        return;
+    }
     if (!items.length) return showEmptyBloomscapesDockBrowse(container,crumb,awaitingProgress);
     if (dockViewLevel === 0) {
         renderBloomscapesDockList(container,crumb,items);
@@ -284,7 +318,7 @@ function visibleDockWork(rows) {
     const loaded = new Set(complete.map(line=>line.id));
     rows = rows.filter(row=>!loaded.has(dockStageUid(row)));
     if (dockStageAdmin()) return rows;
-    return rows.filter(row=>dockStageAllowed(row,'checker') || dockStageAllowed(row,'inspector'));
+    return rows.filter(row=>dockStageAllowed(row,'checker',true) || dockStageAllowed(row,'inspector',true));
 }
 
 /** @param {string} term Search. @returns {object[]} Visible orders. */

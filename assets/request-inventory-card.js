@@ -119,6 +119,7 @@ function dispatchSuspendTagCardAction(event) {
     if (action==='fill-tag') openSuspendPullPicker(uniqueId);
 }
 
+/** @param {object} context @returns {object} Card display content. */
 function createRequestInventoryCardModel(context) {
     const { item } = context;
     const reqQty = String(resolveRequestCardQuantity(item) ?? '—');
@@ -153,6 +154,7 @@ function createRequestInventoryCardModel(context) {
     return { reqQty, cust, reserve, loc, lot, priority, dockSuspendCardDataHtml, statusChip, reserveBadge, historyBadge, actionBadge:'', nestedDockActionPressAttrs };
 }
 
+/** @param {object} item @returns {string} Card display content. */
 function formatPendingRequestCardAge(item) {
     const createdAt = getRequestRowSortMs(item);
     if (!createdAt) return '—';
@@ -160,6 +162,7 @@ function formatPendingRequestCardAge(item) {
     if (days === 0) return 'Today';
     return days === 1 ? '1 day' : days+' days';
 }
+/** @param {object} context @returns {string} Card display content. */
 function renderRequestInventoryCardMarkup(context) {
     const { item, cust, cleanHoldCode, holdReasonText, inlineThumbHtml, seasonCardShellClass, requestCardToneClass, requestBorderClass, isChecked, safeCardSourceViewKey, historyBadge, reserveBadge, dockSuspendCardDataHtml, inventoryEditActionHtml, renderMeta, sourceView, statusChip, reqQty, loc, lot, priority } = context;
     const requestCustomer = normalizeRequestCardCustomer(firstNonEmptyValue(item.CUSTOMERNAME, item.customername, item.REQ_CUSTOMER, item.req_customer, item.CUSTOMER_NAME, cust, 'Unknown'));
@@ -219,6 +222,7 @@ function renderEvalWorkInventoryCard(context) {
     return `<div class="flex items-center w-full mb-3 item-row app-smart-card app-smart-card--inventory relative app-request-card-surface border-purple-200 p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${holdBorderClass}" data-dom-id="${esc(item.DOM_ID)}" data-eval-work-origin-row="true" data-eval-work-id="${esc(workId)}" data-eval-work-origin-uid="${esc(originUid)}" ${openAttrs}><div class="flex flex-col w-full min-w-0"><div class="flex justify-between items-start w-full"><div class="app-card-main flex-grow min-w-0 pr-2">${buildInventoryToplineHtml(item.COMMONNAME || 'Eval Work', item.CONTSIZE || '-', item)}${buildInventorySecondarylineHtml(location, reportLabel)}<div class="app-card-meta-grid grid grid-cols-2 gap-x-2 gap-y-1 mb-2 text-[11px] font-bold text-gray-600"><div class="truncate"><i class="ph-bold ph-user mr-1"></i>${esc(assignee)}</div><div class="truncate"><i class="ph-bold ph-map-pin mr-1"></i>Block ${esc(block)}</div></div><div class="app-card-chip-row flex flex-wrap gap-x-2 gap-y-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-600"><span class="px-1.5 py-0.5 rounded border ${statusTone}">${esc(statusLabel)}</span><span class="bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-100">${esc(item.ITEMCODE || '-')}</span><span class="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">Loc: ${esc(location)}</span><span class="bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">Lot: ${esc(lot)}</span><span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">Email: ${esc(deliveryStatus)}</span>${compactCardFieldChipsHtml}</div></div>${inlineThumbHtml}</div></div></div>`;
 }
 
+/** @param {object} item @returns {string} Card display content. */
 function renderOrderQualityBadge(item) {
     const code = String(item.CUSTOMER_QA_CODE || item.customer_qa_code || item.QA_CODE ||
         item.qa_code || item.QACODE || item.QUALITYCODE || item.qualitycode || '').trim().toUpperCase();
@@ -226,15 +230,7 @@ function renderOrderQualityBadge(item) {
     return `<strong class="rounded bg-slate-900 px-2 py-1 text-xs font-black text-white" aria-label="Customer quality ${code}">${code}</strong>`;
 }
 
-function compactDockOrderActions(item) {
-    if (!resolveCanonicalRowAccess(currentUser,item).canManageLocations) return '';
-    const id = getDockSuspendDcRequestSourceUid(item);
-    if (!id) return '';
-    const uid = escJsAttrValue(id);
-    return `<button type="button" data-fast-press-ignore onclick="event.stopPropagation();return openCompactDockOrderLocation('${uid}')">Loc / Sub</button>
-        <button type="button" data-fast-press-ignore onclick="event.stopPropagation();return reviewEvaluatedDrop('${uid}')">Rep</button>`;
-}
-
+/** @param {object} item @param {string} stage @param {string} label @param {boolean} complete @returns {string} Card display content. */
 function compactDockStageButton(item,stage,label,complete) {
     const uid = escJsAttrValue(item.UNIQUE_ID ?? item.unique_id);
     const disabled = complete || !dockStageAllowed(item,stage);
@@ -256,6 +252,7 @@ function renderCompactDockOrderActions(item,progress = getDockItemProgress(item.
         </div>`;
 }
 
+/** @param {object} item @returns {string} Card display content. */
 function compactDockLocationAction(item) {
     const id = getDockSuspendDcRequestSourceUid(item);
     const location = firstNonEmptyValue(item.LOCATIONCODE,item.locationcode,'');
@@ -273,6 +270,7 @@ function openCompactDockOrderLocation(id) {
     return false;
 }
 
+/** @param {object} item @param {object} fields @param {string} inventoryEditActionHtml @returns {string} Card display content. */
 function compactDockCardDetails(item,fields,inventoryEditActionHtml) {
     const note = firstNonEmptyValue(item.DOCK_ISSUE_NOTE,item.DOCK_NOTE,'');
     const noteHtml = note ? `<p class="bloomscapes-order-card-note">${escapeHtml(note)}</p>` : '';
@@ -298,10 +296,11 @@ function renderDockInventoryCard(context) {
     const locationText = String(item.LOCATIONCODE || item.locationcode || '');
     const identity = locationAction && fields.identity.startsWith(locationText)
         ? fields.identity.slice(locationText.length).replace(/^ · /,'') : fields.identity;
+    const ownerRow = {...item,ITEMCODE:String(item.ITEMCODE || item.itemcode || '').trim().replace(/^(\d+\.\d+)\.$/,'$1.1')};
     const choosingBadge = item.__dockChoosingLocation ? '<span data-dock-suspend-choosing>SUSPEND / Choosing Location</span>' : '';
     const layout = renderBloomscapesOrderCardLayout({
         name:fields.title,size:fields.size,identity:[fields.item,identity].filter(Boolean),
-        photo:inlineThumbHtml,badges:choosingBadge + renderPullCardBadges(fields) + buildEvalOwnerBadge(item) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
+        photo:dockPhotoSlot(item,inlineThumbHtml),badges:choosingBadge + renderPullCardBadges(fields) + buildEvalOwnerBadge(ownerRow) + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
         strip:fields.party,route:fields.route,metrics:renderPullCardFacts(fields),actions:renderCompactDockOrderActions(item,checkState),
         details:compactDockCardDetails(item,fields,inventoryEditActionHtml)
     });
@@ -312,6 +311,7 @@ function renderDockInventoryCard(context) {
             onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div>${layout}</div>`;
 }
 
+/** @param {object} item @param {boolean} falseBlock @returns {string} Card display content. */
 function renderSuspendCardMetrics(item, falseBlock) {
     const layout = { layout: 'row', compact: true };
     if (!falseBlock && window.AgMetricQueueInventory) return buildQueueInventoryMetricsHtml(item, 'request', layout);

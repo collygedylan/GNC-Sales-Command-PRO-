@@ -390,8 +390,10 @@ function paintDockPipeline(container, crumb, {view, page, query, error, busy, re
     container.innerHTML = '<div '+(tagging ? 'data-legacy-docks-tagging ' : '')+'class="space-y-2"><p role="status">'+pullHtml(message)
         +'</p>'+notes+completion+'<div class="dock-handoff-controls" data-checker-copy-card>'+tag+'</div>'
         +(groups.length ? '<div data-dock-pipeline-directory></div>' : '<div data-dock-pipeline-cards></div>')+'</div>';
+    const locked = new Set(source.filter(dockStageSuspended).map(dockStageUid));
+    const blocksStage = ['docks_checker_copy','docks_inspector_copy'].includes(view);
     const cards = container.querySelector('[data-dock-pipeline-cards]');
-    if (cards) renderBloomscapesScrollCards(cards,rows,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked)),
+    if (cards) renderBloomscapesScrollCards(cards,rows,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked || blocksStage && locked.has(row.unique_id))),
         {size:20,estimate:180});
     const list = container.querySelector('[data-dock-pipeline-directory]');
     if (list) renderBloomscapesScrollCards(list,groups,
