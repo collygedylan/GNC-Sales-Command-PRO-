@@ -143,20 +143,17 @@ function dockCaptureScope(uid) {
 /** @param {object} row Order. @returns {object|null} Exact physical inventory target only. */
 function dockCaptureTarget(row) {
     if (!row || dockStageSuspended(row)) return null;
-    const {inventory} = readDockOrderMetrics(row);
-    if (!inventory?.UNIQUE_ID) return null;
-    const lot = String(row.LOTCODE || row.lotcode || '').trim().toUpperCase();
-    const actual = String(inventory.LOTCODE || inventory.lotcode || '').trim().toUpperCase();
-    if (lot && actual!==lot && !actual.endsWith('.'+lot)) return null;
-    if (!lot && row.__dockInventoryUid!==inventory.UNIQUE_ID && row.MASTER_UNIQUE_ID!==inventory.UNIQUE_ID) return null;
-    return masterInventoryById.get(inventory.UNIQUE_ID);
+    const {inventory,captureUid} = readDockOrderMetrics(row);
+    if (!inventory || !captureUid) return null;
+    const target = masterInventoryById.get(captureUid);
+    return target && dockPhotoEligible(row,target) ? target : null;
 }
 
 /** @param {string} uid Order identity. @returns {void} Capture only against the current lot. */
 function takeDockCardPhoto(uid) {
     const scoped = dockCaptureScope(uid);
     const target = dockCaptureTarget(currentCameraOrder(uid));
-    if (!target || !canEditEvidenceWorkflow('lsn-',target,'docks')) {
+    if (!target) {
         showToast('Dock photo','An editable, exact inventory lot is required.',true);
         return;
     }

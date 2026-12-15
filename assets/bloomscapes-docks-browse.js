@@ -63,9 +63,20 @@ function matchesSelectedDockDrop(row) {
         && normalizeDockViewStopKey(row.STOPNUMBER) === normalizeDockViewStopKey(selectedDockStop);
 }
 
+/** @param {object} row Visible order. @param {object} target Canonical stock. @returns {boolean} Current photo authority. */
+function dockPhotoEligible(row,target) {
+    if (dockStageSuspended(row) || borrowedHelpPreview() || isBloomscapesDriveTour()) return false;
+    const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
+    const assigned = [team.checker || row.ASSIGNEDTO || row.assignedto || row.assigned_to,team.inspector];
+    return dockStageAdmin() || assigned.some(user=>user && isAssignedToCurrentUser(user))
+        || canEditEvidenceWorkflow('lsn-',target,'docks');
+}
+
 /** @param {object} item Order. @param {string} thumbnail Canonical image. @returns {string} Current photo or capture control. */
 function dockPhotoSlot(item,thumbnail) {
-    if (!isViewVisible('docks') || getRoleAccessState().isRep || borrowedHelpPreview() || isBloomscapesDriveTour()) return thumbnail;
+    if (!isViewVisible('docks') || getRoleAccessState().isRep || dockStageSuspended(item)) return thumbnail;
+    const {inventory,captureUid} = readDockOrderMetrics(item);
+    if (!captureUid || !dockPhotoEligible(item,inventory)) return thumbnail;
     const uid = escapeHtml(dockStageUid(item));
     const links = getDockOwnedPhotoLinkCsv(item,{includePending:false});
     const uploaded = links && thumbnail;
