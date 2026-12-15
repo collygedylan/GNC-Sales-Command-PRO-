@@ -1,3 +1,23 @@
+/** @param {object[]} rows Authorized active Suspend rows. @returns {Map} Physical tag projections only. */
+function indexSuspendPullTags(rows) {
+    const entries = new Map();
+    for (const row of rows) {
+        const id = getDockSuspendDcRequestSourceUid(row);
+        if (id) entries.set(id,{source:row});
+    }
+    return entries;
+}
+
+/** @param {object} item Physical order mirror. @returns {object|undefined} Account-bound tag entry. */
+function suspendPullTagEntry(item) {
+    if (typeof suspendTagInventory === 'undefined' || !suspendTagInventory.length
+        || suspendTagInventoryScope !== getSupabaseReadIdentityScope() || getBloomscapesFarm() !== '10-PH') return;
+    const rows = suspendTagInventory;
+    const key = 'pull-tags:'+getDatasetLoadSignature('suspendTag');
+    const index = getCanonicalDriveProjection(rows,key,()=>indexSuspendPullTags(rows));
+    return index.get(getDockSuspendDcRequestSourceUid(item));
+}
+
 function deduplicateSuspendTagPageRows(rows) {
   const seen = new Set();
   return rows.filter(row => {
@@ -132,6 +152,9 @@ function renderSuspendTagPage(input = {}, runtime = {}) {
   }
   const sourcePlan = input.plan || {};
   const plan = { ...sourcePlan, rows: deduplicateSuspendTagPageRows(sourcePlan.rows || []) };
+  if (plan.renderSignature && typeof getDatasetLoadSignature === 'function') {
+    plan.renderSignature += '|pull:'+getDatasetLoadSignature('suspendTag');
+  }
   const renderSignature = String(plan.renderSignature || '');
   const stageContext = prepareSuspendTagPageStage({ ...input, plan }, runtime, renderSignature);
   if (stageContext.reused) {

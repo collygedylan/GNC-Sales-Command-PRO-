@@ -148,26 +148,215 @@ function renderDockOrderLayout({fields,photo,badges,owner,actions,details}) {
     </div>`;
 }
 
+// Shared SOC formatting exports live in this ordered classic-script owner.
+/** @param {object} row Order or exact inventory. @param {...string} names Accepted aliases.
+ * @returns {string} First printable value, including numeric zero. */
+function tagText(row,...names) {
+    for (const name of names) {
+        const upper = String(row?.[name.toUpperCase()] ?? '').trim();
+        const value = (upper || String(row?.[name] ?? '').trim()).replace(/\s+/g,' ');
+        if (value && !/^(?:null|undefined|n\/a|--?)$/i.test(value)) return value;
+    }
+    return '';
+}
+
+/** @param {object} row Physical order. @param {...string} names SOC field aliases.
+ * @returns {string} Prefer current SOC fields over the optional import projection. */
+function socText(row,...names) {
+    return tagText(row,...names) || tagText(row.SUSPEND_PULL_TAG ?? row.suspend_pull_tag,...names);
+}
+
+/** @param {object[]} rows Lines belonging to one drop.
+ * @returns {string[]} Distinct general and Oklahoma instructions in first-seen order. */
+function collectDropLoadInstructions(rows) {
+    const notes = new Map();
+    for (const row of rows) {
+        const general = socText(row,'generalloadinstr','general_load_instr');
+        const ok = socText(row,'okloadinstructions','oklahomaloadinginstructions');
+        for (const note of [general,ok]) {
+            const key = note.toUpperCase();
+            notes.set(key,notes.get(key) ?? note);
+        }
+    }
+    return [...notes.values()].filter(Boolean);
+}
+
+/** @param {object} row Order line. @returns {string[]} QA and packaging labels. */
+function tagBadges(row) {
+    const quality = tagText(row,'qualitycode').toUpperCase();
+    const explicit = socText(row,'qa_code','qacode','qa code','customer_qa_code').toUpperCase();
+    const code = explicit || (/^(?:MTA|QA!?|RR|!)$/.test(quality) ? quality : '');
+    const shipper = collectDropLoadInstructions([row]).some(note=>/\bEZ SHIPPER\b/i.test(note));
+    return [code,shipper && code !== 'ESP' && 'ESP'].filter(Boolean);
+}
+
+/** @param {object} row Physical order. @returns {object} Printed lot and pull location. */
+function tagLocation(row) {
+    const descriptor = socText(row,'descriptorcode');
+    const direction = descriptor.match(/(?:^|[.\s])(NORTH|SOUTH|EAST|WEST|CENTER|OUTSIDE|INSIDE)$/i)?.[1];
+    const location = tagText(row,'locationcode','location');
+    const lot = tagText(row,'lotcode','lot').replace(/\.+$/,'');
+    const token = descriptor.split('.')[0];
+    return {
+        locationDisplay: location && [location,direction?.toUpperCase()].filter(Boolean).join(' '),
+        lotDescriptor: [lot,token && token+'..'].filter(Boolean).join('.')
+    };
+}
+
+/** @param {string} pick Order note. @param {string} reason Current reason.
+ * @returns {string} Pick text plus any new reason tokens. */
+function tagPickHold(pick,reason) {
+    const words = pick ? pick.split(' ') : [];
+    const seen = new Set(words.map(word=>word.toLowerCase()));
+    for (const word of reason.split(' ')) {
+        const key = word.toLowerCase();
+        if (!key || seen.has(key)) continue;
+        words.push(word);
+        seen.add(key);
+    }
+    return words.join(' ');
+}
+
+/** @param {object} row Order. @param {string} quantity Ordered quantity.
+ * @returns {string} Route, dock, stop and rounded handling units. */
+function tagLogistics(row,quantity) {
+    const dock = tagText(row,'dock_num','dock').replace(/^dock\s*/i,'');
+    const stop = tagText(row,'stopnumber','stop','drop_number');
+    const unit = Number(socText(row,'wingdingunits'));
+    const units = Math.round(Number(quantity)*unit);
+    return [socText(row,'carrier','mode'),tagText(row,'tripnumber','trip'),dock && 'Dock '+dock,
+        stop && 'STOP ('+stop+')',quantity && unit>0 && Number.isFinite(units) && 'UNITS '+units]
+        .filter(Boolean).join(' • ');
+}
+
+/** @param {object} row Order. @param {object} inventory Exact hydrated master row.
+ * @returns {object} Field identification and plant specifications. */
+function tagPlant(row,inventory) {
+    const color = tagText(inventory,'fieldtagcolor','field_tag_color') || tagText(row,'fieldtagcolor','field_tag_color');
+    const tone = color.replace(/\s+field id$/i,'').toLowerCase();
+    const brand = socText(row,'brand') || tagText(inventory,'brand');
+    return {
+        brandPotCallout: /^pw$/i.test(brand) ? 'PW-Pot' : brand,
+        fieldTag: tone && !/^(no|none|no i\.?d\.?)$/.test(tone) ? tone[0].toUpperCase()+tone.slice(1)+' Field ID' : 'No Field ID',
+        spec: tagText(inventory,'spec','itemspec') || tagText(row,'req_spec','dock_spec','spec','itemspec'),
+        locPtn1: tagText(inventory,'loc_ptn1','locationptn1','locptn1') || tagText(row,'loc_ptn1','locationptn1','locptn1')
+    };
+}
+
+/** @param {object} row Physical SOC line. @param {object} inventory Matching canonical inventory.
+ * @param {object} hold Current display state, where explicit empty values are authoritative.
+ * @returns {object} Plain text pull-tag fields with no mutation or additional reads. */
+function normalizeSocPullTag(row,inventory={},hold={}) {
+    const code = hold.cleanHoldCode ?? tagText(row,'holdstopcode','hold_stop_code');
+    const active = !hold.holdReleaseOverrideActive && /^(?:H|S|HOLD|STOP)$/i.test(code);
+    const reason = active ? hold.holdReasonText ?? tagText(row,'holdstopreason','hold_stop_reason') : '';
+    const pick = socText(row,'picknote') || tagText(row,'pick_note','req_pick','pic_note');
+    const tag = tagText(row,'tagcode');
+    const order = tagText(row,'transactionnumber');
+    const quantity = tagText(row,'quantityordered','ordered_qty','order_qty');
+    const container = tagText(row,'printedcontainercode','contsize') || tagText(inventory,'contsize');
+    const suspended = /^(?:suspend|y|yes|true|1)$/i.test(tagText(row,'suspend'));
+    const rep = [tagText(row,'salesrepid'),tagText(row,'consigneestate'),active && /^H$/i.test(code) && 'Hold'];
+    return {
+        ...tagLocation(row),
+        ...tagPlant(row,inventory),
+        pickHoldDisplay: tagPickHold(pick,reason),
+        qaPackBadges: tagBadges(row),
+        suspendBanner: suspended ? ('SUSPEND '+tagText(row,'suspend_to','suspendto')).trim() : '',
+        shippingOrder: order && 'Shipping '+order,
+        tagCodeFormatted: /^\d+$/.test(tag) ? tag.padStart(4,'0') : tag,
+        repStateHold: rep.filter(Boolean).join(' '),
+        qtyContainerCallout: quantity && (quantity+' EA '+container).trim(),
+        logisticsStrip: tagLogistics(row,quantity),
+        holdReason: reason
+    };
+}
+
+const tagOrderKeys = [
+    'locationcode','location','descriptorcode','lotcode','lot','tagcode','transactionnumber',
+    'quantityordered','ordered_qty','order_qty','printedcontainercode','contsize','suspend','suspend_to','suspendto',
+    'salesrepid','consigneestate','carrier','mode','tripnumber','trip','dock_num','dock','stopnumber','stop',
+    'drop_number','wingdingunits','brand','picknote','pick_note','req_pick','pic_note','qualitycode','qa_code',
+    'qacode','qa code','customer_qa_code','generalloadinstr','general_load_instr','okloadinstructions',
+    'oklahomaloadinginstructions','holdstopcode','hold_stop_code','holdstopreason','hold_stop_reason',
+    'req_spec','dock_spec','spec','itemspec','fieldtagcolor','field_tag_color','loc_ptn1','locationptn1','locptn1'
+];
+const tagMasterKeys = ['brand','fieldtagcolor','field_tag_color','spec','itemspec','loc_ptn1','locationptn1','locptn1','contsize'];
+
+/** @param {string[]} names Printable scalar fields. @returns {string[]} Wire and display aliases. */
+function tagAliases(names) {
+    return names.flatMap(name=>[name,name.toUpperCase()]);
+}
+
+const tagOrderAliases = tagAliases(tagOrderKeys);
+const tagMasterAliases = tagAliases(tagMasterKeys);
+
+/** @param {object} row Rendered order. @param {object|null} inventory Canonical inventory.
+ * @param {object} hold Canonical hold overlay. @param {object} projection The eight permitted source fields.
+ * @returns {string} Value signature covering in-place edits and newly hydrated fields. */
+function suspendPullSignature(row,inventory,hold,projection) {
+    return JSON.stringify([tagOrderAliases.map(key=>row[key]),tagMasterAliases.map(key=>inventory?.[key]),
+        hold.cleanHoldCode,hold.holdReasonText,hold.holdReleaseOverrideActive,projection]);
+}
+
+/** @param {object} row Order mirror. @param {object|null} inventory Current physical master.
+ * @param {object} hold Current hold overlay. @returns {object} Formatted fields for this snapshot. */
+function suspendPullFields(row,inventory,hold) {
+    const entry = suspendPullTagEntry(row);
+    if (!entry) return normalizeSocPullTag(row,inventory,hold);
+    const projection = entry.source.SUSPEND_PULL_TAG ?? entry.source.suspend_pull_tag;
+    const signature = suspendPullSignature(row,inventory,hold,projection);
+    if (entry.signature === signature) return entry.fields;
+    const fields = normalizeSocPullTag({...row,SUSPEND_PULL_TAG:projection},inventory,hold);
+    entry.signature = signature;
+    entry.fields = fields;
+    return fields;
+}
+
+/** @param {string} label Printed field name. @param {string} value Plain text.
+ * @returns {string} Optional yellow scanner callout. */
+function suspendTagHighlight(label,value) {
+    return value ? '<strong data-pull-highlight="'+label+'">'+esc(value)+'</strong>' : '';
+}
+
+/** @param {object} fields Normalized pull tag. @returns {string} Compact supporting chips. */
+function suspendTagStrip(fields) {
+    const highlights = [
+        suspendTagHighlight('location',fields.locationDisplay),
+        suspendTagHighlight('pick',fields.pickHoldDisplay),
+        ...fields.qaPackBadges.map(code=>suspendTagHighlight('qa',code))
+    ].join('');
+    const facts = [fields.suspendBanner,fields.shippingOrder,fields.tagCodeFormatted && 'Tag '+fields.tagCodeFormatted,
+        fields.lotDescriptor,fields.repStateHold,fields.qtyContainerCallout,fields.brandPotCallout,fields.fieldTag,
+        fields.spec && 'Spec '+fields.spec,
+        fields.locPtn1 && 'Loc PTN1 '+fields.locPtn1];
+    const chips = facts.filter(Boolean).map(value=>'<span>'+esc(value)+'</span>').join('');
+    const route = fields.logisticsStrip ? '<div class="suspend-pull-route">'+esc(fields.logisticsStrip)+'</div>' : '';
+    return '<div class="suspend-pull-strip">'+highlights+chips+route+'</div>';
+}
+
 /** @param {object} context Canonical card data. @param {object} details Display helpers. @returns {string} Compact Suspend card. */
 function renderCompactSuspendQueueCard(context,details) {
-    const {item,nestedDockActionPressAttrs,cleanHoldCode,holdReasonText,inlineThumbHtml,isSuspendTagRequestCard,
+    const {item,nestedDockActionPressAttrs,cleanHoldCode,inlineThumbHtml,isSuspendTagRequestCard,
         seasonCardShellClass,requestCardToneClass,requestBorderClass,suspendTagPlanstartToneDataAttr,isChecked,
         safeCardSourceViewKey,historyBadge,reserve,reserveBadge,dockSuspendCardDataHtml,inventoryEditActionHtml,actionBadge} = context;
     const {requestCustomer,requestConsignee,requestCaliper,requestMetaChip,renderMetrics} = details;
     const suspendSalesRep = String(firstNonEmptyValue(item.REQUESTED_BY, item.SALESREPNAME, item.SALESREP, item.SALESREPID, '') || '').trim();
     const suspendOperationalMetaHtml = `<div class="app-operational-card-meta app-request-card-meta">${requestMetaChip('Consignee', requestConsignee)}${requestMetaChip('Sales Rep', suspendSalesRep || 'N/A')}${requestCaliper ? requestMetaChip('Caliper', requestCaliper) : ''}</div>`;
     const falseBlock = isFalseBlockLocation(item.LOCATIONCODE || item.locationcode);
+    const inventory = falseBlock ? null : getQueueCardInventoryRow(item,'request');
+    const fields = suspendPullFields(item,inventory,context);
     const reclass = falseBlock ? '' : buildSuspendTagReclassActionHtml(item, nestedDockActionPressAttrs);
     const dockSuspendTagActionHtml = buildSuspendTagActions(item, nestedDockActionPressAttrs);
     const suspendOrderField = (label, value) => `<span class="app-suspend-tag-order-field"><span>${esc(label)}: </span><strong>${escapeQueueNoteText(value || '—')}</strong></span>`;
     const suspendDock = String(firstNonEmptyValue(item.DOCK_NUM, item.dock_num, item.DOCK, item.dock, '') || '').replace(/^dock\s*/i, '').trim();
     const suspendOrderStripHtml = `<div class="app-suspend-tag-order-strip">${suspendOrderField('Dock', suspendDock)}${suspendOrderField('Drop', getDockStopOrDropValue(item))}${suspendOrderField('Qty', formatDockDisplayQty(getDockDisplayQty(item)))}${suspendOrderField('Consignee', requestConsignee)}${suspendOrderField('Sales Rep', suspendSalesRep || 'N/A')}</div>`;
     const suspendHoldstopCode = String(firstNonEmptyValue(cleanHoldCode, '') || '').trim();
-    const suspendHoldstopReason = String(firstNonEmptyValue(holdReasonText, '') || '').trim();
+    const suspendHoldstopReason = fields.holdReason;
     const suspendHoldstopHtml = suspendHoldstopCode || suspendHoldstopReason || isSuspendTagRequestCard
         ? `<div class="app-suspend-tag-holdstop-row"><span><b>Hold Stop Code</b><strong>${esc(suspendHoldstopCode || 'N/A')}</strong></span><span><b>Reason</b><strong data-queue-metric="reason">${escapeQueueNoteText(suspendHoldstopReason || 'N/A')}</strong></span></div>`
         : '';
-    return `<article class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-inventory-card-overhaul app-shared-drive-layout app-suspend-tag-compact-card ${reclass ? 'app-drive-card-with-reclass' : ''} ${seasonCardShellClass} relative ${requestCardToneClass} p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${requestBorderClass}" data-suspend-tag-card="true" data-dom-id="${esc(item.DOM_ID)}" data-request-uid="${esc(item.UNIQUE_ID)}" data-watchdog-foreign-owner="${watchdogQueueOwnerMismatch(item)}" data-request-history="${item.REQUEST_HISTORY ? 'true' : 'false'}"${suspendTagPlanstartToneDataAttr} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')" ${buildExactInventoryCardActivationAttrs(item, 'request', 'Open Suspend Tag photo and spec editor', getDockSuspendDcRequestSourceUid(item))}><div class="card-checkbox-container flex-shrink-0"><input type="checkbox" aria-label="Select request for ${esc(requestCustomer)}" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked} onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div>${buildSharedInventoryCardLayout(item, { operational: true, compactSuspend: true, operationalMetaHtml: suspendOperationalMetaHtml, orderStripHtml: suspendOrderStripHtml, operationalMissingValue: 'N/A', actionsHtml: reclass + buildEvalOwnerBadge(item), quantity: formatDockDisplayQty(getDockDisplayQty(item)), spec: firstNonEmptyValue(item.REQ_SPEC, item.DOCK_SPEC, item.SPEC), photoHtml: inlineThumbHtml, headerHtml: `${renderOrderQualityBadge(item)}${orderEvaluationButton(item)}${renderBloomscapesDockUrgency(item)}<span class="suspend-planstart-badge">SUSPEND TAG · Plan Start ${esc(formatDockCardPlanStartValue(getDockSuspendDcRequestPlanstartValue(item)))}</span>${historyBadge}${reserve === 'YES' ? reserveBadge : ''}`, metricsHtml: renderMetrics(item, falseBlock), detailsHtml: `${dockSuspendCardDataHtml}${inventoryEditActionHtml}${suspendHoldstopHtml}<div class="app-request-card-bottom">${dockSuspendTagActionHtml}${actionBadge}</div>` })}</article>`;
+    return `<article class="flex items-start w-full mb-3 item-row app-smart-card app-smart-card--inventory app-drive-compact-card app-inventory-card-overhaul app-shared-drive-layout app-suspend-tag-compact-card ${reclass ? 'app-drive-card-with-reclass' : ''} ${seasonCardShellClass} relative ${requestCardToneClass} p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${requestBorderClass}" data-suspend-tag-card="true" data-dom-id="${esc(item.DOM_ID)}" data-request-uid="${esc(item.UNIQUE_ID)}" data-watchdog-foreign-owner="${watchdogQueueOwnerMismatch(item)}" data-request-history="${item.REQUEST_HISTORY ? 'true' : 'false'}"${suspendTagPlanstartToneDataAttr} oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')" ${buildExactInventoryCardActivationAttrs(item, 'request', 'Open Suspend Tag photo and spec editor', getDockSuspendDcRequestSourceUid(item))}><div class="card-checkbox-container flex-shrink-0"><input type="checkbox" aria-label="Select request for ${esc(requestCustomer)}" class="card-checkbox w-6 h-6 rounded border-gray-300 text-[#007a4d] focus:ring-[#007a4d] shadow-sm" ${isChecked} onclick="event.stopPropagation(); toggleGlobalItem('${escJsAttrValue(item.DOM_ID)}', this.checked, '${safeCardSourceViewKey}')"></div>${buildSharedInventoryCardLayout(item, { operational: true, compactSuspend: true, operationalMetaHtml: suspendOperationalMetaHtml, orderStripHtml: suspendTagStrip(fields) + suspendOrderStripHtml, operationalMissingValue: 'N/A', actionsHtml: reclass + buildEvalOwnerBadge(item), quantity: formatDockDisplayQty(getDockDisplayQty(item)), spec: fields.spec, photoHtml: inlineThumbHtml, headerHtml: `${orderEvaluationButton(item)}${renderBloomscapesDockUrgency(item)}<span class="suspend-planstart-badge">SUSPEND TAG · Plan Start ${esc(formatDockCardPlanStartValue(getDockSuspendDcRequestPlanstartValue(item)))}</span>${historyBadge}${reserve === 'YES' ? reserveBadge : ''}`, metricsHtml: renderMetrics(item, falseBlock), detailsHtml: `${dockSuspendCardDataHtml}${inventoryEditActionHtml}${suspendHoldstopHtml}<div class="app-request-card-bottom">${dockSuspendTagActionHtml}${actionBadge}</div>` })}</article>`;
 }
 
 async function removeSuspendTagLocationFromCard(uniqueId) {

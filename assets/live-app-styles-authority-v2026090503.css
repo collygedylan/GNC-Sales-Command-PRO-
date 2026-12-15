@@ -1035,6 +1035,45 @@ html body #app-wrapper #app-wrapper #view-request #request-content #request-susp
     font-weight: 700;
     overflow-wrap: anywhere;
 }
+
+#view-request #request-content [data-suspend-tag-card] .suspend-pull-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    gap: 4px;
+    margin: 4px 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+#view-request #request-content [data-suspend-tag-card] .suspend-pull-strip > * {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    color: var(--suspend-compact-ink) !important;
+    -webkit-text-fill-color: currentColor !important;
+}
+#view-request #request-content [data-suspend-tag-card] .suspend-pull-strip > span {
+    padding: 2px 5px;
+    background: var(--suspend-compact-cell);
+    border-radius: 4px;
+}
+#app-wrapper #view-request #request-content [data-suspend-tag-card] .suspend-pull-strip > [data-pull-highlight] {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #FACC15 !important;
+    color: #081C12 !important;
+    font-size: 13px;
+    font-weight: 700 !important;
+}
+#view-request #request-content [data-suspend-tag-card] .suspend-pull-route {
+    flex-basis: 100%;
+    font-size: 11px;
+    padding-top: 1px;
+}
 .traffic-panel {
     --traffic-surface: #f6fcf8;
     --traffic-card: #e4f1e9;
