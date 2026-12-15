@@ -14,8 +14,7 @@
 }
 .agmetric-shear-builder::backdrop { background: rgb(0 13 8 / 75%); }
 .agmetric-shear-list [hidden],
-.agmetric-shear-builder [hidden],
-.agmetric-detail-shear[hidden] { display: none; }
+.agmetric-shear-builder [hidden] { display: none; }
 .shear-list-toolbar,
 .shear-list-actions,
 .agmetric-shear-builder header,
@@ -39,7 +38,6 @@
     color: #ecfbf0;
     font-weight: 750;
 }
-.agmetric-detail-shear { display: block; width: 100%; margin-top: .6rem; }
 .agmetric-shear-list button:disabled,
 .agmetric-shear-builder button:disabled { opacity: .5; }
 .agmetric-shear-list label,
@@ -80,3 +78,49 @@
 .agmetric-shear-builder .shear-review input { flex: 0 0 auto; width: 1rem; }
 .agmetric-shear-builder .shear-load-conflict,
 .agmetric-shear-list .shear-load-conflict { color: #ffbebe; font-weight: 800; }
+
+#view-detail [id$="-content"] :is(#ssn-match, #lsn-match, #na-match, #req-match, #ncr-match, #flyer-match) + div[id$="-match-display"] {
+    position: static !important;
+    display: block !important;
+    margin-top: 4px !important;
+    padding: 4px 8px;
+    border: 1px solid #347254 !important;
+    border-radius: 8px;
+    background: #0d281a !important;
+    color: #ecfdf5 !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+#view-detail [id$="-content"] :is(#ssn-match, #lsn-match, #na-match, #req-match, #ncr-match, #flyer-match) + div[id$="-match-display"].hidden {
+    visibility: hidden !important;
+}
+#view-detail [id$="-match-display"] > [id$="-match-qty-val"] {
+    color: #6ee7b7 !important;
+    background: transparent !important;
+}
+#view-detail:has(> #req-shear-action:not([hidden])) >
+    :is(#det-location-content, #det-season-content, #det-request-content, #det-notes-content, #det-flyer-content) {
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+}
+#view-detail > .agmetric-detail-shear,
+#view-detail > [data-ta-detail] {
+    display: block;
+    width: 100%;
+    max-width: 780px;
+    margin: 8px auto 0 !important;
+    min-height: 44px;
+    order: 110;
+}
+#view-detail > .agmetric-detail-shear[hidden] { display: none !important; }
+#view-detail > [data-ta-detail] { order: 115; }
+@media (min-width: 900px) {
+    #view-detail.detail-request-mode > [data-ta-detail] { margin-top: 0 !important; }
+}
+@media (max-width: 899px) {
+    #view-detail.detail-request-mode:has(> #req-shear-action:not([hidden])) {
+        padding-bottom: calc(var(--footer-nav-reserve, 7rem) + env(safe-area-inset-bottom)) !important;
+    }
+}
