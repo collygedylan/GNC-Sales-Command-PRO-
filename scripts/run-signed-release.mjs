@@ -1,3 +1,4 @@
+import {nativeChromeEnvironment} from './native-chrome-environment.mjs';
 import {spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -13,7 +14,7 @@ if (!/^[a-f0-9]{40}$/.test(process.env.AGMETRIC_PREVIOUS_ENGINE || '')) {
   throw new Error('Set AGMETRIC_PREVIOUS_ENGINE to the prior engine commit for affected view coverage.');
 }
 const output = resolve(process.env.AGMETRIC_AUDIT_OUTPUT || 'agmetric-signed-audit.jsonl');
-const env = {...process.env,AGMETRIC_AUDIT_OUTPUT:output};
+const env = nativeChromeEnvironment({...process.env,AGMETRIC_AUDIT_OUTPUT:output});
 const result = spawnSync(process.execPath, [audit,'--signed-release'], {cwd: source, env, stdio: 'inherit'});
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

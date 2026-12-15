@@ -1,3 +1,4 @@
+import {nativeChromeEnvironment} from './native-chrome-environment.mjs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {mkdir,readFile,realpath,writeFile} from 'node:fs/promises';
@@ -195,11 +196,11 @@ async function runBlockingBrowserGate(options) {
   const audit=options.env.AGMETRIC_AUDIT_OUTPUT;
   if (!audit) throw Error('A signed audit receipt path is required');
   const args=['tests/agmetric-all-views-ui-lock.browser.mjs','--signed-release'];
-  const pending=run(process.execPath,args,options);
+  const pending=run(process.execPath,args,{...options,env:nativeChromeEnvironment(options.env)});
   const timer=setTimeout(()=>terminateAudit(pending.child),59500);
   const output=await pending.catch(error=>{
     process.stdout.write(error.stdout || '');
-    throw Error(error.killed ? 'Chromium release gate exceeded its time limit' : 'Chromium release gate failed: '+error.stderr);
+    throw Error(error.killed || performance.now()-started>=59500 ? 'Chromium release gate exceeded its time limit' : 'Chromium release gate failed: '+error.stderr);
   }).finally(()=>clearTimeout(timer));
   const elapsedMs=Math.round(performance.now()-started);
   process.stdout.write(output.stdout);
