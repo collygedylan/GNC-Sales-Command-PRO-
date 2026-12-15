@@ -1,3 +1,4 @@
+import {enforceSignedDeadline} from './signed-deadline.mjs';
 import {nativeChromeEnvironment} from './native-chrome-environment.mjs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -197,11 +198,7 @@ async function runBlockingBrowserGate(options) {
   if (!audit) throw Error('A signed audit receipt path is required');
   const args=['tests/agmetric-all-views-ui-lock.browser.mjs','--signed-release'];
   const pending=run(process.execPath,args,{...options,env:nativeChromeEnvironment(options.env)});
-  const timer=setTimeout(()=>terminateAudit(pending.child),59500);
-  const output=await pending.catch(error=>{
-    process.stdout.write(error.stdout || '');
-    throw Error(error.killed || performance.now()-started>=59500 ? 'Chromium release gate exceeded its time limit' : 'Chromium release gate failed: '+error.stderr);
-  }).finally(()=>clearTimeout(timer));
+  const output=await enforceSignedDeadline(pending,started);
   const elapsedMs=Math.round(performance.now()-started);
   process.stdout.write(output.stdout);
   const receipt=JSON.parse(output.stdout.trim().split('\n').at(-1)).chromiumBudget;
@@ -211,18 +208,6 @@ async function runBlockingBrowserGate(options) {
   const identities=new Set(rows.map(row=>[row.viewport.width,row.viewport.height,row.view].join('/')));
   if (rows.length!==120 || identities.size!==120 || rows.some(row=>row.ok!==true)) throw Error('Incomplete signed receipt');
   process.stdout.write(JSON.stringify({blockingBrowserGate:{elapsedMs,peakBytes:receipt.peakBytes}})+'\n');
-}
-
-/** @param {object} child Owned audit process. @returns {void} Reap the timed-out process tree. */
-function terminateAudit(child) {
-  if (child.exitCode!==null || !child.pid) return;
-  if (process.platform!=='win32') {
-    child.kill('SIGTERM');
-    return;
-  }
-  execFile('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:3000},error=>{
-    if (error && child.exitCode===null) child.kill();
-  });
 }
 
 /** @param {object} receipt Browser measurements. @param {number} elapsed Wall time. @returns {void} Enforce release budgets. */
