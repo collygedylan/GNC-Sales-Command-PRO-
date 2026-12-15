@@ -1779,17 +1779,13 @@ async function withAgDataBootDeadline(task, fallback = null) {
     catch (_) { return fallback; }
     finally { clearTimeout(timer); }
 }
+/** @returns {Promise<object|null>} Validated same-account profile or normal sign-in fallback. */
 async function restoreCachedNativeBootProfile() {
     if (hasExplicitLogoutMarker() || !NATIVE_AUTH_ENABLED) return null;
     const epoch = nativeAuthRecoveryEpoch;
     const fast = readCachedNativeBootSession();
     const session = fast?.session || await withAgDataBootDeadline(() => getNativeAuthSession(),null);
-    if (fast && epoch === nativeAuthRecoveryEpoch) {
-        nativeAuthReadRequired = true;
-        nativeAuthSessionActive = true;
-        nativeAuthSessionUserId = session.user.id;
-        nativeAuthAccessToken = session.access_token;
-    }
+    if (fast && epoch === nativeAuthRecoveryEpoch) adoptNativeBootSession(session);
     if (!session?.user?.id || epoch !== nativeAuthRecoveryEpoch || !nativeAuthSessionActive || nativeAuthSessionUserId !== session.user.id) return null;
     const cached = fast?.profile || readCachedNativeAuthProfile(session.user.id);
     if (!cached || cached.active === false || cached.disabled_at || cached.must_change_password || cached.locked_until && Date.parse(cached.locked_until) > Date.now()) return null;

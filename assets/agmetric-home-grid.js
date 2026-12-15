@@ -4163,11 +4163,14 @@
     if (typeof nativeAuthProfile === "undefined" || typeof getAppAccessSnapshot !== "function" || grid.dataset.renderedModuleCount === void 0) return;
     const profile = nativeAuthProfile?.id;
     const owner = profile ? profile + ":" + getBloomscapesFarm() : "";
-    if (owner && grid.dataset.agmetricHomeReady === owner) return;
-    delete grid.dataset.agmetricHomeReady;
-    if (!owner || !nativeAuthSessionActive || typeof bloomscapesFarmState === "undefined" || !bloomscapesFarmState.loaded) return;
-    if (typeof appAccessSnapshotState === "undefined" || appAccessSnapshotState.profileId !== profile) return;
-    if ((getAppAccessSnapshot() || appAccessSnapshotState.status === "error") && rosterPolicyReadyForHome()) grid.dataset.agmetricHomeReady = owner;
+    if (grid.dataset.agmetricHomeReady !== owner) delete grid.dataset.agmetricHomeReady;
+    if (!owner || !nativeAuthSessionActive || nativeAuthSessionUserId !== profile) return;
+    if (typeof appAccessSnapshotState === "undefined" || appAccessSnapshotState.profileId !== profile || appAccessSnapshotState.authEpoch !== productionLiveSyncReadAuthEpoch) return;
+    const settled = rosterPolicyReadyForHome();
+    const cached = getAppAccessSnapshot() && Number(grid.dataset.renderedModuleCount) > 0;
+    if (cached || settled && bloomscapesFarmState.loaded && appAccessSnapshotState.status === "error") {
+      grid.dataset.agmetricHomeReady = owner;
+    }
   }
   function effectiveHomeLayoutIdentity(grid) {
     if (!grid.dataset.agmetricHomeReady) return null;

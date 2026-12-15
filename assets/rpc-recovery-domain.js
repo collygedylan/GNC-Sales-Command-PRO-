@@ -23,6 +23,26 @@ async function replayDirectAuthorization(response, request, current, send) {
     return send({...request,headers});
 }
 
+/** @param {Response} response Original RPC response. @param {string} rpcName RPC identifier.
+ * @param {object} request Original request. @param {number} timeoutMs Retry deadline.
+ * @param {Function} inScope Owner fence. @param {object} body Validated arguments. @returns {Promise<Response>} Terminal response. */
+async function recoverRpcReadAuthorization(response, rpcName, request, timeoutMs, inScope, body) {
+    if (response.status !== 401 || !inScope()) return response;
+    const photo = rpcName === 'queue_plant_health_photo_v2' && operationalRpcIsReplaySafe(rpcName, body);
+    if (!photo && !operationalRpcIsRead(rpcName)) return response;
+    const fresh = await recoverRejectedNativeAuthorization(request.headers.Authorization, inScope);
+    if (!inScope()) throw staleSupabaseReadScopeError();
+    if (!fresh?.Authorization) return response;
+    const replay = {...request,headers:{...request.headers,...fresh},cache:'no-store',
+        referrerPolicy:'no-referrer',recoverableRpcAttempt:true};
+    try {
+        return await window.GncDatabase.fetchRpc(SUPABASE_URL,rpcName,replay,timeoutMs,'Authenticated RPC retry');
+    } catch (error) {
+        if (inScope()) reportTerminalWatchdogFailure(error,{rpcName});
+        throw error;
+    }
+}
+
 async function recoverMutationRpcHeaders(headerOptions,inScope) {
     const initial = await waitForOperationalPrerequisite(() => getNativeAuthRequestHeaders().catch(() => null),headerOptions);
     if (initial?.Authorization || !inScope()) return initial;
@@ -55,24 +75,9 @@ async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             return { inScope, nativeHeaders, requestBody };
         }
 
-async function recoverRpcReadAuthorization(response, rpcName, request, timeoutMs, inScope) {
-    if (response.status !== 401 || !operationalRpcIsRead(rpcName) || !inScope()) return response;
-    const fresh = await recoverRejectedNativeAuthorization(request.headers.Authorization, inScope);
-    if (!inScope()) throw staleSupabaseReadScopeError();
-    if (!fresh?.Authorization) return response;
-    const replay = {...request,headers:{...request.headers,...fresh},cache:'no-store',
-        referrerPolicy:'no-referrer',recoverableRpcAttempt:true};
-    try {
-        return await window.GncDatabase.fetchRpc(SUPABASE_URL,rpcName,replay,timeoutMs,'Authenticated RPC retry');
-    } catch (error) {
-        if (inScope()) reportTerminalWatchdogFailure(error,{rpcName});
-        throw error;
-    }
-}
-
 /** @param {Response} response RPC response. @param {string} rpcName Operation name. @param {object} body Arguments. @param {object} request Request options. @param {number} timeoutMs Deadline. @param {Function} inScope Account predicate. @returns {Promise<unknown>} Verified payload. */
 async function finishSupabaseRpc(response, rpcName, body, request, timeoutMs, inScope) {
-            response = await recoverRpcReadAuthorization(response,rpcName,request,timeoutMs,inScope);
+            response = await recoverRpcReadAuthorization(response,rpcName,request,timeoutMs,inScope,body);
             if (!inScope()) throw staleSupabaseReadScopeError();
             if (!response.ok) throw await terminalRpcResponseError(response,rpcName,body);
             if (rpcName === 'set_itemcode_default_owners_v1' && Object.prototype.hasOwnProperty.call(response, '__gncValidatedData')) {

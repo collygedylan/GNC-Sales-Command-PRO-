@@ -17,9 +17,10 @@ function hasPrebootRememberedSession(env) {
     if (env.window.__agdataSessionBoundary === true || env.localStorage.getItem('gnc_explicit_logout_v1') === '1') return false;
     const profile = JSON.parse(env.localStorage.getItem('gnc_native_auth_profile_v1') || 'null');
     const authKey = env.window.GncBloomscapesEnvironment?.authStorageKey;
-    const nativeToken = authKey && (env.localStorage.getItem(authKey) || env.sessionStorage.getItem(authKey));
+    const nativeToken = env.localStorage.getItem('gnc_supabase_auth_v1')
+      || (authKey && (env.localStorage.getItem(authKey) || env.sessionStorage.getItem(authKey)));
     const session = JSON.parse(nativeToken || 'null');
-    if (profile && profile.id && profile.username && session && session.user && session.user.id === profile.id
+    if (profile && profile.active !== false && profile.id && profile.username && session && session.user && session.user.id === profile.id
       && (session.access_token && Number(session.expires_at) * 1000 > Date.now()) && !profile.disabled_at && !profile.must_change_password
       && (!profile.locked_until || Date.parse(profile.locked_until) <= Date.now())) return true;
     const record = JSON.parse(env.sessionStorage.getItem('gnc_app_session_v1') || 'null');

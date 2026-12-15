@@ -1,12 +1,27 @@
+const companyDirectoryFields = Object.freeze({
+    ph_company_directory_contacts:'id,name,location,department,extension,cell_number,home_number,needs_review',
+    ph_company_directory_codes:'id,code,description,department_reference,needs_review',
+    ph_company_directory_blocks:'letter,name,needs_review',
+    ph_company_directory_beds:'id,block_letter,bed_identifier,capacity'
+});
+
+/** @param {string} table Directory relation. @param {string} query Stable sort and filters.
+ * @returns {Promise<object[]>} Projected records from the shared paged GET transport. */
 function readCompanyDirectoryRelation(table,query) {
-    return supabaseFetch(table,'GET',null,query);
+    const columns = companyDirectoryFields[table];
+    if (!columns) throw Error('Unknown directory relation.');
+    return supabaseFetch(table,'GET',null,query.replace('select=*','select='+columns));
 }
 
+/** @param {string} table Directory. @param {object} values Patch. @param {string} key Column.
+ * @param {string} id Record ID. @returns {Promise<unknown>} Save receipt. */
 function saveCompanyDirectoryRecord(table,values,key,id) {
     return id ? supabaseFetch(table,'PATCH',values,companyDirectoryRecordFilter(key,id))
         : supabaseFetch(table,'POST',values,'');
 }
 
+/** @param {string} table Directory. @param {string} key Column. @param {string} id Record ID.
+ * @returns {Promise<unknown>} Deletion receipt. */
 function deleteCompanyDirectoryRecord(table,key,id) {
     return supabaseFetch(table,'DELETE',null,companyDirectoryRecordFilter(key,id));
 }

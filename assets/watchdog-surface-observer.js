@@ -1,4 +1,4 @@
-const watchdogOwnedSurfaces = '#runtime-watchdog-events,#runtime-watchdog-header-badge,[aria-label="Watchdog Monitor"],[data-watchdog-owned]';
+const watchdogOwnedSurfaces = '#runtime-watchdog-events,#runtime-watchdog-header-badge,[aria-label="Watchdog Monitor"],[data-watchdog-owned],[data-watchdog-bulk],[data-watchdog-tab],[data-watchdog-view]';
 
 function isWatchdogOwnedSurface(node) {
     const element = node?.nodeType === 3 ? node.parentElement : node;
@@ -58,7 +58,7 @@ function observeWatchdogSiblings(parent,child,observer,options) {
  * @param {string} selector
  * @param {Function} visible
  * @param {Function} report
- * @param {string} owner
+ * @param {Function} owner
  * @returns {Function} Inspector for visible operational error banners.
  */
 function createWatchdogBannerInspector(selector,visible,report,owner) {
@@ -70,7 +70,9 @@ function createWatchdogBannerInspector(selector,visible,report,owner) {
             return;
         }
         if (node.hasAttribute?.('data-watchdog-observed') || isWatchdogOwnedSurface(node)) return;
-        const value=String(node.textContent || '').trim().slice(0,1024);
+        const contentRoot = node.querySelector?.(watchdogOwnedSurfaces) ? node.cloneNode(true) : node;
+        if (contentRoot !== node) contentRoot.querySelectorAll(watchdogOwnedSurfaces).forEach(child => child.remove());
+        const value=String(contentRoot.textContent || '').trim().slice(0,1024);
         if (!value || (node.getClientRects && !node.getClientRects().length)) return;
         const content=node.firstChild || node, account=owner(), previous=seen.get(node);
         if (previous?.content===content && previous.value===value && previous.owner===account) return;

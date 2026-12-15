@@ -54,6 +54,31 @@ function findDurableReclassMoveOutbox(identityKey, storage) {
     return null;
 }
 
+/** @param {object} transaction Inquiry details. @returns {string} Tray label. */
+function reclassDeliveryLabel(transaction = {}) {
+    const actions = Array.isArray(transaction?.requestActions)
+        ? transaction.requestActions : [transaction?.requestAction].filter(Boolean);
+    return actions.map(action => getArgosInventoryTransactionRequestLabel(action)).join(' + ') || 'Reclass Item Inquiry';
+}
+
+/** @param {object[]} jobs Account-tagged jobs. @returns {object[]} Persisted jobs, retaining every live command. */
+function storeReclassDeliveryJobs(jobs) {
+    const valid = (Array.isArray(jobs) ? jobs : []).filter(job => job?.token);
+    const active = valid.filter(job => job.status !== 'delivered');
+    const retained = valid.filter((job,index) => job.status !== 'delivered' || index >= valid.length - 20);
+    try {
+        localStorage.setItem(RECLASS_DELIVERY_STORAGE_KEY, JSON.stringify(retained));
+        return retained;
+    } catch (error) {
+        if ((error?.name === 'QuotaExceededError' || error?.code === 22) && active.length < retained.length) {
+            return storeReclassDeliveryJobs(active);
+        }
+        window.GncRuntimeWatchdog?.capture?.(error, 'reclass_delivery_storage');
+        return readReclassDeliveryJobs();
+    }
+}
+
+/** @param {string} identityKey Account. @param {string} commandId Command. @returns {object|null} Pending move. */
 function readPendingArgosInventoryReclassMove(identityKey = '', commandId = '') {
     if (!identityKey) return null;
     const durable = readDurableReclassMoveOutbox(identityKey, commandId);
@@ -75,6 +100,8 @@ function clearLegacyReclassMoveOutbox(identityKey, commandId) {
     else sessionStorage.removeItem(key);
 }
 
+/** @param {object} state Draft. @param {string} identityKey Account. @param {string} completedCommandId Receipt ID.
+ * @returns {boolean} Whether storage confirmed the change. */
 function persistPendingArgosInventoryReclassMove(state, identityKey, completedCommandId = '') {
     const pending = state?.pendingReclassMove;
     const commandId = pending?.command?.commandId || completedCommandId;
@@ -99,6 +126,7 @@ function persistPendingArgosInventoryReclassMove(state, identityKey, completedCo
     }
 }
 
+/** @param {object} state Draft. @param {string} identityKey Account. @returns {boolean} Exact saved match. */
 function isPendingReclassMoveDurable(state, identityKey) {
     const pending = state.pendingReclassMove;
     if (persistPendingArgosInventoryReclassMove(state, identityKey)) return true;

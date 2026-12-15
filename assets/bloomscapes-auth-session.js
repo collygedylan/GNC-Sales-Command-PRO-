@@ -1,3 +1,11 @@
+function adoptNativeBootSession(session) {
+    nativeAuthReadRequired = true;
+    nativeAuthSessionActive = true;
+    nativeAuthSessionUserId = session.user.id;
+    nativeAuthAccessToken = session.access_token;
+    nativeAuthSessionSnapshot = session;
+}
+
 function nativeTokenHasLifetime(session) {
     const encoded=session?.access_token?.split('.')[1];
     let expiry=Number(session?.expires_at);
@@ -54,11 +62,7 @@ async function getNativeAuthSession() {
         if (!data?.session?.access_token || !data.session.user?.id) return null;
         if (!nativeTokenHasLifetime(data.session)) throw nativeAuthReadRetryError();
         if (nativeAuthProfile?.id && data.session.user?.id !== nativeAuthProfile.id) return null;
-        nativeAuthReadRequired = true;
-        nativeAuthSessionActive = true;
-        nativeAuthAccessToken = String(data.session.access_token || '').trim();
-        nativeAuthSessionUserId = String(data.session.user && data.session.user.id || '').trim();
-        nativeAuthSessionSnapshot = data.session;
+        adoptNativeBootSession(data.session);
         return data.session;
     })();
     nativeAuthSessionRead = task;

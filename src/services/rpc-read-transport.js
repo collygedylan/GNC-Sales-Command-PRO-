@@ -1,5 +1,6 @@
 import {recoverRejectedNativeAuthorization} from '../core/rpc-session-resilience.js';
-import {operationalRpcIsRead,retryOperationalRpc} from './operational-rpc-retry.js';
+import {reportTerminalWatchdogFailure} from './watchdog-failure-correlation.js';
+import {operationalRpcIsRead,operationalRpcIsReplaySafe,retryOperationalRpc} from './operational-rpc-retry.js';
 import {reportSupabaseAccessFailure} from './watchdog-queue-controls.js';
 
 /** @param {string} url Request URL. @param {object} options Transport options. @param {Function} send Dispatch. @param {Function} consumeResponse Response reader. @returns {Promise<Response>} Final response. */
@@ -25,4 +26,24 @@ async function replayDirectAuthorization(response, request, current, send) {
     if (!fresh) return response;
     headers.set('Authorization', fresh.Authorization);
     return send({...request,headers});
+}
+
+/** @param {Response} response Original RPC response. @param {string} rpcName RPC identifier.
+ * @param {object} request Original request. @param {number} timeoutMs Retry deadline.
+ * @param {Function} inScope Owner fence. @param {object} body Validated arguments. @returns {Promise<Response>} Terminal response. */
+export async function recoverRpcReadAuthorization(response, rpcName, request, timeoutMs, inScope, body) {
+    if (response.status !== 401 || !inScope()) return response;
+    const photo = rpcName === 'queue_plant_health_photo_v2' && operationalRpcIsReplaySafe(rpcName, body);
+    if (!photo && !operationalRpcIsRead(rpcName)) return response;
+    const fresh = await recoverRejectedNativeAuthorization(request.headers.Authorization, inScope);
+    if (!inScope()) throw staleSupabaseReadScopeError();
+    if (!fresh?.Authorization) return response;
+    const replay = {...request,headers:{...request.headers,...fresh},cache:'no-store',
+        referrerPolicy:'no-referrer',recoverableRpcAttempt:true};
+    try {
+        return await window.GncDatabase.fetchRpc(SUPABASE_URL,rpcName,replay,timeoutMs,'Authenticated RPC retry');
+    } catch (error) {
+        if (inScope()) reportTerminalWatchdogFailure(error,{rpcName});
+        throw error;
+    }
 }

@@ -95,11 +95,14 @@ async function runActiveExcelExport(command, view, current) {
     }
 }
 
+/** @param {string} view Inventory view. @param {Function} current Export owner.
+ * @returns {Promise<boolean>} Whether the current account owns a complete export receipt. */
 async function prepareBloomInventoryExport(view, current) {
-    if (!isMasterFullProjectionReady()) await ensureMasterFullProjection('exporting ' + view + ' data');
     if (!current()) return false;
     if (hasCurrentInventoryExportReceipt(view)) return true;
     await getProductionLiveSyncCoordinator()?.check('bloom-excel-export');
+    if (!current()) return false;
+    if (!isMasterFullProjectionReady()) await ensureMasterFullProjection('exporting ' + view + ' data');
     if (!current()) return false;
     if (hasCurrentInventoryExportReceipt(view)) return true;
     setExcelExportFeedback('Current data is still syncing. Try export again when it is ready.');

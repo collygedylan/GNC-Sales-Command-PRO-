@@ -271,6 +271,13 @@ function decodeDirectReadBody(text, headers, columns) {
     return window.AgMetricInventoryList.decodeCsvRows(text, columns);
 }
 
+/** @param {string} table Logical relation. @returns {boolean} Whether anonymous fallback is forbidden. */
+function requiresAuthenticatedTableRead(table) {
+    return ['ph_itemcode_default_owners','ph_requests_pending','ph_active_request','ph_active_suspend',
+        'ph_request_queue_live_rows','ph_active_request_live_rows','ph_master_inventory','ph_customer_consignee_sales_reps',
+        'ph_soc_master','ph_cav_import','ph_warehouse_assigned_items'].includes(table) || table === WAREHOUSE_ASSIGNED_ITEMS_TABLE;
+}
+
 /**
  * @param {string} table Operational relation.
  * @param {string} queryString PostgREST projection and filters.
@@ -280,17 +287,15 @@ function decodeDirectReadBody(text, headers, columns) {
  */
 async function fetchDirectPostgrestReadPage(table, queryString = '', options = {}, allowAnonFallback = false) {
     const safeTable = normalizeAppTableName(table);
-    const authenticatedOnlyTable = ['ph_itemcode_default_owners', 'ph_requests_pending', 'ph_active_request', 'ph_active_suspend', 'ph_request_queue_live_rows', 'ph_active_request_live_rows'].includes(safeTable) || safeTable === 'ph_master_inventory'
-        || safeTable === 'ph_customer_consignee_sales_reps'
-        || safeTable === 'ph_soc_master'
-        || safeTable === WAREHOUSE_ASSIGNED_ITEMS_TABLE
-        || safeTable === 'ph_warehouse_assigned_items';
+    const authenticatedOnlyTable = requiresAuthenticatedTableRead(safeTable);
     if (authenticatedOnlyTable && !hasAuthenticatedOperationalReadIdentity()) {
         throw Object.assign(new Error(`${safeTable} read requires the active authenticated account.`), { code: 'DATASET_AUTH_REQUIRED' });
     }
     const opts = options && typeof options === 'object' ? options : {};
     const timeoutMs = Math.max(1000, Number(opts.timeoutMs) || SUPABASE_READ_TIMEOUT_MS);
-    const nativeHeaders = opts.preferAnon === true ? null : getPassiveNativeAuthRequestHeaders();
+    const nativeHeaders = safeTable === 'ph_cav_import'
+        ? getPassiveNativeAuthRequestHeaders() || await getNativeAuthRequestHeaders()
+        : opts.preferAnon === true ? null : getPassiveNativeAuthRequestHeaders();
     if (opts.signal?.aborted) throw Object.assign(new Error(`${safeTable} read cancelled.`), { code: 'REQUEST_ABORTED' });
     if (!nativeHeaders && authenticatedOnlyTable) throw nativeSessionRecoveryError();
     if (!nativeHeaders && !allowAnonFallback) return null;
@@ -308,7 +313,8 @@ async function fetchDirectPostgrestReadPage(table, queryString = '', options = {
     const send = (authorization) => window.GncDatabase.fetchTable(SUPABASE_URL, safeTable, String(queryString || '').trim(), {
         method: 'GET', headers: { ...headers, ...authorization }, signal: opts.signal, cache:'no-store', referrerPolicy:'no-referrer'
     }, timeoutMs, `${safeTable} direct read`);
-    const response = nativeHeaders ? await sendPassiveNativeRead(send,nativeHeaders,opts.signal) : await send();
+    const response = nativeHeaders && safeTable !== 'ph_cav_import'
+        ? await sendPassiveNativeRead(send,nativeHeaders,opts.signal) : await send(nativeHeaders);
     if (!response.ok) throw Object.assign(await createSupabaseReadResponseError(response, 'Supabase direct read failed'),
         {tableName:safeTable,status:response.status});
     const validated = response.__gncValidatedData;

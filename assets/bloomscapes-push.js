@@ -10,6 +10,25 @@ function radioPushRegistrationPayload(subscription, farm) {
     return {p_endpoint:endpoint,p_p256dh:keys.p256dh,p_auth:keys.auth,p_farm_code:farm,p_user_agent:navigator.userAgent};
 }
 
+/** @param {object} client Authenticated SDK. @param {AbortSignal} signal Enrollment lifetime.
+ * @returns {Promise<object|null>} VAPID configuration from the current deployment. */
+async function radioPushConfiguration(client, signal) {
+    const production = getApplicationDisplayName() === 'AgMetric';
+    const route = production ? 'prod-app-api/dispatch-push' : 'bloomscapes-communications';
+    const result = await client.functions.invoke(route, {
+        body:{operation:'configuration'}, signal, timeout:5000
+    });
+    if (result.error) {
+        const status = result.error.context?.status;
+        if ([404,408,429,502,503,504].includes(status) || result.error.name === 'FunctionsFetchError') return null;
+        throw result.error;
+    }
+    const config = result.data;
+    if (!config?.configured || !config.publicKey) return null;
+    if (!/^[A-Za-z0-9_-]{87}$/.test(config.publicKey)) throw Error('Invalid radio push configuration.');
+    return config;
+}
+
 /** @param {object} options Gesture and cancellation options. @returns {Promise<boolean>} Confirmed registration. */
 async function registerCurrentBloomscapesRadioDevice(options={}) {
     const {signal}=options;
@@ -20,19 +39,16 @@ async function registerCurrentBloomscapesRadioDevice(options={}) {
     if(permission!=='granted')return false;
     const {client,owner}=await requireBloomscapesSession();
     if (radioEnrollmentInactive(signal)) return false;
-    const config=bloomscapesData(await client.functions.invoke('bloomscapes-communications',{
-        body:{operation:'configuration'},signal,timeout:5000
-    }));
-    if (config?.configured===false || radioEnrollmentInactive(signal)) return false;
-    if (config?.configured!==true || !config.publicKey) throw Error('Invalid radio push configuration.');
+    const config=await radioPushConfiguration(client,signal);
+    if (!config || radioEnrollmentInactive(signal)) return false;
     const registration=await window.withBootDeadline(navigator.serviceWorker.ready);
     if(!registration?.pushManager || radioEnrollmentInactive(signal))return false;
     const bytes=Uint8Array.from(atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
     let subscription=await registration.pushManager.getSubscription();
     if (radioEnrollmentInactive(signal)) return false;
     if (subscription && String(new Uint8Array(subscription.options.applicationServerKey))!==String(bytes)) {
-        await subscription.unsubscribe();
-        subscription=null;
+        // An existing endpoint can also carry dispatch alerts. Never invalidate it in background enrollment.
+        return false;
     }
     if (radioEnrollmentInactive(signal)) return false;
     subscription ||= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});

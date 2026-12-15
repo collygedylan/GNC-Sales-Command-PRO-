@@ -26,8 +26,10 @@ async function readBloomscapesFarmRevision(farm,background) {
 /** @param {string} farm Farm code. @param {Function} assertCurrent Scope assertion. @param {object} [background] Farm flight. @param {Function} [publishOwners] Verified owner receipt publisher. @param {object} [master] Verified master checkpoint. @returns {Promise<object>} Complete farm snapshot. */
 async function readBloomscapesFarmSnapshot(farm,assertCurrent,background,publishOwners,master) {
     if (background) await background.checkpoint();
-    const revision = await readBloomscapesFarmRevision(farm,background);
-    const lastSyncRevisionAt = await readBatteryRevisionPulse(farm,bloomscapesFarmSnapshotSignal(background));
+    const [revision,lastSyncRevisionAt] = await Promise.all([
+        readBloomscapesFarmRevision(farm,background),
+        readBootRevisionPulse(farm,bloomscapesFarmSnapshotSignal(background))
+    ]);
     assertCurrent();
     const [,table,column,order] = getErpFarmReadContracts(farm)[0];
     const firstPage = background?.isSpeculative() ? null : rows=>previewFarmDrivePage(farm,rows,assertCurrent);

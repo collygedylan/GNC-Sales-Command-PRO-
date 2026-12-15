@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.171';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.172';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21766,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.171';
+        const APP_VERSION = '3.1.172';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -35640,11 +35640,11 @@ let searchRenderToken = {};
             }
         }
 
+        /** @param {object[]} jobs Delivery records. @returns {object[]} Persisted tray state. */
         function writeReclassDeliveryJobs(jobs = []) {
-            const safeJobs = (Array.isArray(jobs) ? jobs : []).filter((job) => job && job.token).slice(-20);
-            try { localStorage.setItem(RECLASS_DELIVERY_STORAGE_KEY, JSON.stringify(safeJobs)); } catch (error) { globalThis.safeIgnoreProbeError?.("writeReclassDeliveryJobs"); }
-            renderReclassDeliveryStatusTray(safeJobs);
-            return safeJobs;
+            const saved = storeReclassDeliveryJobs(jobs);
+            renderReclassDeliveryStatusTray(saved);
+            return saved;
         }
 
         function upsertReclassDeliveryJob(job = null) {
@@ -35720,14 +35720,13 @@ let searchRenderToken = {};
             return true;
         }
 
+        /** @param {object} payload Inquiry. @param {object} result Acceptance. @param {string} ownerUsername Actor.
+         * @param {string} sourceView Origin. @returns {object} Local delivery record. */
         function rememberQueuedReclassDelivery(payload = null, result = null, ownerUsername = '', sourceView = '') {
             const safePayload = payload && typeof payload === 'object' ? payload : {};
-            const transaction = safePayload.transaction && typeof safePayload.transaction === 'object' ? safePayload.transaction : {};
-            const actions = Array.isArray(transaction.requestActions) ? transaction.requestActions : [transaction.requestAction].filter(Boolean);
-            const label = actions.length
-                ? actions.map((action) => getArgosInventoryTransactionRequestLabel(action)).join(' + ')
-                : 'Reclass Item Inquiry';
             return upsertReclassDeliveryJob({
+                pendingCreate: false,
+                label: reclassDeliveryLabel(safePayload.transaction),
                 token: String(safePayload.idempotencyToken || '').trim(),
                 jobId: String(result && result.jobId || ''),
                 status: String(result && result.status || 'queued'),
@@ -35735,7 +35734,6 @@ let searchRenderToken = {};
                 actorUsername: String(ownerUsername || getCurrentReclassDeliveryActor()).trim(),
                 sourceUid: String(safePayload.source && safePayload.source.unique_id || '').trim(),
                 sourceView: String(sourceView || argosInventoryTransactionState && argosInventoryTransactionState.sourceView || 'drive'),
-                label,
                 payload: JSON.parse(JSON.stringify(safePayload)),
                 recipientEmails: Array.isArray(safePayload.recipientEmails) ? safePayload.recipientEmails.slice() : [],
                 notified: false

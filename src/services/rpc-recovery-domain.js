@@ -1,7 +1,6 @@
-import {operationalRpcIsRead, terminalRpcResponseError, waitForOperationalPrerequisite} from './operational-rpc-retry.js';
+import {terminalRpcResponseError, waitForOperationalPrerequisite} from './operational-rpc-retry.js';
 import {dispatchRpcWithRecovery} from './rpc-dispatch-recovery.js';
-import {recoverRejectedNativeAuthorization} from '../core/rpc-session-resilience.js';
-import {reportTerminalWatchdogFailure} from './watchdog-failure-correlation.js';
+import {recoverRpcReadAuthorization} from './rpc-read-transport.js';
 export {recoverDirectOperationalRead} from './rpc-read-transport.js';
 export {isOperationalTransientError,isRecoverableOperationalRead,isRecoverableRequestRead,operationalRpcIsReplaySafe,retryOperationalRpc,waitForOperationalRetry} from './operational-rpc-retry.js';
 export {dispatchRpcWithRecovery} from './rpc-dispatch-recovery.js';
@@ -38,24 +37,9 @@ export async function prepareRpcAuthorization(rpcName, body, requestOptions) {
             return { inScope, nativeHeaders, requestBody };
         }
 
-async function recoverRpcReadAuthorization(response, rpcName, request, timeoutMs, inScope) {
-    if (response.status !== 401 || !operationalRpcIsRead(rpcName) || !inScope()) return response;
-    const fresh = await recoverRejectedNativeAuthorization(request.headers.Authorization, inScope);
-    if (!inScope()) throw staleSupabaseReadScopeError();
-    if (!fresh?.Authorization) return response;
-    const replay = {...request,headers:{...request.headers,...fresh},cache:'no-store',
-        referrerPolicy:'no-referrer',recoverableRpcAttempt:true};
-    try {
-        return await window.GncDatabase.fetchRpc(SUPABASE_URL,rpcName,replay,timeoutMs,'Authenticated RPC retry');
-    } catch (error) {
-        if (inScope()) reportTerminalWatchdogFailure(error,{rpcName});
-        throw error;
-    }
-}
-
 /** @param {Response} response RPC response. @param {string} rpcName Operation name. @param {object} body Arguments. @param {object} request Request options. @param {number} timeoutMs Deadline. @param {Function} inScope Account predicate. @returns {Promise<unknown>} Verified payload. */
 export async function finishSupabaseRpc(response, rpcName, body, request, timeoutMs, inScope) {
-            response = await recoverRpcReadAuthorization(response,rpcName,request,timeoutMs,inScope);
+            response = await recoverRpcReadAuthorization(response,rpcName,request,timeoutMs,inScope,body);
             if (!inScope()) throw staleSupabaseReadScopeError();
             if (!response.ok) throw await terminalRpcResponseError(response,rpcName,body);
             if (rpcName === 'set_itemcode_default_owners_v1' && Object.prototype.hasOwnProperty.call(response, '__gncValidatedData')) {
