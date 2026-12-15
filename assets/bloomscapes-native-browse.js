@@ -1,15 +1,18 @@
+/** @param {boolean} force Refresh settings. @returns {Promise<object|null>} Current thresholds. */
 async function loadManagerEvalReportSettings(force=false) {
     if (nativeAuthSessionActive) return loadBloomscapesEvalSettings();
     if (typeof shouldUseProductionLiveSyncSideLoad==='function' && shouldUseProductionLiveSyncSideLoad()) return loadCoordinatedEvalSettings(force);
     return loadLegacyEvalSettings(force);
 }
 
+/** @returns {object} Native evaluation thresholds. */
 function loadBloomscapesEvalSettings() {
     managerEvalReportSettings=normalizeManagerEvalReportSettings(null);
     Object.assign(managerEvalReportSettingsState,{loaded:true,loading:false,fallback:true,error:'',promise:null});
     return managerEvalReportSettings;
 }
 
+/** @param {string} view Workspace key. @returns {string[]|null} Required native datasets. */
 function getBloomscapesNativeBrowseKeys(view) {
     return nativeAuthSessionActive && view==='sales-office'?['master','soc','reserves']:null;
 }
@@ -41,6 +44,7 @@ function loadCoordinatedEvalSettings(force) {
 
 }
 
+/** @param {boolean} force Refresh thresholds. @returns {object|null} Settings or pending read. */
 function loadLegacyEvalSettings(force) {
     if (!canViewManagerEvalReports() && !canViewManagerEvalReports2()) return null;
     const state = managerEvalReportSettingsState;
@@ -54,7 +58,7 @@ function loadLegacyEvalSettings(force) {
             state.loaded = true;
             state.fallback = false;
             state.error = '';
-            invalidateManagerEvalReportCache();
+            invalidateManagerEvalReport2Cache();
             return managerEvalReportSettings;
         })
         .catch((error) => {
@@ -62,15 +66,15 @@ function loadLegacyEvalSettings(force) {
             state.loaded = true;
             state.fallback = true;
             state.error = getFriendlyBackendErrorMessage(error, 'Could not load Eval Report settings.');
-            invalidateManagerEvalReportCache();
+            invalidateManagerEvalReport2Cache();
             reportSemanticHealthEvent('eval_report_settings_load_failed', 'eval_reports', 'EVAL_REPORT_SETTINGS_LOAD_FAILED', {});
             return managerEvalReportSettings;
         })
         .finally(() => {
             state.loading = false;
             state.promise = null;
-            if (getCurrentVisibleViewId() === 'managers' && [MANAGER_EVAL_REPORTS_VIEW, MANAGER_EVAL_REPORTS_2_VIEW].includes(activeHomeTab)) scheduleManagersRender(true);
+            if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) scheduleManagersRender(true);
         });
-    if (getCurrentVisibleViewId() === 'managers' && [MANAGER_EVAL_REPORTS_VIEW, MANAGER_EVAL_REPORTS_2_VIEW].includes(activeHomeTab)) scheduleManagersRender(true);
+    if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) scheduleManagersRender(true);
     return state.promise;
 }

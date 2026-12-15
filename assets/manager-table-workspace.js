@@ -7,7 +7,6 @@ const tableDirectoryDetails = {
     'user-role-access':['User & Role Access','Review individual permissions and role defaults.'],
     'company-directory':['Company Directory','Find people and manage their farm access.'],
     'customer-assignments':['Customer Assignments','Manage customer and consignee rep assignments.'],
-    'action-discrepancy':['Action Discrepancy','Review discrepancies in recorded actions.'],
     'inquiry-coverage':['Inquiry Coverage','Manage primary and backup inquiry recipients.'],
     'av-note-users':['AV Note Users','Manage access to availability notes.'],
     season:['Season','Manage season settings.'],
@@ -34,7 +33,6 @@ function getManagerTableManagementItems(access = getManagersToolAccess()) {
         {id:'ph-job-codes',label:'10-PH_job_codes',section:'editable',visible:isFullAppAdministrator() && getBloomscapesFarm()==='10-PH'},
         {id:'tx-job-codes',label:'20-TX_job_codes',section:'editable',visible:isFullAppAdministrator() && getBloomscapesFarm()==='20-TX'},
         { id:'assigned-items', label:'Assigned Items', section:'editable', visible:access.canViewAssignedItemsExport },
-        { id:'action-discrepancy', label:'Action Discrepancy', section:'editable', visible:access.canViewTableManagement },
         { id:'company-directory', label:'Company Directory', section:'editable', visible:typeof canonicalFeaturePermission !== 'function' || canonicalFeaturePermission('can_access_manager_tab') !== false },
         { id:'inquiry-coverage', label:'Inquiry Coverage', section:'editable', visible:typeof canonicalFeaturePermission !== 'function' || canonicalFeaturePermission('can_access_manager_tab') !== false },
         { id:'customer-assignments', label:'Customer Assignments', section:'editable', visible:access.canManageCustomerRepMappings },
@@ -54,7 +52,7 @@ function getManagerTableManagementItems(access = getManagersToolAccess()) {
 /** @param {Array} items Visible tables. @returns {Array} Ordered directory. */
 function managerTableDirectoryItems(items) {
     const order = ['assigned-items','user-controls','ph-job-codes','tx-job-codes','user-role-access','company-directory',
-        'customer-assignments','action-discrepancy','inquiry-coverage','av-note-users','season','season-priority'];
+        'customer-assignments','inquiry-coverage','av-note-users','season','season-priority'];
     const schedules = items.filter(item => item.nursery
         || item.section === 'schedule' && !items.some(row => row.id === 'prod-schedule'));
     return [...order.map(key => items.find(item => item.id === key)).filter(Boolean), ...schedules];
@@ -156,48 +154,7 @@ function renderManagerHistoricalReportPanel() {
     if (!canViewManagerHistoricalReport()) {
         return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">Historical Reports are available only to Dylan and Megan.</div>';
     }
-    const state = managerHistoricalReportState;
-    const modeTabs = `<div class="inline-flex flex-wrap gap-2 rounded-2xl border border-emerald-100 bg-white p-2"><button type="button" aria-pressed="${managerHistoricalReportMode === 'inventory-history'}" class="min-h-[42px] rounded-xl border px-4 text-[10px] font-black uppercase tracking-[0.12em] ${managerHistoricalReportMode === 'inventory-history' ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-slate-200 bg-white text-slate-600'}" onclick="return setManagerHistoricalReportMode('inventory-history')">Inventory History</button><button type="button" aria-pressed="${managerHistoricalReportMode === 'imported-files'}" class="min-h-[42px] rounded-xl border px-4 text-[10px] font-black uppercase tracking-[0.12em] ${managerHistoricalReportMode === 'imported-files' ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-slate-200 bg-white text-slate-600'}" onclick="return setManagerHistoricalReportMode('imported-files')">Imported Files</button></div>`;
-    if (managerHistoricalReportMode === 'imported-files') return `<div class="space-y-4">${modeTabs}${renderManagerImportedFilesPanel()}</div>`;
-    const errorHtml = state.error ? `<div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><div>${escapeHtml(state.error)}</div><button type="button" class="mt-3 rounded-xl border border-red-200 bg-white px-4 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-red-700" onclick="return ${state.level === 'names' ? 'loadManagerHistoricalCommonNames(managersSearchTerm, true)' : (state.level === 'sizes' ? `selectManagerHistoricalCommonName('${escJsAttrValue(state.selectedCommonName)}')` : 'loadManagerHistoricalRows(true)')}">Retry</button></div>` : '';
-    if (state.level === 'names') {
-        const {content,crumbText} = projectManagerHistoricalNames(state);
-        return `<div class="space-y-4">${modeTabs}<div class="space-y-4">${renderManagerHistoricalDriveChrome(crumbText, state.commonNames.length ? `${formatManagerHistoricalCount(state.commonNames.length)} names` : '')}${errorHtml}${content}</div></div>`;
-    }
-    if (state.level === 'sizes') {
-        const {content,filteredSizes} = projectManagerHistoricalSizes(state);
-        const crumbText = `Historical Report > ${state.selectedCommonName} > Select ContSize (${filteredSizes.length} sizes)`;
-        return `<div class="space-y-4">${modeTabs}<div class="space-y-4">${renderManagerHistoricalDriveChrome(crumbText, `${formatManagerHistoricalCount(filteredSizes.length)} sizes`)}${errorHtml}${content}</div></div>`;
-    }
-    const rows = getFilteredManagerHistoricalRows();
-    const selectedCount = Array.isArray(state.selectedColumns) ? state.selectedColumns.length : 0;
-    const dirtyNotice = state.dirty ? '<span class="rounded-full border border-orange-200 bg-orange-50 px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-orange-700">Run Report to apply changes</span>' : '';
-    const resultHtml = state.loading
-        ? '<div class="rounded-2xl border border-emerald-100 bg-white p-8 text-center text-sm font-black text-emerald-700">Loading historical rows...</div>'
-        : (rows.length
-            ? (state.displayMode === 'grid' ? renderManagerHistoricalRowsGrid(rows) : `<div class="space-y-3">${rows.map(renderManagerHistoricalRowCard).join('')}</div>`)
-            : '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No historical rows matched this Common Name, ContSize, and date range.</div>');
-    const crumbText = `Historical Report > ${state.selectedCommonName} > ${state.selectedContSize} (${rows.length} rows)`;
-    return `<div class="space-y-4">${modeTabs}<div class="space-y-4">${renderManagerHistoricalDriveChrome(crumbText, `${formatManagerHistoricalCount(rows.length)} loaded`)}<div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between"><div><div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Historical Drive Rows</div><div class="mt-1 text-[12px] font-semibold text-slate-500">Newest report dates appear first.</div></div><div class="flex flex-wrap gap-2">${dirtyNotice}<button type="button" class="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-blue-700 ${rows.length ? '' : 'pointer-events-none opacity-50'}" onclick="return exportManagerHistoricalLoadedRowsToExcel()"><i class="ph-bold ph-download-simple mr-1"></i>Export Loaded</button></div></div><div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto]"><label class="text-[10px] font-black uppercase tracking-[0.13em] text-slate-500">From<input type="date" class="mt-1 w-full rounded-xl border border-emerald-100 px-3 py-3 text-sm font-black text-slate-900" value="${escapeHtml(state.dateStart)}" onchange="setManagerHistoricalDateRange('start', this.value)"></label><label class="text-[10px] font-black uppercase tracking-[0.13em] text-slate-500">To<input type="date" class="mt-1 w-full rounded-xl border border-emerald-100 px-3 py-3 text-sm font-black text-slate-900" value="${escapeHtml(state.dateEnd)}" onchange="setManagerHistoricalDateRange('end', this.value)"></label><button type="button" class="min-h-[48px] self-end rounded-xl bg-[#007a4d] px-5 py-3 text-[11px] font-black uppercase tracking-[0.13em] text-white shadow-sm ${selectedCount ? '' : 'pointer-events-none opacity-50'}" onclick="return loadManagerHistoricalRows(true)"><i class="ph-bold ph-play mr-1"></i>Run Report</button></div></div>${renderManagerHistoricalColumnChooser()}${errorHtml}${resultHtml}${state.hasMore && !state.loadingMore && !state.error ? `<bloomscapes-page-edge data-page="historical"></bloomscapes-page-edge>` : ''}</div></div>`;
-}
-
-function projectManagerHistoricalNames(state) {
-    const term = String(firstNonEmptyValue(managersSearchTerm, state.lastSearch, '') || '').trim();
-    const content = state.loading
-        ? `<div class="rounded-2xl border border-emerald-100 bg-white p-8 text-center text-sm font-black text-emerald-700">${term ? 'Searching' : 'Loading'} historical Common Names...</div>`
-        : (state.commonNames.length
-            ? renderManagerHistoricalDrillResults(state.commonNames, 'names')
-            : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">${term ? 'No historical Common Names matched that search.' : 'No historical Common Names are available.'}</div>`);
-    const crumbText = term ? `Historical Report > Select Common Name (${state.commonNames.length} matches)` : `Historical Report > Browse Common Name (${state.commonNames.length} loaded)`;
-    return {content,crumbText};
-}
-
-function projectManagerHistoricalSizes(state) {
-    const filteredSizes = (Array.isArray(state.containerSizes) ? state.containerSizes : []).filter((row) => managerTextMatchesSearch([row && row.contsize]));
-    const content = state.loading
-        ? '<div class="rounded-2xl border border-emerald-100 bg-white p-8 text-center text-sm font-black text-emerald-700">Loading historical container sizes...</div>'
-        : (filteredSizes.length ? renderManagerHistoricalDrillResults(filteredSizes, 'sizes') : '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No historical container sizes matched.</div>');
-    return {content,filteredSizes};
+    return renderManagerImportedFilesPanel();
 }
 
 let managerSeasonFlight = null;

@@ -37,7 +37,6 @@
     ["assigned-items", "assigned-items-table.js"],
     ["assigned-items-export", "assigned-items-table.js"],
     ["eval-reports-2", "report-pages.js"],
-    ["eval-reports", "report-pages.js"],
     ["grower-inspections", "grower-workspace.mjs"]
   ]);
   var displayRoutes = /* @__PURE__ */ new Set(["drive", "av", "request", "docks", "inventory", "access-control"]);

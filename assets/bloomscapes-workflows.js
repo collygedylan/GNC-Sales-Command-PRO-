@@ -70,21 +70,17 @@ function readBloomscapesSecondaryPanel(client,panel,input,owner) {
     },input.refresh===true);
 }
 
+/** @param {object} client Session client. @param {string} panel Workflow. @param {object} input Farm scope. @returns {object} Scoped query. */
 function bloomscapesPanelQuery(client, panel, input) {
     if (panel === 'farm-access') return client.rpc('gnc_farm_access_rows');
     if (panel === 'sales-studio-records') return client.rpc('gnc_sales_studio_cards',{p_farm:input.farm,p_kind:input.kind,p_page:input.page,p_rep:input.rep});
     if (panel === 'architecture') return client.rpc('gnc_architecture_counts');
     if (panel === 'bloomscapes-sales-vault') return client.rpc('gnc_sales_vault',{p_farm:input.farm});
-    if (panel === 'bloomscapes-inventory') return bloomscapesInventoryQuery(client, input.farm);
     if (panel === 'bloomscapes-replenishment') return client.rpc('gnc_read_replenishment_board',{p_include_history:input.includeHistory===true});
     if (panel === 'bloomscapes-dock-approvals') {
         return client.from('gnc_10_ph_dock_approvals')
             .select('id,itemcode,dock,order_unique_id,candidate_locationcode,inspection_photo_paths,decision')
             .order('created_at', {ascending: false}).limit(100);
-    }
-    if (panel === 'bloomscapes-hl-keying') {
-        return client.from('gnc_10_ph_hl_keying').select('warehouse_id,itemcode,lotcode,locationcode,field_name,qty_delta,reason_code,actor_username')
-            .order('created_at', {ascending:false}).limit(100);
     }
     if (BLOOMSCAPES_FIELD_KINDS[panel]) {
         return bloomscapesFieldQuery(client,panel,input.farm);
@@ -112,14 +108,6 @@ async function bloomscapesFieldQuery(client,panel,farm) {
         result.data.push(...recovery.data.map(row => ({...row,recovery:true,warehouse_id:selected})));
     }
     return result;
-}
-
-function bloomscapesInventoryQuery(client, farm) {
-    const query = client.from('gnc_effective_inventory')
-        .select('warehouse_id,unique_id,itemcode,commonname,locationcode,lotcode,ptronhand')
-        .eq('source_record_kind', 'DRIVE').in('warehouse_id', ['10-PH','60-HL','20-TX','40-NC']);
-    if (['10-PH','60-HL','20-TX','40-NC'].includes(farm)) query.eq('warehouse_id', farm);
-    return query.order('warehouse_id').order('unique_id').limit(100);
 }
 
 async function bloomscapesVaultQuery(client) {

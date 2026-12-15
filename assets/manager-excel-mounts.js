@@ -60,16 +60,6 @@ function mountManagerTableManagementPanel(root) {
             ...mountBloomscapesFarmWorkspace(root,managerTableManagementSelection)};
         return;
     }
-    if (managerTableManagementSelection === 'action-discrepancy') {
-        destroyManagerTableManagement();
-        const identity = getSupabaseReadIdentityScope();
-        managerTableManagementInstance = {
-            root, identity, selected: managerTableManagementSelection,
-            tableKeys: getManagerTableManagementItems().map(item => item.id).join('|'),
-            ...mountActionDiscrepancies(root, createActionDiscrepancySource(identity), esc)
-        };
-        return;
-    }
     mountStandardManagerTableManagement(root);
 }
 

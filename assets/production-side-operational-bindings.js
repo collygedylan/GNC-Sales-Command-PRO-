@@ -151,8 +151,8 @@ function createProductionLiveSyncSideAdapters() {
         ...buildBunchQueueSideBindings(array, read, stateReady),
         ...buildSalesWorkspaceSideBindings(array, read, stateReady),
         ...buildChatSideBindings(array, read, stateReady, emitCommunicationSourceRefresh),
-        ...buildHoldRiskSideBindings(array, read, stateReady),
-        ...buildItemLowStockTargetsSideBindings(api, array, read, stateReady),
+        ...buildHoldRiskSideBindings(read, stateReady),
+        ...buildItemLowStockTargetsSideBindings(api, read, stateReady),
         ...buildTransactionsKeyedSideBindings(array, stateReady),
         ...buildPendingOrdersSideBindings(array)
     };

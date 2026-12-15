@@ -43,9 +43,7 @@
         calendar: ['ph_department_calendar_events'],
         weather: ['ph_weather_hourly', 'ph_weather_daily'],
         holdRisk: ['ph_hold_stop_itemcode_summaries', 'ph_hold_learning_profiles'],
-        deliveryRecovery: ['ph_request_delivery_outbox'],
         managerEvalSettings: ['ph_eval_report_settings'],
-        reportEval1: ['ph_master_inventory', 'ph_eval_report_settings', 'ph_app_settings'],
         reportEval2: ['ph_master_inventory', 'ph_inventory_row_assignments', 'ph_eval_report_settings', 'ph_app_settings'],
         reportNcr: ['ph_master_inventory', 'ph_app_settings'],
         reportAssigned: ['ph_master_inventory', 'ph_inventory_row_assignments', 'ph_eval_report_settings'],
@@ -55,9 +53,7 @@
         itemLowStockTargets: ['ph_eval_report_settings'],
         ncr: ['ph_ncr_completions'],
         productivity: ['ph_productivity_history'],
-        transactions: ['ph_inventory_transactions'],
         transactionsKeyed: ['ph_transactions_keyed_files', 'ph_transactions_keyed_rows'],
-        historical: ['ph_historical_inventory_dimensions', 'ph_drive_around_report_rows'],
         access: ['profiles', 'private.app_access_permissions', 'private.app_access_policy_versions', 'private.app_access_role_grants', 'private.app_access_user_overrides', 'private.app_access_maintainers', 'private.app_access_legacy_baseline', 'private.app_access_legacy_checks', 'private.app_access_runtime_state'],
         codex: ['private.codex_ops_tasks', 'private.codex_ops_messages', 'private.codex_ops_events', 'private.codex_ops_attachments', 'private.codex_ops_approvals', 'ph_runtime_feature_flags'],
         pendingOrders: ['bloomscapes_private.orders', 'bloomscapes_private.order_lines']
@@ -153,7 +149,6 @@
         'request:recount': data(['master', 'requests', 'salesOffice'], ['ncr']),
         'request:shear-list': data([], []),
         'request:shear-test': data(['master', 'reserves', 'inventoryEditRequests'], ['shear']),
-        'request:delivery-recovery': data([], ['deliveryRecovery']),
         'sales-inventory:counting': data(['master'], ['spreadCounts', 'bunchCounts']),
         'managers:customer-rep-map': data([], ['customerMappingRevision']),
         'managers:company-directory': data([], ['companyDirectoryRevision']),
@@ -162,12 +157,9 @@
         'managers:moves': data(['salesOffice', 'master', 'requests', 'inventoryEditRequests']),
         'managers:inventory-checks': data(['master', 'inventoryEditRequests']),
         'managers:assigned-items-export': data(['master', 'warehouseAssignedItems'], ['itemLowStockTargets']),
-        'managers:eval-reports': data(['master'], ['managerEvalSettings']),
         'managers:eval-reports-2': data(['master', 'warehouseAssignedItems'], ['managerEvalSettings']),
         'managers:eval-reports-2-low-stock': data([], ['itemLowStockTargets']),
-        'managers:inventory-transaction-history': data([], ['transactions']),
         'managers:transactions-keyed': data([], ['transactionsKeyed']),
-        'managers:historical-report': data([], ['historical']),
         'managers:access-control': data([], ['access']),
         'managers:codex-operations': data([], ['codex']),
         'managers:productivity': data([], ['productivity']),
@@ -177,13 +169,11 @@
         'managers:move-down-approvals': data(['master'], ['ncr']),
         'managers:hold-release-approvals': data(['master'], ['ncr']),
         'managers:recount-approvals': data(['master'], ['ncr']),
-        'managers:not-on-inventory-approvals': data(['master']),
         'managers:season-settings': data(['master'], ['settings']),
         'managers:av-blanks-photo-bypass': data(['master', 'cavAvBlankKeys', 'cav']),
         'managers:item-inquiry-coverage': data([], ['coverage']),
         'managers:block-clearing': data(['master']),
         'managers:sales-reps': data(['salesOffice', 'master', 'customerRepMap']),
-        'managers:delivery-recovery': data([], ['deliveryRecovery']),
         'managers:season-priority': data(['master'], ['settings']),
         'weather-hold:risk': data([], ['holdRisk']),
         'dialog:pending-orders': data([], ['pendingOrders']),
@@ -215,7 +205,7 @@
         // A paged report owns its read-only list cache. Dialogs and write proof
         // still request their normal complete source adapters.
         const pagedReport = context.pagedReportSurface && !requestedSurfaces.some(id => id.startsWith('dialog:'));
-        const reportAdapter = { eval1:'reportEval1', eval2:'reportEval2', ncr:'reportNcr', 'assigned-items':'reportAssigned', 'season-priority':'reportSeason', approval:'reportApproval' }[context.pagedReportSurface];
+        const reportAdapter = { eval2:'reportEval2', ncr:'reportNcr', 'assigned-items':'reportAssigned', 'season-priority':'reportSeason', approval:'reportApproval' }[context.pagedReportSurface];
         const avOpen = viewId === 'av';
         const avTab = String(context.avTab || 'open').trim().toLowerCase();
         const avBucket = String(context.avSalesBucket || 'current').trim().toLowerCase();
@@ -223,11 +213,17 @@
         if (avOpen && (context.avRepCustomerFilterData === true || avTab === 'reserves'
             || avBucket === 'customer' || avBucket === 'customer-open')) avDatasets.push('customerRepMap');
         if (avOpen && avBucket === 'hot-price') avDatasets.push('avHotPriceKeys');
-        const entries = [pagedReport ? data([], reportAdapter ? ['settings', reportAdapter] : []) : avOpen ? data(avDatasets, ['settings']) : requestBunchNotes ? data([], ['bunchQueue'])
-            : requestArchived ? data([], [])
-            : requestPending ? data(['requests'])
-            : requestSuspendTag ? data([])
-            : viewId === 'detail' && context.driveDetail ? data(['master'], ['settings']) : view];
+        const entries = [primaryEntry()];
+        function primaryEntry() {
+            if (pagedReport) return data([], reportAdapter ? ['settings', reportAdapter] : []);
+            if (avOpen) return data(avDatasets, ['settings']);
+            if (requestBunchNotes) return data([], ['bunchQueue']);
+            if (requestArchived) return data([], []);
+            if (requestPending) return data(['requests']);
+            if (requestSuspendTag) return data([]);
+            if (viewId === 'detail' && context.driveDetail) return data(['master'], ['settings']);
+            return view;
+        }
         if (viewId === 'tasks') {
             const task = String(context.taskView || '').toLowerCase();
             const filter = String(context.taskFilter || '').toLowerCase();

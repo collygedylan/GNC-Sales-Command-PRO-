@@ -1,3 +1,4 @@
+/** @param {object} api Sync transport. @returns {object} Operational bindings. */
 function buildOperationalSideBindings(api) {
     return {
         ...buildManagerReportMetadataBindings(),
@@ -20,7 +21,7 @@ function buildOperationalSideBindings(api) {
 }
 
 function buildManagerReportMetadataBindings() {
-    const surfaces = {reportEval1:'eval1',reportEval2:'eval2',reportNcr:'ncr',reportAssigned:'assigned-items',
+    const surfaces = {reportEval2:'eval2',reportNcr:'ncr',reportAssigned:'assigned-items',
         reportSeason:'season-priority',reportApproval:'approval'};
     return Object.fromEntries(Object.entries(surfaces).map(([id,surface]) => ['side:'+id,createManagerReportMetadataBinding(surface)]));
 }
@@ -59,6 +60,7 @@ async function readHomeSyncMetadataTable(table, signal, api) {
     }
 }
 
+/** @param {object} api Sync transport. @param {Function} array Normalize rows. @param {Function} read Scoped reader. @returns {object} Dock bindings. */
 function buildDockWorkflowSideBindings(api, array, read) {
     return {
         'side:dockWorkflow': {

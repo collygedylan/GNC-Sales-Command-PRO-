@@ -1,3 +1,4 @@
+/** @param {HTMLElement} root Mounted table. @param {Function} transport Authenticated request. @returns {Function} Table export transport. */
 function createManagerExcelTransport(root, transport) {
     return (payload, signal) => {
         if (['read','list'].includes(payload.operation)) root.agdataExcelQuery = { ...payload };
@@ -5,6 +6,7 @@ function createManagerExcelTransport(root, transport) {
     };
 }
 
+/** @returns {Function|null} Active export command. */
 function getManagerTableExcelCommand() {
     const key = getManagerTableManagementKey(activeHomeTab) || (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW ? managerTableManagementSelection : '');
     const root = document.getElementById('manager-table-management-root');
@@ -15,10 +17,10 @@ function getManagerTableExcelCommand() {
     if (key === 'season') return () => exportObjectRows('Season', [getCurrentAppSeasonSettings()]);
     if (key === 'av-note-users') return () => exportObjectRows('AV Note Users', getAvBlanksPhotoBypassUserOptions(Array.from(getAvBlanksPhotoBypassDraftUsers())));
     if (key === 'season-priority') return exportSeasonPriorityRows;
-    if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) return exportManagerHistoricalLoadedRowsToExcel;
     return getAdditionalViewExportCommand('managers');
 }
 
+/** @param {string} title Workbook title. @param {Array} rows Export rows. @param {Array|null} fields Column keys. @returns {boolean} Cancels the initiating action. */
 function exportObjectRows(title, rows, fields = null) {
     const keys = fields || Array.from(new Set(rows.flatMap(row => Object.keys(row))));
     const columns = keys.map(field => ({ label: field, value: row => {
@@ -112,6 +114,7 @@ function downloadOwnerExcelProjection(root) {
     return downloadExcelWorkbook(context.columns, context.rows, context.title, '', context.title, null, {exactColumns:true});
 }
 
+/** @returns {boolean} Cancels the export action. */
 function exportAccessControlCsv() {
     const permissions = getFilteredAccessControlPermissions();
     const rows = getFilteredAccessControlSubjects();

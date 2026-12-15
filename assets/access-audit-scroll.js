@@ -35,7 +35,6 @@ function mountAccessAuditScroll(container) {
 function mountManagerContinuousSurfaces(container,tab) {
     if (tab===MANAGER_ACCESS_CONTROL_VIEW) mountAccessAuditScroll(container);
     if (tab===MANAGER_HISTORICAL_REPORT_VIEW) mountContinuousImportedFilesPanel(container);
-    if (tab===INVENTORY_TRANSACTION_HISTORY_VIEW) mountInventoryTransactionList(container);
 }
 
 async function appendAccessAuditMatrix() {

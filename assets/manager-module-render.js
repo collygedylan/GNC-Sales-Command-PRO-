@@ -1,28 +1,3 @@
-/** @returns {boolean} Whether header synchronization consumed navigation. */
-function syncManagersHeaderChrome() {
-    const tab = String(activeHomeTab || 'dashboard').trim().toLowerCase();
-    const driveAroundLayout = tab === MANAGER_EVAL_REPORTS_2_VIEW;
-    const blockClearingLayout = tab === MANAGER_BLOCK_CLEARING_VIEW;
-    const meta = tab === 'dashboard'
-        ? { label: 'Managers', description: 'Managers' }
-        : getManagerModuleMeta(tab);
-    const managersView = document.getElementById('view-managers');
-    const title = document.getElementById('manager-module-title');
-    const input = document.getElementById('managers-search');
-    const clearBtn = document.getElementById('managers-search-clear');
-    const searchContainer = document.getElementById('managers-search-container');
-    if (managersView) managersView.classList.toggle('manager-eval2-drive-shell', driveAroundLayout);
-    if (managersView) managersView.classList.toggle('manager-block-clearing-shell', blockClearingLayout);
-    if (title) title.innerText = meta.label || 'Managers';
-    if (searchContainer) searchContainer.classList.toggle('hidden', tab === MANAGER_PRODUCTION_SCHEDULE_VIEW || tab === MANAGER_HR_COMMAND_VIEW || tab === MANAGER_COMPANY_DIRECTORY_VIEW);
-    if (input) {
-        input.placeholder = getManagersSearchPlaceholder();
-        if (document.activeElement !== input && input.value !== managersSearchTerm) input.value = managersSearchTerm;
-    }
-    if (clearBtn) clearBtn.classList.toggle('hidden', !String(managersSearchTerm || '').trim());
-    return false;
-}
-
 /** @returns {void} Renders the authorized manager workspace in its mounted view. */
 function renderManagers() {
     if(typeof syncInventoryExcelBars==='function') syncInventoryExcelBars();
@@ -48,6 +23,7 @@ function renderManagers() {
     patchManagerRenderedSurface(container, html);
     if (bloomscapesWorkflowTab(activeHomeTab)) mountBloomscapesWorkflowPanel(container, activeHomeTab);
     if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) void mountBloomscapesSandboxStatus(container);
+    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) bindEvalReport2DrillCommands(container);
     mountManagerPrimarySurfaces(container, tabs.canViewRuntimeWatchdog);
     mountManagerPagedApprovals(container);
     mountManagerAuxiliarySurfaces(container);
@@ -105,9 +81,9 @@ function resumeBlockClearingManagerRender(container) {
     requestAnimationFrame(() => { if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) scheduleManagersRender(true); });
 }
 
+/** @returns {object|null} Authorized tabs for this render. */
 function resolveManagerRenderTabs() {
     const access = getManagersToolAccess();
-    const managerApprovalTabs = getManagerApprovalTabs(access);
     const managerToolTabs = getManagerToolTabs(access);
     if (nativeAuthSessionActive) managerToolTabs.push(...BLOOMSCAPES_WORKFLOW_TABS.filter(tab=>tab.id!=='bloomscapes-radio'));
     const allowedTabs = new Set();
@@ -118,16 +94,16 @@ function resolveManagerRenderTabs() {
     if (canViewRuntimeWatchdog) allowedTabs.add(MANAGER_RUNTIME_WATCHDOG_VIEW);
     if (access.canViewProductivity) allowedTabs.add('productivity');
     managerToolTabs.forEach((tab) => allowedTabs.add(tab.id));
-    managerApprovalTabs.forEach((tab) => allowedTabs.add(tab.id));
     if (!allowedTabs.has(activeHomeTab)) {
         if (shouldRetainManagerModuleDuringAccessRefresh(activeHomeTab, allowedTabs, appAccessSnapshotState,
             currentUser, hasRetainedAuthenticatedAppAccess(), window.GncUserAccessControl?.getSelfState?.().denied === true)) return null;
         activeHomeTab = 'dashboard';
         selectedProductivityUser = '';
     }
-    return { access, managerApprovalTabs, managerToolTabs, canViewRuntimeWatchdog };
+    return { access, managerToolTabs, canViewRuntimeWatchdog };
 }
 
+/** @param {HTMLElement} container Managers host. @returns {boolean} Whether the active surface owns its display. */
 function keepManagerModuleSurface(container) {
     if (bloomscapesFarmWorkspaceSelection() && keepBloomscapesFarmWorkspace(container)) return true;
     if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
@@ -161,33 +137,32 @@ function keepManagerModuleSurface(container) {
     // User & Role Access has its own authenticated canonical resolver.
     // Keep that editor available when the optional legacy audit matrix
     // cannot load; renderAccessControlPanel provides its own fallback.
-    if (!bloomscapesWorkflowTab(activeHomeTab) && activeHomeTab !== BLOOMSCAPES_ARCHITECTURE_TAB && activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
+    if (!bloomscapesWorkflowTab(activeHomeTab) && activeHomeTab !== BLOOMSCAPES_ARCHITECTURE_TAB && activeHomeTab !== MANAGER_RUNTIME_WATCHDOG_VIEW && activeHomeTab !== 'dashboard' && activeHomeTab !== MANAGER_ACCESS_CONTROL_VIEW && activeHomeTab !== MANAGER_CUSTOMER_REP_MAP_VIEW && activeHomeTab !== MANAGER_TABLE_MANAGEMENT_VIEW && activeHomeTab !== MANAGER_SEASON_PRIORITY_VIEW && activeHomeTab !== MANAGER_PRODUCTION_SCHEDULE_VIEW && activeHomeTab !== MANAGER_HR_COMMAND_VIEW && activeHomeTab !== MANAGER_COMPANY_DIRECTORY_VIEW && activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW && !(typeof getManagerTableManagementKey === 'function' && getManagerTableManagementKey(activeHomeTab)) && activeHomeTab !== MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && ensureViewDataForRender('managers')) return true;
     if (activeHomeTab !== 'productivity') selectedProductivityUser = '';
     return false;
 }
 
-function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, canViewRuntimeWatchdog }) {
+/** @param {object} options Authorized modules. @returns {string} Current module markup. */
+function buildManagerRenderHtml({ access, managerToolTabs, canViewRuntimeWatchdog }) {
     if (bloomscapesFarmWorkspaceSelection()) return '<div id="bloomscapes-native-farm-root"></div>';
     if (bloomscapesWorkflowTab(activeHomeTab)) return renderBloomscapesWorkflowPanel(activeHomeTab);
     if (activeHomeTab === BLOOMSCAPES_ARCHITECTURE_TAB) return renderBloomscapesArchitecturePanel();
-    if (activeHomeTab === 'dashboard') return renderManagerModulePicker(access, managerApprovalTabs, managerToolTabs);
+    if (activeHomeTab === 'dashboard') return renderManagerModulePicker(access, null, managerToolTabs);
     if (activeHomeTab === MANAGER_RUNTIME_WATCHDOG_VIEW && canViewRuntimeWatchdog) return renderManagerRuntimeWatchdogPanel();
     if (activeHomeTab === 'productivity') return renderProductivityHomePanel();
     if (activeHomeTab === 'moves') return globalThis.renderManagerMovesPanel();
     if (activeHomeTab === APP_SEASON_SETTINGS_VIEW) return renderCurrentSeasonSettingsPanel();
     if (activeHomeTab === AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW) return renderAvBlanksPhotoBypassSettingsPanel();
     if (activeHomeTab === ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW) return renderItemInquiryCoveragePanel();
-    if (activeHomeTab === INVENTORY_TRANSACTION_HISTORY_VIEW) return renderInventoryTransactionHistoryPanel();
     if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) return renderTransactionsKeyedPanel();
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) return renderManagerTableManagementPanel();
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return globalThis.renderManagerAssignedItemsExportPanel();
     if (activeHomeTab === MANAGER_CUSTOMER_REP_MAP_VIEW) return '<div id="manager-customer-rep-map-root" role="region" aria-label="Customer assignment management"></div>';
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return renderManagerEvalReportsPanel();
+    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return renderManagerEvalReports2Panel();
     if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW) return renderManagerHistoricalReportPanel();
     if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) return renderManagerBlockClearingPanel();
     if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW) return '<div id="canonical-user-access-editor"></div><details><summary>Navigation and shortcuts</summary><div id="effective-user-access-editor"></div></details><details><summary>Existing access audit and limited administration</summary>' + renderAccessControlPanel() + '</details>';
     if (activeHomeTab === MANAGER_CODEX_OPERATIONS_VIEW) return renderCodexOperationsPanel();
-    if (activeHomeTab === MANAGER_DELIVERY_RECOVERY_VIEW) return renderManagerDeliveryRecoveryPanel();
     if (activeHomeTab === MANAGER_SEASON_PRIORITY_VIEW) return renderManagerSeasonPriorityPanel();
     if (activeHomeTab === MANAGER_PRODUCTION_SCHEDULE_VIEW) return '<div id="manager-production-schedule-root"></div>';
     if (activeHomeTab === MANAGER_HR_COMMAND_VIEW) return '<div id="manager-hr-command-root" role="status">Loading HR &amp; Labor…</div>';
@@ -196,9 +171,9 @@ function buildManagerRenderHtml({ access, managerApprovalTabs, managerToolTabs, 
     return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">No manager tools are available for this login.</div>';
 }
 
-function patchManagerRenderedSurface(container, html) {
-    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && patchManagerAssignedItemsShell(container, html)) return;
-    container.innerHTML = html;
+/** @param {string} tab Shared approval view. @returns {string} Current queue label. */
+function getManagerApprovalTabLabel(tab) {
+    return isNcrApprovalTaskView(tab) ? getNcrApprovalShortLabel(getNcrApprovalTypeForTaskView(tab)) : 'Approvals';
 }
 
 /** @param {HTMLElement} container @param {boolean} canViewRuntimeWatchdog @returns {void} Mounts active Manager controls. */
@@ -218,52 +193,6 @@ function mountManagerPrimarySurfaces(container, canViewRuntimeWatchdog) {
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW) mountManagerTableManagementPanel(container.querySelector('#manager-table-management-root'));
 }
 
-/** @param {HTMLElement} container @returns {void} Mounts the selected approval workspace. */
-function mountManagerPagedApprovals(container) {
-    if (!(isManagerApprovalTab(activeHomeTab) && ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(String(activeHomeTab).toLowerCase()))) return;
-    const host = container.querySelector('[data-manager-paged-approval="true"]');
-    if (host && useManagerReportPages('approval')) {
-        const query = buildManagerReportPageQuery('approval', 'rows', { filters:{ approvalTab:activeHomeTab, queue:'queue' } });
-        mountPagedManagerReport(host, query, row => isNotOnInventoryApprovalTaskView(activeHomeTab)
-            ? renderNotOnInventoryApprovalTaskCard(row) : renderNcrApprovalTaskCard(row), {
-            estimateSize:280, emptyHtml:`<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">No ${esc(getManagerApprovalTabLabel(activeHomeTab))} rows waiting for ${esc(getManagerApprovalStageLabel())}.</div>`,
-            getKey:row => String(row?.id || row?.ncr_id || row?.request_id || row?.unique_id || row?.master_unique_id || ''),
-            onState:result => updateManagerApprovalCount(host, result)
-        });
-    }
-    const outboxHost = container.querySelector('[data-manager-paged-outbox="true"]');
-    if (outboxHost && useManagerReportPages('approval') && isNcrApprovalTaskView(activeHomeTab)) {
-        const approvalType = getNcrApprovalTypeForTaskView(activeHomeTab);
-        const query = buildManagerReportPageQuery('approval', 'rows', { filters:{ approvalTab:activeHomeTab, queue:'outbox' } });
-        mountPagedManagerReport(outboxHost, query, (value, index) => renderNcrApprovalTaskCard(normalizePagedNcrOutboxRow(value, index, approvalType)), {
-            estimateSize:280, emptyHtml:'<div class="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-6 text-center text-[12px] font-bold text-amber-500">No approved rows are waiting in the NCR session.</div>',
-            getKey:(row, index) => String(row?.unique_id || row?.UNIQUE_ID || index),
-            onState:result => updateManagerOutboxState(outboxHost, approvalType, result)
-        });
-    }
-}
-
-function updateManagerOutboxState(host, approvalType, result) {
-    const total = Number(result.total ?? result.page?.total ?? 0);
-    const activeLines = Number(result.page?.metadata?.activeLineCount ?? result.page?.metadata?.active_line_count
-        ?? result.rows.reduce((sum, value, index) => sum + (getPaperNcrPackageFromItem(normalizePagedNcrOutboxRow(value, index, approvalType))?.activeRows?.length || 0), 0));
-    const panel = host.closest('.rounded-2xl');
-    const label = panel?.querySelector('[data-manager-outbox-count]');
-    const send = panel?.querySelector('[data-manager-outbox-send]');
-    if (label) label.textContent = `${total} item package${total === 1 ? '' : 's'} / ${activeLines} row${activeLines === 1 ? '' : 's'}`;
-    if (send) send.disabled = total <= 0;
-    if (result.error) {
-        host.setAttribute('role', 'alert');
-        host.textContent = result.error.message;
-    }
-}
-
-function updateManagerApprovalCount(host, result) {
-    const count = result.page?.metadata?.filteredRowCount ?? result.page?.total ?? result.total;
-    if (!Number.isFinite(Number(count))) return;
-    const label = host.closest('[data-manager-approval-panel]')?.querySelector('[data-manager-approval-count]');
-    if (label) label.textContent = String(count);
-}
 
 /** @param {HTMLElement} container @returns {void} Mounts the authorized auxiliary workspace. */
 function mountManagerAuxiliarySurfaces(container) {
@@ -312,7 +241,20 @@ function restoreManagerRenderedViewport(container) {
         scope?.querySelector(`[data-assigned-filter-trigger="${field}"]`)?.focus({ preventScroll: true });
     }
     if (activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW) restoreManagerBlockClearingScrollAfterRender();
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) requestAnimationFrame(renderManagerEvalReportRecords);
+    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) renderManagerEvalReport2Viewport();
+}
+
+/** @returns {void} Updates the mounted report records. */
+function renderManagerEvalReport2Viewport() {
+    if (productionLiveSyncRendering) {
+        renderManagerEvalReport2Records();
+        return;
+    }
+    const token = Number(latestViewRenderTokensByView.managers);
+    requestAnimationFrame(() => {
+        if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW
+            && Number(latestViewRenderTokensByView.managers) === token) renderManagerEvalReport2Records();
+    });
 }
 
 /** @param {string} tab @param {Set} allowedTabs @param {object} accessState @param {string} username @param {boolean} retainedAccess @param {boolean} accessDenied @returns {boolean} Whether same-account access is pending. */
@@ -369,4 +311,80 @@ function renderManagerModuleCard(option,homeTile=false) {
         '" onclick="return setHomeTab(\''+escJsAttrValue(option.id)+'\')">'+
         icon+
         '<span class="manager-module-title">'+esc(label)+'</span>'+badge+'</button>';
+}
+
+/** @param {HTMLElement} container @returns {void} Mounts the selected approval workspace. */
+function mountManagerPagedApprovals(container) {
+    if (!(isManagerApprovalTab(activeHomeTab) && ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals'].includes(String(activeHomeTab).toLowerCase()))) return;
+    const host = container.querySelector('[data-manager-paged-approval="true"]');
+    if (host && useManagerReportPages('approval')) {
+        const query = buildManagerReportPageQuery('approval', 'rows', { filters:{ approvalTab:activeHomeTab, queue:'queue' } });
+        mountPagedManagerReport(host, query, row => renderNcrApprovalTaskCard(row), {
+            estimateSize:280, emptyHtml:`<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">No ${esc(getManagerApprovalTabLabel(activeHomeTab))} rows waiting for ${esc(getManagerApprovalStageLabel())}.</div>`,
+            getKey:row => String(row?.id || row?.ncr_id || row?.request_id || row?.unique_id || row?.master_unique_id || ''),
+            onState:result => updateManagerApprovalCount(host, result)
+        });
+    }
+    const outboxHost = container.querySelector('[data-manager-paged-outbox="true"]');
+    if (outboxHost && useManagerReportPages('approval') && isNcrApprovalTaskView(activeHomeTab)) {
+        const approvalType = getNcrApprovalTypeForTaskView(activeHomeTab);
+        const query = buildManagerReportPageQuery('approval', 'rows', { filters:{ approvalTab:activeHomeTab, queue:'outbox' } });
+        mountPagedManagerReport(outboxHost, query, (value, index) => renderNcrApprovalTaskCard(normalizePagedNcrOutboxRow(value, index, approvalType)), {
+            estimateSize:280, emptyHtml:'<div class="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-6 text-center text-[12px] font-bold text-amber-500">No approved rows are waiting in the NCR session.</div>',
+            getKey:(row, index) => String(row?.unique_id || row?.UNIQUE_ID || index),
+            onState:result => updateManagerOutboxState(outboxHost, approvalType, result)
+        });
+    }
+}
+
+function updateManagerOutboxState(host, approvalType, result) {
+    const total = Number(result.total ?? result.page?.total ?? 0);
+    const activeLines = Number(result.page?.metadata?.activeLineCount ?? result.page?.metadata?.active_line_count
+        ?? result.rows.reduce((sum, value, index) => sum + (getPaperNcrPackageFromItem(normalizePagedNcrOutboxRow(value, index, approvalType))?.activeRows?.length || 0), 0));
+    const panel = host.closest('.rounded-2xl');
+    const label = panel?.querySelector('[data-manager-outbox-count]');
+    const send = panel?.querySelector('[data-manager-outbox-send]');
+    if (label) label.textContent = `${total} item package${total === 1 ? '' : 's'} / ${activeLines} row${activeLines === 1 ? '' : 's'}`;
+    if (send) send.disabled = total <= 0;
+    if (result.error) {
+        host.setAttribute('role', 'alert');
+        host.textContent = result.error.message;
+    }
+}
+
+function updateManagerApprovalCount(host, result) {
+    const count = result.page?.metadata?.filteredRowCount ?? result.page?.total ?? result.total;
+    if (!Number.isFinite(Number(count))) return;
+    const label = host.closest('[data-manager-approval-panel]')?.querySelector('[data-manager-approval-count]');
+    if (label) label.textContent = String(count);
+}
+
+/** @param {HTMLElement} container Manager host. @param {string} html Render result. @returns {void} Preserves mounted controls. */
+function patchManagerRenderedSurface(container, html) {
+    const retainEvalReportShell = activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW && !isEvalAggregateDashboardVisible();
+    const retainedControls = retainEvalReportShell && !managerEvalReport2DetailItemKey
+        ? container.querySelector('.manager-eval2-drive-controls') : null;
+    const retainedRecords = retainEvalReportShell
+        ? container.querySelector('#manager-eval-report-2-records') : null;
+    const retainedReportPicker = retainEvalReportShell
+        ? container.querySelector('details[data-manager-eval2-report-picker][open]') : null;
+    if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW && patchManagerAssignedItemsShell(container, html)) {
+        // The React host stays attached, preserving native focus and scroll measurements.
+    } else if (retainedRecords || retainedReportPicker || retainedControls) {
+        const shell = document.createElement('div');
+        shell.innerHTML = html;
+        const slot = shell.querySelector('#manager-eval-report-2-records');
+        if (slot && retainedRecords) slot.replaceWith(retainedRecords);
+        const controlsSlot = shell.querySelector('.manager-eval2-drive-controls');
+        if (retainedControls && controlsSlot) controlsSlot.replaceWith(retainedControls);
+        const reportPickerSlot = shell.querySelector('details[data-manager-eval2-report-picker]');
+        if (retainedReportPicker && reportPickerSlot) reportPickerSlot.replaceWith(retainedReportPicker);
+        // While a refresh is loading, its index may be temporarily
+        // unavailable and the panel renderer returns only a spinner.
+        // Keep the last complete panel attached so the open report
+        // picker and its current choices survive that intermediate render.
+        if (!(retainedReportPicker && !reportPickerSlot && managerEvalReport2LoadState.loading)) {
+            container.replaceChildren(...shell.childNodes);
+        }
+    } else container.innerHTML = html;
 }

@@ -1293,13 +1293,6 @@ function renderDirectManagerTile(label,view) {
         '<span class="manager-module-title">'+esc(label)+'</span></button>';
 }
 
-function renderRestoredManagerEvalTile(cards,renderCard,search) {
-    const id='eval-reports';
-    if (cards.some(card=>card.id===id) || !(typeof canViewManagerEvalReports==='function' && canViewManagerEvalReports())) return '';
-    const meta=getManagerModuleMeta(id);
-    return !search || managerTextMatchesSearch([meta.label,meta.description,id]) ? renderCard({id,...meta},true) : '';
-}
-
 function renderManagerAccessTile(label) {
     return '<button type="button" class="department-hub-tile manager-module-card" data-manager-module="access-control" '+
         'onclick="return openAgMetricManagerAccessTile()">'+departmentHubIcon('access-control','managers')+
@@ -1343,10 +1336,8 @@ globalThis.window?.addEventListener?.('gnc-user-access-change',refreshMountedAgM
 function renderAgMetricExecutiveDepartmentPicker(cards,renderCard,search) {
     const links=agMetricDepartmentHubs(()=>true).find(hub=>hub.id==='managers').links;
     const primary=links.map(link=>renderManagerHubLink(link,cards,renderCard,search)).join('');
-    const evalReports=renderRestoredManagerEvalTile(cards,renderCard,search);
     const primaryIds=new Set(links.flatMap(([,view,section])=>[section ?? view]));
-    const secondary=cards.filter(card=>!primaryIds.has(card.id)).map(card=>renderCard(card,true)).join('');
-    const otherTools=evalReports+secondary;
+    const otherTools=cards.filter(card=>!primaryIds.has(card.id)).map(card=>renderCard(card,true)).join('');
     if (!primary && !otherTools) return '<p role="status">No manager modules match that search.</p>';
     return '<nav aria-label="Managers tools" class="manager-module-grid" data-agmetric-manager-hub>'+
         primary+otherTools+'</nav>';

@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.170';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.171';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -18877,12 +18877,10 @@ function getPhotoEntryDateMs(url = '', item = null, options = {}) {
         /* @runtime-fragment assets/suspend-exact-owner.js */
         /* @runtime-fragment assets/que-header.js */
         /* @runtime-fragment assets/company-directory-state.js */
-        /* @runtime-fragment assets/inventory-transaction-list.js */
         /* @runtime-fragment assets/imported-history-scroll.js */
         /* @runtime-fragment assets/access-audit-scroll.js */
         /* @runtime-fragment assets/manager-table-workspace.js */
         /* @runtime-fragment assets/erp-action-discrepancies.js */
-        /* @runtime-fragment assets/action-discrepancy-table.js */
         /* @runtime-fragment assets/manager-table-layout.js */
         /* @runtime-fragment assets/manager-excel-export.js */
         /* @runtime-fragment assets/manager-excel-mounts.js */
@@ -20423,10 +20421,8 @@ let emailRecipientOpenGroupByContext={ bloom: '', av: '', drive: '', advertiseme
         let detailRequestSourceDomIds=[];
         let avRuleColumnsReady=null; let avRuleColumnsProbePromise=null; let avRuleSchemaWarningShown=false; let flyerShadowColumnsReady=null; let flyerShadowColumnsProbePromise=null; let flyerShadowSchemaWarningShown=false; let requestHistorySchemaReady=null; let requestHistorySchemaWarningShown=false; let flyerFolderHistorySchemaReady=null; let flyerFolderHistorySchemaWarningShown=false; let requestCompletionUserColumnsReady=null; let requestCompletionUserColumnsProbePromise=null; let requestCompletionUserSchemaWarningShown=false; let evalTaskColumnsReady=null; let evalTaskColumnsProbePromise=null; let evalTaskSchemaWarningShown=false; let ncrApprovalRequesterColumnsReady=null; let ncrApprovalRequesterColumnsProbePromise=null; let ncrApprovalRequesterSchemaWarningShown=false;
         let activeSalesOfficeTab='season'; let salesOfficeOrderDrillLevel='rep'; let salesOfficeOrderSelectedRepKey=''; let salesOfficeOrderSelectedCustomerKey=''; let salesOfficeOrderSelectedRepTab='orders'; let salesOfficeOrderColumnsReady=null; let salesOfficeOrderSchemaPromise=null; let salesOfficeOrderSchemaWarningShown=false;
-let activeHomeTab='dashboard'; let managersSearchTerm=''; let activeProductivityTeamTab='inventory'; let selectedProductivityUser=''; let productivityDateStart=''; let productivityDateEnd=''; let productivityViewMode='cards'; let productivityHistoryByUser=new Map(); let productivityHistoryLoadState=new Map(); let productivityHistorySchemaReady=null; let productivityHistorySchemaWarningShown=false; let productivityHistoryBackfillPromise=null; let productivityUserDirectoryState={ rows: [], loading: false, loaded: false, error: '', promise: null }; let inventoryTransactionHistoryState={ rows: [], loading: false, loaded: false, error: '', promise: null, action: 'all', search: '', dateStart: '', dateEnd: '' }; let managerAssignedItemsAssignedToFilter='all'; let managerEvalAssignmentSelection=new Set();
-let activeManagerEvalReport='s1-with-pri'; let activeManagerEvalReportView='name'; let managerEvalReportSelectedCommonName=''; let managerEvalReportSelectedBlock=''; let managerEvalReportSelectedLocation=''; let managerEvalReportSeasonFilter='all'; let managerEvalReportContSizeFilter='all'; let managerEvalReportAssignedToFilter='all'; let managerEvalReportPriorityFilter='all'; let managerEvalReportSettings={lowStockMaxSLts:150,holdAgeDays:5,locationNoteAgeDays:10,updatedBy:'',updatedAt:''}; let managerEvalReportSettingsState={loaded:false,loading:false,fallback:false,error:'',promise:null,saving:false}; let managerEvalReportCacheKey=''; let managerEvalReportCache=null;
-let managerHistoricalReportState={level:'names',commonNames:[],containerSizes:[],rows:[],selectedCommonName:'',selectedContSize:'',selectedColumns:['report_date','itemcode','locationcode','lotcode','ptravailable','holdstopcode','holdstopreason'],loadedColumns:[],dateStart:'',dateEnd:'',displayMode:'cards',loading:false,loadingMore:false,error:'',hasMore:false,nextCursor:null,dirty:false,requestToken:0,lastSearch:''};
-let managerHistoricalReportMode='inventory-history';
+let activeHomeTab='dashboard'; let managersSearchTerm=''; let activeProductivityTeamTab='inventory'; let selectedProductivityUser=''; let productivityDateStart=''; let productivityDateEnd=''; let productivityViewMode='cards'; let productivityHistoryByUser=new Map(); let productivityHistoryLoadState=new Map(); let productivityHistorySchemaReady=null; let productivityHistorySchemaWarningShown=false; let productivityHistoryBackfillPromise=null; let productivityUserDirectoryState={ rows: [], loading: false, loaded: false, error: '', promise: null }; let managerAssignedItemsAssignedToFilter='all'; let managerEvalAssignmentSelection=new Set();
+let managerEvalReportSettings={lowStockMaxSLts:150,holdAgeDays:5,locationNoteAgeDays:10,updatedBy:'',updatedAt:''}; let managerEvalReportSettingsState={loaded:false,loading:false,fallback:false,error:'',promise:null,saving:false};
 let managerImportedHistoryUiState={owner:'',dataset:'drive',files:[],hasMoreFiles:false,hasPreviousFiles:false,filePageNumber:1,filePageCursors:[null],nextFileCursor:null,filesLoading:false,filesError:'',selectedSnapshotId:'',selectedSnapshot:null,selectedColumns:[],columnSearch:'',columnError:'',rows:[],rowsLoading:false,rowsRefreshing:false,rowsError:'',rowCount:0,rowPageNumber:1,rowPageCursors:[0],nextRow:null,hasMoreRows:false,fileRequestToken:0,rowRequestToken:0};
 let managerImportHistoryModule=null;
 let managerImportHistoryService=null;
@@ -20434,9 +20430,8 @@ let managerImportHistoryServiceOwner='';
 let managerTransactionsKeyedState={summary:{},availableDates:[],dateMetrics:[],allDates:[],files:[],selectedDate:'',search:'',loading:false,loadingMoreDates:false,loadingMoreFiles:false,loaded:false,error:'',allDatesHasMore:false,filesHasMore:false,allDatesTotal:0,filesTotal:0,requestToken:0};
 let accessControlAdminState={data:null,loading:false,loaded:false,saving:false,publishing:false,error:'',selectedModule:'all',selectedRole:'all',viewMode:'users',editor:null,publishReason:'',requestToken:0,columnOffset:0,columnPageSize:8,subjectOffset:0,subjectPageSize:100,capabilities:null};
 let codexOpsState={capabilities:null,capabilitiesLoading:false,capabilitiesLoaded:false,tasks:[],tasksLoading:false,tasksLoaded:false,activeTaskId:'',activeTask:null,taskLoading:false,error:'',composeOpen:false,draft:'',attachments:[],sending:false,messageDraft:'',pollTimer:null,requestToken:0};
-let managerEvalReportDisplayMode='cards';
 let activeManagerEvalReport2=''; let managerEvalReport2Mode='reports'; let managerEvalReport2DisplayMode='cards'; let managerEvalReport2SeasonFilters=new Set(); let managerEvalReport2ContSizeFilter='all'; let managerEvalReport2AssignedToFilter='all'; let managerEvalReport2LocationFilter='all'; let managerEvalReport2PriorityFilter='all'; let managerEvalReport2BrowseMode='plant'; let managerEvalReport2DrillLevel=0; let managerEvalReport2SelectedCommonName=''; let managerEvalReport2SelectedContSize=''; let managerEvalReport2SelectedBlockAlpha=''; let managerEvalReport2SelectedBlockNumber=''; let managerEvalReport2SelectedLocationCode=''; let managerEvalReport2DrillScrollByKey=new Map(); let managerEvalReport2VisibleGroupsCacheKey=''; let managerEvalReport2VisibleGroupsCache=[]; let managerEvalReport2InquiryAssignedTo=''; let managerEvalReport2InquiryLocationCode=''; let managerEvalReport2InquiryCommonName=''; let managerEvalReport2InquiryContSize=''; let managerEvalReport2CacheKey=''; let managerEvalReport2Cache=null; let managerEvalReport2LoadState={loading:false,error:'',promise:null,lastLoadedAt:'',lastSourceUpdatedAt:''}; let managerEvalReport2AssignmentFilterRefreshing=false; let managerEvalReport2AssignmentFilterRequestToken=0; let managerEvalReport2SelectedItemsByKey=new Map(); let managerEvalReport2EditsByRowKey=new Map(); let managerEvalReport2LockedReportId=''; let managerEvalReport2LockedAssignedTo=''; let managerEvalReport2SelectionRevision=0; let managerEvalReport2EditRevision=0; let managerEvalReport2EmailSending=false; let managerEvalReport2DetailItemKey=''; let managerEvalReport2DetailReturnScrollTop=0; let managerEvalReport2BatchSetupState={assigneeUsernames:[],completionRecipients:[]};
-let managerEvalReportAssignedToFilters=new Set(); let managerEvalReport2AssignedToFilters=new Set(); let managerEvalUserPickerState={target:'',options:[],draft:new Set(),search:''};
+let managerEvalReport2AssignedToFilters=new Set();
 
         function isLagSensitiveDetailPrefix(prefix) {
             return prefix === 'global-' || prefix === 'ssn-' || prefix === 'lsn-' || prefix === 'na-' || prefix === 'req-' || prefix === 'dock-' || prefix === 'flyer-';
@@ -21008,8 +21003,6 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         const NCR_APPROVAL_RECOUNT_VIEW = 'recount-approvals';
         const INVENTORY_CHECKS_APPROVAL_VIEW = 'inventory-checks-approvals';
         const NOT_ON_INVENTORY_APPROVAL_VIEW = 'not-on-inventory-approvals';
-        const MANAGER_APPROVAL_TAB_VALUES = Object.freeze([NOT_ON_INVENTORY_APPROVAL_VIEW]);
-        const INVENTORY_TRANSACTION_HISTORY_VIEW = 'inventory-transaction-history';
         const MANAGER_TRANSACTIONS_KEYED_VIEW = 'transactions-keyed';
         const MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW = 'assigned-items-export';
         const MANAGER_TABLE_MANAGEMENT_VIEW = 'table-management';
@@ -21018,14 +21011,12 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let managerTableManagementInstance = null;
         let managerTableManagementSelection = '';
         let managerTableManagementDirectOpen = false;
-        const MANAGER_EVAL_REPORTS_VIEW = 'eval-reports';
         const MANAGER_EVAL_REPORTS_2_VIEW = 'eval-reports-2';
         const MANAGER_HISTORICAL_REPORT_VIEW = 'historical-report';
         const MANAGER_BLOCK_CLEARING_VIEW = 'block-clearing';
         const MANAGER_ACCESS_CONTROL_VIEW = 'access-control';
         const MANAGER_CODEX_OPERATIONS_VIEW = 'codex-operations';
         const MANAGER_SALES_REPS_VIEW = 'sales-reps';
-        const MANAGER_DELIVERY_RECOVERY_VIEW = 'delivery-recovery';
         const MANAGER_SEASON_PRIORITY_VIEW = 'season-priority';
         const MANAGER_PRODUCTION_SCHEDULE_VIEW = 'production-schedule';
         const MANAGER_HR_COMMAND_VIEW = 'hr-command';
@@ -21775,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.170';
+        const APP_VERSION = '3.1.171';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -23588,6 +23579,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
 
         const pendingMasterFullHydrations = new Map();
 
+        /** @param {string} key Dataset. @param {string} viewId Active view. @param {object} context Foreground surfaces. @returns {string} Read projection. */
         function getProductionCoreLiveProjection(key, viewId, context = {}) {
             const coreKey = key === 'avOpen' ? 'master' : key;
             if (coreKey === 'master' && coldSourceHydrations.has('master')) return 'full';
@@ -23606,11 +23598,10 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
             const fullSurfaces = new Set([
                 'sales-inventory:counting', 'request:eval-work', 'request:av-check', 'request:moves',
                 'request:recount', 'request:shear-list', 'request:shear-test', 'dialog:item-inquiry',
-                'dialog:shear', 'managers:eval-reports', 'managers:eval-reports-2',
+                'dialog:shear', 'managers:eval-reports-2',
                 'managers:assigned-items-export', 'managers:moves', 'managers:inventory-checks',
                 'managers:inventory-checks-approvals', 'managers:move-up-approvals',
                 'managers:move-down-approvals', 'managers:hold-release-approvals', 'managers:recount-approvals',
-                'managers:not-on-inventory-approvals',
                 'managers:season-settings', 'managers:av-blanks-photo-bypass',
                 'managers:block-clearing', 'managers:sales-reps', 'managers:season-priority'
             ]);
@@ -26941,111 +26932,6 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         const requestArchiveInFlightByUid = new Map();
         const requestQueueRemovalInFlight = new Set();
         const requestQueueRemovedByScope = new Map();
-        let requestDeliveryRecoveryOpen = false;
-        let requestDeliveryRecoveryLoading = false;
-        let requestDeliveryRecoveryRows = [];
-        let requestDeliveryRecoveryError = '';
-        let requestDeliveryRecoverySummary = { pending: 0, processing: 0, failed: 0, delivered: 0 };
-
-        function canManageRequestDeliveryRecovery() {
-            const access = getRoleAccessState();
-            const userKey = normalizeEvalAccessUserKey(firstNonEmptyValue(currentUser, currentUserDisplay, ''));
-            return userKey === 'kayla_knepp' || userKey === 'nelly_aguilar'
-                || !!(access && access.isAdmin)
-                || PRIVILEGED_MANAGER_USER_KEYS.includes(userKey);
-        }
-
-        function renderRequestDeliveryRecoveryRowsHtml() {
-            if (requestDeliveryRecoveryLoading) {
-                return '<div class="rounded-2xl border border-sky-100 bg-white p-5 text-center text-sm font-bold text-sky-700">Loading request delivery recovery...</div>';
-            }
-            if (requestDeliveryRecoveryError) {
-                return `<div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">${escapeHtml(requestDeliveryRecoveryError)}</div>`;
-            }
-            if (!requestDeliveryRecoveryRows.length) {
-                return '<div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center text-sm font-bold text-emerald-800">No stale or failed deliveries need review.</div>';
-            }
-            return requestDeliveryRecoveryRows.map((entry) => {
-                const snapshot = entry && entry.history_snapshot && typeof entry.history_snapshot === 'object' ? entry.history_snapshot : {};
-                const rowLabel = firstNonEmptyValue(snapshot.commonname, snapshot.COMMONNAME, entry.request_id, 'Request');
-                const itemcode = firstNonEmptyValue(snapshot.itemcode, snapshot.ITEMCODE, '');
-                const status = String(entry.status || 'unknown').trim().toUpperCase();
-                const errorCode = String(entry.sanitized_error_code || (status === 'PENDING' ? 'DELIVERY_WORKER_STALLED' : 'DELIVERY_STATUS_UNKNOWN')).trim();
-                const createdLabel = entry.created_at ? new Date(entry.created_at).toLocaleString() : '';
-                const ageMinutes = Math.max(0, Math.round((Number(entry.pending_age_seconds) || 0) / 60));
-                const channelState = `${entry.email_delivered_at ? 'Email sent' : 'Email waiting'} / ${entry.push_delivered_at ? 'Push sent' : 'Push waiting'}${ageMinutes ? ` / Waiting ${ageMinutes} min` : ''}`;
-                return `<article class="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
-                    <div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><div class="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">${escapeHtml(status)} Delivery</div><div class="mt-1 text-base font-black text-slate-900">${escapeHtml(rowLabel)}</div><div class="mt-1 break-all text-[11px] font-bold text-slate-500">${escapeHtml(itemcode ? `${itemcode} · ${entry.request_folder || entry.request_id || ''}` : (entry.request_folder || entry.request_id || ''))}</div></div><span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-amber-800">${escapeHtml(errorCode)}</span></div>
-                    <div class="mt-3 text-[10px] font-bold text-slate-500">${escapeHtml(channelState)}</div><div class="mt-3 flex flex-wrap items-center justify-between gap-3"><div class="text-[10px] font-bold text-slate-400">Attempts ${escapeHtml(String(entry.attempt_count || 0))}${createdLabel ? ` · ${escapeHtml(createdLabel)}` : ''}</div><button type="button" class="rounded-xl bg-[#007a4d] px-4 py-2 text-[11px] font-black uppercase tracking-[0.12em] text-white shadow-sm active:scale-95" onclick="return requeueRequestDelivery('${escapeHtml(String(entry.event_id || ''))}', this)">Retry Now</button></div>
-                </article>`;
-            }).join('');
-        }
-
-        function syncRequestDeliveryRecoveryPanel() {
-            const panel = document.getElementById('request-delivery-recovery-panel');
-            if (!panel) return false;
-            const visible = requestDeliveryRecoveryOpen && canManageRequestDeliveryRecovery();
-            panel.classList.toggle('hidden', !visible);
-            panel.setAttribute('aria-hidden', visible ? 'false' : 'true');
-            if (visible) {
-                const summary = requestDeliveryRecoverySummary || {};
-                panel.innerHTML = `<div class="mb-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-4"><div class="mb-3 flex flex-wrap items-center justify-between gap-3"><div><div class="text-[10px] font-black uppercase tracking-[0.16em] text-sky-700">Kayla Request Recovery</div><div class="mt-1 text-sm font-bold text-slate-700">Committed History snapshots stay intact while delivery retries independently.</div></div><button type="button" class="rounded-xl border border-sky-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-sky-700" onclick="return loadRequestDeliveryRecoveryQueue(true)">Refresh</button></div><div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-sky-700">Pending</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(Number(summary.pending || 0) + Number(summary.processing || 0)))}</div></div><div class="rounded-xl border border-red-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-red-700">Failed</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(summary.failed || 0))}</div></div><div class="rounded-xl border border-emerald-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-emerald-700">Delivered</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(summary.delivered || 0))}</div></div><div class="rounded-xl border border-amber-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-amber-700">Needs Review</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(requestDeliveryRecoveryRows.length))}</div></div></div><div class="grid gap-3">${renderRequestDeliveryRecoveryRowsHtml()}</div></div>`;
-            }
-            return visible;
-        }
-
-        async function loadRequestDeliveryRecoveryQueue(force = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) return ensureProductionLiveSyncSideData('deliveryRecovery', force).then((ok) => { refreshRequestDeliveryRecoveryUi(); return ok; });
-            if (!canManageRequestDeliveryRecovery() || requestDeliveryRecoveryLoading) return false;
-            if (!force && requestDeliveryRecoveryRows.length) {
-                refreshRequestDeliveryRecoveryUi();
-                return true;
-            }
-            requestDeliveryRecoveryLoading = true;
-            requestDeliveryRecoveryError = '';
-            refreshRequestDeliveryRecoveryUi();
-            try {
-                const [result, statusRows] = await Promise.all([
-                    supabaseRpc('get_request_delivery_recovery_queue', {}, { timeoutMs: 30000 }),
-                    fetchAllSupabaseRows('ph_request_delivery_status', 'select=delivery_status')
-                ]);
-                requestDeliveryRecoveryRows = Array.isArray(result) ? result : [];
-                requestDeliveryRecoverySummary = (Array.isArray(statusRows) ? statusRows : []).reduce((counts, row) => {
-                    const status = String(row && row.delivery_status || '').trim().toLowerCase();
-                    if (Object.prototype.hasOwnProperty.call(counts, status)) counts[status] += 1;
-                    return counts;
-                }, { pending: 0, processing: 0, failed: 0, delivered: 0 });
-            } catch (error) {
-                requestDeliveryRecoveryError = String(error && error.message ? error.message : 'Could not load request delivery recovery.').slice(0, 180);
-                reportSemanticHealthEvent('delivery_recovery_load_failed', 'request', error && error.status ? `HTTP_${error.status}` : 'DELIVERY_RECOVERY_LOAD_FAILED');
-            } finally {
-                requestDeliveryRecoveryLoading = false;
-                refreshRequestDeliveryRecoveryUi();
-            }
-            return !requestDeliveryRecoveryError;
-        }
-
-
-        async function requeueRequestDelivery(eventId = '', button = null) {
-            const safeEventId = String(eventId || '').trim();
-            if (!safeEventId || !canManageRequestDeliveryRecovery()) return false;
-            const confirmed = await showAppConfirm('Resend this committed request delivery from its saved History snapshot?', { title: 'Confirm Resend', confirmLabel: 'Resend' });
-            if (!confirmed) return false;
-            if (button) button.disabled = true;
-            try {
-                await supabaseRpc('requeue_request_delivery', { delivery_event_id: safeEventId }, { timeoutMs: 30000 });
-                requestDeliveryRecoveryRows = requestDeliveryRecoveryRows.filter((entry) => String(entry.event_id || '') !== safeEventId);
-                refreshRequestDeliveryRecoveryUi();
-                showToast('Delivery Queued', 'The committed request snapshot was queued for resend.');
-            } catch (error) {
-                reportSemanticHealthEvent('delivery_requeue_failed', 'request', error && error.status ? `HTTP_${error.status}` : 'DELIVERY_REQUEUE_FAILED');
-                showToast('Resend Failed', String(error && error.message ? error.message : 'The delivery could not be queued.'), true);
-            } finally {
-                if (button) button.disabled = false;
-            }
-            return false;
-        }
-
         let requestTabQueueCountsSnapshot = null;
         let requestTabQueueCountsSnapshotScope = '';
         function syncRequestTabButtons(counts = null) {
@@ -29038,7 +28924,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
                 state.genusOptionsCache = null;
                 state.contSizeOptionsCache = null;
             });
-            invalidateManagerEvalReportCache();
+            invalidateManagerEvalReport2Cache();
         }
 
         const NCR_CHICAGO_DATE_FORMATTER = typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function'
@@ -63618,7 +63504,6 @@ function syncDriveReturnedSelectionToolbar() {
         let quickAccessNavigationGeneration = 0;
         const QUICK_ACCESS_NESTED_ROUTES = Object.freeze({
             eval_reports_2: { parent: 'managers', tab: 'eval-reports-2' },
-            'manager-eval-reports': { parent: 'managers', tab: 'eval-reports' },
             'manager-moves': { parent: 'managers', tab: 'moves' },
             'manager-season-settings': { parent: 'managers', tab: 'app-season-settings' },
             'manager-season-priority': { parent: 'managers', tab: 'season-priority' },
@@ -63627,7 +63512,6 @@ function syncDriveReturnedSelectionToolbar() {
             'manager-company-directory': { parent: 'managers', tab: 'company-directory' },
             'manager-av-note-users': { parent: 'managers', tab: 'av-blanks-photo-bypass' },
             'manager-inquiry-coverage': { parent: 'managers', tab: 'item-inquiry-coverage' },
-            'manager-transactions': { parent: 'managers', tab: 'inventory-transaction-history' },
             'manager-transactions-keyed': { parent: 'managers', tab: 'transactions-keyed' },
             'manager-assigned-items': { parent: 'managers', tab: 'assigned-items-export' },
             'manager-customer-assignments': { parent: 'managers', tab: 'customer-rep-map' },
@@ -63636,7 +63520,6 @@ function syncDriveReturnedSelectionToolbar() {
             'manager-block-clearing': { parent: 'managers', tab: 'block-clearing' },
             'manager-access-control': { parent: 'managers', tab: 'access-control' },
             'manager-codex-operations': { parent: 'managers', tab: 'codex-operations' },
-            'manager-delivery-recovery': { parent: 'managers', tab: 'delivery-recovery' },
             'manager-hours': { parent: 'managers', tab: 'hours' },
             'queue-pending': { parent: 'request', tab: 'pending' },
             'queue-suspend': { parent: 'request', tab: 'suspend-tag' },
@@ -92310,7 +92193,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
 
         function isManagerApprovalTab(tab = activeHomeTab) {
             const safeTab = String(tab || '').trim().toLowerCase();
-            return MANAGER_APPROVAL_TAB_VALUES.includes(safeTab);
+            return isInventoryChecksApprovalTaskView(safeTab) || isNcrApprovalTaskView(safeTab);
         }
 
         function canUseInventoryChecksApprovalView(userOverride = '') {
@@ -92325,22 +92208,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const safeTab = String(tab || '').trim().toLowerCase();
             if (isInventoryChecksApprovalTaskView(safeTab)) return canUseInventoryChecksApprovalView();
             if (safeTab !== NCR_APPROVAL_NEW_CROP_VIEW && isNcrApprovalTaskView(safeTab)) return canUseNcrApprovalTaskView();
-            if (isNotOnInventoryApprovalTaskView(safeTab)) return canUseNotOnInventoryApprovalTaskView();
             return false;
-        }
-
-        function getManagerApprovalTabLabel(tab = activeHomeTab) {
-            const safeTab = String(tab || '').trim().toLowerCase();
-            if (safeTab === NOT_ON_INVENTORY_APPROVAL_VIEW) return 'Not On Inventory';
-            return 'Approvals';
-        }
-
-        function getManagerApprovalTabs(access = null) {
-            const safeAccess = access && typeof access === 'object' ? access : {};
-            const canViewNotOnInventoryApprovals = safeAccess.canViewNotOnInventoryApprovals !== undefined ? !!safeAccess.canViewNotOnInventoryApprovals : canUseNotOnInventoryApprovalTaskView();
-            const tabs = [];
-            if (canViewNotOnInventoryApprovals) tabs.push({ id: NOT_ON_INVENTORY_APPROVAL_VIEW, label: 'Not On Inventory' });
-            return tabs;
         }
 
         function getManagerApprovalStageLabel() {
@@ -92417,19 +92285,17 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">This approval queue is not available for this login.</div>';
             }
             if (isInventoryChecksApprovalTaskView(safeTab)) return renderInventoryReviewPanel(safeTab);
-            const isNotOnInventory = isNotOnInventoryApprovalTaskView(safeTab);
-            const pagedApprovalTab = ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals', 'not-on-inventory-approvals'].includes(safeTab);
-            const pagedApproval = pagedApprovalTab && useManagerReportPages('approval') && (isNotOnInventory || isNcrApprovalTaskView(safeTab));
-            const rows = pagedApproval ? [] : isNotOnInventory ? getNotOnInventoryApprovalTaskQueueItems(safeTab) : getNcrApprovalTaskQueueItems(safeTab);
-            const outboxRows = (!pagedApproval && !isNotOnInventory && isNcrApprovalTaskView(safeTab)) ? getNcrApprovalOutboxItems(safeTab) : [];
+            const pagedApprovalTab = ['move-up-approvals', 'move-down-approvals', 'hold-release-approvals', 'recount-approvals'].includes(safeTab);
+            const pagedApproval = pagedApprovalTab && useManagerReportPages('approval') && isNcrApprovalTaskView(safeTab);
+            const rows = pagedApproval ? [] : getNcrApprovalTaskQueueItems(safeTab);
+            const outboxRows = (!pagedApproval && isNcrApprovalTaskView(safeTab)) ? getNcrApprovalOutboxItems(safeTab) : [];
             const refreshOptions = { force: false, bypassThrottle: rows.length === 0 };
             if (!pagedApproval && isNcrApprovalTaskView(safeTab)) scheduleNcrApprovalTaskRowsRefresh(safeTab, refreshOptions);
-            if (!pagedApproval && isNotOnInventoryApprovalTaskView(safeTab)) scheduleNotOnInventoryApprovalTaskRowsRefresh(safeTab, refreshOptions);
             scheduleManagerApprovalLiveRefresh(pagedApproval || rows.length || outboxRows.length ? MANAGER_APPROVAL_LIVE_REFRESH_MS : 900);
             const label = getManagerApprovalTabLabel(safeTab);
             const stageLabel = getManagerApprovalStageLabel();
-            const outboxHtml = (!isNotOnInventory && isNcrApprovalTaskView(safeTab)) ? renderNcrApprovalOutboxPanel(safeTab, outboxRows, pagedApproval) : '';
-            const renderRow = (row) => isNotOnInventory ? renderNotOnInventoryApprovalTaskCard(row) : renderNcrApprovalTaskCard(row);
+            const outboxHtml = (isNcrApprovalTaskView(safeTab)) ? renderNcrApprovalOutboxPanel(safeTab, outboxRows, pagedApproval) : '';
+            const renderRow = (row) => renderNcrApprovalTaskCard(row);
             const cardsHtml = pagedApproval
                 ? '<div data-manager-paged-approval="true" role="status" class="space-y-3"></div>'
                 : rows.length
@@ -92451,260 +92317,8 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             </div>`;
         }
 
-        function canViewInventoryTransactionHistory() {
-            return isPrivilegedManagerUser();
-        }
-
         function canViewTransactionsKeyed(userOverride = '') {
             return isPrivilegedManagerUser(userOverride);
-        }
-
-        function getInventoryTransactionHistoryRowsForRender() {
-            const state = inventoryTransactionHistoryState || {};
-            const action = String(state.action || 'all').trim().toLowerCase();
-            const rows = (Array.isArray(state.rows) ? state.rows : []).filter((row) => {
-                if (!action || action === 'all') return true;
-                return String(getInventoryTransactionHistoryValue(row, 'action') || '').trim().toLowerCase() === action;
-            });
-            const term = normalizeSearchValue(state.search || managersSearchTerm || '');
-            if (!term) return rows;
-            return rows.filter((row) => {
-                const haystack = JSON.stringify(row || '');
-                return doesProgressiveSearchTextMatch(haystack, term);
-            });
-        }
-
-        function parseInventoryTransactionHistoryJson(value = null) {
-            if (!value) return {};
-            if (typeof value === 'object') return value;
-            try {
-                const parsed = JSON.parse(String(value || '{}'));
-                return parsed && typeof parsed === 'object' ? parsed : {};
-            } catch (error) {
-                return {};
-            }
-        }
-
-        function getInventoryTransactionHistoryValue(row = null, ...keys) {
-            const safeRow = row && typeof row === 'object' ? row : {};
-            for (const key of keys) {
-                if (!key) continue;
-                if (safeRow[key] !== null && safeRow[key] !== undefined && String(safeRow[key]).trim() !== '') return safeRow[key];
-                const upper = String(key).toUpperCase();
-                if (safeRow[upper] !== null && safeRow[upper] !== undefined && String(safeRow[upper]).trim() !== '') return safeRow[upper];
-                const lower = String(key).toLowerCase();
-                if (safeRow[lower] !== null && safeRow[lower] !== undefined && String(safeRow[lower]).trim() !== '') return safeRow[lower];
-            }
-            return '';
-        }
-
-        function formatInventoryTransactionHistoryDate(value = '') {
-            const raw = String(value || '').trim();
-            if (!raw) return '-';
-            const date = new Date(raw);
-            if (Number.isNaN(date.getTime())) return raw;
-            try {
-                return date.toLocaleString([], { month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-            } catch (error) {
-                return raw;
-            }
-        }
-
-        function formatInventoryTransactionActionLabel(action = '') {
-            const safeAction = String(action || '').trim().toLowerCase();
-            if (safeAction === 'qty') return 'QTY';
-            if (safeAction === 'transfer') return 'TRANSFER';
-            if (safeAction === 'reclass') return 'RECLASS';
-            if (safeAction === 'priority_change') return 'PRIORITY CHANGE';
-            return safeAction ? safeAction.toUpperCase() : 'TRANSACTION';
-        }
-
-        function renderInventoryTransactionHistoryDiff(row = null) {
-            const action = String(getInventoryTransactionHistoryValue(row, 'action') || '').trim().toLowerCase();
-            const before = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'source_before'));
-            const after = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'source_after'));
-            const destBefore = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'destination_before'));
-            const destAfter = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'destination_after'));
-            if (action === 'priority_change') {
-                const beforePriority = firstNonEmptyValue(before.PRIORITY, before.priority, '-');
-                const afterPriority = firstNonEmptyValue(after.PRIORITY, after.priority, '-');
-                return `<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <div class="rounded-xl border border-orange-100 bg-orange-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-orange-700">Priority</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(beforePriority || '-')} -> ${escapeHtml(afterPriority || '-')}</div></div>
-                    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Source Available</div><div class="mt-1 text-sm font-black text-slate-700">${escapeHtml(firstNonEmptyValue(after.PTRAVAILABLE, after.ptravailable, '-'))}</div></div>
-                    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Destination</div><div class="mt-1 text-sm font-black text-slate-700">N/A</div></div>
-                </div>`;
-            }
-            const sourceBeforeOnHand = firstNonEmptyValue(before.PTRONHAND, before.ptronhand, before.ONHAND, before.onhand, '-');
-            const sourceAfterOnHand = firstNonEmptyValue(after.PTRONHAND, after.ptronhand, after.ONHAND, after.onhand, '-');
-            const sourceBeforeAvail = firstNonEmptyValue(before.PTRAVAILABLE, before.ptravailable, before.AVAILABLE, before.available, '-');
-            const sourceAfterAvail = firstNonEmptyValue(after.PTRAVAILABLE, after.ptravailable, after.AVAILABLE, after.available, '-');
-            const destBeforeOnHand = firstNonEmptyValue(destBefore.PTRONHAND, destBefore.ptronhand, destBefore.ONHAND, destBefore.onhand, '');
-            const destAfterOnHand = firstNonEmptyValue(destAfter.PTRONHAND, destAfter.ptronhand, destAfter.ONHAND, destAfter.onhand, '');
-            const destHtml = String(destBeforeOnHand || destAfterOnHand || '').trim()
-                ? `<div class="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-blue-700">Destination On Hand</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(destBeforeOnHand || '-')} -> ${escapeHtml(destAfterOnHand || '-')}</div></div>`
-                : '<div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Destination</div><div class="mt-1 text-sm font-black text-slate-700">N/A</div></div>';
-            return `<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div class="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-emerald-700">Source On Hand</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(sourceBeforeOnHand)} -> ${escapeHtml(sourceAfterOnHand)}</div></div>
-                <div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-sky-700">Source Available</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(sourceBeforeAvail)} -> ${escapeHtml(sourceAfterAvail)}</div></div>
-                ${destHtml}
-            </div>`;
-        }
-
-        function renderInventoryTransactionHistoryCard(row = null) {
-            const rawAction = String(getInventoryTransactionHistoryValue(row, 'action') || '').trim().toLowerCase();
-            const action = formatInventoryTransactionActionLabel(rawAction);
-            const actor = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'actor_username'), getInventoryTransactionHistoryValue(row, 'actor_display'), getInventoryTransactionHistoryValue(row, 'actor_email'), 'Unknown');
-            const createdAt = formatInventoryTransactionHistoryDate(getInventoryTransactionHistoryValue(row, 'created_at'));
-            const quantity = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'quantity'), '-');
-            const before = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'source_before'));
-            const after = parseInventoryTransactionHistoryJson(getInventoryTransactionHistoryValue(row, 'source_after'));
-            const prioritySummary = rawAction === 'priority_change'
-                ? `${firstNonEmptyValue(before.PRIORITY, before.priority, '-') || '-'} -> ${firstNonEmptyValue(after.PRIORITY, after.priority, '-') || '-'}`
-                : '';
-            const sourceItem = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'source_itemcode'), '-');
-            const sourceLot = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'source_lotcode'), '-');
-            const sourceLoc = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'source_locationcode'), '-');
-            const destItem = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'destination_itemcode'), '');
-            const destLot = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'destination_lotcode'), '');
-            const destLoc = firstNonEmptyValue(getInventoryTransactionHistoryValue(row, 'destination_locationcode'), '');
-            const rawPayload = getInventoryTransactionHistoryValue(row, 'raw_payload');
-            const destinationText = [destItem, destLot, destLoc].filter((value) => String(value || '').trim()).join(' | ') || 'N/A';
-            return `<article class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">${escapeHtml(action)}</span>
-                            <span class="rounded-full border ${rawAction === 'priority_change' ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-yellow-200 bg-yellow-50 text-yellow-800'} px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em]">${rawAction === 'priority_change' ? `PRI ${escapeHtml(prioritySummary)}` : `QTY ${escapeHtml(quantity)}`}</span>
-                        </div>
-                        <h3 class="mt-2 text-lg font-black text-slate-900">${escapeHtml(sourceItem)} | ${escapeHtml(sourceLot)} | ${escapeHtml(sourceLoc)}</h3>
-                        <div class="mt-1 text-[12px] font-bold text-slate-500">Changed by <span class="text-slate-800">${escapeHtml(actor)}</span> on ${escapeHtml(createdAt)}</div>
-                    </div>
-                    <div class="text-right text-[11px] font-black uppercase tracking-[0.12em] text-slate-400">${escapeHtml(getInventoryTransactionHistoryValue(row, 'status') || 'saved')}</div>
-                </div>
-                <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Source Row</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(sourceItem)} | ${escapeHtml(sourceLot)} | ${escapeHtml(sourceLoc)}</div></div>
-                    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Destination Row</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(destinationText)}</div></div>
-                </div>
-                ${renderInventoryTransactionHistoryDiff(row)}
-                ${rawPayload ? `<details class="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><summary class="cursor-pointer text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Raw Audit Payload</summary><pre class="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-[11px] font-semibold text-slate-700">${escapeHtml(typeof rawPayload === 'string' ? rawPayload : JSON.stringify(rawPayload, null, 2))}</pre></details>` : ''}
-            </article>`;
-        }
-
-        function setInventoryTransactionHistoryAction(value = 'all') {
-            inventoryTransactionHistoryState.action = String(value || 'all').trim().toLowerCase() || 'all';
-            inventoryTransactionHistoryState.loaded = false;
-            inventoryTransactionHistoryState.offset = 0;
-            loadInventoryTransactionHistoryRows(true);
-            return false;
-        }
-
-        function setInventoryTransactionHistoryDate(field = '', value = '') {
-            const key = String(field || '').trim() === 'end' ? 'dateEnd' : 'dateStart';
-            inventoryTransactionHistoryState[key] = String(value || '').trim();
-            inventoryTransactionHistoryState.loaded = false;
-            inventoryTransactionHistoryState.offset = 0;
-            loadInventoryTransactionHistoryRows(true);
-            return false;
-        }
-
-        function setInventoryTransactionHistorySearch(value = '') {
-            inventoryTransactionHistoryState.search = String(value || '').trim();
-            inventoryTransactionHistoryState.offset = 0;
-            clearTimeout(inventoryTransactionHistoryState.searchTimer);
-            inventoryTransactionHistoryState.searchTimer = setTimeout(() => loadInventoryTransactionHistoryRows(true), 300);
-            return false;
-        }
-
-        async function loadInventoryTransactionHistoryRows(force = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
-                try { await ensureProductionLiveSyncSideData('transactions', force, { state: inventoryTransactionHistoryState }); }
-                catch (error) { window.GncRuntimeWatchdog?.capture?.(error, 'loadInventoryTransactionHistoryRows'); /* The verified loader retains prior data and records the visible error. */ }
-                finally { refreshInventoryTransactionHistoryResults(); }
-                return inventoryTransactionHistoryState.rows;
-            }
-            if (!canViewInventoryTransactionHistory()) return false;
-            const state = inventoryTransactionHistoryState;
-            if (state.loading) return state.promise || false;
-            if (!force && state.loaded) return state.rows;
-            state.loading = true;
-            state.error = '';
-            const owner = getSupabaseReadIdentityScope();
-            state.promise = readInventoryTransactionListPage(inventoryTransactionListQuery())
-                .then((responseData) => {
-                    if (owner !== getSupabaseReadIdentityScope()) return [];
-                    state.hasMore = responseData.hasMore === true;
-                    state.rows = Array.isArray(responseData.rows) ? responseData.rows : [];
-                    state.loaded = true;
-                    state.error = '';
-                    return state.rows;
-                })
-                .catch((error) => {
-                    state.error = getFriendlyBackendErrorMessage(error, 'Could not load transaction history.');
-                    state.rows = [];
-                    state.loaded = false;
-                    return [];
-                })
-                .finally(() => {
-                    state.loading = false;
-                    state.promise = null;
-                    if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === INVENTORY_TRANSACTION_HISTORY_VIEW) scheduleManagersRender(true);
-                });
-            scheduleManagersRender(true);
-            return state.promise;
-        }
-
-        function renderInventoryTransactionHistoryResults() {
-            const state = inventoryTransactionHistoryState;
-            const rows = getInventoryTransactionHistoryRowsForRender();
-            const emptyCopy = state.action === 'priority_change'
-                ? 'No Priority Change history matched those filters.'
-                : 'No QTY, Transfer, Reclass, or Priority Change history matched those filters.';
-            const rowsHtml = state.loading
-                ? '<div class="rounded-2xl border border-emerald-100 bg-white p-6 text-center text-sm font-black text-emerald-700">Loading transaction history...</div>'
-                : (state.error
-                    ? `<div class="rounded-2xl border border-red-100 bg-red-50 p-6 text-sm font-bold text-red-700">${escapeHtml(state.error)}</div>`
-                    : (rows.length ? '' : `<div class="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-[12px] font-semibold text-slate-400">${escapeHtml(emptyCopy)}</div>`));
-            return `                <div class="text-[11px] font-black uppercase tracking-[0.14em] text-slate-400">${rows.length} displayed</div>
-                <p role="status">${rows.length && state.error ? escapeHtml(state.error) : ''}</p>
-                <div class="space-y-3" data-transaction-list>${rowsHtml}</div><div data-transaction-end></div>
-`;
-        }
-
-        function refreshInventoryTransactionHistoryResults() {
-            if (getCurrentVisibleViewId() !== 'managers' || activeHomeTab !== INVENTORY_TRANSACTION_HISTORY_VIEW) return;
-            const results = document.getElementById('inventory-transaction-history-results');
-            if (!results) return;
-            results.innerHTML = renderInventoryTransactionHistoryResults();
-            mountInventoryTransactionList(results);
-        }
-
-        function renderInventoryTransactionHistoryPanel() {
-            if (!canViewInventoryTransactionHistory()) {
-                return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm font-bold text-slate-400">Inventory transaction history is manager-only.</div>';
-            }
-            const state = inventoryTransactionHistoryState;
-            if (!state.loaded && !state.loading && !state.error) {
-                setTimeout(() => loadInventoryTransactionHistoryRows(false), 0);
-            }
-            return `<div class="space-y-4">
-                <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Manager Only</div>
-                            <div class="mt-1 text-xl font-black text-slate-900">Inventory Transaction History</div>
-                            <div class="mt-1 text-[12px] font-semibold text-slate-500">Audit lookup for QTY, Transfer, Reclass, and Priority Change records stored in ph_inventory_transactions.</div>
-                        </div>
-                        <button type="button" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-black uppercase tracking-[0.14em] text-emerald-800 shadow-sm active:scale-95" onclick="return loadInventoryTransactionHistoryRows(true)">Refresh</button>
-                    </div>
-                    <div class="compact-filter-rail mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(10rem,0.45fr)_minmax(10rem,0.45fr)_minmax(10rem,0.45fr)]">
-                        <label class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Search user, item, lot, loc, reason<input type="search" class="mt-1 w-full rounded-xl border border-emerald-100 bg-white px-3 py-3 text-sm font-bold text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" value="${escapeHtml(state.search || '')}" oninput="setInventoryTransactionHistorySearch(this.value)" placeholder="dylan_collyge 003129 F.23.000"></label>
-                        <label class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Action<select class="mt-1 w-full rounded-xl border border-emerald-100 bg-white px-3 py-3 text-sm font-black text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" onchange="setInventoryTransactionHistoryAction(this.value)"><option value="all" ${state.action === 'all' ? 'selected' : ''}>All</option><option value="qty" ${state.action === 'qty' ? 'selected' : ''}>QTY</option><option value="transfer" ${state.action === 'transfer' ? 'selected' : ''}>Transfer</option><option value="reclass" ${state.action === 'reclass' ? 'selected' : ''}>Reclass</option><option value="priority_change" ${state.action === 'priority_change' ? 'selected' : ''}>Priority Change</option></select></label>
-                        <label class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">From<input type="date" class="mt-1 w-full rounded-xl border border-emerald-100 bg-white px-3 py-3 text-sm font-black text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" value="${escapeHtml(state.dateStart || '')}" onchange="setInventoryTransactionHistoryDate('start', this.value)"></label>
-                        <label class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">To<input type="date" class="mt-1 w-full rounded-xl border border-emerald-100 bg-white px-3 py-3 text-sm font-black text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" value="${escapeHtml(state.dateEnd || '')}" onchange="setInventoryTransactionHistoryDate('end', this.value)"></label>
-                    </div>
-                </div>
-                <div id="inventory-transaction-history-results">${renderInventoryTransactionHistoryResults()}</div>
-            </div>`;
         }
 
         function formatTransactionsKeyedCount(value = 0) {
@@ -92923,11 +92537,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             });
         }
 
-        function invalidateManagerEvalReportCache() {
-            managerEvalReportCacheKey = '';
-            managerEvalReportCache = null;
-        }
-
         /* @runtime-fragment assets/bloomscapes-native-browse.js */
 
         async function saveManagerEvalReportSettings(event = null) {
@@ -92964,7 +92573,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 managerEvalReportSettingsState.loaded = true;
                 managerEvalReportSettingsState.fallback = false;
                 managerEvalReportSettingsState.error = '';
-                invalidateManagerEvalReportCache();
+                invalidateManagerEvalReport2Cache();
                 showToast('Eval Reports Updated', 'The shared report thresholds were saved.');
             } catch (error) {
                 managerEvalReportSettingsState.error = getFriendlyBackendErrorMessage(error, 'Could not save Eval Report settings.');
@@ -92994,9 +92603,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         let managerReportPageController = null;
         const managerReportScopedRows = new Map();
         const managerReportVisibleRows = new Map();
-        const managerReportGridFilters = new Map();
-        let managerPagedLocationBase = '';
-        const managerPagedLocationScroll = new Map();
         function findVisibleManagerReportRow(uid) {
             const owner = getSupabaseReadIdentityScope(), permission = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
             for (const [host, value] of managerReportVisibleRows) {
@@ -93014,7 +92620,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         function getActiveManagerReportPageSurface(viewId = getCurrentVisibleViewId()) {
             if (viewId === 'low-stock') return 'ncr';
             if (viewId !== 'managers') return '';
-            if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return 'eval1';
             if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return 'eval2';
             // Assigned Items currently renders the complete local warehouse
             // assignment rows (renderManagerAssignedItemsExportPanel paged=false).
@@ -93103,102 +92708,25 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 currentSeason:getConfiguredCurrentSeasonCode(), currentSalesYear:getConfiguredCurrentSalesYearCode(),
                 nextSeason:next.season, nextSalesYear:next.salesYear, centralDate:getManagerEvalReportCentralDateKey(),
                 thresholds:{ lowStockMaxSLts:managerEvalReportSettings.lowStockMaxSLts, holdAgeDays:managerEvalReportSettings.holdAgeDays, locationNoteAgeDays:managerEvalReportSettings.locationNoteAgeDays } };
-            if (surface === 'eval1' || is2) Object.assign(filters, {
-                reportIds:is2 ? getManagerEvalReport2SelectedReportIds().slice().sort() : [activeManagerEvalReport],
-                assignedUsers:getManagerEvalAssignedUsers(is2 ? 'eval2' : 'eval1').slice().sort(),
-                seasons:is2 ? Array.from(getManagerEvalReport2SeasonFilters()).sort() : managerEvalReportSeasonFilter === 'all' ? [] : [managerEvalReportSeasonFilter],
-                contsize:is2 ? managerEvalReport2ContSizeFilter : managerEvalReportContSizeFilter,
-                locationcode:is2 ? managerEvalReport2LocationFilter : 'all',
-                priority:is2 ? managerEvalReport2PriorityFilter : managerEvalReportPriorityFilter,
-                commonname:is2 ? managerEvalReport2SelectedCommonName : managerEvalReportSelectedCommonName,
-                blockalpha:is2 ? managerEvalReport2SelectedBlockAlpha : managerEvalReportSelectedBlock,
-                drillLocation:is2 ? managerEvalReport2SelectedLocationCode : managerEvalReportSelectedLocation,
-                drillContsize:is2 ? managerEvalReport2SelectedContSize : '',
-                locationBase:is2 ? '' : managerPagedLocationBase,
-                groupBy:is2 ? (isManagerEvalReport2ItemcodeBrowseLevel() ? 'itemcode' : managerEvalReport2DrillLevel <= 0 ? 'blockalpha' : 'locationcode')
-                    : activeManagerEvalReportView === 'loc' ? (managerEvalReportSelectedBlock ? managerPagedLocationBase ? 'locationcode' : 'locationbase' : 'blockalpha') : 'commonname'
+            if (is2) Object.assign(filters, {
+                reportIds:getManagerEvalReport2SelectedReportIds().slice().sort(),
+                assignedUsers:getManagerEvalAssignedUsers('eval2').slice().sort(),
+                seasons:Array.from(getManagerEvalReport2SeasonFilters()).sort(),
+                contsize:managerEvalReport2ContSizeFilter,
+                locationcode:managerEvalReport2LocationFilter,
+                priority:managerEvalReport2PriorityFilter,
+                commonname:managerEvalReport2SelectedCommonName,
+                blockalpha:managerEvalReport2SelectedBlockAlpha,
+                drillLocation:managerEvalReport2SelectedLocationCode,
+                drillContsize:managerEvalReport2SelectedContSize,
+                locationBase:'',
+                groupBy:(isManagerEvalReport2ItemcodeBrowseLevel() ? 'itemcode' : managerEvalReport2DrillLevel <= 0 ? 'blockalpha' : 'locationcode')
             });
             if (surface === 'assigned-items') Object.assign(filters, { assignedTo:getManagerAssignedItemsActiveAssigneeKey(), columnFilters:getManagerAssignedColumnState().filters, sort:getManagerAssignedColumnState().sort });
             if (surface === 'season-priority') Object.assign(filters, { assignedTo:getManagerSeasonPriorityState().assignedTo, blockalpha:getManagerSeasonPriorityState().block, locationcode:getManagerSeasonPriorityState().location });
             if (surface === 'approval') Object.assign(filters, { approvalTab:activeHomeTab });
-            if (surface === 'eval1' && managerEvalReportDisplayMode === 'grid') Object.assign(filters, {
-                gridColumns:managerReportGridFilters.get('eval1') || {}, selectedIds:Array.from(selectedItems).sort()
-            });
             Object.assign(filters, extra.filters || {});
             return { surface, operation, filters, offset:0, limit:operation === 'groups' ? 25 : 100, ...extra, filters };
-        }
-        function renderPagedManagerEval1Results() {
-            const detail = activeManagerEvalReportView === 'card' || activeManagerEvalReportView === 'name' && !!managerEvalReportSelectedCommonName
-                || activeManagerEvalReportView === 'loc' && !!managerEvalReportSelectedLocation;
-            if (detail) {
-                const count = Number(getManagerReportPageController().state('eval1').metadata.filteredRowCount || 0);
-                const path = activeManagerEvalReportView === 'card' ? 'Card' : activeManagerEvalReportView === 'name'
-                    ? managerEvalReportSelectedCommonName : `${managerEvalReportSelectedBlock} > ${managerEvalReportSelectedLocation}`;
-                const crumb = `${getManagerEvalReportMeta().label} > ${path} (${count} items)`;
-                return `<div class="space-y-3"><div class="flex items-center justify-between gap-3">${activeManagerEvalReportView === 'card' ? '<span></span>' : '<button data-secondary-back="true" aria-hidden="true" type="button" class="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d] shadow-sm active:scale-95" onclick="return backManagerEvalReportDrill()"><i class="ph-bold ph-arrow-left text-base"></i>Back</button>'}<span class="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">${escapeHtml(crumb)}</span></div><div id="manager-eval-report-records" data-paged-eval1="true"></div></div>`;
-            }
-            const back = activeManagerEvalReportView === 'loc' && managerEvalReportSelectedBlock
-                ? '<button data-secondary-back="true" aria-hidden="true" type="button" class="mb-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d] shadow-sm active:scale-95" onclick="return backManagerEvalReportDrill()"><i class="ph-bold ph-arrow-left text-base"></i>Blocks</button>' : '';
-            return back + (activeManagerEvalReportView === 'loc' && managerEvalReportSelectedBlock
-                ? `<section data-location-navigation="manager-eval:${escapeHtml(managerEvalReportSelectedBlock)}" data-location-bays="${managerPagedLocationBase ? 'true' : 'false'}"><div id="manager-eval-report-records" data-paged-eval1="true"></div></section>`
-                : '<div id="manager-eval-report-records" data-paged-eval1="true"></div>');
-        }
-        function openPagedManagerEvalLocationBase(encodedBase) {
-            let base;
-            try { base = decodeURIComponent(String(encodedBase || '')); } catch (_) { return false; }
-            managerPagedLocationScroll.set(managerEvalReportSelectedBlock, getMainAreaScrollTop());
-            managerPagedLocationBase = base;
-            scheduleManagersRender(true); queueScrollMainAreaToTop('manager-eval-location-base');
-            return false;
-        }
-        function renderPagedManagerEval1Records(host) {
-            const query = buildManagerReportPageQuery('eval1');
-            if(typeof getManagerEvalReport1ExcelPage==='function') getManagerEvalReport1ExcelPage(query);
-            const detail = activeManagerEvalReportView === 'card' || activeManagerEvalReportView === 'name' && !!managerEvalReportSelectedCommonName
-                || activeManagerEvalReportView === 'loc' && !!managerEvalReportSelectedLocation;
-            if (detail) query.operation = 'rows', query.limit = 100;
-            if (detail) query.filters.projection = 'card';
-            if (detail && managerEvalReportDisplayMode === 'grid' && isManagerEvalReportGridSupported()) {
-                query.filters.projection = 'card';
-                return mountPagedManagerGrid(host, query, buildDriveSpreadsheetTableHtml([]),
-                    value => buildDriveSpreadsheetRowHtml(normalizePagedManagerRow(value)), 14);
-            }
-            mountPagedManagerReport(host, query, value => {
-                if (detail) { const row = normalizePagedManagerRow(value); return generateCard(row, 'drive', getDriveCardStatusClass(row, 'status-green')); }
-                const name = value.value || value.commonName || value.commonname || value.label || '';
-                if (query.filters.groupBy === 'locationbase' && (Number(value.fullLocationCount) !== 1 || value.locationcode !== name)) {
-                    return `<button type="button" class="location-base-card" onclick="return openPagedManagerEvalLocationBase('${escJsAttrValue(encodeURIComponent(name))}')" aria-label="Open location ${escapeHtml(name)}"><span><small>Location Code</small><strong>${escapeHtml(name)}</strong><span>${Number(value.fullLocationCount) || 0} full locations / bays</span></span><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>`;
-                }
-                const handler = activeManagerEvalReportView === 'name' ? `openManagerEvalReportCommonName('${escJsAttrValue(name)}')`
-                    : managerEvalReportSelectedBlock ? `openManagerEvalReportLocation('${escJsAttrValue(name)}')` : `openManagerEvalReportBlock('${escJsAttrValue(name)}')`;
-                const label = activeManagerEvalReportView === 'loc' && !managerEvalReportSelectedBlock ? `Block ${name}` : value.label || name;
-                return renderManagerEvalReportGroupButton(label, value.rowCount || 0,
-                    activeManagerEvalReportView === 'name' ? `${value.contSizeCount || 0} sizes` : managerEvalReportSelectedBlock
-                        ? `${value.commonNameCount || 0} common names` : `${value.locationCount || 0} locations`, handler);
-            }, { estimateSize:detail ? 310 : 95,
-                emptyHtml:`<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">${detail ? 'No rows match the selected scope and filters.' : activeManagerEvalReportView === 'name' ? 'No Common Name groups match the active filters.' : managerEvalReportSelectedBlock ? 'No locations match the active filters.' : 'No location blocks match the active filters.'}</div>` });
-        }
-        function mountPagedManagerGrid(container, query, templateHtml, renderRow, columns) {
-            let host = container.querySelector('[data-paged-report-grid-host]');
-            if (!host) {
-                const template = document.createElement('template'); template.innerHTML = templateHtml;
-                const sheet = template.content.querySelector('.drive-grid-sheet');
-                if (!sheet) return;
-                const header = sheet.querySelector('thead')?.innerHTML || '';
-                sheet.querySelector('table')?.remove();
-                sheet.dataset.pagedReportGrid = query.surface;
-                host = document.createElement('div'); host.dataset.pagedReportGridHost = query.surface;
-                host.dataset.tableHeaderHtml = header; sheet.append(host);
-                container.replaceChildren(sheet);
-            }
-            return mountPagedManagerReport(host, query, renderRow, { layout:'table', tableHeaderHtml:host.dataset.tableHeaderHtml,
-                tableColSpan:columns, estimateSize:72, onRendered:element => {
-                    const filters = managerReportGridFilters.get(query.surface) || {};
-                    element.querySelectorAll('[data-drive-grid-filter]').forEach(control => { const filter = filters[control.dataset.driveGridFilter]; if (filter) control.value = filter.value; });
-                }, onState:result => {
-                    const count = container.querySelector('.drive-grid-visible-count');
-                    if (count && result.total !== null) count.textContent = `${result.total} ${query.operation === 'groups' ? 'ITEMCODEs' : 'rows'}`;
-                } });
         }
         function renderPagedManagerEval2Record(value, index) {
             if (!isManagerEvalReport2ItemcodeBrowseLevel()) return renderManagerEvalReport2DrillGroupCard(normalizePagedManagerGroup(value));
@@ -93243,10 +92771,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                     extra.onState?.(result);
                 } });
         }
-        function ensurePagedManagerReportMetadata(surface) {
-            const controller = getManagerReportPageController(), state = controller.state(surface);
-            if (!state.page && !state.loading && !state.error) void controller.load(buildManagerReportPageQuery(surface, 'metadata'));
-        }
         async function exportPagedManagerEvalReport(surface) {
             try {
                 const state = getManagerReportPageController().state(surface);
@@ -93254,14 +92778,14 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 const result = await getManagerReportPageController().readComplete(query);
                 const rows = result.rows.map(normalizePagedManagerRow);
                 if (!rows.length) return showToast('No Rows', 'There are no matching report rows to export.', true);
-                const meta = surface === 'eval2' ? getManagerEvalReport2Meta() : getManagerEvalReportMeta();
-                const label = surface === 'eval2' ? 'Reports' : 'Eval Reports';
-                const index = surface === 'eval2' ? getManagerEvalReport2Index() : getManagerEvalReportIndex();
-                const fileLabel = `${surface === 'eval2' ? 'eval-reports-2' : 'eval-report'}-${String(meta.label).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()}`;
-                const metaRows = surface === 'eval2' ? [
+                const meta = getManagerEvalReport2Meta();
+                const label = 'Reports';
+                const index = getManagerEvalReport2Index();
+                const fileLabel = `eval-reports-2-${String(meta.label).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()}`;
+                const metaRows = [
                     ['Module', label], ['Mode', managerEvalReport2Mode === 'inquiry' ? 'Item Inquiry' : 'Reports'], ['Report',meta.label],
                     ['Sales Year Cutoff',String(index.currentSalesYear)], ['Next Target',`${index.nextSeason} ${index.nextSalesYear}`]
-                ] : [['Report',meta.label],['View',activeManagerEvalReportView],['Current Season',index.currentSeason],['Current Sales Year',String(index.currentSalesYear)]];
+                ];
                 metaRows.push(['Low Stock Limit',String(index.settings.lowStockMaxSLts)],['Hold Age Days',String(index.settings.holdAgeDays)],
                     ['Location Note Age Days',String(index.settings.locationNoteAgeDays)],['Rows Exported',String(rows.length)]);
                 downloadExcelWorkbook(getDriveReportExportColumns(), rows, `${label} ${meta.label}`, managersSearchTerm || '',
@@ -93342,61 +92866,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         async function hydratePagedManagerSelection() {
             for (const entry of getManagerEvalReport2SelectedEntries()) await loadPagedManagerItem(entry.itemCode);
         }
-        function getManagerEvalReportIndex() {
-            if (useManagerReportPages('eval1')) return createPagedManagerEvalIndex(getManagerReportPageController().state('eval1'), false);
-            const api = getManagerEvalReportsApi();
-            if (!api) return null;
-            const currentSeason = getConfiguredCurrentSeasonCode();
-            const currentSalesYear = getConfiguredCurrentSalesYearCode();
-            const nextTarget = getConfiguredNextSaleSeasonTarget();
-            const cacheKey = [
-                getDatasetLoadSignature('master'),
-                fullInventory.length,
-                resolvedViewStateEpoch,
-                currentSeason,
-                currentSalesYear,
-                nextTarget.season,
-                nextTarget.salesYear,
-                managerEvalReportSettings.lowStockMaxSLts,
-                managerEvalReportSettings.holdAgeDays,
-                managerEvalReportSettings.locationNoteAgeDays,
-                getManagerEvalReportCentralDateKey()
-            ].join('::');
-            if (managerEvalReportCache && managerEvalReportCacheKey === cacheKey) return managerEvalReportCache;
-            const startedAt = performance.now();
-            managerEvalReportCache = api.classifyRows(fullInventory, {
-                currentSeason,
-                currentSalesYear,
-                nextSeason: nextTarget.season,
-                nextSalesYear: nextTarget.salesYear,
-                settings: managerEvalReportSettings,
-                now: new Date()
-            });
-            managerEvalReportCacheKey = cacheKey;
-            const elapsed = performance.now() - startedAt;
-            if (elapsed > 500) {
-                reportSemanticHealthEvent('eval_report_classification_slow', 'eval_reports', 'EVAL_REPORT_CLASSIFICATION_SLOW', {
-                    affected_count: fullInventory.length,
-                    duration_bucket: Math.ceil(elapsed / 250) * 250
-                });
-            }
-            return managerEvalReportCache;
-        }
-
-        function getManagerEvalReportMeta(reportId = activeManagerEvalReport) {
-            const api = getManagerEvalReportsApi();
-            const safeId = String(reportId || '').trim().toLowerCase();
-            return api && api.REPORT_META[safeId]
-                ? api.REPORT_META[safeId]
-                : { label: 'Eval Report', description: 'Filtered Drive inventory rows.' };
-        }
-
-        function getManagerEvalReportRows(reportId = activeManagerEvalReport) {
-            const index = getManagerEvalReportIndex();
-            const rows = index && index.reports ? index.reports[String(reportId || '').trim().toLowerCase()] : [];
-            return Array.isArray(rows) ? rows : [];
-        }
-
         function getManagerEvalReportRowSeason(row = null) {
             return String(firstNonEmptyValue(row && row.SEASON, row && row.season, '') || '').trim().toUpperCase();
         }
@@ -93461,202 +92930,12 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             ], term);
         }
 
-        function getFilteredManagerEvalReportRows(rows = null) {
-            const candidates = Array.isArray(rows) ? rows : getManagerEvalReportRows();
-            const sourceRows = typeof applyInventoryExcelFilters === 'function' ? applyInventoryExcelFilters('eval1',candidates) : candidates;
-            return sourceRows.filter((row) => {
-                if (managerEvalReportSeasonFilter !== 'all' && getManagerEvalReportRowSeason(row) !== managerEvalReportSeasonFilter) return false;
-                if (managerEvalReportContSizeFilter !== 'all' && getManagerEvalReportRowContSize(row) !== managerEvalReportContSizeFilter) return false;
-                if (!managerEvalAssignedUserMatches(row, 'eval1')) return false;
-                if (managerEvalReportPriorityFilter === 'with' && !getManagerEvalReportRowPriority(row)) return false;
-                if (managerEvalReportPriorityFilter === 'without' && getManagerEvalReportRowPriority(row)) return false;
-                return managerEvalReportRowMatchesSearch(row);
-            });
-        }
-
-        function resetManagerEvalReportDrill() {
-            managerPagedLocationBase = '';
-            managerEvalReportSelectedCommonName = '';
-            managerEvalReportSelectedBlock = '';
-            managerEvalReportSelectedLocation = '';
-        }
-
-        function setManagerEvalReport(reportId = 's1-with-pri') {
-            const api = getManagerEvalReportsApi();
-            const safeId = String(reportId || '').trim().toLowerCase();
-            if (!api || !api.REPORT_IDS.includes(safeId)) return false;
-            const changed = activeManagerEvalReport !== safeId;
-            activeManagerEvalReport = safeId;
-            if (changed) {
-                managerEvalReportSeasonFilter = 'all';
-                managerEvalReportContSizeFilter = 'all';
-                managerEvalReportAssignedToFilter = 'all';
-                managerEvalReportAssignedToFilters = new Set();
-                managerEvalReportPriorityFilter = 'all';
-            }
-            resetManagerEvalReportDrill();
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop(`manager-eval-report:${safeId}`);
-            return false;
-        }
-
-        function setManagerEvalReportView(view = 'name') {
-            const safeView = ['name', 'loc', 'card'].includes(String(view || '').trim().toLowerCase()) ? String(view).trim().toLowerCase() : 'name';
-            activeManagerEvalReportView = safeView;
-            resetManagerEvalReportDrill();
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop(`manager-eval-view:${safeView}`);
-            return false;
-        }
-
-        function setManagerEvalReportFilter(kind = '', value = 'all') {
-            const safeValue = String(value == null ? 'all' : value).trim() || 'all';
-            if (kind === 'season') managerEvalReportSeasonFilter = safeValue;
-            else if (kind === 'contsize') managerEvalReportContSizeFilter = safeValue;
-            else if (kind === 'assignedto') {
-                managerEvalReportAssignedToFilter = safeValue;
-                managerEvalReportAssignedToFilters = safeValue === 'all' ? new Set() : new Set([safeValue]);
-            }
-            else if (kind === 'priority') managerEvalReportPriorityFilter = safeValue;
-            resetManagerEvalReportDrill();
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function clearManagerEvalReportFilters() {
-            managerEvalReportSeasonFilter = 'all';
-            managerEvalReportContSizeFilter = 'all';
-            managerEvalReportAssignedToFilter = 'all';
-            managerEvalReportAssignedToFilters = new Set();
-            managerEvalReportPriorityFilter = 'all';
-            managersSearchTerm = '';
-            const input = document.getElementById('managers-search');
-            if (input) input.value = '';
-            resetManagerEvalReportDrill();
-            scheduleManagersRender(true);
-            return false;
-        }
-
         function isManagerEvalReportGridSupported() {
             const viewportWidth = Math.max(
                 Number(window.innerWidth) || 0,
                 Number(document.documentElement && document.documentElement.clientWidth) || 0
             );
             return viewportWidth >= 768;
-        }
-
-        function setManagerEvalReportDisplayMode(mode = 'cards') {
-            const safeMode = String(mode || '').trim().toLowerCase() === 'grid' ? 'grid' : 'cards';
-            if (safeMode === 'grid' && !isManagerEvalReportGridSupported()) {
-                showToast('Cards Used', 'Grid view is available on tablets and computers.', true);
-                managerEvalReportDisplayMode = 'cards';
-            } else {
-                managerEvalReportDisplayMode = safeMode;
-            }
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function openManagerEvalReportCommonName(commonName = '') {
-            managerEvalReportSelectedCommonName = String(commonName || '').trim();
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop(`manager-eval-common:${managerEvalReportSelectedCommonName}`);
-            return false;
-        }
-
-        function openManagerEvalReportBlock(block = '') {
-            managerPagedLocationBase = '';
-            managerEvalReportSelectedBlock = String(block || '').trim();
-            managerEvalReportSelectedLocation = '';
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop(`manager-eval-block:${managerEvalReportSelectedBlock}`);
-            return false;
-        }
-
-        function openManagerEvalReportLocation(location = '') {
-            managerEvalReportSelectedLocation = String(location || '').trim();
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop(`manager-eval-location:${managerEvalReportSelectedLocation}`);
-            return false;
-        }
-
-        function backManagerEvalReportDrill() {
-            if (activeManagerEvalReportView === 'name') managerEvalReportSelectedCommonName = '';
-            else if (activeManagerEvalReportView === 'loc' && managerEvalReportSelectedLocation) managerEvalReportSelectedLocation = '';
-            else if (activeManagerEvalReportView === 'loc' && managerPagedLocationBase) {
-                managerPagedLocationBase = '';
-                const top = managerPagedLocationScroll.get(managerEvalReportSelectedBlock);
-                if (top != null) scheduleUiRender('manager-eval-location-base-back', () => setMainAreaScrollTop(top), 0);
-            }
-            else if (activeManagerEvalReportView === 'loc') managerEvalReportSelectedBlock = '';
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function getManagerEvalReportDetailContext(rows = null) {
-            const sourceRows = Array.isArray(rows) ? rows : getFilteredManagerEvalReportRows();
-            const meta = getManagerEvalReportMeta();
-            if (activeManagerEvalReportView === 'card') {
-                return { active: true, rows: sourceRows, crumb: `${meta.label} > Card (${sourceRows.length} items)` };
-            }
-            if (activeManagerEvalReportView === 'name' && managerEvalReportSelectedCommonName) {
-                const scoped = sourceRows.filter((row) => getManagerEvalReportRowCommonName(row) === managerEvalReportSelectedCommonName);
-                return { active: true, rows: scoped, crumb: `${meta.label} > ${managerEvalReportSelectedCommonName} (${scoped.length} items)` };
-            }
-            if (activeManagerEvalReportView === 'loc' && managerEvalReportSelectedBlock && managerEvalReportSelectedLocation) {
-                const scoped = sourceRows.filter((row) => getTaskBlockAlpha(row) === managerEvalReportSelectedBlock && getTaskFullLocation(row) === managerEvalReportSelectedLocation);
-                return { active: true, rows: scoped, crumb: `${meta.label} > ${managerEvalReportSelectedBlock} > ${managerEvalReportSelectedLocation} (${scoped.length} items)` };
-            }
-            return { active: false, rows: sourceRows, crumb: `${meta.label} (${sourceRows.length} items)` };
-        }
-
-        function renderManagerEvalReportGroupButton(label = '', count = 0, detail = '', handler = '') {
-            return `<button type="button" class="drill-item mb-2 w-full rounded-2xl border border-emerald-100 bg-white shadow-sm" onclick="return ${handler}"><span class="min-w-0 text-left"><span class="block text-[16px] font-black text-slate-900 break-words">${escapeHtml(label || 'Unknown')}</span><span class="mt-1 block text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">${escapeHtml(detail || 'Drive rows')}</span></span><span class="ml-3 shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-black text-[#007a4d]">${escapeHtml(String(count))}</span></button>`;
-        }
-
-        function renderManagerEvalReportBrowseResults(rows = []) {
-            if (useManagerReportPages('eval1')) return renderPagedManagerEval1Results();
-            const detail = getManagerEvalReportDetailContext(rows);
-            if (detail.active) {
-                return `<div class="space-y-3"><div class="flex items-center justify-between gap-3">${activeManagerEvalReportView === 'card' ? '<span></span>' : '<button data-secondary-back="true" aria-hidden="true" type="button" class="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d] shadow-sm active:scale-95" onclick="return backManagerEvalReportDrill()"><i class="ph-bold ph-arrow-left text-base"></i>Back</button>'}<span class="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">${escapeHtml(detail.crumb)}</span></div><div id="manager-eval-report-records"></div></div>`;
-            }
-            if (activeManagerEvalReportView === 'name') {
-                const groups = new Map();
-                rows.forEach((row) => {
-                    const name = getManagerEvalReportRowCommonName(row);
-                    if (!groups.has(name)) groups.set(name, []);
-                    groups.get(name).push(row);
-                });
-                const cards = Array.from(groups.entries())
-                    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' }))
-                    .map(([name, groupRows]) => renderManagerEvalReportGroupButton(name, groupRows.length, `${new Set(groupRows.map(getManagerEvalReportRowContSize)).size} sizes`, `openManagerEvalReportCommonName('${escJsAttrValue(name)}')`))
-                    .join('');
-                return cards || '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No Common Name groups match the active filters.</div>';
-            }
-            if (activeManagerEvalReportView === 'loc') {
-                if (!managerEvalReportSelectedBlock) {
-                    const groups = new Map();
-                    rows.forEach((row) => {
-                        const block = getTaskBlockAlpha(row);
-                        if (!groups.has(block)) groups.set(block, []);
-                        groups.get(block).push(row);
-                    });
-                    const cards = Array.from(groups.entries())
-                        .sort((a, b) => compareLocationCodeValues(a[0], b[0]))
-                        .map(([block, groupRows]) => renderManagerEvalReportGroupButton(`Block ${block}`, groupRows.length, `${new Set(groupRows.map(getTaskLocationBucket)).size} locations`, `openManagerEvalReportBlock('${escJsAttrValue(block)}')`))
-                        .join('');
-                    return cards || '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No location blocks match the active filters.</div>';
-                }
-                const groups = new Map();
-                rows.filter((row) => getTaskBlockAlpha(row) === managerEvalReportSelectedBlock).forEach((row) => {
-                    const location = getTaskFullLocation(row);
-                    if (!groups.has(location)) groups.set(location, []);
-                    groups.get(location).push(row);
-                });
-                const cards = LocationCode.cards('manager-eval:'+managerEvalReportSelectedBlock,Array.from(groups.entries()),entry=>entry[0],([location, groupRows]) => renderManagerEvalReportGroupButton(location, groupRows.length, `${new Set(groupRows.map(getManagerEvalReportRowCommonName)).size} common names`, `openManagerEvalReportLocation('${escJsAttrValue(location)}')`));
-                return `<button data-secondary-back="true" aria-hidden="true" type="button" class="mb-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d] shadow-sm active:scale-95" onclick="return backManagerEvalReportDrill()"><i class="ph-bold ph-arrow-left text-base"></i>Blocks</button>${cards || '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No locations match the active filters.</div>'}`;
-            }
-            return '';
         }
 
         function renderManagerEvalReportSettingsPanel() {
@@ -93674,101 +92953,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
                 return `<details class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><summary class="cursor-pointer text-[11px] font-black uppercase tracking-[0.14em] text-[#007a4d]">Eval Report Settings (Read Only)</summary>${fallbackHtml}${errorHtml}<div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"><div class="rounded-xl bg-slate-50 px-3 py-3"><div class="text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Low Stock below</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(String(managerEvalReportSettings.lowStockMaxSLts))}</div></div><div class="rounded-xl bg-slate-50 px-3 py-3"><div class="text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Hold age days</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(String(managerEvalReportSettings.holdAgeDays))}</div></div><div class="rounded-xl bg-slate-50 px-3 py-3"><div class="text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Location-note age days</div><div class="mt-1 text-sm font-black text-slate-900">${escapeHtml(String(managerEvalReportSettings.locationNoteAgeDays))}</div></div></div><div class="mt-3 text-[10px] font-bold text-slate-400">${escapeHtml(updatedMeta)} Settings can be changed only by Dylan or Megan.</div></details>`;
             }
             return `<details class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm" ${state.fallback || state.error ? 'open' : ''}><summary class="cursor-pointer text-[11px] font-black uppercase tracking-[0.14em] text-[#007a4d]">Eval Report Settings</summary><form class="mt-4" onsubmit="return saveManagerEvalReportSettings(event)">${fallbackHtml}${errorHtml}<div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_1fr_auto]"><label class="block"><span class="mb-1 block text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Low Stock below</span><input id="manager-eval-low-stock-limit" type="number" min="0" max="100000000" step="1" value="${escapeHtml(String(managerEvalReportSettings.lowStockMaxSLts))}" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-3 text-sm font-black text-slate-900"></label><label class="block"><span class="mb-1 block text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Hold age days</span><input id="manager-eval-hold-age" type="number" min="0" max="3650" step="1" value="${escapeHtml(String(managerEvalReportSettings.holdAgeDays))}" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-3 text-sm font-black text-slate-900"></label><label class="block"><span class="mb-1 block text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Location-note age days</span><input id="manager-eval-location-age" type="number" min="0" max="3650" step="1" value="${escapeHtml(String(managerEvalReportSettings.locationNoteAgeDays))}" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-3 text-sm font-black text-slate-900"></label><button type="submit" class="min-h-[48px] self-end rounded-xl bg-[#007a4d] px-4 py-3 text-[11px] font-black uppercase tracking-[0.13em] text-white shadow-sm ${state.saving ? 'pointer-events-none opacity-60' : ''}">${state.saving ? 'Saving...' : 'Save Settings'}</button></div><div class="mt-3 text-[10px] font-bold text-slate-400">${escapeHtml(updatedMeta)}</div></form></details>`;
-        }
-
-        function buildManagerEvalReportSelect(label = '', kind = '', currentValue = 'all', options = []) {
-            if (kind === 'assignedto') return renderManagerEvalAssignedUserControl('eval1', false);
-            const optionHtml = [`<option value="all" ${currentValue === 'all' ? 'selected' : ''}>All</option>`]
-                .concat(options.map((value) => `<option value="${escapeHtml(value)}" ${currentValue === value ? 'selected' : ''}>${escapeHtml(value)}</option>`))
-                .join('');
-            return `<label class="block"><span class="mb-1 block text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">${escapeHtml(label)}</span><select class="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-[12px] font-black text-slate-800" onchange="return setManagerEvalReportFilter('${escJsAttrValue(kind)}', this.value)">${optionHtml}</select></label>`;
-        }
-
-        function renderManagerEvalReportsPanel() {
-            if (useManagerReportPages('eval1')) ensurePagedManagerReportMetadata('eval1');
-            if (!canViewManagerEvalReports()) return '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">Eval Reports are available only to Dylan, Megan, and JD.</div>';
-            const api = getManagerEvalReportsApi();
-            if (!api) return '<div class="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-sm font-bold text-red-700">Eval Reports could not start. Refresh the app to load the report engine.</div>';
-            if (!managerEvalReportSettingsState.loaded && !managerEvalReportSettingsState.loading) setTimeout(() => loadManagerEvalReportSettings(false), 0);
-            const index = getManagerEvalReportIndex();
-            const meta = getManagerEvalReportMeta();
-            const baseRows = getManagerEvalReportRows();
-            const filteredRows = getFilteredManagerEvalReportRows(baseRows);
-            const pageMeta = useManagerReportPages('eval1') ? getManagerReportPageController().state('eval1').metadata : null;
-            const filteredCount = pageMeta ? Number(pageMeta.filteredRowCount || 0) : filteredRows.length;
-            const baseCount = pageMeta ? Number(index.counts[activeManagerEvalReport] || 0) : baseRows.length;
-            const filterOptions = useManagerReportPages('eval1') ? { seasons:[], contSizes:[], assignedTo:[], ...getManagerReportPageController().state('eval1').metadata.filterOptions, assignedTo:getManagerReportPageController().state('eval1').metadata.assignedToOptions || [] } : getManagerEvalReportFilterOptions(baseRows);
-            const reportTabsHtml = api.REPORT_IDS.map((reportId) => {
-                const reportMeta = getManagerEvalReportMeta(reportId);
-                const active = reportId === activeManagerEvalReport;
-                return `<button type="button" class="shrink-0 rounded-full border px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.12em] ${active ? 'border-[#007a4d] bg-[#007a4d] text-white shadow-md' : 'border-emerald-200 bg-white text-emerald-700'}" onclick="return setManagerEvalReport('${escJsAttrValue(reportId)}')">${escapeHtml(reportMeta.label)} <span class="ml-1 opacity-80">${escapeHtml(String(index.counts[reportId] || 0))}</span></button>`;
-            }).join('');
-            const viewButton = (view, label, icon) => `<button type="button" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border px-4 text-[10px] font-black uppercase tracking-[0.12em] ${activeManagerEvalReportView === view ? 'border-[#007a4d] bg-emerald-50 text-[#007a4d]' : 'border-slate-200 bg-white text-slate-500'}" onclick="return setManagerEvalReportView('${view}')"><i class="ph-bold ${icon}"></i>${label}</button>`;
-            const displayButton = (mode, label, icon) => {
-                const unavailable = mode === 'grid' && !isManagerEvalReportGridSupported();
-                return `<button type="button" class="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-[10px] font-black uppercase tracking-[0.12em] ${managerEvalReportDisplayMode === mode ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-slate-200 bg-white text-slate-500'} ${unavailable ? 'opacity-50' : ''}" onclick="return setManagerEvalReportDisplayMode('${mode}')" ${unavailable ? 'aria-disabled="true" title="Grid is available on tablets and computers"' : ''}><i class="ph-bold ${icon}"></i>${label}</button>`;
-            };
-            const priorityOptions = `<label class="block"><span class="mb-1 block text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Priority</span><select class="w-full rounded-xl border border-emerald-100 bg-white px-3 py-2.5 text-[12px] font-black text-slate-800" onchange="return setManagerEvalReportFilter('priority', this.value)"><option value="all" ${managerEvalReportPriorityFilter === 'all' ? 'selected' : ''}>All</option><option value="with" ${managerEvalReportPriorityFilter === 'with' ? 'selected' : ''}>With Priority</option><option value="without" ${managerEvalReportPriorityFilter === 'without' ? 'selected' : ''}>Without Priority</option></select></label>`;
-            const hasFilters = managerEvalReportSeasonFilter !== 'all' || managerEvalReportContSizeFilter !== 'all' || managerEvalReportAssignedToFilters.size > 0 || managerEvalReportPriorityFilter !== 'all' || !!String(managersSearchTerm || '').trim();
-            return `<div class="space-y-4"><div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"><div><div class="text-[10px] font-black uppercase tracking-[0.16em] text-[#007a4d]">Direct from ph_master_inventory</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(meta.label)}</div><div class="mt-1 text-[12px] font-semibold text-slate-500">${escapeHtml(meta.description)} Current source: ${escapeHtml(index.currentSeason)} / sales year ${escapeHtml(String(index.currentSalesYear % 100).padStart(2, '0'))}.</div></div><div class="flex flex-wrap gap-2"><span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d]">${escapeHtml(String(filteredCount))} / ${escapeHtml(String(baseCount))} rows</span><button type="button" class="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d]" onclick="return loadManagerEvalReportSettings(true)"><i class="ph-bold ph-arrows-clockwise mr-1"></i>Refresh</button><button type="button" class="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-blue-700 ${filteredCount ? '' : 'pointer-events-none opacity-50'}" onclick="return exportManagerEvalReportToExcel()"><i class="ph-bold ph-download-simple mr-1"></i>Export Excel</button></div></div><div class="mt-4 flex gap-2 overflow-x-auto pb-1 scrollbar-none">${reportTabsHtml}</div></div>${renderManagerEvalReportSettingsPanel()}<div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><div class="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between"><div class="flex flex-wrap gap-2">${viewButton('name', 'Common Name', 'ph-plant')}${viewButton('loc', 'Location', 'ph-map-pin')}${viewButton('card', 'Card', 'ph-cards')}</div><div class="flex gap-2">${displayButton('cards', 'Cards', 'ph-cards')}${displayButton('grid', 'Grid', 'ph-table')}</div></div><div class="compact-filter-rail mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">${buildManagerEvalReportSelect('Season', 'season', managerEvalReportSeasonFilter, filterOptions.seasons)}${buildManagerEvalReportSelect('Container', 'contsize', managerEvalReportContSizeFilter, filterOptions.contSizes)}${buildManagerEvalReportSelect('AssignedTo', 'assignedto', managerEvalReportAssignedToFilter, filterOptions.assignedTo)}${priorityOptions}<button type="button" class="min-h-[42px] self-end rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.12em] text-slate-600 ${hasFilters ? '' : 'pointer-events-none opacity-50'}" onclick="return clearManagerEvalReportFilters()">Clear</button></div></div><div>${renderManagerEvalReportBrowseResults(filteredRows)}</div></div>`;
-        }
-
-        function renderManagerEvalReportRecords() {
-            const container = document.getElementById('manager-eval-report-records');
-            if (!container || activeHomeTab !== MANAGER_EVAL_REPORTS_VIEW) return;
-            if (useManagerReportPages('eval1')) return renderPagedManagerEval1Records(container);
-            const context = getManagerEvalReportDetailContext(getFilteredManagerEvalReportRows());
-            if (!context.active) return;
-            if (!context.rows.length) {
-                setContainerHtml(container, '<div class="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-400">No rows match the selected scope and filters.</div>');
-                return;
-            }
-            const renderKey = `manager-eval:${activeManagerEvalReport}:${activeManagerEvalReportView}:${managerEvalReportDisplayMode}:${context.crumb}:${context.rows.length}:${resolvedViewStateEpoch}`;
-            if (managerEvalReportDisplayMode === 'grid' && isManagerEvalReportGridSupported()) {
-                cancelChunkRenderWorkForContainer(container, 'manager-eval-report');
-                applyDriveRenderMarkup(container, null, context.crumb, buildDriveSpreadsheetTableHtml(context.rows), renderKey);
-                return;
-            }
-            const renderRow = (item) => generateCard(item, 'drive', getDriveCardStatusClass(item, 'status-green'));
-            if (shouldUseChunkedCardRender(context.rows.length, 90, 170)) {
-                if (container.dataset && container.dataset.driveRenderKey === renderKey) return;
-                if (container.dataset) container.dataset.driveRenderKey = renderKey;
-                renderMarkupChunkedByKey('manager-eval-report', container, null, context.rows, context.crumb, renderRow, { approxCardHeight: 310 });
-                return;
-            }
-            applyDriveRenderMarkup(container, null, context.crumb, context.rows.map(renderRow).join(''), renderKey);
-        }
-
-        function getManagerEvalReportExportRows() {
-            const filteredRows = getFilteredManagerEvalReportRows();
-            const context = getManagerEvalReportDetailContext(filteredRows);
-            return context.active ? context.rows : filteredRows;
-        }
-
-        function exportManagerEvalReportToExcel() {
-            if (!canViewManagerEvalReports()) return false;
-            if (useManagerReportPages('eval1')) return exportPagedManagerEvalReport('eval1');
-            const rows = getManagerEvalReportExportRows();
-            const meta = getManagerEvalReportMeta();
-            const index = getManagerEvalReportIndex();
-            if (!rows.length) {
-                showToast('No Rows', 'There are no Eval Report rows to export in this view.', true);
-                return false;
-            }
-            const fileLabel = `eval-report-${String(meta.label || activeManagerEvalReport).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()}`;
-            const metaRows = [
-                ['Report', meta.label],
-                ['View', activeManagerEvalReportView],
-                ['Current Season', index.currentSeason],
-                ['Current Sales Year', String(index.currentSalesYear)],
-                ['Low Stock Limit', String(index.settings.lowStockMaxSLts)],
-                ['Hold Age Days', String(index.settings.holdAgeDays)],
-                ['Location Note Age Days', String(index.settings.locationNoteAgeDays)],
-                ['Rows Exported', String(rows.length)]
-            ];
-            downloadExcelWorkbook(getDriveReportExportColumns(), rows, `Eval Reports ${meta.label}`, managersSearchTerm || '', fileLabel, metaRows, DRIVE_MODE_EXCEL_OPTIONS);
-            showToast('Export Ready', `Downloading ${rows.length} ${meta.label} row${rows.length === 1 ? '' : 's'} as Excel.`);
-            return false;
         }
 
         function getManagerEvalReports2Api() {
@@ -94598,8 +93782,8 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             return raw;
         }
 
-        function getManagerEvalAssignedUserSet(target = 'eval2') {
-            return target === 'eval1' ? managerEvalReportAssignedToFilters : managerEvalReport2AssignedToFilters;
+        function getManagerEvalAssignedUserSet() {
+            return managerEvalReport2AssignedToFilters;
         }
 
         function managerEvalAssignedUserMatches(row = null, target = 'eval2') {
@@ -94620,152 +93804,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             if (!values.length) return 'All Users';
             if (values.length === 1) return values[0];
             return `${values.length} Users`;
-        }
-
-        function getManagerEvalUserPickerOptions(target = 'eval2') {
-            if (target === 'eval1' && useManagerReportPages('eval1')) return getManagerReportPageController().state('eval1').metadata.assignedToOptions || [];
-            if (target === 'eval1') return getManagerEvalReportFilterOptions(getManagerEvalReportRows()).assignedTo;
-            return getManagerEvalReport2AssignedToOptions();
-        }
-
-        function openManagerEvalUserPicker(target = 'eval2') {
-            const safeTarget = target === 'eval1' ? 'eval1' : 'eval2';
-            managerEvalUserPickerState = {
-                target: safeTarget,
-                options: getManagerEvalUserPickerOptions(safeTarget),
-                draft: new Set(getManagerEvalAssignedUsers(safeTarget)),
-                search: ''
-            };
-            renderManagerEvalUserPicker();
-            return false;
-        }
-
-        function closeManagerEvalUserPicker() {
-            const sheet = document.getElementById('manager-eval-user-picker');
-            if (sheet) sheet.remove();
-            managerEvalUserPickerState = { target:'', options:[], draft:new Set(), search:'' };
-            return false;
-        }
-
-        function setManagerEvalUserPickerSearch(value = '') {
-            managerEvalUserPickerState.search = String(value || '');
-            renderManagerEvalUserPicker();
-            const input = document.getElementById('manager-eval-user-picker-search');
-            if (input) { input.focus({ preventScroll:true }); input.setSelectionRange(input.value.length, input.value.length); }
-            return false;
-        }
-
-        function toggleManagerEvalUserPickerValue(encodedValue = '') {
-            const value = normalizeManagerEvalAssignedUser(decodeURIComponent(String(encodedValue || '')));
-            if (!value) return false;
-            const draft = managerEvalUserPickerState.draft instanceof Set ? managerEvalUserPickerState.draft : new Set();
-            const existing = Array.from(draft).find((entry) => normalizeManagerEvalAssignedUser(entry).toLocaleLowerCase() === value.toLocaleLowerCase());
-            if (existing) draft.delete(existing); else draft.add(value);
-            managerEvalUserPickerState.draft = draft;
-            renderManagerEvalUserPicker();
-            return false;
-        }
-
-        function selectVisibleManagerEvalUsers() {
-            const term = normalizeSearchValue(managerEvalUserPickerState.search || '');
-            const draft = managerEvalUserPickerState.draft instanceof Set ? managerEvalUserPickerState.draft : new Set();
-            (managerEvalUserPickerState.options || []).filter((value) => !term || normalizeSearchValue(value).includes(term)).forEach((value) => draft.add(value));
-            managerEvalUserPickerState.draft = draft;
-            renderManagerEvalUserPicker();
-            return false;
-        }
-
-        function clearManagerEvalUserPickerDraft() {
-            managerEvalUserPickerState.draft = new Set();
-            renderManagerEvalUserPicker();
-            return false;
-        }
-
-        async function applyManagerEvalReport2UserFilter(next = new Set()) {
-            const requested = next instanceof Set ? new Set(next) : new Set();
-            const requestToken = ++managerEvalReport2AssignmentFilterRequestToken;
-            const previous = new Set(managerEvalReport2AssignedToFilters);
-            const previousFilter = managerEvalReport2AssignedToFilter;
-            managerEvalReport2AssignmentFilterRefreshing = false;
-            managerEvalReport2LoadState.error = '';
-            scheduleManagersRender(true);
-            try {
-                if (!managerEvalReport2Cache) {
-                    await loadManagerEvalReports2(false);
-                    if (requestToken !== managerEvalReport2AssignmentFilterRequestToken) return false;
-                    if (!managerEvalReport2Cache) throw new Error('The Assigned Items snapshot is unavailable.');
-                }
-                let pagedQuery = null;
-                if (useManagerReportPages('eval2')) {
-                    managerEvalReport2AssignmentFilterRefreshing = requested.size > 0;
-                    pagedQuery = buildManagerReportPageQuery('eval2', 'groups', { filters:{ assignedUsers:Array.from(requested).sort() } });
-                    await getManagerReportPageController().readPage(pagedQuery);
-                    if (requestToken !== managerEvalReport2AssignmentFilterRequestToken) return false;
-                }
-                managerEvalReport2AssignedToFilters = requested;
-                managerEvalReport2AssignedToFilter = requested.size === 1 ? Array.from(requested)[0] : 'all';
-                managerEvalReport2VisibleGroupsCacheKey = '';
-                if (!pagedQuery) reconcileManagerEvalReport2SelectionForUserFilters();
-                resetManagerEvalReport2Drill({ keepScroll:true });
-                if (pagedQuery) await getManagerReportPageController().load(buildManagerReportPageQuery('eval2'));
-                return true;
-            } catch (error) {
-                if (requestToken !== managerEvalReport2AssignmentFilterRequestToken) return false;
-                managerEvalReport2AssignedToFilters = previous;
-                managerEvalReport2AssignedToFilter = previousFilter;
-                managerEvalReport2LoadState.error = getFriendlyBackendErrorMessage(error, 'Could not verify the current AssignedTo records.');
-                reportSemanticHealthEvent('eval_report_2_assignment_filter_failed', 'eval_reports_2', 'EVAL_REPORT_2_ASSIGNMENT_FILTER_FAILED', {});
-                showToast('AssignedTo Filter Not Applied', managerEvalReport2LoadState.error, true);
-                return false;
-            } finally {
-                if (requestToken === managerEvalReport2AssignmentFilterRequestToken) {
-                    managerEvalReport2AssignmentFilterRefreshing = false;
-                    scheduleManagersRender(true);
-                }
-            }
-            if (argosReclassMultiActionState.rowResolutions instanceof Map
-                && getEvalWorkInquiryRowResolution(uid) === 'done'
-                && getArgosReclassV3ActionCountForEntry(entry) < 1) {
-                argosReclassMultiActionState.rowResolutions.delete(uid);
-            }
-        }
-
-        function applyManagerEvalUserPicker() {
-            const target = managerEvalUserPickerState.target === 'eval1' ? 'eval1' : 'eval2';
-            const next = new Set(Array.from(managerEvalUserPickerState.draft || []).map(normalizeManagerEvalAssignedUser).filter(Boolean));
-            if (target === 'eval1') {
-                managerEvalReportAssignedToFilters = next;
-                managerEvalReportAssignedToFilter = next.size === 1 ? Array.from(next)[0] : 'all';
-                resetManagerEvalReportDrill();
-            } else {
-                void applyManagerEvalReport2UserFilter(next);
-            }
-            closeManagerEvalUserPicker();
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function renderManagerEvalUserPicker() {
-            const state = managerEvalUserPickerState;
-            if (!state || !state.target) return false;
-            let host = document.getElementById('manager-eval-user-picker');
-            if (!host) {
-                host = document.createElement('div');
-                host.id = 'manager-eval-user-picker';
-                host.className = 'fixed inset-0 z-[10000] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4';
-                host.addEventListener('click', (event) => { if (event.target === host) closeManagerEvalUserPicker(); });
-                document.body.appendChild(host);
-            }
-            const term = normalizeSearchValue(state.search || '');
-            const visible = (state.options || []).filter((value) => !term || normalizeSearchValue(value).includes(term));
-            const draft = state.draft instanceof Set ? state.draft : new Set();
-            const optionHtml = visible.slice(0, 60).map((value) => {
-                const selected = Array.from(draft).some((entry) => normalizeManagerEvalAssignedUser(entry).toLocaleLowerCase() === normalizeManagerEvalAssignedUser(value).toLocaleLowerCase());
-                const encoded = encodeURIComponent(value);
-                return `<button type="button" role="checkbox" aria-checked="${selected ? 'true' : 'false'}" class="flex min-h-[48px] w-full items-center gap-3 rounded-xl border px-3 text-left text-sm font-black ${selected ? 'border-emerald-400 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-800'}" onclick="return toggleManagerEvalUserPickerValue('${escJsAttrValue(encoded)}')"><i class="ph-bold ${selected ? 'ph-check-square text-emerald-700' : 'ph-square text-slate-400'} text-xl"></i><span class="truncate">${escapeHtml(value)}</span></button>`;
-            }).join('');
-            host.innerHTML = `<section role="dialog" aria-modal="true" aria-label="Filter report users" class="flex max-h-[min(82dvh,720px)] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-emerald-300 bg-slate-50 shadow-2xl sm:rounded-3xl"><div class="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3"><div><div class="text-[10px] font-black uppercase tracking-[0.14em] text-emerald-700">AssignedTo Filter</div><div class="text-lg font-black text-slate-900">Choose one or more users</div></div><button type="button" aria-label="Close" class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-700" onclick="return closeManagerEvalUserPicker()"><i class="ph-bold ph-x text-xl"></i></button></div><div class="border-b border-slate-200 bg-white p-3"><input id="manager-eval-user-picker-search" type="search" inputmode="search" class="min-h-[46px] w-full rounded-xl border border-emerald-300 bg-white px-3 text-base font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-400" value="${escapeHtml(state.search || '')}" placeholder="Search users" oninput="return setManagerEvalUserPickerSearch(this.value)"><div class="mt-2 grid grid-cols-3 gap-2"><button type="button" class="min-h-[44px] rounded-xl border border-emerald-200 bg-emerald-50 px-2 text-[9px] font-black uppercase text-emerald-800" onclick="return selectVisibleManagerEvalUsers()">Select Visible</button><button type="button" class="min-h-[44px] rounded-xl border border-slate-200 bg-white px-2 text-[9px] font-black uppercase text-slate-600" onclick="return clearManagerEvalUserPickerDraft()">All Users</button><button type="button" class="min-h-[44px] rounded-xl border border-slate-200 bg-white px-2 text-[9px] font-black uppercase text-slate-600" onclick="return clearManagerEvalUserPickerDraft()">Clear</button></div></div><div class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">${optionHtml || '<div class="p-6 text-center text-sm font-bold text-slate-500">No users match.</div>'}${visible.length > 60 ? `<div class="p-3 text-center text-[10px] font-black uppercase text-slate-400">Search to narrow ${visible.length} users</div>` : ''}</div><div class="grid grid-cols-[1fr_2fr] gap-2 border-t border-slate-200 bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))]"><button type="button" class="min-h-[48px] rounded-xl border border-slate-200 text-[10px] font-black uppercase text-slate-600" onclick="return closeManagerEvalUserPicker()">Cancel</button><button type="button" class="min-h-[48px] rounded-xl bg-emerald-700 text-[10px] font-black uppercase tracking-[0.12em] text-white" onclick="return applyManagerEvalUserPicker()">Apply ${draft.size ? `${draft.size} Users` : 'All Users'}</button></div></section>`;
-            return false;
         }
 
         function getManagerEvalReport2ItemEditEntries(itemKey = '') {
@@ -96254,20 +95292,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             }).join('');
         }
 
-        function renderManagerDeliveryRecoveryPanel() {
-            if (!canManageRequestDeliveryRecovery()) {
-                return '<div class="rounded-2xl border border-red-200 bg-red-50 p-5 text-center text-sm font-bold text-red-700">Delivery Recovery is not available for this login.</div>';
-            }
-            const summary = requestDeliveryRecoverySummary || {};
-            return `<div class="space-y-4"><section class="rounded-2xl border-2 border-sky-200 bg-sky-50 p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><div class="text-[10px] font-black uppercase tracking-[0.16em] text-sky-700">Request Delivery Recovery</div><div class="mt-1 text-sm font-bold text-slate-700">Retry delivery from the committed History snapshot without changing request data.</div></div><button type="button" class="rounded-xl border border-sky-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-sky-700" onclick="return loadRequestDeliveryRecoveryQueue(true)">Refresh</button></div><div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-sky-700">Pending</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(Number(summary.pending || 0) + Number(summary.processing || 0)))}</div></div><div class="rounded-xl border border-red-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-red-700">Failed</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(summary.failed || 0))}</div></div><div class="rounded-xl border border-emerald-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-emerald-700">Delivered</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(summary.delivered || 0))}</div></div><div class="rounded-xl border border-amber-100 bg-white p-3"><div class="text-[9px] font-black uppercase text-amber-700">Needs Review</div><div class="mt-1 text-xl font-black text-slate-900">${escapeHtml(String(requestDeliveryRecoveryRows.length))}</div></div></div></section><div class="grid gap-3">${renderRequestDeliveryRecoveryRowsHtml()}</div></div>`;
-        }
-
-        function refreshRequestDeliveryRecoveryUi() {
-            syncRequestDeliveryRecoveryPanel();
-            if (getCurrentVisibleViewId() === 'managers' && activeHomeTab === MANAGER_DELIVERY_RECOVERY_VIEW) scheduleManagersRender(true);
-            return true;
-        }
-
         function ensureManagerEvalReport2BatchSetupModal() {
             let modal = document.getElementById('manager-eval2-batch-modal');
             if (modal) return modal;
@@ -96512,422 +95536,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             return false;
         }
 
-        const MANAGER_HISTORICAL_REPORT_COLUMNS = Object.freeze([
-            { key: 'report_date', label: 'REPORT DATE' },
-            { key: 'file_name', label: 'SOURCE FILE' },
-            { key: 'row_number', label: 'ROW NUMBER' },
-            { key: 'warehousei', label: 'WAREHOUSEI' },
-            { key: 'plantgroupcode', label: 'PLANTGROUPCODE' },
-            { key: 'itemcode', label: 'ITEMCODE' },
-            { key: 'qualitycode', label: 'QUALITYCODE' },
-            { key: 'contsize', label: 'CONTSIZE' },
-            { key: 'commonname', label: 'COMMONNAME' },
-            { key: 'lotcode', label: 'LOTCODE' },
-            { key: 'locationcode', label: 'LOCATIONCODE' },
-            { key: 'source', label: 'SOURCE' },
-            { key: 'desigitem', label: 'DesigItem' },
-            { key: 'desigcust', label: 'DesigCust' },
-            { key: 'desigloc', label: 'DesigLoc' },
-            { key: 'priority', label: 'PRIORITY' },
-            { key: 'ptronhand', label: 'PTRONHAND' },
-            { key: 'ptrreviewed', label: 'PTRREVIEWED' },
-            { key: 'ptravailable', label: 'PTRAVAILABLE' },
-            { key: 'holdstopcode', label: 'HOLDSTOPCODE' },
-            { key: 'holdstopbegindate', label: 'HOLDSTOPBEGINDATE' },
-            { key: 'holdstopreason', label: 'HOLDSTOPREASON' },
-            { key: 'hsreasonbegin', label: 'HSREASONBEGIN' },
-            { key: 'season_supply', label: 'SEASON_SUPPLY' },
-            { key: 'season_oh', label: 'SEASON_OH' },
-            { key: 'season_demand', label: 'SEASON_DEMAND' },
-            { key: 's_lts', label: 's_LTS' },
-            { key: 'oversellpercentage', label: 'OVERSELLPERCENTAGE' },
-            { key: 'itemspec', label: 'ITEMSPEC' },
-            { key: 'locationnote', label: 'LOCATIONNOTE' },
-            { key: 'locationnotedate', label: 'LOCATIONNOTEDATE' },
-            { key: 'suspend', label: 'SUSPEND' },
-            { key: 'suspendto', label: 'SUSPENDTO' },
-            { key: 'specialpuller', label: 'SPECIALPULLER' },
-            { key: 'pulltagnote1', label: 'PULLTAGNOTE1' },
-            { key: 'pulltagnote2', label: 'PULLTAGNOTE2' },
-            { key: 'fieldtagcolor', label: 'FIELDTAGCOLOR' },
-            { key: 'salesnote', label: 'SALESNOTE' },
-            { key: 'inventorynote', label: 'INVENTORYNOTE' },
-            { key: 'locationptn1', label: 'LOCATIONPTN1' },
-            { key: 'locationptn2', label: 'LOCATIONPTN2' },
-            { key: 'prisetby', label: 'PRISETBY' },
-            { key: 'priupdated', label: 'PRIUPDATED' },
-            { key: 'bypassloc', label: 'BYPASSLOC' },
-            { key: 'largeptrqty', label: 'LARGEPTRQTY' },
-            { key: 'maxorderquantity', label: 'MAXORDERQUANTITY' },
-            { key: 'lochold', label: 'LOCHOLD' },
-            { key: 'listprice', label: 'LISTPRICE' },
-            { key: 'ext_ptronhand', label: 'EXT_PTRONHAND' },
-            { key: 'varietycode', label: 'VARIETYCODE' },
-            { key: 'genusname', label: 'GENUSNAME' },
-            { key: 'botanicalname', label: 'BOTANICALNAME' },
-            { key: 'reversecommon', label: 'REVERSECOMMON' },
-            { key: 'sortnamevariety', label: 'SORTNAMEVARIETY' },
-            { key: 'containersort', label: 'CONTAINERSORT' },
-            { key: 'saleyear', label: 'SALEYEAR' },
-            { key: 'season', label: 'SEASON' },
-            { key: 'blockalpha', label: 'BLOCKALPHA' },
-            { key: 'blocknumber', label: 'BLOCKNUMBER' },
-            { key: 'bay', label: 'BAY' },
-            { key: 'pullerresponsibility', label: 'PULLERRESPONSIBILITY' },
-            { key: 'grower', label: 'GROWER' },
-            { key: 'si_lts', label: 'si_LTS' },
-            { key: 'a_lts', label: 'a_LTS' },
-            { key: 'ai_lts', label: 'ai_LTS' },
-            { key: 'season_available', label: 'SEASON_AVAILABLE' },
-            { key: 'holdstopenddate', label: 'HOLDSTOPENDDATE' },
-            { key: 'salesnote_1', label: 'SALESNOTE (2)' },
-            { key: 'fnsalesnote', label: 'FNSALESNOTE' },
-            { key: 'warehousename', label: 'WAREHOUSENAME' },
-            { key: 'mcstatus', label: 'MCSTATUS' },
-            { key: 'hz', label: 'HZ' },
-            { key: 'intercopo', label: 'INTERCOPO' },
-            { key: 'insurancegroup', label: 'INSURANCEGROUP' },
-            { key: 'brand', label: 'BRAND' },
-            { key: 'printedcontainercode', label: 'PRINTEDCONTAINERCODE' },
-            { key: 'salesnotebegindate', label: 'SALESNOTEBEGINDATE' },
-            { key: 'equiv_unit', label: 'EQUIV_UNIT' },
-            { key: 'ext_equiv_unit', label: 'EXT_EQUIV_UNIT' },
-            { key: 'unique_id', label: 'UNIQUE ID' },
-            { key: 'file_id', label: 'FILE ID' },
-            { key: 'item_key', label: 'ITEM KEY' },
-            { key: 'row_hash', label: 'ROW HASH' },
-            { key: 'created_at', label: 'CREATED AT' },
-            { key: 'updated_at', label: 'UPDATED AT' }
-        ]);
-
-        function getManagerHistoricalColumnMeta(columnKey = '') {
-            const safeKey = String(columnKey || '').trim().toLowerCase();
-            return MANAGER_HISTORICAL_REPORT_COLUMNS.find((column) => column.key === safeKey) || { key: safeKey, label: safeKey || 'Column' };
-        }
-
-        function formatManagerHistoricalCount(value = 0) {
-            const count = Number(value);
-            return Number.isFinite(count) ? Math.max(0, count).toLocaleString() : '0';
-        }
-
-        function formatManagerHistoricalDate(value = '') {
-            const raw = String(value || '').trim();
-            if (!raw) return 'No Date';
-            const parts = raw.slice(0, 10).split('-');
-            if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}/${parts[0]}`;
-            return raw;
-        }
-
-        function resetManagerHistoricalRows() {
-            const state = managerHistoricalReportState;
-            state.rows = [];
-            state.loadedColumns = [];
-            state.nextCursor = null;
-            state.hasMore = false;
-            state.error = '';
-            state.dirty = false;
-        }
-
-        async function loadManagerHistoricalCommonNames(searchValue = managersSearchTerm, force = false) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
-                const ctx = getProductionLiveSyncSideContext();
-                ctx.historical.search = searchValue;
-                return ensureProductionLiveSyncSideData('historical', force, { state: managerHistoricalReportState, context: { historical: ctx.historical } }).then(() => managerHistoricalReportState.commonNames);
-            }
-            if (!canViewManagerHistoricalReport()) return [];
-            const state = managerHistoricalReportState;
-            const search = String(searchValue || '').trim();
-            if (!force && state.lastSearch.toLowerCase() === search.toLowerCase() && state.commonNames.length) return state.commonNames;
-            const token = ++state.requestToken;
-            state.loading = true;
-            state.error = '';
-            state.lastSearch = search;
-            scheduleManagersRender(true);
-            try {
-                const result = await supabaseRpc('search_historical_inventory_common_names', {
-                    search_text: search,
-                    result_limit: 100
-                }, { timeoutMs: 30000 });
-                if (token !== state.requestToken) return [];
-                state.commonNames = Array.isArray(result) ? result : [];
-                return state.commonNames;
-            } catch (error) {
-                if (token !== state.requestToken) return [];
-                state.commonNames = [];
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not search the historical inventory.');
-                reportSemanticHealthEvent('historical_report_name_search_failed', 'historical_report', 'HISTORICAL_REPORT_NAME_SEARCH_FAILED', {});
-                return [];
-            } finally {
-                if (token === state.requestToken) {
-                    state.loading = false;
-                    scheduleManagersRender(true);
-                }
-            }
-        }
-
-        async function selectManagerHistoricalCommonName(commonName = '') {
-            if (!canViewManagerHistoricalReport()) return false;
-            const state = managerHistoricalReportState;
-            const safeName = String(commonName || '').trim();
-            if (!safeName) return false;
-            state.level = 'sizes';
-            state.selectedCommonName = safeName;
-            state.selectedContSize = '';
-            state.containerSizes = [];
-            state.error = '';
-            resetManagerHistoricalRows();
-            managersSearchTerm = '';
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-            const token = ++state.requestToken;
-            state.loading = true;
-            scheduleManagersRender(true);
-            queueScrollMainAreaToTop('manager-historical-sizes');
-            try {
-                const result = await supabaseRpc('get_historical_inventory_container_sizes', {
-                    common_name: safeName
-                }, { timeoutMs: 30000 });
-                if (token !== state.requestToken) return false;
-                state.containerSizes = Array.isArray(result) ? result : [];
-            } catch (error) {
-                if (token !== state.requestToken) return false;
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not load the historical container sizes.');
-                reportSemanticHealthEvent('historical_report_size_load_failed', 'historical_report', 'HISTORICAL_REPORT_SIZE_LOAD_FAILED', {});
-            } finally {
-                if (token === state.requestToken) {
-                    state.loading = false;
-                    scheduleManagersRender(true);
-                    updateGlobalBackButton();
-                }
-            }
-            return false;
-        }
-
-        async function selectManagerHistoricalContSize(contSize = '') {
-            const state = managerHistoricalReportState;
-            const safeSize = String(contSize || '').trim();
-            if (!safeSize || !state.selectedCommonName) return false;
-            state.level = 'rows';
-            state.selectedContSize = safeSize;
-            state.error = '';
-            resetManagerHistoricalRows();
-            managersSearchTerm = '';
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-            queueScrollMainAreaToTop('manager-historical-rows');
-            updateGlobalBackButton();
-            await loadManagerHistoricalRows(true);
-            return false;
-        }
-
-        function setManagerHistoricalDateRange(field = '', value = '') {
-            const state = managerHistoricalReportState;
-            if (String(field || '').trim().toLowerCase() === 'end') state.dateEnd = String(value || '').trim();
-            else state.dateStart = String(value || '').trim();
-            state.dirty = true;
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function toggleManagerHistoricalColumn(columnKey = '', checked = false) {
-            const state = managerHistoricalReportState;
-            const safeKey = String(columnKey || '').trim().toLowerCase();
-            if (!MANAGER_HISTORICAL_REPORT_COLUMNS.some((column) => column.key === safeKey)) return false;
-            const next = new Set(Array.isArray(state.selectedColumns) ? state.selectedColumns : []);
-            if (checked) next.add(safeKey);
-            else next.delete(safeKey);
-            state.selectedColumns = MANAGER_HISTORICAL_REPORT_COLUMNS.map((column) => column.key).filter((key) => next.has(key));
-            state.dirty = true;
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        function setManagerHistoricalDisplayMode(mode = 'cards') {
-            managerHistoricalReportState.displayMode = String(mode || '').trim().toLowerCase() === 'grid' ? 'grid' : 'cards';
-            scheduleManagersRender(true);
-            return false;
-        }
-
-        async function loadManagerHistoricalRows(reset = true) {
-            if (typeof shouldUseProductionLiveSyncSideLoad === 'function' && shouldUseProductionLiveSyncSideLoad()) {
-                const ctx = getProductionLiveSyncSideContext();
-                if (!reset) ctx.historical.rowCount += 100;
-                return ensureProductionLiveSyncSideData('historical', true, { state: managerHistoricalReportState, context: { historical: ctx.historical } }).then(() => managerHistoricalReportState.rows);
-            }
-            if (!canViewManagerHistoricalReport()) return false;
-            const state = managerHistoricalReportState;
-            if (!state.selectedCommonName || !state.selectedContSize) return false;
-            if (!Array.isArray(state.selectedColumns) || !state.selectedColumns.length) {
-                showToast('Choose Columns', 'Select at least one historical column before running the report.', true);
-                return false;
-            }
-            if (state.dateStart && state.dateEnd && state.dateStart > state.dateEnd) {
-                showToast('Invalid Date Range', 'The From date must be before or equal to the To date.', true);
-                return false;
-            }
-            if (reset && state.loading) return false;
-            if (!reset && (state.loadingMore || !state.hasMore || !state.nextCursor)) return false;
-            const token = reset ? ++state.requestToken : state.requestToken;
-            if (reset) {
-                state.loading = true;
-                state.error = '';
-                state.rows = [];
-                state.nextCursor = null;
-                state.hasMore = false;
-            } else {
-                state.loadingMore = true;
-            }
-            state.dirty = false;
-            scheduleManagersRender(true);
-            const cursor = !reset && state.nextCursor && typeof state.nextCursor === 'object' ? state.nextCursor : {};
-            try {
-                const result = await supabaseRpc('get_historical_inventory_rows', {
-                    common_name: state.selectedCommonName,
-                    container_size: state.selectedContSize,
-                    selected_columns: state.selectedColumns,
-                    start_date: state.dateStart || null,
-                    end_date: state.dateEnd || null,
-                    cursor_report_date: cursor.report_date || null,
-                    cursor_unique_id: cursor.unique_id || null,
-                    result_limit: 100
-                }, { timeoutMs: 45000 });
-                if (token !== state.requestToken) return false;
-                const incomingRows = result && Array.isArray(result.rows) ? result.rows : [];
-                state.rows = reset ? incomingRows : state.rows.concat(incomingRows);
-                state.loadedColumns = result && Array.isArray(result.selected_columns) ? result.selected_columns : state.selectedColumns.slice();
-                state.hasMore = !!(result && result.has_more);
-                state.nextCursor = result && result.next_cursor && typeof result.next_cursor === 'object' ? result.next_cursor : null;
-                state.error = '';
-            } catch (error) {
-                if (token !== state.requestToken) return false;
-                state.error = getFriendlyBackendErrorMessage(error, 'Could not load the historical report rows.');
-                reportSemanticHealthEvent('historical_report_rows_load_failed', 'historical_report', 'HISTORICAL_REPORT_ROWS_LOAD_FAILED', {});
-            } finally {
-                if (token === state.requestToken) {
-                    state.loading = false;
-                    state.loadingMore = false;
-                    scheduleManagersRender(true);
-                }
-            }
-            return false;
-        }
-
-
-        function getFilteredManagerHistoricalRows() {
-            const rows = Array.isArray(managerHistoricalReportState.rows) ? managerHistoricalReportState.rows : [];
-            if (!getManagersSearchTokens().length) return rows;
-            return rows.filter((row) => managerTextMatchesSearch([
-                row && row.commonname,
-                row && row.contsize,
-                ...Object.values(row && row.values && typeof row.values === 'object' ? row.values : {})
-            ]));
-        }
-
-        function renderManagerHistoricalCommonNameCard(row = null) {
-            const commonName = String(row && row.commonname || '').trim();
-            return `<button type="button" class="manager-historical-drive-card mb-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-green-200 bg-white p-4 text-left shadow-sm transition-transform active:scale-[0.98]" onclick="return selectManagerHistoricalCommonName('${escJsAttrValue(commonName)}')"><span class="min-w-0"><span class="block truncate text-lg font-black leading-tight text-[#007a4d]">${escapeHtml(commonName || 'Unknown')}</span><span class="mt-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">${escapeHtml(formatManagerHistoricalCount(row && row.historical_row_count))} Rows &bull; ${escapeHtml(formatManagerHistoricalCount(row && row.contsize_count))} Sizes</span><span class="mt-1 block text-[10px] font-bold text-emerald-700">${escapeHtml(formatManagerHistoricalDate(row && row.first_report_date))} &ndash; ${escapeHtml(formatManagerHistoricalDate(row && row.last_report_date))}</span></span><i class="ph-bold ph-caret-right text-lg text-emerald-500"></i></button>`;
-        }
-
-        function renderManagerHistoricalContSizeCard(row = null) {
-            const contSize = String(row && row.contsize || '').trim();
-            return `<button type="button" class="manager-historical-drive-card mb-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-green-200 bg-white p-4 text-left shadow-sm transition-transform active:scale-[0.98]" onclick="return selectManagerHistoricalContSize('${escJsAttrValue(contSize)}')"><span class="min-w-0"><span class="block truncate text-lg font-black leading-tight text-[#007a4d]">${escapeHtml(contSize || 'Unknown')}</span><span class="mt-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">${escapeHtml(formatManagerHistoricalCount(row && row.historical_row_count))} Rows &bull; ${escapeHtml(formatManagerHistoricalCount(row && row.itemcode_count))} ItemCodes</span><span class="mt-1 block text-[10px] font-bold text-emerald-700">${escapeHtml(formatManagerHistoricalDate(row && row.first_report_date))} &ndash; ${escapeHtml(formatManagerHistoricalDate(row && row.last_report_date))}</span></span><i class="ph-bold ph-caret-right text-lg text-emerald-500"></i></button>`;
-        }
-
-        function renderManagerHistoricalDriveChrome(crumbText = '', countLabel = '') {
-            const state = managerHistoricalReportState;
-            const displayButton = (mode, label, icon) => `<button type="button" class="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-[10px] font-black uppercase tracking-[0.12em] ${state.displayMode === mode ? 'border-[#007a4d] bg-[#007a4d] text-white' : 'border-slate-200 bg-white text-slate-500'}" onclick="return setManagerHistoricalDisplayMode('${mode}')"><i class="ph-bold ${icon}"></i>${label}</button>`;
-            return `<div class="rounded-2xl border border-emerald-100 bg-white p-3 shadow-sm"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div class="manager-historical-drive-crumb inline-flex min-h-[40px] max-w-full items-center rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#007a4d]"><span class="truncate">${escapeHtml(crumbText)}</span></div><div class="flex flex-wrap items-center gap-2">${countLabel ? `<span class="rounded-full border border-emerald-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">${escapeHtml(countLabel)}</span>` : ''}${displayButton('cards', 'Cards', 'ph-cards')}${displayButton('grid', 'Grid', 'ph-table')}</div></div></div>`;
-        }
-
-        function renderManagerHistoricalSummaryGrid(rows = [], level = 'names') {
-            const safeRows = Array.isArray(rows) ? rows : [];
-            const isNames = level === 'names';
-            const headers = isNames
-                ? ['Common Name', 'Rows', 'Sizes', 'First Report', 'Last Report']
-                : ['ContSize', 'Rows', 'ItemCodes', 'First Report', 'Last Report'];
-            const head = headers.map((label) => `<th scope="col">${escapeHtml(label)}</th>`).join('');
-            const body = safeRows.map((row) => {
-                const label = String((isNames ? row && row.commonname : row && row.contsize) || '').trim() || 'Unknown';
-                const rowCount = formatManagerHistoricalCount(row && row.historical_row_count);
-                const secondaryCount = formatManagerHistoricalCount(isNames ? row && row.contsize_count : row && row.itemcode_count);
-                const action = isNames ? 'selectManagerHistoricalCommonName' : 'selectManagerHistoricalContSize';
-                return `<tr class="drive-grid-row drive-grid-summary-row cursor-pointer" onclick="return ${action}('${escJsAttrValue(label)}')"><th scope="row">${escapeHtml(label)}</th><td class="drive-grid-number">${escapeHtml(rowCount)}</td><td class="drive-grid-number">${escapeHtml(secondaryCount)}</td><td>${escapeHtml(formatManagerHistoricalDate(row && row.first_report_date))}</td><td>${escapeHtml(formatManagerHistoricalDate(row && row.last_report_date))}</td></tr>`;
-            }).join('');
-            return `<div class="drive-grid-sheet drive-grid-summary-sheet" role="region" aria-label="Historical ${isNames ? 'Common Name' : 'ContSize'} grid" tabindex="0"><div class="drive-grid-sheet-toolbar"><span class="drive-grid-visible-count" aria-live="polite">${safeRows.length} of ${safeRows.length} rows</span></div><table class="drive-grid-table drive-grid-summary-table"><thead><tr class="drive-grid-header-row">${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-        }
-
-        function renderManagerHistoricalDrillResults(rows = [], level = 'names') {
-            const safeRows = Array.isArray(rows) ? rows : [];
-            if (managerHistoricalReportState.displayMode === 'grid') return renderManagerHistoricalSummaryGrid(safeRows, level);
-            const renderer = level === 'names' ? renderManagerHistoricalCommonNameCard : renderManagerHistoricalContSizeCard;
-            return `<div class="manager-historical-drive-list">${safeRows.map(renderer).join('')}</div>`;
-        }
-
-        function renderManagerHistoricalColumnChooser() {
-            const state = managerHistoricalReportState;
-            const selected = new Set(Array.isArray(state.selectedColumns) ? state.selectedColumns : []);
-            const options = MANAGER_HISTORICAL_REPORT_COLUMNS.map((column) => `<label class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border ${selected.has(column.key) ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'} px-3 py-2 text-[11px] font-black text-slate-700"><input type="checkbox" class="h-4 w-4 accent-emerald-600" ${selected.has(column.key) ? 'checked' : ''} onchange="toggleManagerHistoricalColumn('${column.key}', this.checked)"><span>${escapeHtml(column.label)}</span></label>`).join('');
-            return `<details class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm" ${state.dirty ? 'open' : ''}><summary class="cursor-pointer text-[11px] font-black uppercase tracking-[0.14em] text-[#007a4d]">Columns (${selected.size})</summary><div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">${options}</div></details>`;
-        }
-
-        function renderManagerHistoricalValue(value = null) {
-            if (value === null || typeof value === 'undefined' || String(value).trim() === '') return '—';
-            return String(value);
-        }
-
-        function renderManagerHistoricalRowCard(row = null) {
-            const values = row && row.values && typeof row.values === 'object' ? row.values : {};
-            const columns = Array.isArray(managerHistoricalReportState.loadedColumns) && managerHistoricalReportState.loadedColumns.length
-                ? managerHistoricalReportState.loadedColumns
-                : Object.keys(values);
-            const itemCode = renderManagerHistoricalValue(values.itemcode);
-            const reportDate = formatManagerHistoricalDate(firstNonEmptyValue(values.report_date, row && row.report_date, ''));
-            const fields = columns.map((columnKey) => {
-                const meta = getManagerHistoricalColumnMeta(columnKey);
-                return `<div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"><div class="text-[9px] font-black uppercase tracking-[0.13em] text-slate-400">${escapeHtml(meta.label)}</div><div class="mt-1 break-words text-sm font-black text-slate-800">${escapeHtml(renderManagerHistoricalValue(values[columnKey]))}</div></div>`;
-            }).join('');
-            const itemCodeLabel = itemCode === '—' ? 'No ItemCode' : itemCode;
-            return `<article class="manager-historical-drive-record item-row app-smart-card app-smart-card--inventory status-green relative w-full overflow-hidden rounded-xl border border-green-200 bg-white p-4 shadow-sm"><div class="flex w-full flex-col"><div class="app-card-topline"><span class="app-card-topline-common">${escapeHtml(managerHistoricalReportState.selectedCommonName || row && row.commonname || 'Unknown')}</span><span class="app-card-topline-size">${escapeHtml(managerHistoricalReportState.selectedContSize || row && row.contsize || '-')}</span></div><div class="mt-1 flex flex-wrap items-center justify-between gap-2"><div class="font-mono text-[12px] font-black uppercase tracking-[0.12em] text-slate-500">${escapeHtml(itemCodeLabel)}</div><span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.1em] text-emerald-800">Report ${escapeHtml(reportDate)}</span></div><div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">${fields}</div></div></article>`;
-        }
-
-        function renderManagerHistoricalRowsGrid(rows = []) {
-            const columns = Array.isArray(managerHistoricalReportState.loadedColumns) ? managerHistoricalReportState.loadedColumns : [];
-            const head = columns.map((columnKey) => `<th class="whitespace-nowrap border-b border-emerald-200 bg-emerald-50 px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">${escapeHtml(getManagerHistoricalColumnMeta(columnKey).label)}</th>`).join('');
-            const body = rows.map((row) => {
-                const values = row && row.values && typeof row.values === 'object' ? row.values : {};
-                const cells = columns.map((columnKey) => `<td class="border-b border-slate-100 px-3 py-3 align-top text-sm font-bold text-slate-700">${escapeHtml(renderManagerHistoricalValue(values[columnKey]))}</td>`).join('');
-                return `<tr>${cells}</tr>`;
-            }).join('');
-            return `<div class="overflow-x-auto rounded-2xl border border-emerald-100 bg-white shadow-sm"><table class="min-w-full border-collapse"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-        }
-
-        function exportManagerHistoricalLoadedRowsToExcel() {
-            const state = managerHistoricalReportState;
-            const rows = getFilteredManagerHistoricalRows();
-            const columns = (Array.isArray(state.loadedColumns) ? state.loadedColumns : []).map((columnKey) => ({ key: columnKey.toUpperCase(), label: getManagerHistoricalColumnMeta(columnKey).label }));
-            if (!rows.length || !columns.length) {
-                showToast('No Rows', 'Run the Historical Report before exporting.', true);
-                return false;
-            }
-            const exportRows = rows.map((row) => {
-                const values = row && row.values && typeof row.values === 'object' ? row.values : {};
-                const output = {};
-                columns.forEach((column) => { output[column.key] = values[column.key.toLowerCase()] ?? ''; });
-                return output;
-            });
-            downloadExcelWorkbook(columns, exportRows, `Historical Report ${state.selectedCommonName} ${state.selectedContSize}`, managersSearchTerm || '', 'manager-historical-report', [
-                ['Common Name', state.selectedCommonName],
-                ['ContSize', state.selectedContSize],
-                ['From', state.dateStart || 'All'],
-                ['To', state.dateEnd || 'All'],
-                ['Loaded Rows', String(exportRows.length)]
-            ]);
-            showToast('Export Ready', `Downloading ${exportRows.length} loaded historical row${exportRows.length === 1 ? '' : 's'} as Excel.`);
-            return false;
-        }
-
         function managerImportHistoryCurrentOwner() {
             return JSON.stringify([getSupabaseReadIdentityScope(), String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '')]);
         }
@@ -96974,16 +95582,6 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             managerImportHistoryServiceOwner = owner;
             void managerImportHistoryService.prefetchSnapshotChoices();
             return managerImportHistoryService;
-        }
-
-        function setManagerHistoricalReportMode(mode = 'inventory-history') {
-            if (!canViewManagerHistoricalReport()) return false;
-            managerHistoricalReportMode = String(mode || '').trim().toLowerCase() === 'imported-files' ? 'imported-files' : 'inventory-history';
-            scheduleManagersRender(true);
-            if (managerHistoricalReportMode === 'imported-files' && !getManagerImportedHistoryState().files.length) {
-                void loadManagerImportedHistoryFiles(false);
-            }
-            return false;
         }
 
         function resetManagerImportedHistoryDatasetState(state, dataset) {
@@ -99602,23 +98200,19 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             const access = {
                 canViewMoves: canAccessView('moves'),
                 canViewProductivity: canViewProductivityHome(),
-                canViewNotOnInventoryApprovals: canUseNotOnInventoryApprovalTaskView(),
                 canManageSeasonSettings: canManageCurrentSeasonSettings(),
                 canManageAvBlanksPhotoBypass: canManageAvBlanksPhotoBypassSettings(),
                 canManageItemInquiryCoverage: canManageItemInquiryCoverage(),
-                canViewInventoryTransactions: canViewInventoryTransactionHistory(),
                 canViewTransactionsKeyed: canViewTransactionsKeyed(),
                 canViewTableManagement: canAccessView('managers'),
                 canViewAssignedItemsExport: canViewAssignedItemsExport(),
                 canManageCustomerRepMappings: canManageCustomerRepMappings(),
-                canViewEvalReports: canViewManagerEvalReports(),
                 canViewEvalReports2: canViewManagerEvalReports2(),
                 canViewHistoricalReport: canViewManagerHistoricalReport(),
                 canViewBlockClearing: canViewManagerBlockClearing(),
                 canManageAccessControl: canViewAccessControl(),
                 canViewCodexOperations: canViewCodexOperations(),
                 canViewSalesReps: canViewManagerSalesReps(),
-                canManageDeliveryRecovery: canManageRequestDeliveryRecovery(),
                 canViewSeasonPriority: canViewManagerSeasonPriority(),
                 canViewProductionSchedule: window.canViewProductionScheduleForCurrentRole?.() === true,
                 canViewHrCommand: isAuraWidgetAuthorized(),
@@ -99652,184 +98246,11 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
             if (tab === MANAGER_TRANSACTIONS_KEYED_VIEW) return 'Search Created By names...';
             if (tab === MANAGER_ACCESS_CONTROL_VIEW) return 'Search usernames, names, roles, or permissions...';
             if (tab === MANAGER_CODEX_OPERATIONS_VIEW) return 'Search Codex tasks and statuses...';
-            if (tab === MANAGER_HISTORICAL_REPORT_VIEW) {
-                if (managerHistoricalReportState.level === 'names') return 'Search historical Common Names...';
-                if (managerHistoricalReportState.level === 'sizes') return 'Search container sizes...';
-                return 'Search loaded historical rows...';
-            }
             if (tab === 'moves') {
                 if (activeMovesTab === 'card') return managerMoveCardSelectedContSize ? 'Search selected card rows...' : 'Search card view rows...';
                 return managerMovePlannerLevel >= 2 ? 'Search selected move rows...' : 'Search move blocks, locations, items...';
             }
             return `Search ${getManagerModuleMeta(tab).label}...`;
-        }
-
-        function handleManagersSearch() {
-            const input = document.getElementById('managers-search');
-            const searchHadFocus = !!input && document.activeElement === input;
-            const searchSelectionStart = input && Number.isInteger(input.selectionStart) ? input.selectionStart : null;
-            const searchSelectionEnd = input && Number.isInteger(input.selectionEnd) ? input.selectionEnd : null;
-            managersSearchTerm = input ? input.value : '';
-            if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW && !managerTableManagementSelection) {
-                const query = managersSearchTerm.trim().toLowerCase();
-                document.querySelectorAll('[data-manager-table-card]').forEach(card => { card.hidden = !card.textContent.toLowerCase().includes(query); });
-                syncManagersHeaderChrome(); return false;
-            }
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            globalThis.GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-            const scheduledTerm = managersSearchTerm;
-            if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) {
-                managerTransactionsKeyedState.search = scheduledTerm;
-                scheduleSearchRender('manager-transactions-keyed-search', () => {
-                    if (scheduledTerm !== managersSearchTerm) return;
-                    loadTransactionsKeyedDashboard(true).catch(() => {});
-                }, scheduledTerm, {
-                    force: true,
-                    debounceDelay: 260,
-                    typingDelay: 40,
-                    allowWhileTyping: true,
-                    allowDuringLiveGesture: true,
-                    allowWhileTouching: true,
-                    allowWhileScrolling: true,
-                    allowDuringRecentInteraction: true,
-                    allowDuringExtendedBlock: true,
-                    interactiveCritical: true,
-                    maxDeferMs: 600
-                });
-                scheduleManagersRender(true);
-                return false;
-            }
-            if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW && managerHistoricalReportState.level === 'names') {
-                scheduleSearchRender('manager-historical-name-search', () => {
-                    if (scheduledTerm !== managersSearchTerm) return;
-                    loadManagerHistoricalCommonNames(scheduledTerm, true).catch(() => {});
-                }, scheduledTerm, {
-                    force: true,
-                    debounceDelay: 220,
-                    typingDelay: 40,
-                    allowWhileTyping: true,
-                    allowDuringLiveGesture: true,
-                    allowWhileTouching: true,
-                    allowWhileScrolling: true,
-                    allowDuringRecentInteraction: true,
-                    allowDuringExtendedBlock: true,
-                    interactiveCritical: true,
-                    maxDeferMs: 500
-                });
-                scheduleManagersRender(true);
-                return false;
-            }
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW) {
-                accessControlAdminState.subjectOffset = 0;
-                scheduleSearchRender('manager-access-control-search', () => {
-                    if (scheduledTerm !== managersSearchTerm) return;
-                    loadAccessControlMatrix(true).catch(() => {});
-                }, scheduledTerm, { force:true, debounceDelay:220, typingDelay:30, allowWhileTyping:true, interactiveCritical:true, maxDeferMs:500 });
-                return false;
-            }
-            if (activeHomeTab === MANAGER_CODEX_OPERATIONS_VIEW) {
-                scheduleManagersRender(true);
-                return false;
-            }
-            if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) {
-                scheduleSearchRender('manager-eval-report-2-search', () => {
-                    if (scheduledTerm !== managersSearchTerm || activeHomeTab !== MANAGER_EVAL_REPORTS_2_VIEW) return;
-                    const restoreScrollTop = getMainAreaScrollTop();
-                    const refreshed = refreshManagerEvalReport2BrowseRegion({ fallbackToFullRender: true });
-                    if (!refreshed && searchHadFocus && input && input.isConnected) {
-                        try {
-                            input.focus({ preventScroll: true });
-                            if (searchSelectionStart !== null && searchSelectionEnd !== null) input.setSelectionRange(searchSelectionStart, searchSelectionEnd);
-                        } catch (error) { globalThis.safeIgnoreProbeError?.("handleManagersSearch"); }
-                    }
-                    if (restoreScrollTop > 2) schedulePostRenderMainAreaScrollRestore('managers', 'eval-report-2-search', restoreScrollTop);
-                }, scheduledTerm, {
-                    force: true,
-                    debounceDelay: isTouchConstrainedDevice() ? 90 : 55,
-                    typingDelay: 20,
-                    allowWhileTyping: true,
-                    allowDuringLiveGesture: true,
-                    allowWhileTouching: true,
-                    allowWhileScrolling: true,
-                    allowDuringRecentInteraction: true,
-                    allowDuringExtendedBlock: true,
-                    interactiveCritical: true,
-                    maxDeferMs: 220
-                });
-                return false;
-            }
-            const assignedItemsSearch = activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW;
-            scheduleSearchRender('managers-search', () => {
-                if (scheduledTerm !== managersSearchTerm) return;
-                if (activeHomeTab === 'moves' && renderManagerMovePlannerNow(false)) return;
-                scheduleManagersRender(true);
-            }, scheduledTerm, {
-                force: true,
-                debounceDelay: assignedItemsSearch ? (isTouchConstrainedDevice() ? 120 : 80) : (isTouchConstrainedDevice() ? 22 : 8),
-                typingDelay: assignedItemsSearch ? 24 : 16,
-                allowWhileTyping: true,
-                allowDuringLiveGesture: true,
-                allowWhileTouching: true,
-                allowWhileScrolling: true,
-                allowDuringRecentInteraction: true,
-                allowDuringExtendedBlock: true,
-                interactiveCritical: true,
-                maxDeferMs: 260
-            });
-            return false;
-        }
-
-        function clearManagersSearch() {
-            managersSearchTerm = '';
-            const input = document.getElementById('managers-search');
-            if (input) input.value = '';
-            if (activeHomeTab === MANAGER_HISTORICAL_REPORT_VIEW && managerHistoricalReportState.level === 'names') {
-                managerHistoricalReportState.requestToken += 1;
-                managerHistoricalReportState.loading = false;
-                managerHistoricalReportState.lastSearch = '';
-                managerHistoricalReportState.error = '';
-                loadManagerHistoricalCommonNames('', true).catch(() => {});
-            }
-            if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) {
-                managerTransactionsKeyedState.search = '';
-                loadTransactionsKeyedDashboard(true).catch(() => {});
-            }
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW) {
-                accessControlAdminState.subjectOffset = 0;
-                loadAccessControlMatrix(true).catch(() => {});
-            }
-            if (activeHomeTab === MANAGER_CODEX_OPERATIONS_VIEW) {
-                scheduleManagersRender(true);
-                return false;
-            }
-            if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) {
-                if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-                refreshManagerEvalReport2BrowseRegion({ fallbackToFullRender: true });
-                return false;
-            }
-            if (activeHomeTab === MANAGER_ACCESS_CONTROL_VIEW && document.getElementById('effective-user-access-editor')) renderNavigationPreferencesEditor('access', document.getElementById('effective-user-access-editor'));
-            GncMobileWorkspace.syncHub('managers');
-            syncManagersHeaderChrome();
-            scheduleSearchRender('managers-search', () => {
-                if (activeHomeTab === 'moves' && renderManagerMovePlannerNow(false)) return;
-                scheduleManagersRender(true);
-            }, managersSearchTerm, {
-                force: true,
-                skipDebounce: true,
-                typingDelay: 10,
-                allowWhileTyping: true,
-                allowDuringLiveGesture: true,
-                allowWhileTouching: true,
-                allowWhileScrolling: true,
-                allowDuringRecentInteraction: true,
-                allowDuringExtendedBlock: true,
-                interactiveCritical: true,
-                maxDeferMs: 180
-            });
-            return false;
         }
 
         let managerModuleReadGeneration = 0;
@@ -101613,7 +100034,7 @@ if (detailSourceView === 'review' || detailSourceView === 'move-up' || (detailSo
         /* @runtime-fragment assets/bloomscapes-work-types.js */ /* @runtime-fragment assets/bloomscapes-work-siblings.js */ /* @runtime-fragment assets/bloomscapes-work-scope.js */ /* @runtime-fragment assets/bloomscapes-work-creator.js */
         /* @runtime-fragment assets/bloomscapes-field-queue.js */ /* @runtime-fragment assets/bloomscapes-work-queue-cards.js */
         /* @runtime-fragment assets/bloomscapes-operations.js */ /* @runtime-fragment assets/bloomscapes-architecture.js */
-        /* @runtime-fragment assets/manager-module-render.js */
+        /* @runtime-fragment assets/manager-shell-header.js */ /* @runtime-fragment assets/manager-module-render.js */
         function updateSyncDiagnostics(modeOverride = '') {
             if (modeOverride) syncDiagnosticsOverride = modeOverride;
             const badge = document.getElementById('sync-diagnostics-badge');
@@ -111869,33 +110290,27 @@ ${folderNote ? `Folder Note: ${folderNote}
             return query.split(/\s+/).filter(Boolean).every((token) => normalized.includes(token));
         }
 
+        /** @param {HTMLElement} row Grid row. @param {HTMLElement} control Column filter. @returns {boolean} Whether this cell matches. */
+        function matchesReportHeaderCell(row, control) {
+            const query = String(control.value || '').trim();
+            if (!query) return true;
+            const key = String(control.getAttribute('data-drive-grid-filter') || '').trim();
+            const mode = String(control.getAttribute('data-filter-mode') || 'text').trim();
+            let rawValue = '';
+            if (mode === 'selection') rawValue = row.querySelector('.card-checkbox:checked') ? 'selected' : 'unselected';
+            else if (key.startsWith('col-')) rawValue = String(row.cells[Number(key.slice(4))]?.textContent || '');
+            else rawValue = String(row.getAttribute(`data-drive-grid-${key}`) || '');
+            return matchesDriveSpreadsheetHeaderFilter(rawValue, query, mode);
+        }
+
         function applyDriveSpreadsheetHeaderFilters(sheet = null) {
             const resolvedSheet = sheet && sheet.classList && sheet.classList.contains('drive-grid-sheet') ? sheet : null;
             if (!resolvedSheet) return false;
             const controls = Array.from(resolvedSheet.querySelectorAll('[data-drive-grid-filter]'));
-            const reportSurface = resolvedSheet.dataset.pagedReportGrid;
-            if (reportSurface && useManagerReportPages(reportSurface)) {
-                managerReportGridFilters.set(reportSurface, Object.fromEntries(controls.filter(control => String(control.value || '').trim()).map(control => [
-                    control.getAttribute('data-drive-grid-filter'), { value:String(control.value).trim(), mode:control.getAttribute('data-filter-mode') || 'text' }
-                ])));
-                if (reportSurface === 'eval1') renderPagedManagerEval1Records(document.getElementById('manager-eval-report-records'));
-                else renderManagerEvalReport2Records();
-                return true;
-            }
             const rows = Array.from(resolvedSheet.querySelectorAll('tbody > tr'));
             let visibleCount = 0;
             rows.forEach((row) => {
-                const visible = controls.every((control) => {
-                    const query = String(control.value || '').trim();
-                    if (!query) return true;
-                    const key = String(control.getAttribute('data-drive-grid-filter') || '').trim();
-                    const mode = String(control.getAttribute('data-filter-mode') || 'text').trim();
-                    let rawValue = '';
-                    if (mode === 'selection') rawValue = row.querySelector('.card-checkbox:checked') ? 'selected' : 'unselected';
-                    else if (key.startsWith('col-')) rawValue = String(row.cells[Number(key.slice(4))]?.textContent || '');
-                    else rawValue = String(row.getAttribute(`data-drive-grid-${key}`) || '');
-                    return matchesDriveSpreadsheetHeaderFilter(rawValue, query, mode);
-                });
+                const visible = controls.every(control => matchesReportHeaderCell(row, control));
                 row.hidden = !visible;
                 row.setAttribute('aria-hidden', String(!visible));
                 if (visible) visibleCount += 1;

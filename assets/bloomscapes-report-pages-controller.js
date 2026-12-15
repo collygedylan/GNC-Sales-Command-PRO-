@@ -107,13 +107,13 @@ function loadReportPagesModule() {
     return reportPagesModulePromise;
 }
 
+/** @param {string} surface Report key. @returns {boolean} Access decision. */
 function isManagerReportSurfaceAllowed(surface) {
-    if (surface === 'eval1') return canViewManagerEvalReports();
     if (surface === 'eval2') return canViewManagerEvalReports2();
     if (surface === 'assigned-items') return canViewAssignedItemsExport();
     if (surface === 'season-priority') return canViewManagerSeasonPriority();
     if (surface === 'approval') return isManagerApprovalTab(activeHomeTab);
-    return canAccessView('low-stock');
+    return surface === 'ncr' && canAccessView('low-stock');
 }
 
 function stampManagerReportLocationReceipts(values, scope, permission, revision) {
@@ -142,9 +142,8 @@ function prepareManagerReportPageResponse(data, scope, permission) {
         : data;
 }
 
+/** @param {object} query Report query. @param {AbortSignal} signal Read lifetime. @returns {Promise<object>} Validated response. */
 async function readManagerReportPage(query, signal) {
-    const local = typeof getManagerEvalReport1ExcelPage === 'function' ? getManagerEvalReport1ExcelPage(query) : null;
-    if (local) return local;
     const scope = getSupabaseReadIdentityScope();
     const permission = String(appAccessSnapshotState.snapshot?.dataPermissionVersion || '');
     const response = await postAppFunctionJson(APP_API_FUNCTION_URL,
@@ -163,14 +162,12 @@ async function readManagerReportPage(query, signal) {
     return prepareManagerReportPageResponse(response.data, scope, permission);
 }
 
+/** @returns {void} Releases account-scoped report state. */
 function clearManagerReportPageState() {
     managerReportScopedRows.clear();
     managerReportVisibleRows.clear();
     managerEvalReport2Cache = null;
     managerEvalReport2CacheKey = '';
-    managerPagedLocationBase = '';
-    managerPagedLocationScroll.clear();
-    managerReportGridFilters.clear();
     managerEvalReport2SelectedItemsByKey.clear();
     managerEvalReport2EditsByRowKey.clear();
     managerEvalReport2DetailItemKey = '';

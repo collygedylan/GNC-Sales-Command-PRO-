@@ -78,8 +78,8 @@ function buildChatSideBindings(array, read, stateReady, emitCommunicationSourceR
     };
 }
 
-/** @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
-function buildHoldRiskSideBindings(array, read, stateReady) {
+/** @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
+function buildHoldRiskSideBindings(read, stateReady) {
     return {
         'side:holdRisk': {
             enabled: () => canUseWeatherHoldRiskTools(),
@@ -89,26 +89,16 @@ function buildHoldRiskSideBindings(array, read, stateReady) {
             },
             commit: (value) => { Object.assign(weatherHoldState, value, { riskLoaded: true, riskError: '', riskLastLoadedAt: Date.now() }); }
         },
-        'side:deliveryRecovery': {
-            enabled: () => canManageRequestDeliveryRecovery(),
-            stage: async () => {
-                const [rows, statuses] = await Promise.all([supabaseRpc('get_request_delivery_recovery_queue', {}, { timeoutMs: 30000 }), read('ph_request_delivery_status', 'select=delivery_status')]);
-                const summary = { pending: 0, processing: 0, failed: 0, delivered: 0 };
-                statuses.forEach((row) => { const status = String(row.delivery_status || '').toLowerCase(); if (Object.hasOwn(summary, status)) summary[status] += 1; });
-                return { rows: array(rows), summary };
-            },
-            commit: (value) => { requestDeliveryRecoveryRows = value.rows; requestDeliveryRecoverySummary = value.summary; requestDeliveryRecoveryError = ''; }
-        },
         'side:managerEvalSettings': {
             enabled: () => canViewManagerEvalReports() || canViewManagerEvalReports2(),
             stage: async () => nativeAuthSessionActive ? loadBloomscapesEvalSettings() : normalizeManagerEvalReportSettings(await supabaseRpc('get_eval_report_settings', {}, { timeoutMs: 15000 })),
-            commit: (value) => { managerEvalReportSettings = value; stateReady(managerEvalReportSettingsState, { fallback: nativeAuthSessionActive }); invalidateManagerEvalReportCache(); }
+            commit: (value) => { managerEvalReportSettings = value; stateReady(managerEvalReportSettingsState, { fallback: nativeAuthSessionActive }); invalidateManagerEvalReport2Cache(); }
         }
     };
 }
 
-/** @param {object} api Live sync API. @param {Function} array Normalize list values. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
-function buildItemLowStockTargetsSideBindings(api, array, read, stateReady) {
+/** @param {object} api Live sync API. @param {Function} read Read scoped rows. @param {Function} stateReady Publish the completed state. @returns {object} Live sync binding configuration. */
+function buildItemLowStockTargetsSideBindings(api, read, stateReady) {
     return {
         'side:itemLowStockTargets': {
             enabled: () => canReadItemLowStockTargets(),
@@ -140,16 +130,6 @@ function buildItemLowStockTargetsSideBindings(api, array, read, stateReady) {
             stage: async (ctx) => mergeProductivityHistoryRows([], await read(PRODUCTIVITY_HISTORY_TABLE, `select=${PRODUCTIVITY_HISTORY_SELECT_FIELDS}&completed_by_username=eq.${encodeURIComponent(ctx.productivityUser)}&order=completed_at.desc`)).filter((row) => isSupportedProductivitySourceKind(firstNonEmptyValue(row?.source_kind, row?.snapshot?.source_kind, ''))),
             commit: (rows, ctx) => { productivityHistoryByUser.set(ctx.productivityUser, rows); stateReady(getProductivityHistoryState(ctx.productivityUser), { loadedAt: new Date().toISOString(), schemaReady: true }); }
         },
-        'side:transactions': {
-            enabled: () => canViewInventoryTransactionHistory(),
-            scope: (ctx) => ctx.transactions,
-            stage: async (ctx) => {
-                const state = ctx.transactions;
-                const data=await readInventoryTransactionListPage(state,state.offset || 0);
-                return {...data,rows:array(data.rows,'Transaction history')};
-            },
-            commit: (rows) => { stateReady(inventoryTransactionHistoryState, rows); if (typeof refreshInventoryTransactionHistoryResults === 'function') refreshInventoryTransactionHistoryResults(); }
-        }
     };
 }
 
@@ -168,21 +148,6 @@ function buildTransactionsKeyedSideBindings(array, stateReady) {
                 const keys = ['summary', 'availableDates', 'dateMetrics', 'allDates', 'files', 'allDatesHasMore', 'filesHasMore', 'allDatesTotal', 'filesTotal'];
                 stateReady(managerTransactionsKeyedState, Object.fromEntries(keys.map((key) => [key, value[key]])));
             }
-        },
-        'side:historical': {
-            enabled: () => canViewManagerHistoricalReport(), scope: (ctx) => [ctx.historical.level, ctx.historical.name, ctx.historical.size, ctx.historical.columns, ctx.historical.dateStart, ctx.historical.dateEnd, ctx.historical.search],
-            stage: async (ctx) => {
-                const state = ctx.historical;
-                if (state.level === 'names') return { commonNames: array(await supabaseRpc('search_historical_inventory_common_names', { search_text: state.search || '', result_limit: 100 }, { timeoutMs: 30000 })) };
-                if (state.level === 'sizes') return { containerSizes: array(await supabaseRpc('get_historical_inventory_container_sizes', { common_name: state.name }, { timeoutMs: 30000 })) };
-                let cursor = {}; let result; const rows = [];
-                do {
-                    result = await supabaseRpc('get_historical_inventory_rows', { common_name: state.name, container_size: state.size, selected_columns: state.columns, start_date: state.dateStart || null, end_date: state.dateEnd || null, cursor_report_date: cursor.report_date || null, cursor_unique_id: cursor.unique_id || null, result_limit: 100 }, { timeoutMs: 45000 });
-                    rows.push(...array(result?.rows, 'Historical inventory')); cursor = result.next_cursor || {};
-                } while (result.has_more && result.next_cursor && rows.length < Math.max(100, state.rowCount));
-                return { rows, loadedColumns: array(result.selected_columns), hasMore: !!result.has_more, nextCursor: result.next_cursor || null };
-            },
-            commit: (value) => { stateReady(managerHistoricalReportState, value); }
         },
         'side:access': {
             enabled: () => canViewAccessControl(), scope: (ctx) => ctx.accessQuery,

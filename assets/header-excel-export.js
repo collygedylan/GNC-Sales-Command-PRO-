@@ -41,9 +41,8 @@ function getHeaderExcelExportCommand(view) {
     if (view === 'hl-order') return exportHlCurrentRows;
     if (view === 'low-stock') return () => exportManagerReportSurface('ncr','Low Stock');
     if (view !== 'managers') return getAdditionalViewExportCommand(view);
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) return exportManagerEvalReportToExcel;
+    if (activeHomeTab === MANAGER_EVAL_REPORTS_2_VIEW) return exportManagerEvalReport2ToExcel;
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) return exportManagerAssignedItemsToExcel;
-    if (isManagerApprovalTab(activeHomeTab)) return () => exportManagerReportSurface('approval',getManagerModuleMeta(activeHomeTab).label);
     return getManagerTableExcelCommand();
 }
 

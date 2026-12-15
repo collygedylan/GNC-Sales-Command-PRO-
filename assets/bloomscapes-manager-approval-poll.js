@@ -24,6 +24,7 @@ function clearManagerApprovalLiveRefresh() {
     managerApprovalPoll.timer = null;
 }
 
+/** @param {object} context Active queue. @returns {Promise<boolean>} Refresh outcome. */
 async function refreshManagerApprovalPollingRows(context) {
     if (context.inventoryEdit) {
         const loaded = await ensureInventoryEditRequestsLoadedForShearListCatchup(true);
@@ -31,8 +32,7 @@ async function refreshManagerApprovalPollingRows(context) {
         return loaded;
     }
     const options = { bypassThrottle: true, quiet: true };
-    if (isNcrApprovalTaskView(context.tab)) return refreshNcrApprovalTaskRows(context.tab, options);
-    return refreshNotOnInventoryApprovalTaskRows(context.tab, options);
+    return refreshNcrApprovalTaskRows(context.tab, options);
 }
 
 function updateManagerApprovalPollBackoff(poll, completed) {

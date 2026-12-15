@@ -51,21 +51,18 @@ function managerNavigationTabs(access) {
     if (access.canManageCompanyDirectory) tabs.push({ id: MANAGER_COMPANY_DIRECTORY_VIEW, label: 'Company Directory' });
     if (access.canManageAvBlanksPhotoBypass) tabs.push({ id: AV_BLANKS_PHOTO_BYPASS_SETTINGS_VIEW, label: 'AV Note Users' });
     if (access.canManageItemInquiryCoverage) tabs.push({ id: ITEM_INQUIRY_COVERAGE_SETTINGS_VIEW, label: 'Inquiry Coverage' });
-    if (access.canViewInventoryTransactions) tabs.push({ id: INVENTORY_TRANSACTION_HISTORY_VIEW, label: 'Transaction History' });
     if (access.canViewTransactionsKeyed) tabs.push({ id: MANAGER_TRANSACTIONS_KEYED_VIEW, label: 'Transactions Keyed' });
     if (access.canViewTableManagement) {
         tabs.push({ id: MANAGER_TABLE_MANAGEMENT_VIEW, label: 'Table Management' });
-        tabs.push({ id: 'action-discrepancy', label: 'Action Discrepancy' });
     }
     if (access.canViewAssignedItemsExport) tabs.push({ id: MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW, label: 'Assigned Items' });
     if (access.canManageCustomerRepMappings) tabs.push({ id: MANAGER_CUSTOMER_REP_MAP_VIEW, label: 'Customer Assignments' });
-    if (access.canViewEvalReports) tabs.push({ id: MANAGER_EVAL_REPORTS_VIEW, label: 'Eval Reports' });
+    if (access.canViewEvalReports2) tabs.push({ id: MANAGER_EVAL_REPORTS_2_VIEW, label: 'Eval Reports #2' });
     if (access.canViewHistoricalReport) tabs.push({ id: MANAGER_HISTORICAL_REPORT_VIEW, label: 'Historical Report' });
     if (access.canViewBlockClearing) tabs.push({ id: MANAGER_BLOCK_CLEARING_VIEW, label: 'Block Clearing' });
     if (applyManagerEntryGrants(access).canManageAccessControl) tabs.push({ id: MANAGER_ACCESS_CONTROL_VIEW, label: 'User & Role Access' });
     if (access.canViewCodexOperations) tabs.push({ id: MANAGER_CODEX_OPERATIONS_VIEW, label: 'Codex Operations' });
 
-    if (access.canManageDeliveryRecovery) tabs.push({ id: MANAGER_DELIVERY_RECOVERY_VIEW, label: 'Delivery Recovery' });
     if (access.canViewLaborHours) tabs.push({ id: 'hours', label: 'Labor Hours' });
     return tabs;
 }
@@ -92,7 +89,7 @@ function mountReleaseBadges() {
 /** @param {object} access Manager grants. @param {Array|null} approvalTabs Authorized approvals. @param {Array|null} toolTabs Authorized tools. @returns {Array} Visible menu options. */
 function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs = null, toolTabs = null) {
     const entry=applyManagerEntryGrants(access);
-    const safeApprovalTabs = Array.isArray(approvalTabs) ? approvalTabs : getManagerApprovalTabs(access);
+    const safeApprovalTabs = Array.isArray(approvalTabs) ? approvalTabs : [];
     const safeToolTabs = Array.isArray(toolTabs) ? toolTabs : getManagerToolTabs(access);
     const options = [];
     if (['dylan_collyge', 'megan_kelly', 'jd_jones'].includes(String(currentUser || '').trim().toLowerCase())) {
@@ -105,7 +102,7 @@ function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs 
     const seen = new Set();
     return options.filter((option) => {
         const id = String(option && option.id || '').trim().toLowerCase();
-        if (!id || seen.has(id) || (typeof document !== 'undefined' && hideAgMetricManagerOption(id))) return false;
+        if (!id || seen.has(id) || hideAgMetricManagerOption(id)) return false;
         if (id===MANAGER_TABLE_MANAGEMENT_VIEW && !entry.canViewTableManagement) return false;
         if (id===MANAGER_ACCESS_CONTROL_VIEW && !entry.canManageAccessControl) return false;
         seen.add(id);
@@ -113,9 +110,11 @@ function getManagerModuleOptions(access = getManagersToolAccess(), approvalTabs 
     });
 }
 
+/** @param {string} id Candidate menu key. @returns {boolean} Whether a stale shortcut must stay hidden. */
 function hideAgMetricManagerOption(id) {
-    if (!document.documentElement.hasAttribute('data-agmetric-shadow')) return false;
-    return ['reports','eval-reports','communication','comm','bloomscapes-lab'].includes(id);
+    return ['reports','eval-reports','communication','comm','bloomscapes-lab','bloomscapes-inventory',
+        'not-on-inventory','not-on-inventory-approvals','bloomscapes-hl-keying','inventory-transaction-history',
+        'action-discrepancy','delivery-recovery'].includes(id);
 }
 
 /** @param {string} content Mounted table markup. @param {string} selected Table identity. @returns {string} Manager table workspace. */
@@ -130,6 +129,6 @@ function renderManagerDirectoryWorkspace(content, selected) {
 /** @param {string} id Directory entry identity. @returns {boolean} Whether the entry belongs in the current app’s Table Management menu. */
 function showAgMetricTable(id) {
     if (!globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return true;
-    return !['action-discrepancy','president-command-center','approved-execution-plan',
+    return !['president-command-center','approved-execution-plan',
         'bunch-notes-simulator','scientific-evidence','water-rating','header-control','prod-schedule'].includes(id);
 }

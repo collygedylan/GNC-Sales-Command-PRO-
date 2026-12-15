@@ -1,7 +1,5 @@
 const BLOOMSCAPES_WORKFLOW_TABS = [
-    {id:'bloomscapes-inventory',label:'Farm Inventory'},
     {id:'bloomscapes-replenishment',label:'Intercompany Replenishment & CPB'},
-    {id:'bloomscapes-hl-keying',label:'Park Hill Data Entry · Intercompany'},
     {id:'bloomscapes-lab',label:'Plant Health & Lab Review'},
     {id:'bloomscapes-radio',label:'Walkie-Talkie & AURA Voice'}
 ];
@@ -11,10 +9,8 @@ function bloomscapesWorkflowTab(tab) {
     return BLOOMSCAPES_WORKFLOW_TABS.find(entry => entry.id === tab);
 }
 
+/** @param {string} tab Workflow ID. @returns {string} Input controls. */
 function workflowForm(tab) {
-    if (tab === 'bloomscapes-inventory') {
-        return '';
-    }
     if (tab === 'bloomscapes-vault') {
         return '<label>Search <input name="search" type="search"></label><label>User <input name="user"></label>'
             + '<label>Work type <input name="type"></label><label>Block <input name="block"></label>'
@@ -46,8 +42,6 @@ function renderBloomscapesWorkflowPanel(tab,{showLabForms=false}={}) {
 }
 
 const workflowFields = {
-    'bloomscapes-inventory': ['warehouse_id','unique_id','itemcode','commonname','locationcode','lotcode','ptronhand'],
-    'bloomscapes-hl-keying': ['itemcode','lotcode','locationcode','field_name','qty_delta','reason_code','actor_username'],
     'bloomscapes-field-jobs': ['unique_id','record_kind','itemcode','locationcode','new_locationcode','graded_qty','qty_hauled','job_status'],
     'bloomscapes-lab': ['sample_id','warehouse_id','genus_name','itemcode','lotcode','locationcode','status'],
 };

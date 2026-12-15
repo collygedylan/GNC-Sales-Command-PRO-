@@ -1854,18 +1854,6 @@ function getAvCrossSeasonPhotoAudit() {
     return {active:true,allSeasons:true,missing:expected.filter(row=>!shown.has(getAvReserveLocationUniqueKey(row))).length};
 }
 
-function getManagerEvalReport1ExcelPage(query) {
-    if(query?.surface!=='eval1' || !['groups','rows'].includes(query.operation))return null;
-    const metadata=getCachedManagerEvalReport2Metadata(),api=getManagerEvalReports2Api();
-    const seed=api?.browseSeedRows(metadata);if(!seed)return null;
-    let candidates=api.filterBrowseRows(seed,query.filters);
-    const grid=query.filters?.gridColumns || {};
-    candidates=candidates.filter(row=>Object.entries(grid).every(([field,filter])=>matchesDriveSpreadsheetHeaderFilter(row[field.toLowerCase()] ?? row[field] ?? '',filter.value,filter.mode || 'text')));
-    const matched=applyInventoryExcelFilters('eval1',candidates);
-    const scoped={...metadata,browseRows:matched.map(row=>metadata.browseColumns.map(key=>row[key]))};
-    return api.buildBrowsePage(scoped,query,'cached:'+getDatasetLoadSignature('master'));
-}
-
 function syncInventoryExcelBars() {
     for (const scope of ['drive','av','suspend','eval2']) {
         if (!getInventoryExcelHost(scope)) closeInventoryExcelPopover(scope);

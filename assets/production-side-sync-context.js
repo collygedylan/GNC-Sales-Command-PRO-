@@ -26,14 +26,13 @@ function getProductionLiveSyncSideContext() {
         countType: getActiveSpreadCountType(),
         productivityUser: normalizeProductivityUsername(selectedProductivityUser),
         pendingOrderCount: bloomscapesPendingState.orders.length,
-        transactions: { offset: inventoryTransactionHistoryState.offset || 0, action: inventoryTransactionHistoryState.action, search: inventoryTransactionHistoryState.search || managersSearchTerm, dateStart: inventoryTransactionHistoryState.dateStart, dateEnd: inventoryTransactionHistoryState.dateEnd },
         transactionsKeyed: { selectedDate: managerTransactionsKeyedState.selectedDate, search: managerTransactionsKeyedState.search, dateCount: managerTransactionsKeyedState.allDates.length, fileCount: managerTransactionsKeyedState.files.length },
-        historical: { level: managerHistoricalReportState.level, name: managerHistoricalReportState.selectedCommonName, size: managerHistoricalReportState.selectedContSize, columns: managerHistoricalReportState.selectedColumns.slice(), dateStart: managerHistoricalReportState.dateStart, dateEnd: managerHistoricalReportState.dateEnd, search: managersSearchTerm, rowCount: managerHistoricalReportState.rows.length },
         accessQuery: { subjectType: accessControlAdminState.viewMode, search: String(managersSearchTerm || '').trim(), role: accessControlAdminState.selectedRole === 'all' ? '' : accessControlAdminState.selectedRole, module: accessControlAdminState.selectedModule === 'all' ? '' : accessControlAdminState.selectedModule, subjectOffset: Number(accessControlAdminState.subjectOffset || 0), subjectLimit: Number(accessControlAdminState.subjectPageSize || 20), permissionOffset: Number(accessControlAdminState.columnOffset || 0), permissionLimit: Number(accessControlAdminState.columnPageSize || 8) },
         codexTaskId: codexOpsState.activeTaskId
     };
 }
 
+/** @param {string} view Workspace. @param {Function} add Register a surface. @returns {void} Includes visible work. */
 function addProductionLiveViewSurfaces(view, add) {
     if (view === 'home' && canViewDashboardSyncStatus()) add('home:sync-metadata');
     if (String(document.activeElement?.id || '').endsWith('av-note')
@@ -41,7 +40,6 @@ function addProductionLiveViewSurfaces(view, add) {
         || document.body?.classList.contains('eval-work-av-note-open')) add('dialog:av-notes');
     if (view === 'request') {
         add(`request:${activeReqTab}`);
-        if (requestDeliveryRecoveryOpen && canManageRequestDeliveryRecovery()) add('request:delivery-recovery');
     }
     if (view === 'sales-inventory' && inventoryMainTab === 'production' && productionInventoryTab === 'counting') add('sales-inventory:counting');
     if (view === 'managers') addProductionLiveManagerSurfaces(add);
@@ -51,14 +49,13 @@ function addProductionLiveViewSurfaces(view, add) {
     if (currentUser && (canAccessView('chat') || canAccessView('communication'))) add('badge:communications');
 }
 
+/** @param {Function} add Register a surface. @returns {void} Includes active Managers reads. */
 function addProductionLiveManagerSurfaces(add) {
     if (bloomscapesFarmWorkspaceSelection()) return;
     const managerToolAccess = getManagersToolAccess();
     if (canLoadProductionLiveManagerTab(activeHomeTab,managerToolAccess)) add(`managers:${activeHomeTab}`);
-    if (activeHomeTab === MANAGER_EVAL_REPORTS_VIEW) add('managers:eval-reports');
     if (activeHomeTab === MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW) add('managers:assigned-items-export');
     if (selectedProductivityUser) add('managers:productivity');
-    if (activeHomeTab === MANAGER_DELIVERY_RECOVERY_VIEW && canManageRequestDeliveryRecovery()) add('request:delivery-recovery');
 }
 
 function canLoadProductionLiveManagerTab(tab, access) {
