@@ -174,8 +174,9 @@ function renderPullReportMistake(tag) {
         ${pullForm('report_mistake',{id:tag.id},fields,'Send to Mistake Fix')}</details>`;
 }
 
-/** @param {object} drop Active drop. @param {object} board Authorized board. @param {boolean} includePrint Whether to show the board copy. @returns {string} Drop controls. */
-function renderPullDropWork(drop, board, includePrint = true) {
+/** @param {object} drop Active drop. @param {object} board Authorized board. @param {boolean} includePrint Whether to show the board copy.
+ * @param {boolean} browse Docks browse keeps only the workflow actions. @returns {string} Drop controls. */
+function renderPullDropWork(drop, board, includePrint = true, browse = false) {
     const input = {dock:drop.dock,trip:drop.trip,drop:drop.drop};
     const tasks = ['checked','inspected','tagged','loaded'];
     const instruction = dockDropInstruction(drop);
@@ -183,8 +184,8 @@ function renderPullDropWork(drop, board, includePrint = true) {
         <h3 class="font-bold">${pullHtml(drop.trip)} · STOPNUMBER ${pullHtml(drop.drop)} · ${pullHtml(drop.status)}</h3>
         ${instruction ? `<p class="rounded bg-emerald-950 px-2 py-1 font-bold text-white">${pullHtml(instruction)}</p>` : ''}
         <div class="flex flex-wrap gap-2">${tasks.filter(task => pullAllowed(drop,task)).map(task => pullForm(task,input)).join('')}${includePrint ? pullCheckerCopyButton(drop) : ''}</div>
-        ${renderPullDisclosure('drop',pullKey(drop),'Location, quantity and mistake reports')}
-        ${renderPullBorrowPicker(board,drop,tasks,false)}</article>`;
+        ${browse ? '' : renderPullDisclosure('drop',pullKey(drop),'Location, quantity and mistake reports')}
+        ${browse ? '' : renderPullBorrowPicker(board,drop,tasks,false)}</article>`;
 }
 
 /** @param {HTMLElement} content Drop body. @param {object[]} tags Authorized pull tags. @returns {void} Mounts drop evidence. */
@@ -203,5 +204,5 @@ function renderBloomscapesDockDropTools(dock, drop, hasBrowseCopy = false) {
     const selected = board.drops.filter(entry => normalizeDockViewDockKey(entry.dock) === normalizedDock
         && normalizeDockViewStopKey(entry.drop) === normalizedDrop);
     if (!selected.length) return '';
-    return `<section class="mb-3 space-y-2">${selected.map(entry => renderPullDropWork(entry,board,!hasBrowseCopy)).join('')}</section>`;
+    return `<section class="mb-3 space-y-2">${selected.map(entry => renderPullDropWork(entry,board,!hasBrowseCopy,true)).join('')}</section>`;
 }

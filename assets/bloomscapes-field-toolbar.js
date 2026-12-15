@@ -1,15 +1,19 @@
+/** @param {HTMLElement} farm Farm selector. @param {string} _view Calling workspace.
+ * @param {HTMLElement} header Shared search row. @returns {void} Place the selector once. */
 function placeBloomscapesFarmFilter(farm, _view, header = document.getElementById('global-header-search-row')) {
     if (farm && header && farm.parentElement !== header) header.appendChild(farm);
 }
 
+/** @param {HTMLElement} root Docks workspace. @param {HTMLElement} bar Inventory controls.
+ * @returns {void} Retain the shared field bindings without adding header controls. */
 function mountDocksPrimaryFilters(root, bar) {
-    const disclosure = root?.querySelector('.docks-filter-disclosure');
-    if (!disclosure || !bar) return;
+    const host = root?.querySelector('[data-docks-excel-drawer]');
+    if (!host || !bar) return;
     let primary = root.querySelector('[data-docks-primary-filters]');
     if (!primary) {
         primary = document.createElement('div');
         primary.dataset.docksPrimaryFilters = '';
-        disclosure.querySelector("summary").after(primary);
+        host.prepend(primary);
     }
     for (const key of ['commonname','contsize']) {
         const field = bar.querySelector('[data-field="' + key + '"]')?.closest('.inventory-excel-field');
@@ -21,6 +25,8 @@ function mountDocksPrimaryFilters(root, bar) {
     placeBloomscapesFarmFilter(document.getElementById('bloomscapes-farm-selector')?.parentElement, 'docks');
 }
 
+/** @param {HTMLElement} stamp Sync label. @param {string} value Imported timestamp.
+ * @returns {void} Show the local date and time. */
 function renderHomeSyncTimestamp(stamp, value) {
     const date = new Date(value || '');
     if (!value || !Number.isFinite(date.getTime())) {

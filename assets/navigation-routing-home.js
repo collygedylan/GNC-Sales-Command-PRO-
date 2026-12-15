@@ -92,16 +92,15 @@ function resolveBloomscapesSalesStudioView(user = '') {
     return ['sales', 'sales-office'].find(view => canAccessView(view, user));
 }
 
-/** @param {HTMLElement} view @returns {void} Mounts the Docks filter disclosure around existing controls. */
+/** @param {HTMLElement} view @returns {void} Keep legacy Docks controls available to the shared filter owner without a drawer. */
 function mountDocksFilterDisclosure(view) {
     const controls = view.querySelector('.freeze-panel #docks-filter-controls');
-    if (!controls || controls.parentElement.matches('.docks-filter-disclosure')) return;
-    const disclosure = document.createElement('details');
-    disclosure.className = 'docks-filter-disclosure';
-    const summary = document.createElement('summary');
-    summary.textContent = 'Filters';
-    controls.before(disclosure);
-    disclosure.append(summary, controls);
+    if (!controls || controls.parentElement.hasAttribute('data-docks-excel-drawer')) return;
+    const host = document.createElement('div');
+    host.dataset.docksExcelDrawer = 'true';
+    host.hidden = true;
+    controls.before(host);
+    host.append(controls);
 }
 
 /** @param {object[]} base @param {object} smartMoves @returns {object[]} The Home registry for the current shell. */

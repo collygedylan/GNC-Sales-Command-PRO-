@@ -135,6 +135,7 @@ function dockOwnerPill(item) {
 /** @param {object} model Prepared Dock content. @returns {string} Ordered header and full-width metrics and actions. */
 function renderDockOrderLayout({fields,photo,badges,owner,actions,details}) {
     return `<div class="dock-order-body">
+        <div class="app-drive-card-photo">${photo}</div>
         <div class="dock-order-head">
             <div data-compact-order-strip><strong>${escapeHtml(fields.party)}</strong><span>${escapeHtml(fields.rep)}</span>${owner}</div>
             <div class="app-drive-card-title"><span class="app-drive-card-title-size">${escapeHtml(fields.size)}</span> ${escapeHtml(fields.title)}</div>
@@ -142,7 +143,6 @@ function renderDockOrderLayout({fields,photo,badges,owner,actions,details}) {
             <div class="pull-card-route">${escapeHtml(fields.route)}</div>
             <div class="dock-order-tags">${renderPullCardBadges(fields)}${fields.held ? '<strong>HOLD</strong>' : ''}${badges}</div>
         </div>
-        <div class="app-drive-card-photo">${photo}</div>
         ${renderPullCardFacts(fields)}${details}
         ${actions ? '<div class="bloomscapes-order-card-actions">'+actions+'</div>' : ''}
     </div>`;

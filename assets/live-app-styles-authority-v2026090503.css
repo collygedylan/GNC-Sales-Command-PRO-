@@ -655,7 +655,7 @@ html:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) body #
 
 html body #app-wrapper [data-docks-stop-card] .dock-order-body {
     display: grid;
-    grid-template-columns: minmax(0,1fr) minmax(0,76px);
+    grid-template-columns: 76px minmax(0,1fr);
     flex: 1 1 0;
     gap: 10px 6px;
     min-width: 0;
@@ -673,13 +673,50 @@ html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] .dock-o
     line-height: 1.3 !important;
     text-overflow: clip !important;
 }
-html body #app-wrapper #view-docks #docks-content .dock-order-head :is([data-compact-order-strip],.dock-order-tags,.pull-card-badges) {
+html body #app-wrapper #view-docks #docks-content .dock-order-head :is(.dock-order-tags,.pull-card-badges) {
     display: flex !important;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
 }
-.dock-order-head strong { flex: 1 1 10rem; }
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] .dock-order-head [data-compact-order-strip] {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: start;
+    gap: 3px 6px;
+    padding: 5px 6px !important;
+    border-radius: 8px;
+    background: #0d3025 !important;
+}
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] [data-compact-order-strip] > :not(.card-eval-owner) {
+    grid-column: 1;
+    font-size: 13px !important;
+    color: #f0fdf4 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: transparent !important;
+}
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] [data-compact-order-strip] .card-eval-owner {
+    grid-area: 1 / 2 / 3 / 3 !important;
+    align-self: start;
+    white-space: nowrap !important;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+}
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] .dock-order-tags > :is(strong,span) {
+    color: #ffedb2 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #502900 !important;
+    font-weight: 800;
+    border-radius: 6px;
+    padding: 3px 6px;
+}
+html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] .dock-order-head .pull-card-route {
+    color: #ecfdf5 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #0d3025 !important;
+    border-radius: 6px;
+    padding: 3px 6px;
+}
 html body #app-wrapper #view-docks #docks-content .dock-order-head .app-drive-card-title {
     display: block !important;
     max-height: none !important;
@@ -688,7 +725,7 @@ html body #app-wrapper #view-docks #docks-content .dock-order-head .app-drive-ca
 html body #app-wrapper #view-docks #docks-content .dock-order-body .app-drive-card-photo {
     width: 100% !important;
     align-self: start;
-    grid-area: 1 / 2;
+    grid-area: 1 / 1 !important;
 }
 .dock-order-body .app-drive-card-photo:empty { display: none; }
 .dock-order-body:has(.app-drive-card-photo:empty) .dock-order-head { grid-column: 1 / -1; }
