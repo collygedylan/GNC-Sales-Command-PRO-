@@ -59,3 +59,52 @@ function driveHasSeasonCardSort(reportFilters = {}) {
 function sortDriveCardsForActiveFilters(rows, fallback = sortDriveCardItems) {
     return driveHasSeasonCardSort() ? sortDriveSeasonCards(rows) : fallback(rows);
 }
+
+/** @returns {string} Current Table Management season, with the app's cold-start default. */
+function inventoryActiveSeason() {
+    const configured = typeof getConfiguredCurrentSeasonCode === 'function' ? getConfiguredCurrentSeasonCode() : '';
+    return String(configured ?? '').trim().toUpperCase() === 'S1' ? 'S1' : 'F1';
+}
+
+/** @param {unknown} value Raw season or qualified lot. @returns {string} Presentation key only. */
+function inventoryBucketCode(value) {
+    const raw = String(value ?? '').trim().toUpperCase();
+    return raw.replace(/^(?:\d{2}|\d{4})\s*[.\-_]\s*(?=\S)/, '');
+}
+
+/** @param {object} row Physical inventory row. @returns {string} Season without changing the lot code. */
+function inventoryRowBucket(row) {
+    return inventoryBucketCode(row.SEASON || row.season) || inventoryBucketCode(row.LOTCODE || row.lotcode) || 'UNKNOWN';
+}
+
+/** @returns {function} Comparator for a single render, including year-qualified lots and custom codes. */
+function inventoryBucketComparator() {
+    const current = inventoryActiveSeason();
+    const order = ['ALL', current, current === 'F1' ? 'S1' : 'F1', 'U1', 'U2', 'U3', 'X', 'Y', 'Z'];
+    const rank = new Map(order.map((value, index) => [value, index]));
+    const natural = new Intl.Collator('en', {numeric:true, sensitivity:'base'}).compare;
+    return (left, right) => {
+        const a = inventoryBucketCode(left);
+        const b = inventoryBucketCode(right);
+        const delta = (rank.get(a) ?? order.length) - (rank.get(b) ?? order.length);
+        return delta || natural(a, b) || natural(left, right) || (left < right ? -1 : left > right ? 1 : 0);
+    };
+}
+
+/** @param {object[]} rows Ordered physical cards. @returns {object[]} Stable season sections retaining each card once. */
+function inventorySeasonSections(rows) {
+    const groups = groupDriveBrowseRows(rows, inventoryRowBucket, inventoryBucketComparator());
+    return groups.length < 2 ? rows : groups.flatMap(([, members]) => members);
+}
+
+/** @param {object[]} items Authorized cards. @param {string} term Search query.
+ * @param {object|null} projection Current AV result. @param {string} season Active season or empty for reserves.
+ * @returns {object} AV presentation using the existing projection cache. */
+function orderedAvSeasonContext(items, term, projection, season) {
+    if (projection?.items === items && projection.exportContext?.seasonOrder === season) return projection.exportContext;
+    const context = buildAVExportContext(items, term);
+    const rows = season ? inventorySeasonSections(context.rows) : context.rows;
+    const display = {...context, rows, seasonOrder:season};
+    if (projection?.items === items) projection.exportContext = display;
+    return display;
+}

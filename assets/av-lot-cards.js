@@ -481,10 +481,9 @@ function findAvPhotoSearchMatches(term, searchProfile) {
     return filterBySearch(filtered, term, searchProfile);
 }
 
+/** @param {object[]} items Authorized cards. @param {string} term Search query. @returns {object} Current AV display projection. */
 function getAvDisplayExportContext(items,term) {
-    const projection=avResolvedBaseStateCache;
-    if (projection?.items!==items) return buildAVExportContext(items,term);
-    return projection.exportContext ||= buildAVExportContext(items,term);
+    return orderedAvSeasonContext(items, term, avResolvedBaseStateCache, activeAVTab === 'open' ? inventoryActiveSeason() : '');
 }
 function queueAvViewReads() {
     if (activeAVTab === 'open') {

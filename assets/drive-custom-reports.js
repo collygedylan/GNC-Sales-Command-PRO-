@@ -919,7 +919,34 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     }
   }
 
+  // src/views/drive/inventory-season-pickers.js
+  function isInventorySeasonPicker(scope, key) {
+    return (scope === "drive" || scope === "av") && /^(season|lotcode)$/i.test(key);
+  }
+  function connectInventorySeasonPickers(shell) {
+    const avOptions = shell.getOrderedAvSeasonOptions;
+    shell.getOrderedAvSeasonOptions = (...args) => {
+      const choices = /* @__PURE__ */ new Set(["ALL", ...shell.getCurrentSeasonFirstOrder(), ...avOptions(...args)]);
+      return [...choices].sort(shell.inventoryBucketComparator());
+    };
+    const columnValues = shell.getDriveColumnValueOptions;
+    const countedValues = shell.getInventoryExcelOptions;
+    shell.getDriveColumnValueOptions = (items, field) => {
+      const values = columnValues(items, field);
+      return isInventorySeasonPicker(shell.getCurrentVisibleViewId(), field) ? values.toSorted(shell.inventoryBucketComparator()) : values;
+    };
+    shell.getInventoryExcelOptions = (state, field) => {
+      const options = countedValues(state, field);
+      if (!isInventorySeasonPicker(state.scope, field)) return options;
+      const compare2 = shell.inventoryBucketComparator();
+      return options.toSorted((a, b) => compare2(a.label, b.label));
+    };
+  }
+
   // src/views/drive/drive-report-browse.js
+  if (globalThis.window) {
+    window.addEventListener("DOMContentLoaded", () => connectInventorySeasonPickers(window), { once: true });
+  }
   function connectDriveReportBrowse(workspace, shell) {
     const evaluate = shell.getDriveEvaluatorReportRows;
     shell.getDriveEvaluatorReportRows = (...args) => workspace.scopeRows(evaluate(...args));

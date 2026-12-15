@@ -7,7 +7,7 @@ function getDrivePlantFilterScopeKey(baseItems) {
     const source = baseItems === driveBaseFilterCacheItems || baseItems === drivePlantFilterItemsCache
         ? driveBaseFilterCacheKey : activeDriveTab;
     return JSON.stringify([getInventoryExcelState('drive').revision, String(driveBaseFilterCacheKey || ''),
-        getInventoryExcelState('drive').owner,source,baseItems.length,
+        getInventoryExcelState('drive').owner,source,baseItems.length,inventoryActiveSeason(),
         drivePlantDimensionKey(driveGenusSelectionMode,selectedDriveGenusNames,driveGenusSearchTerm),
         drivePlantDimensionKey(driveContSizeSelectionMode,selectedDriveContSizes,driveContSizeSearchTerm),
         drivePlantDimensionKey(driveLocationSelectionMode,selectedDriveLocationCodes,driveLocationSearchTerm),
@@ -24,12 +24,11 @@ function buildDrivePlantOptionLists(items) {
         lot.add(getDrivePlantLotCode(item));
     }
     const compare = new Intl.Collator().compare;
-    const compareLots = new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}).compare;
     return {
         genus:[...genus].sort((a,b)=>compare(String(a),String(b))),
         size:[...size].filter(Boolean).sort(compareDrivePlantContSize),
         location:[...location].filter(Boolean).sort(compareLocationCodeValues),
-        lot:[...lot].filter(Boolean).sort(compareLots)
+        lot:[...lot].filter(Boolean)
     };
 }
 
@@ -51,10 +50,11 @@ function filteredDrivePlantOptions(options,term) {
     return value ? options.filter(option=>doesExcelFilterSearchMatchStart(option,value)) : options;
 }
 
+/** @param {object} options Prepared inventory choices. @returns {object} Selection state with live lot order. */
 function getDrivePlantSelections(options) {
     return {
         genus:syncDriveGenusSelectionState(options.genus),size:syncDriveContSizeSelectionState(options.size),
-        location:syncDriveLocationSelectionState(options.location),lot:syncDriveLotSelectionState(options.lot)
+        location:syncDriveLocationSelectionState(options.location),lot:syncDriveLotSelectionState(options.lot.toSorted(inventoryBucketComparator()))
     };
 }
 
@@ -199,16 +199,19 @@ function getDriveModeItems() {
     return typeof rowsInBloomscapesPersonalScope === 'function' ? rowsInBloomscapesPersonalScope(rows) : rows;
 }
 
+/** @returns {object|null} Current authorized Drive projection. */
 function preparedDriveProjection() {
     const snapshot = typeof getBloomscapesWarmFarm === 'function' && typeof nativeAuthSessionActive !== 'undefined' && nativeAuthSessionActive
         ? getBloomscapesWarmFarm(getBloomscapesFarm()) : null;
     return snapshot?.inventory === fullInventory && canonicalPreparedDriveIsCurrent(fullInventory) ? snapshot.driveProjection : null;
 }
 
+/** @param {object[]} items Candidate rows. @param {object} prepared Warm projection. @returns {boolean} Whether rows match in order. */
 function matchesPreparedDriveRows(items, prepared) {
     return prepared && (items === prepared.rows || items.length === prepared.rows.length && items.every((row, i) => row === prepared.rows[i]));
 }
 
+/** @param {Element} container Results. @param {Element} crumb Breadcrumb. @param {string} [driveModeLabel] Mode. @param {object|null} [viewStateOverride] Report projection. @returns {void} */
 function renderDriveCommonNameDrill(container, crumb, driveModeLabel = '', viewStateOverride = null) {
     ensureDriveToolbarControls();
     const resolvedDriveModeLabel = String(driveModeLabel || DRIVE_MODE_LABELS[activeDriveMode] || 'Drive Mode');
@@ -243,7 +246,7 @@ function renderDriveCommonNameDrill(container, crumb, driveModeLabel = '', viewS
         return;
     }
     if (!reportCards && (driveViewLevel <= 2 || !selectedDriveSeason)) {
-        renderDriveCommonNameSeasons(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel,reportSort);
+        renderDriveCommonNameSeasons(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel);
         return;
     }
     renderDriveCommonNameRows(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel,reportCards);
@@ -261,15 +264,16 @@ function renderDriveCommonNameList(container,crumb,resolvedDriveModeLabel,visibl
     return;
 }
 
+/** @param {Element} container Results. @param {Element} crumb Breadcrumb. @param {string} resolvedDriveModeLabel Mode. @param {object[]} selectedNameItems Name rows. @param {boolean} reportSort Custom ordering. @returns {void} */
 function renderDriveCommonNameSizes(container,crumb,resolvedDriveModeLabel,selectedNameItems,reportSort) {
     const compare = reportSort ? ()=>0 : compareDrivePlantContSize;
     const grouped = groupDriveBrowseRows(selectedNameItems,item=>getDrivePlantContSize(item) || '-',compare);
     const groups = grouped.map(([size,rows])=>{
-        const seasons = new Set(rows.map(row=>String(firstNonEmptyValue(row.SEASON,'') || '').trim().toUpperCase() || 'UNKNOWN'));
+        const seasons = new Set(rows.map(inventoryRowBucket));
         return {size,rowCount:rows.length,seasonCount:seasons.size,
             __driveRenderKeyValue:`${selectedDriveName}|${size}|${rows.length}|${seasons.size}`};
     });
-    const allSeasons = new Set(selectedNameItems.map((item) => String(firstNonEmptyValue(item.SEASON, '') || '').trim().toUpperCase() || 'UNKNOWN'));
+    const allSeasons = new Set(selectedNameItems.map(inventoryRowBucket));
     const sizeGroups = [{
         size: DRIVE_DRILL_ALL_VALUE,
         displaySize: DRIVE_DRILL_ALL_LABEL,
@@ -285,21 +289,14 @@ function renderDriveCommonNameSizes(container,crumb,resolvedDriveModeLabel,selec
     return;
 }
 
-function renderDriveCommonNameSeasons(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel,reportSort) {
-    const seasonMap = new Map();
-    selectedSizeItems.forEach((item) => {
-        const seasonValue = String(firstNonEmptyValue(item.SEASON, '') || '').trim().toUpperCase() || 'UNKNOWN';
-        if (!seasonMap.has(seasonValue)) seasonMap.set(seasonValue, { season: seasonValue, rowCount: 0, __driveRenderKeyValue: '' });
-        seasonMap.get(seasonValue).rowCount += 1;
-    });
-    const groups = [...seasonMap.values()]
-        .map((entry) => ({
-            season: entry.season,
-            rowCount: entry.rowCount,
-            __driveRenderKeyValue: `${selectedDriveName}|${selectedDriveSize}|${entry.season}|${entry.rowCount}`
-        }));
-    if (!reportSort) groups.sort((a, b) => getDriveSeasonOptionRank(a.season) - getDriveSeasonOptionRank(b.season)
-        || a.season.localeCompare(b.season));
+/** @param {Element} container Results. @param {Element} crumb Breadcrumb. @param {string} resolvedDriveModeLabel Mode. @param {object[]} selectedSizeItems Size rows. @param {string} selectedSizeLabel Size. @returns {void} */
+function renderDriveCommonNameSeasons(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel) {
+    const buckets = groupDriveBrowseRows(selectedSizeItems, inventoryRowBucket, inventoryBucketComparator());
+    const groups = buckets.map(([season, rows]) => ({
+        season,
+        rowCount: rows.length,
+        __driveRenderKeyValue: [selectedDriveName, selectedDriveSize, season, rows.length].join('|')
+    }));
     const seasonGroups = [{
         season: DRIVE_DRILL_ALL_VALUE,
         displaySeason: DRIVE_DRILL_ALL_LABEL,
@@ -314,11 +311,14 @@ function renderDriveCommonNameSeasons(container,crumb,resolvedDriveModeLabel,sel
     return;
 }
 
+/** @param {Element} container Results. @param {Element} crumb Breadcrumb. @param {string} resolvedDriveModeLabel Mode. @param {object[]} selectedSizeItems Size rows. @param {string} selectedSizeLabel Size. @param {boolean} reportCards Custom report. @returns {void} */
 function renderDriveCommonNameRows(container,crumb,resolvedDriveModeLabel,selectedSizeItems,selectedSizeLabel,reportCards) {
     const selectedSeasonIsAll = reportCards || isDriveDrillAllValue(selectedDriveSeason);
     const selectedSeasonLabel = getDriveDrillDisplayValue(selectedDriveSeason, 'Unknown');
-    const seasonItems = selectedSeasonIsAll ? selectedSizeItems : selectedSizeItems.filter((item) => String(firstNonEmptyValue(item.SEASON, '') || '').trim().toUpperCase() === String(selectedDriveSeason || '').trim().toUpperCase());
-    const finalItems = reportCards ? seasonItems : sortDriveCardsForActiveFilters(seasonItems);
+    const selected = inventoryBucketCode(selectedDriveSeason);
+    const seasonItems = selectedSeasonIsAll ? selectedSizeItems : selectedSizeItems.filter(item => inventoryRowBucket(item) === selected);
+    const ordered = reportCards ? seasonItems : sortDriveCardsForActiveFilters(seasonItems);
+    const finalItems = !reportCards && selectedSeasonIsAll ? inventorySeasonSections(ordered) : ordered;
     const seasonPath = reportCards ? '' : ' > '+selectedSeasonLabel;
     const crumbText = `${resolvedDriveModeLabel} > ${selectedDriveName} > ${selectedSizeLabel}${seasonPath} (${finalItems.length} items)`;
     const renderKey = buildDriveRenderKey('drive:name:cards', crumbText, finalItems);
@@ -331,6 +331,7 @@ function renderDriveCommonNameRows(container,crumb,resolvedDriveModeLabel,select
     });
 }
 
+/** @param {object[]} visibleItems Filtered rows. @param {boolean} [reportSort] Preserve report order. @returns {object[]} Name groups. */
 function buildDriveCommonNameGroups(visibleItems, reportSort = false) {
     const nameMap = new Map();
     const facts = getPreparedDriveReportFacts();
@@ -338,6 +339,7 @@ function buildDriveCommonNameGroups(visibleItems, reportSort = false) {
     return finishDriveCommonNameGroups(nameMap, reportSort);
 }
 
+/** @param {Map} nameMap Group accumulator. @param {object} item Physical row. @param {object} [facts] Prepared facts. @returns {void} */
 function addDriveCommonNameGroup(nameMap,item,facts) {
     const commonName = (facts?.cleanCommonName ?? getDrivePlantCommonName(item)) || 'Unknown';
     if (!nameMap.has(commonName)) nameMap.set(commonName, { name: commonName, rowCount: 0, sizes: new Set() });
@@ -346,6 +348,7 @@ function addDriveCommonNameGroup(nameMap,item,facts) {
     entry.sizes.add((facts?.sizeKey ?? getDrivePlantContSize(item)) || '-');
 }
 
+/** @param {Map} nameMap Groups. @param {boolean} [reportSort] Retain report order. @returns {object[]} Display groups. */
 function finishDriveCommonNameGroups(nameMap, reportSort = false) {
     const groups = [...nameMap.values()]
         .map((entry) => ({
@@ -365,6 +368,7 @@ function sortDriveCommonNameGroups(groups) {
     return groups.sort((a,b)=>ranks.get(a.name)-ranks.get(b.name) || a.name.localeCompare(b.name));
 }
 
+/** @param {Element} crumb Breadcrumb. @param {string} [crumbText] Label. @returns {void} */
 function syncDriveCrumb(crumb, crumbText = '') {
     if (!crumb) return;
     const nextText = String(crumbText || '');

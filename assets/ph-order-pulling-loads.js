@@ -163,33 +163,62 @@ function paintAgMetricShippingDockFilter(state,rows) {
     state.filter.value=state.dock;
 }
 
+/** @param {object} state Mounted board. @returns {Promise<void>} Populate dock filters independently of order totals. */
+async function loadShippingBoardTraffic(state) {
+    try {
+        const rows=await readAgMetricShippingTraffic(state);
+        if (!state.current()) return;
+        state.traffic=new Map(rows.map(row=>[row.trip_number,row]));
+        paintAgMetricShippingDockFilter(state,rows);
+    } catch (error) {
+        if (state.current() && error?.name!=='AbortError') state.traffic.clear();
+    }
+}
+
+/** @param {object} state Mounted visit. @param {object} scope Verified actor and farm.
+ * @param {object[]} rows Complete order lines. @returns {Promise<void>} Fill optional metadata without losing expanded drops. */
+async function enrichShippingBoard(state,scope,rows) {
+    if (!state.results.length) return;
+    const keys=rows.map(row=>row.order_line_key);
+    let states;
+    try {
+        states=await readShippingBoardStates(scope,keys,state.controller.signal);
+    } catch (error) {
+        if (state.current() && error?.name!=='AbortError') state.note.textContent='Consignee states unavailable.';
+        return;
+    }
+    if (!state.current() || !states.size) return;
+    const expanded=Array.from(state.list.querySelectorAll('details'),node=>node.open);
+    state.results=agMetricShippingBoardRows(projectAgMetricShippingDrops(rows,states),state.tab);
+    applyAgMetricShippingBoard(state);
+    state.list.querySelectorAll('details').forEach((node,index)=>{node.open=expanded[index]===true;});
+}
+
+/** @param {object} state Mounted shipping visit. @returns {Promise<void>} Render only a complete, verified cohort. */
 async function loadAgMetricShippingBoard(state) {
     if (state.pending || !state.current()) return;
     state.pending=true;
     state.status.textContent='Loading '+agMetricShippingBoardNames[state.tab]+'…';
-    const traffic=readAgMetricShippingTraffic(state).then(rows=>{
-        if (!state.current()) return;
-        state.traffic=new Map(rows.map(row=>[row.trip_number,row]));
-        paintAgMetricShippingDockFilter(state,rows);
-    },error=>{
-        if (state.current() && error?.name!=='AbortError') state.traffic.clear();
-    });
+    const traffic=loadShippingBoardTraffic(state);
     try {
         const scope=await openShippingServiceScope();
         if (!state.current()) return;
         const rows=await readAgMetricShippingCohort(scope,state);
-        const states=await readShippingBoardStates(scope,rows.map(row=>row.order_line_key),state.controller.signal);
         if (!state.current()) return;
-        await traffic;
-        if (!state.current()) return;
-        state.results=agMetricShippingBoardRows(projectAgMetricShippingDrops(rows,states),state.tab);
-        state.status.textContent=state.results.length ? '' : 'No drops meet this stage for the selected farm.';
+        state.results=agMetricShippingBoardRows(projectAgMetricShippingDrops(rows),state.tab);
         applyAgMetricShippingBoard(state);
-        if (state.tab==='truck-loading' && state.results.length) void refreshAgMetricShippingTeam(state);
+        if (state.note) state.note.textContent='';
+        state.status.textContent=state.results.length ? '' : 'No drops meet this stage for the selected farm.';
+        await enrichShippingBoard(state,scope,rows);
     } catch (error) {
         if (state.current()) state.status.textContent=error?.message || 'Shipping could not refresh.';
     } finally {
+        await traffic;
         state.pending=false;
+    }
+    if (state.current() && state.tab==='truck-loading' && state.results.length) {
+        applyAgMetricShippingBoard(state);
+        void refreshAgMetricShippingTeam(state);
     }
 }
 
@@ -230,6 +259,13 @@ function handleAgMetricShippingBoardClick(event,state) {
     }
 }
 
+/** @param {HTMLElement|null} host Current Shipping panel. @param {string} tab Selected board.
+ * @returns {boolean} The same mounted board still owns this connected, authorized farm visit. */
+function isCurrentShippingBoard(host,tab) {
+    const board=agMetricShippingBoardMounts.get(host);
+    return Boolean(board && board.tab===tab && board.current());
+}
+
 /** @param {HTMLElement} host Shipping tab host. @returns {void} Cancels the read and drops the departed projection. */
 function unmountAgMetricShippingBoard(host) {
     const state=host && agMetricShippingBoardMounts.get(host);
@@ -250,11 +286,11 @@ function mountAgMetricShippingBoard(host,tab,dock='') {
     const farm=getBloomscapesFarm(),owner=getSupabaseReadIdentityScope();
     host.innerHTML='<section class="traffic-panel"><h2>'+agMetricShippingBoardNames[tab]+'</h2><div class="traffic-actions">'+
         '<label>Dock <select data-board-filter><option value="">All docks</option></select></label>'+
-        '<button type="button" data-board-refresh>Refresh</button></div><p role="status"></p>'+
+        '<button type="button" data-board-refresh>Refresh</button></div><p role="status"></p><span data-board-note></span>'+
         '<div data-board-list></div><button type="button" data-board-more hidden>Load more drops</button></section>';
     const state={host,tab,dock,farm,owner,controller:new AbortController(),visible:agMetricShippingBoardPageSize,results:[],
         teamStatus:'unavailable',traffic:new Map(),filter:host.querySelector('[data-board-filter]'),status:host.querySelector('[role="status"]'),
-        list:host.querySelector('[data-board-list]'),more:host.querySelector('[data-board-more]')};
+        note:host.querySelector('[data-board-note]'),list:host.querySelector('[data-board-list]'),more:host.querySelector('[data-board-more]')};
     state.current=()=>agMetricShippingBoardMounts.get(host)===state && host.isConnected && getCurrentVisibleViewId()==='shipping'
         && farm===getBloomscapesFarm() && owner===getSupabaseReadIdentityScope() && canOpenAgMetricShippingBoard();
     agMetricShippingBoardMounts.set(host,state);

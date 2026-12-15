@@ -32,11 +32,12 @@ function reconcileDriveNameSelection(visibleItems) {
     return reconcileDriveSeasonSelection(nameItems,selectedSizeIsAll,changed);
 }
 
+/** @param {object[]} nameItems Name rows. @param {boolean} selectedSizeIsAll All sizes. @param {boolean} changed Earlier reconciliation. @returns {boolean} Selection changed. */
 function reconcileDriveSeasonSelection(nameItems,selectedSizeIsAll,changed) {
     const sizeItems = selectedSizeIsAll ? nameItems : nameItems.filter((item) => getDrivePlantContSize(item) === selectedDriveSize);
-    const normalizedSeason = String(selectedDriveSeason || '').trim().toUpperCase();
+    const normalizedSeason = inventoryBucketCode(selectedDriveSeason);
     const selectedSeasonIsAll = isDriveDrillAllValue(selectedDriveSeason);
-    const hasSelectedSeason = !!(normalizedSeason && (selectedSeasonIsAll || sizeItems.some((item) => String(firstNonEmptyValue(item.SEASON, '') || '').trim().toUpperCase() === normalizedSeason)));
+    const hasSelectedSeason = !!(normalizedSeason && (selectedSeasonIsAll || sizeItems.some(item => inventoryRowBucket(item) === normalizedSeason)));
     if (!hasSelectedSeason) {
         if (selectedDriveSeason || selectedDriveProgram || driveViewLevel !== 2) changed = true;
         driveViewLevel = 2;
@@ -115,6 +116,7 @@ function driveLocationExportRows(sourceRows,scopeParts,forceTopLevelSearchResult
     return sortDriveLocationCards(sortDriveCardItems(rows));
 }
 
+/** @param {object[]} sourceRows Visible inventory. @param {string[]} scopeParts Export headings. @param {boolean} forceTopLevelSearchResults Search mode. @returns {object[]} Matching cards. */
 function driveNameExportRows(sourceRows,scopeParts,forceTopLevelSearchResults) {
     let rows=sourceRows;
     scopeParts.push('Common Name');
@@ -133,9 +135,9 @@ function driveNameExportRows(sourceRows,scopeParts,forceTopLevelSearchResults) {
     }
     if (selectedDriveSeason) {
         const selectedSeasonIsAll = isDriveDrillAllValue(selectedDriveSeason);
-        const normalizedSeason = String(selectedDriveSeason || '').trim().toUpperCase();
+        const normalizedSeason = inventoryBucketCode(selectedDriveSeason);
         scopeParts.push(getDriveDrillDisplayValue(selectedDriveSeason, 'Unknown'));
-        if (!selectedSeasonIsAll) rows = rows.filter((item) => String(firstNonEmptyValue(item && item.SEASON, '') || '').trim().toUpperCase() === normalizedSeason);
+        if (!selectedSeasonIsAll) rows = rows.filter(item => inventoryRowBucket(item) === normalizedSeason);
     }
     const selectedProgram = normalizeDriveItemProgram(selectedDriveProgram);
     if (selectedProgram) {

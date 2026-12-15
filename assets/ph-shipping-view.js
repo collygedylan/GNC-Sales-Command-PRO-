@@ -133,11 +133,34 @@ function phShippingUnloadMarkup(state) {
 /** @param {object} state Current Shipping state. @param {boolean} hasRows Whether the active filter matched stops. @returns {string} Load status. */
 function phShippingStatus(state,hasRows) {
     if (state.error) return state.error;
-    if (!state.receipt && state.pending) return 'Loading WingDing loads…';
+    if (!state.receipt && (state.pending || state.openingQueue)) return 'Loading WingDing loads…';
     if (hasRows) return '';
     if (state.filter) return 'No matching loads or stops.';
     return state.teamOnly && !state.receipt?.buggy
         ? 'Standby — No Active WingDing Load Assigned Yet' : 'No active WingDing stops.';
+}
+
+/** @param {HTMLElement} root Shipping view. @param {object} state Visit. @param {object} load Selected load.
+ * @returns {boolean} Whether the selected load has visible stops. */
+function paintPhShippingStops(root,state,load) {
+    const list = root.querySelector('[data-shipping-list]');
+    const rows = state.filter ? orderPullRows({...state.receipt,rows:load.rows},'all',state.filter) : load.rows;
+    root.querySelector('[data-shipping-header]').innerHTML = phShippingSummary(load,false)+phShippingUnloadMarkup(state);
+    const mount = (section,items)=>mountChunkedList(section,items,row=>phShippingStopCard(row,state));
+    const window = phPullLoadWindow(load,rows,mount,state);
+    mountBloomscapesScrollWindow(list,window.rows,{size:20,estimate:178,scrollRoot:root.closest('#main-scroll-area'),mount:window.mount});
+    return Boolean(rows.length);
+}
+
+/** @param {HTMLElement} root Shipping view. @param {object} state Visit. @param {object[]} loads Authorized loads.
+ * @returns {boolean} Whether any loads match the active filter. */
+function paintPhShippingBoard(root,state,loads) {
+    const list = root.querySelector('[data-shipping-list]');
+    const filtered = state.filter ? new Set(orderPullRows(state.receipt,'all',state.filter).map(row=>row.buggy_id)) : null;
+    const matches = loads.filter(load=>!filtered || filtered.has(load.id)
+        || [load.route.unit_number,load.route.puller_primary,load.route.puller_helper].join(' ').toLowerCase().includes(state.filter.toLowerCase()));
+    list.innerHTML = matches.map(load=>phShippingSummary(load)).join('');
+    return Boolean(matches.length);
 }
 
 /** @param {object} line Current order and its signed assignment. @param {object} access Verified workspace grant.
@@ -543,23 +566,6 @@ function currentPhShippingState() {
 function phShippingIsCurrent(state) {
     return getCurrentVisibleViewId() === 'shipping' && currentPhShippingState() === state;
 }
-function paintPhShippingStops(root,state,load) {
-    const list = root.querySelector('[data-shipping-list]');
-    const rows = state.filter ? orderPullRows({...state.receipt,rows:load.rows},'all',state.filter) : load.rows;
-    root.querySelector('[data-shipping-header]').innerHTML = phShippingSummary(load,false)+phShippingUnloadMarkup(state);
-    const mount = (section,items)=>mountChunkedList(section,items,row=>phShippingStopCard(row,state));
-    const window = phPullLoadWindow(load,rows,mount,state);
-    mountBloomscapesScrollWindow(list,window.rows,{size:20,estimate:178,scrollRoot:root.closest('#main-scroll-area'),mount:window.mount});
-    return Boolean(rows.length);
-}
-function paintPhShippingBoard(root,state,loads) {
-    const list = root.querySelector('[data-shipping-list]');
-    const filtered = state.filter ? new Set(orderPullRows(state.receipt,'all',state.filter).map(row=>row.buggy_id)) : null;
-    const matches = loads.filter(load=>!filtered || filtered.has(load.id)
-        || [load.route.unit_number,load.route.puller_primary,load.route.puller_helper].join(' ').toLowerCase().includes(state.filter.toLowerCase()));
-    list.innerHTML = matches.map(load=>phShippingSummary(load)).join('');
-    return Boolean(matches.length);
-}
 /**
  * @returns {void}
  */
@@ -594,6 +600,7 @@ function redrawPhShippingView() {
  */
 async function runPhShippingCommand(state,action,input = {}) {
     if (state.pending || !phShippingIsCurrent(state) || action !== 'list' && !state.edit) return;
+    state.openingQueue = false;
     state.error = '';
     try {
         state.pending = state.preview ? requestPhShippingPreview(state.preview) : requestOrderPull(action,input);
@@ -612,7 +619,7 @@ async function runPhShippingCommand(state,action,input = {}) {
 function applyPhShippingReceipt(state,action,receipt) {
     if (currentPhShippingState() !== state) return;
     state.receipt = phShippingScopedReceipt(receipt,state.username,state.manager);
-    if (action === 'list' && phShippingIsCurrent(state)) {
+    if (action === 'list' && state.tab === 'loads' && phShippingIsCurrent(state)) {
         void refreshPhShippingSoc(state, () => phShippingIsCurrent(state) && redrawPhShippingView());
     }
 }
@@ -630,6 +637,7 @@ async function refreshPhShippingAfterWater(revision) {
 }
 
 function changePhShippingTab(root,state,tab) {
+    state.openingQueue = false;
     state.tab = tab;
     state.selected = '';
     const panel = root.querySelector('[data-shipping-panel]');
@@ -692,6 +700,23 @@ function mountPhShippingShell(root,state) {
     };
 }
 
+/** @param {object} state Current Shipping visit. @returns {void} Start the default queue only while it still owns the visit. */
+function openPhShippingQueue(state) {
+    if (state.pending || state.tab !== 'loads' || (state.preview && state.receipt)) return;
+    if (!state.manager || !state.edit || state.preview) {
+        void runPhShippingCommand(state,'list');
+        return;
+    }
+    // A full-edit list can dispatch work. Coalesce rapid tab changes before requesting it.
+    const visit = state.navigation;
+    state.openingQueue = true;
+    scheduleUiRender('view-enter:shipping:loads', () => {
+        if (!state.openingQueue || visit !== navTransitionSeq || state.navigation !== visit) return;
+        state.openingQueue = false;
+        if (state.tab === 'loads' && phShippingIsCurrent(state)) void runPhShippingCommand(state,'list');
+    }, 200);
+}
+
 /**
  * @param {boolean} entering Whether the user just entered the view.
  * @returns {boolean} Whether the authorized workspace rendered.
@@ -702,6 +727,8 @@ function renderPhShipping(entering = false) {
     const state = currentPhShippingState();
     if (!state && renderAgMetricRegionalShipping(root)) return true;
     if (!state) { resetPhShippingView(); return false; }
+    if (entering && state.navigation === navTransitionSeq &&
+        isCurrentShippingBoard(root.querySelector('[data-shipping-panel]'),state.tab)) return true;
     const mount = entering || !root.querySelector('[data-shipping-tools]');
     if (!mount && state.navigation === navTransitionSeq) return true;
     if (mount) {
@@ -709,7 +736,7 @@ function renderPhShipping(entering = false) {
         mountPhShippingShell(root,state);
     }
     state.navigation = navTransitionSeq;
-    if (state.tab === 'loads' && (!state.preview || !state.receipt)) void runPhShippingCommand(state,'list');
+    openPhShippingQueue(state);
     if (state.receipt || !state.pending) redrawPhShippingView();
     return true;
 }

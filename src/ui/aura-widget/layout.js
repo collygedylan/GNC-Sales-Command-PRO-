@@ -1,4 +1,4 @@
-import { make, GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.172";
+import { make, GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.173";
 
 function buildPanelHeader(widget) {
   const head = make("header", "aura-head");

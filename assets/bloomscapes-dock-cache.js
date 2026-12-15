@@ -263,10 +263,12 @@ async function readShippingWorkPage(scope,view,{after='',dock=null,trip=null,sto
 async function readShippingBoardStates(scope,keys,signal) {
     await verifyShippingServiceScope(scope);
     const states=new Map();
-    for (let index=0;index<keys.length;index+=100) {
-        const batch=keys.slice(index,index+100);
+    const batchSize=40;
+    for (let index=0;index<keys.length;index+=batchSize) {
+        signal?.throwIfAborted();
+        const batch=keys.slice(index,index+batchSize);
         const {data,error}=await scope.client.from('prod_gnc_all_soc_master').select('unique_id,consigneestate')
-            .eq('warehouseid',scope.farm).in('unique_id',batch).abortSignal(signal);
+            .eq('warehouseid',scope.farm.slice(0,2)).in('unique_id',batch).abortSignal(signal);
         await verifyShippingServiceScope(scope);
         if (error) throw error;
         for (const row of data||[]) states.set(row.unique_id,row.consigneestate);
