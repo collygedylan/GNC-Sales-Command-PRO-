@@ -200,16 +200,17 @@ async function applyArgosInventoryReclassMoveCommand(state = null, payload = nul
     const command = state?.pendingReclassMove?.command || buildInventoryReclassMoveCommand(payload, state);
     if (!command) return null;
     const key = JSON.stringify([identityKey, command.commandId]);
-    const existing = activeReclassMoveCommands.get(key);
-    if (existing) return await existing;
-    const pending = state.pendingReclassMove || prepareArgosReclassMove(state, payload, identityKey, command);
-    const work = dispatchArgosInventoryReclassMove(state, pending, identityKey);
-    activeReclassMoveCommands.set(key, work);
-    try {
-        return await work;
-    } finally {
-        activeReclassMoveCommands.delete(key);
+    let work = activeReclassMoveCommands.get(key);
+    if (!work) {
+        const pending = state.pendingReclassMove || prepareArgosReclassMove(state, payload, identityKey, command);
+        work = dispatchArgosInventoryReclassMove(state, pending, identityKey)
+            .finally(() => activeReclassMoveCommands.delete(key));
+        activeReclassMoveCommands.set(key, work);
     }
+    const result = await work;
+    const id = result?.receipt?.commandId;
+    if (payload?.transaction && id) payload.transaction.confirmedMoveCommandId = id;
+    return result;
 }
 
 function createRecoveredArgosMoveState(saved) {
