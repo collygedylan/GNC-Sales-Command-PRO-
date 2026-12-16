@@ -1,4 +1,3 @@
-const departedInventoryWindows = new WeakMap();
 const agMetricRebuildableLists = {
     __proto__:null,drive:['#drive-content','master'],av:['#av-content','master'],docks:['#docks-content','soc'],
     request:['#request-content','master']
@@ -14,6 +13,11 @@ function hasUnsubmittedViewInput(root) {
     });
 }
 
+/** @param {string} view Route. @returns {WeakMap|undefined} Only master inventory lists expire on revision. */
+function inventoryListParking(view) {
+    return agMetricRebuildableLists[view]?.[1]==='master' ? canonicalParkedWindows() : undefined;
+}
+
 /** @param {Element} root Hidden view. @param {string} view Route. @returns {boolean} Whether results were retired. */
 function releaseAgMetricProjection(root,view) {
     if (view==='request' && !['suspend-tag','pending'].includes(activeReqTab)) return false;
@@ -23,7 +27,7 @@ function releaseAgMetricProjection(root,view) {
     if (list.contains(document.activeElement)) return true;
     if (list.querySelector('dialog,[role="dialog"],form,textarea,[contenteditable="true"]')) return true;
     if (list.matches('[data-list-window]') || list.querySelector('[data-list-window]')) {
-        syncListWindows(root,true);
+        syncListWindows(root,true,inventoryListParking(view));
         delete list.dataset.driveRenderKey;
         markViewDirty(view);
         return true;
@@ -34,7 +38,7 @@ function releaseAgMetricProjection(root,view) {
         delete list.dataset.requestRenderKey;
     }
     const options = list.__gncCardWindow?.options;
-    if (options) departedInventoryWindows.set(root,{options,revision:getCanonicalInventoryRevision()});
+    if (options) canonicalParkedWindows()?.set(root,options);
     list._avCardWindow?.observer?.disconnect();
     if (list._avCardWindow) list._avCardWindow = null;
     if (list.querySelector('[data-daily-update-scroll]')) dailyUpdateWindows.delete(list);
@@ -72,21 +76,22 @@ function releaseAgMetricViewMemory(view) {
 
 /** @param {Element} root Visible view. @param {string} view Route. @returns {void} Restore a bounded first paint without fetching. */
 function restoreInventoryWindow(root,view) {
-    const saved = departedInventoryWindows.get(root);
+    const parked = canonicalParkedWindows();
+    const saved = parked?.get(root);
     if (!saved) return;
-    departedInventoryWindows.delete(root);
+    parked.delete(root);
     const list = root.querySelector(agMetricRebuildableLists[view][0]);
-    if (!list || list.firstChild || saved.revision!==getCanonicalInventoryRevision()) return;
-    if (!saved.options.isCurrent()) return;
-    window.GncCardWindow.mount(list,{...saved.options,initialRows:1});
-    setContainerRenderSignature(list,saved.options.signature);
+    if (!list || list.firstChild) return;
+    if (!saved.isCurrent()) return;
+    window.GncCardWindow.mount(list,{...saved,initialRows:1});
+    setContainerRenderSignature(list,saved.signature);
     setContainerUiState(list,'content');
 }
 
 /** @param {string} view Entering route. @param {HTMLElement} root Mounted shell. @returns {void} Restores only parked cards. */
 function repaintAgMetricDepartedList(view,root) {
     if (!nativeAuthSessionActive || !usesScopedProductionSoc() || !hasDisposableCards(view)) return;
-    syncListWindows(root,false);
+    syncListWindows(root,false,inventoryListParking(view));
     restoreInventoryWindow(root,view);
 }
 

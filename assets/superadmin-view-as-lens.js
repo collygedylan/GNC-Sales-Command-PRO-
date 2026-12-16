@@ -67,22 +67,29 @@ function mountListEdge(list,button) {
 }
 
 /** @param {Element} root View body. @param {boolean} hidden Confirmed inactive.
+ * @param {WeakMap} [parked] Inventory revision storage for inactive lists.
  * @returns {void} Release mounted rows or restore from same-scope state. */
-function syncListWindows(root,hidden) {
+function syncListWindows(root,hidden,parked) {
     for (const list of root.querySelectorAll('[data-list-window]')) {
-        const state = chunkedListMounts.get(list);
+        const state = chunkedListMounts.get(list) || parked?.get(list);
         if (!state || state.paused===hidden) continue;
-        if (hidden) pauseListWindow(list,state);
+        parked?.delete(list);
+        if (hidden) pauseListWindow(list,state,parked);
         else if (!list.childElementCount && state.scope===listScope()) state.restore();
         else chunkedListMounts.delete(list);
     }
 }
 
 /** @param {Element} list Owned list. @param {object} state Current generation.
+ * @param {WeakMap} [parked] Inventory revision storage.
  * @returns {void} Preserve interactive content and release disposable cards. */
-function pauseListWindow(list,state) {
+function pauseListWindow(list,state,parked) {
     if (list.closest('dialog,[role="dialog"],form') || list.querySelector(protectedListContent)) return;
     if (list.contains(list.ownerDocument.activeElement)) return;
+    if (parked) {
+        chunkedListMounts.delete(list);
+        parked.set(list,state);
+    }
     state.paused = true;
     state.stop();
     if (typeof releaseUnmountedDeferredCardPhotos === 'function') releaseUnmountedDeferredCardPhotos(list);

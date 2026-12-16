@@ -23,12 +23,26 @@ function canonicalReadSources() {
         state.photoGeneration];
 }
 
+/** @param {object} cache Active snapshot. @returns {void} Drop only revision-bound projections and parked callbacks. */
+function advanceCanonicalBrowseRevision(cache) {
+    cache.revision = ++canonicalBrowseRevision;
+    cache.projections = new WeakMap();
+    cache.parkedWindows = new WeakMap();
+}
+
+/** @returns {WeakMap|undefined} Hidden card options scoped to the current revision. */
+function canonicalParkedWindows() {
+    return currentCanonicalBrowseCache()?.parkedWindows;
+}
+
+/** @returns {object|null} Current scoped inventory. */
 function currentCanonicalBrowseCache() {
     const sources = canonicalReadSources();
     if (!sources) return null;
     if (canonicalBrowseCache && sources.every((source, i) => source === canonicalBrowseCache.sources[i])) return canonicalBrowseCache;
-    canonicalBrowseCache = { sources, revision: ++canonicalBrowseRevision, rows: new WeakMap(),
-        groups: new Map(), projections: new WeakMap(), ownerRows: new WeakMap() };
+    canonicalBrowseCache = { sources, rows: new WeakMap(),
+        groups: new Map(), ownerRows: new WeakMap() };
+    advanceCanonicalBrowseRevision(canonicalBrowseCache);
     return canonicalBrowseCache;
 }
 
@@ -71,8 +85,7 @@ function dirtyCanonicalInventoryRows(rows) {
     stalePreparedDriveRows.add(cache.sources[1]);
     cache.sources[2] = cache.sources[1].length;
     cache.sources[cache.sources.length - 1] = getManagerAssignedColumnState().photoGeneration;
-    cache.revision = ++canonicalBrowseRevision;
-    cache.projections = new WeakMap();
+    advanceCanonicalBrowseRevision(cache);
 }
 
 /** @param {Array} collection Source. @param {Array} rows Edited rows. @returns {void} Invalidate affected rows. */
@@ -96,6 +109,37 @@ function getCanonicalDriveProjection(rows, key, build) {
     return value;
 }
 
+const inventoryDisplayKeys = new Set([
+    'commonname','common_name','botanicalname','reversecommon','itemspec','spec',
+    'av_note','locationnote','salesnote','sales_note','location_note'
+].flatMap(key => [key,key.toUpperCase()]));
+const inventoryTextRepairs = new Map([
+    ['\x91','\u2019'],['\x92','\u2019'],['\x93','\u201c'],['\x94','\u201d'],
+    ['\x96','\u2013'],['\x97','\u2014'],['\x99','\u2122'],['\u00c2\u00ae','\u00ae'],
+    ['\u00c2\u00b0','\u00b0'],['\u00e2\u201e\u00a2','\u2122'],['\u00e2\x84\u00a2','\u2122']
+]);
+const inventoryTextMarker = /\\['"]|[\x91-\x94\x96\x97\x99]|\u00c2[\u00ae\u00b0]|\u00e2[\u201e\x84]\u00a2/;
+const inventoryTextPattern = new RegExp(inventoryTextMarker.source,'g');
+
+/** @param {string} field Projected key. @returns {boolean} Display-only field. */
+function isInventoryDisplayField(field) {
+    return inventoryDisplayKeys.has(field);
+}
+
+/** @param {*} value Stored field. @returns {*} Display value without changing URLs or guessing lost characters. */
+function normalizeInventoryText(value) {
+    if (typeof value !== 'string' || !inventoryTextMarker.test(value) || /^https?:\/\//i.test(value)) return value;
+    return value.replace(inventoryTextPattern, token => inventoryTextRepairs.get(token) ?? token[1]);
+}
+
+/** @param {object} display Fresh evidence projection before draft overlay. @returns {object} Display row. */
+function normalizeInventoryDisplay(display) {
+    for (const key of inventoryDisplayKeys) {
+        if (Object.hasOwn(display,key)) display[key] = normalizeInventoryText(display[key]);
+    }
+    return display;
+}
+
 function canRetainCanonicalEvidence(notes) {
     return !notes?.some(note => note.PHOTO_LINK || note.photo_link || note.SAVED_PHOTO_LINK || note.saved_photo_link
         || note.PHOTOS?.length || note.photos?.length || note.PHOTO_URL || note.photo_url);
@@ -104,12 +148,12 @@ function canRetainCanonicalEvidence(notes) {
 /** @param {object} row Source. @param {object} target Master. @param {Array} notes Evidence. @param {Function} build Resolver. @returns {*} Canonical record. */
 function readCanonicalInventoryBase(row, target, notes, build) {
     const cache = currentCanonicalBrowseCache();
-    if (!cache || row !== target || !canRetainCanonicalEvidence(notes)) return build();
+    if (!cache || row !== target || !canRetainCanonicalEvidence(notes)) return normalizeInventoryDisplay(build());
     const group = canonicalReadLocation(target);
     const generation = cache.groups.get(group);
     const prior = cache.rows.get(row);
     if (prior?.target === target && prior.notes === notes && prior.group === group && prior.generation === generation) return prior.value;
-    const value = build();
+    const value = normalizeInventoryDisplay(build());
     cache.rows.set(row, { target, notes, group, generation, value });
     return value;
 }
