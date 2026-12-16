@@ -200,7 +200,7 @@ function strictInventoryPhotoLocationKey(row) {
     const table = String(row.SOURCE_TABLE || row.source_table || '').toLowerCase();
     const uid = master ? canonicalInventoryRowUid(master) : canonicalInventoryLinkedUid(row)
         || (['', 'ph_master_inventory', 'ph_location_sales_notes'].includes(table) ? canonicalInventoryRowUid(row) : '');
-    if (!uid) return '';
+    if (!uid || (master && master !== row && hasSupersededPhotoBatch(master,row))) return '';
     const part = key => String(target[key] ?? target[key.toLowerCase()] ?? '').trim().toUpperCase();
     return JSON.stringify([uid, part('ITEMCODE'), part('LOCATIONCODE'), canonicalInventoryLot(target)]);
 }

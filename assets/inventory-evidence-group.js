@@ -55,6 +55,14 @@ function resolveCanonicalInventoryTarget(row, byId, byItem) {
     const exact = candidates.find(exactMatch);
     const table = String(row?.SOURCE_TABLE || row?.source_table || '').toLowerCase();
     if (exact || linked || direct || (ownUid && table === 'ph_master_inventory')) return exact || null;
+    if (lot && table === 'ph_cav_import') {
+        const physical = candidates.filter(matches);
+        const designation = String(row.DESIGLOC || row.desigloc || '').trim().toUpperCase();
+        const eligible = designation
+            ? physical.filter(item => String(item.DESIGLOC || item.desigloc || '').trim().toUpperCase() === designation)
+            : physical;
+        return eligible.length === 1 ? eligible[0] : null;
+    }
     if (lot) return candidates.find(matches) || null;
     if (!['ph_requests_pending','ph_soc_master','ph_reserves'].includes(table)) return null;
     return candidates.find(candidate => matchesCanonicalLinkedInventoryRow(row,candidate)) || null;
@@ -114,4 +122,54 @@ function createCanonicalEvidenceGroupMatcher(target, rows, {source,provisional,p
         return verified || rowUid === uid || (!!sourceUid && rowUid === sourceUid);
     };
     return {master,mirror};
+}
+
+/** @param {object} target Physical master. @param {object[]} ranked Scoped notes.
+ * @param {boolean} depleted Zero-match flag. @param {object} dependencies Photo readers.
+ * @returns {Map} One owner's saved evaluation, in capture order. */
+function collectCanonicalInventoryPhotos(target, ranked, depleted, dependencies) {
+    const { val, getPhotoUrlList, getPhotoEntryDateMs } = dependencies;
+    const photos = new Map();
+    const candidates = depleted ? [] : ranked.filter(note => canonicalInventorySameLot(note,target));
+    const time = row => Date.parse(val(row,'PHOTO_DATE')) || 0;
+    candidates.sort((a,b) => time(b) - time(a));
+    for (const source of [target, ...candidates]) {
+        if (photos.size) break;
+        if (source !== target && time(source) && time(source) < time(target)) continue;
+        const raw = [source.PHOTOS, source.photos].flatMap(parseCanonicalPhotoMetadata);
+        const urls = ['PHOTOS','PHOTO_LINK','SAVED_PHOTO_LINK','PHOTO_URL']
+            .map(key => getPhotoUrlList(val(source,key))).find(list => list.length) || [];
+        for (const url of urls) {
+            const stamp = getPhotoEntryDateMs(url, source);
+            if (source !== target && (!Number.isFinite(stamp) || stamp > Date.now() || Date.now() - stamp > 10 * 86400000)) continue;
+            if (photos.has(url)) continue;
+            const metadata = raw.find(entry => entry && typeof entry === 'object' && getPhotoUrlList([entry]).includes(url));
+            photos.set(url, canonicalPhotoMetadataValue(metadata, url, stamp));
+        }
+    }
+    return photos;
+}
+
+function canonicalPhotoMetadataValue(metadata, url, stamp) {
+    if (metadata) return { ...metadata };
+    return Number.isFinite(stamp) ? { url, date: new Date(stamp).toISOString() } : url;
+}
+
+function parseCanonicalPhotoMetadata(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string' || !value.trim().startsWith('[')) return [];
+    try { return JSON.parse(value); } catch { return []; }
+}
+
+/** @param {object} master Current physical owner. @param {object} row Cached source.
+ * @returns {boolean} Whether the source has a superseded photo batch. */
+function hasSupersededPhotoBatch(master,row) {
+    const active = Date.parse(master.PHOTO_DATE || master.photo_date);
+    if (!Number.isFinite(active)) return false;
+    const links = row.PHOTO_LINK || row.photo_link || row.PHOTOS || row.photos;
+    if (!links?.length) return false;
+    const candidate = Date.parse(row.PHOTO_DATE || row.photo_date);
+    if (Number.isFinite(candidate)) return candidate < active;
+    const published = master.PHOTO_LINK || master.photo_link || master.PHOTOS || master.photos;
+    return Boolean(published?.length);
 }

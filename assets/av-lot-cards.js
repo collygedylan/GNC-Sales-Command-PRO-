@@ -77,8 +77,12 @@ function bindDailyUpdateGridEvents(grid) {
             grid.sort(sort.dataset.duSort);
             return;
         }
-        if (event.target.closest('button,input')) return;
         const row = event.target.closest('[data-du-row]');
+        if (row && event.target.closest('[data-du-gallery]')) {
+            openAvGallery(grid.rows[Number(row.dataset.duRow)]);
+            return;
+        }
+        if (event.target.closest('button,input')) return;
         if (row) grid.open(Number(row.dataset.duRow));
     });
     table.addEventListener('keydown', event => {
@@ -123,6 +127,9 @@ const dailyUpdateStyle = `
     .daily-update-table [data-du-col=name] { border-inline-end:1px solid var(--du-rule); }
     .daily-update-table thead :is([data-du-col=pick],[data-du-col=photo],[data-du-col=loc],[data-du-col=name]) { z-index:2; }
     .daily-update-table img { display:block; width:44px; height:38px; object-fit:cover; border-radius:4px; }
+    .daily-update-table [data-du-gallery] { position:relative; display:block; padding:0; border:0; background:none; }
+    .daily-update-table [data-du-gallery] span { position:absolute; right:0; bottom:0; padding:1px 3px;
+        color:white; background:#12352e; border-radius:4px; font:600 11px/1.2 system-ui; }
     .daily-update-table tr[data-du-row] { cursor:pointer; }
     .daily-update-table tr[data-du-row]:is(:hover,:focus-within) td { background:var(--du-alt); }
     .daily-update-table .daily-update-spacer td { padding:0; border:0; }
@@ -179,9 +186,21 @@ function dailyUpdateHead(columns) {
     }).join('');
 }
 
+/** @param {object} row Canonical inventory. @returns {string} Accessible AV thumbnail and count. */
+function dailyAvThumbnail(row) {
+    const urls = resolveCanonicalPhotoUrls(row,'av');
+    if (!urls.length) return '—';
+    const src = esc(getDirectImageUrl(urls[0],'card-thumb'));
+    return '<button type="button" data-du-gallery data-fast-press-ignore aria-label="View '+urls.length+' photos">'
+        +'<img src="'+src+'" alt="" decoding="async" loading="lazy"><span>1/'+urls.length+'</span></button>';
+}
+
+/** @param {object} column Field. @param {object} row Canonical inventory. @param {object} grid View. @returns {string} Cell HTML. */
 function dailyUpdateCell(column,row,grid) {
     const { id,value } = column;
     const data = value?.(row,grid.view) ?? '';
+    if (grid.view === 'av' && id === 'photo' && data) return dailyAvThumbnail(row);
+    if (grid.view === 'av' && id === 'date' && row.PHOTO_DATE) return esc(formatPhotoDateLabel_(row.PHOTO_DATE));
     const text = data === '' ? '—' : esc(String(data));
     if (id === 'photo' && data) return `<img src="${text}" alt="" decoding="async" loading="lazy">`;
     if (id !== 'pick') return text;

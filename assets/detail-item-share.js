@@ -1,4 +1,5 @@
 
+/** @param {HTMLElement} root Detail toolbar. @returns {void} */
 function syncInlineItemDetailShare(root) {
             if (!root) return;
             if (root.querySelector('[data-inline-detail-share]')) return;
@@ -18,14 +19,9 @@ function syncInlineItemDetailShare(root) {
             renderBloomscapesDetailDispatch(activeItem,activeDetailSourceView || lastView);
         }
 
-function collectStrictItemDetailPhotos(targetRow = null, prefix = '') {
-    if (!targetRow) return [];
-    const state = getManagerAssignedColumnState();
-    const master = findLinkedMasterRow(targetRow) || masterInventoryById.get(String(targetRow.UNIQUE_ID || targetRow.unique_id || ''));
-    const masterUid = String(master?.UNIQUE_ID || master?.unique_id || targetRow.MASTER_ID || targetRow.master_id || targetRow.MASTER_UNIQUE_ID || targetRow.master_unique_id || '');
-    const rowUid = row => String(row?.MASTER_ID || row?.master_id || row?.MASTER_UNIQUE_ID || row?.master_unique_id || row?.UNIQUE_ID || row?.unique_id || '');
-    const matches = row => canonicalInventorySameLot(row,targetRow) && (!masterUid || rowUid(row) === masterUid);
-    const urls = new Set(), visited = new Set();
+/** @param {Set} urls Destination. @returns {Function} Nested attachment reader. */
+function detailPhotoReader(urls) {
+    const visited = new Set();
     const add = input => {
         if (!input) return;
         if (Array.isArray(input)) { input.forEach(add); return; }
@@ -42,8 +38,27 @@ function collectStrictItemDetailPhotos(targetRow = null, prefix = '') {
             if (/^https?:\/\//i.test(normalized)) urls.add(normalized);
         });
     };
+    return add;
+}
+
+/** @param {object} targetRow Detail owner. @param {string} prefix Editor scope. @returns {string[]} Exact evidence. */
+function collectStrictItemDetailPhotos(targetRow = null, prefix = '') {
+    if (!targetRow) return [];
+    const table = String(targetRow.SOURCE_TABLE || targetRow.source_table || '').toLowerCase();
+    const pending = getPendingPhotoPreviewEntries(targetRow,prefix);
+    if (['','lsn-'].includes(prefix) && ['ph_master_inventory','ph_cav_import'].includes(table)) {
+        const saved = resolveCanonicalPhotoUrls(targetRow,table === 'ph_cav_import' ? 'av' : 'drive');
+        return [...new Set([...saved,...pending.map(slot => slot.publicUrl)].filter(url => /^https?:\/\//i.test(url)))];
+    }
+    const state = getManagerAssignedColumnState();
+    const master = findLinkedMasterRow(targetRow) || masterInventoryById.get(String(targetRow.UNIQUE_ID || targetRow.unique_id || ''));
+    const masterUid = String(master?.UNIQUE_ID || master?.unique_id || targetRow.MASTER_ID || targetRow.master_id || targetRow.MASTER_UNIQUE_ID || targetRow.master_unique_id || '');
+    const rowUid = row => String(row?.MASTER_ID || row?.master_id || row?.MASTER_UNIQUE_ID || row?.master_unique_id || row?.UNIQUE_ID || row?.unique_id || '');
+    const matches = row => canonicalInventorySameLot(row,targetRow) && (!masterUid || rowUid(row) === masterUid);
+    const urls = new Set();
+    const add = detailPhotoReader(urls);
     add(targetRow);
-    getPendingPhotoPreviewEntries(targetRow, prefix).forEach(slot => add(slot.publicUrl));
+    pending.forEach(slot => add(slot.publicUrl));
     const active = typeof activeItem !== 'undefined' && activeItem;
     const activeMatches = active && (active === targetRow || matches(active));
     const evalMatches = prefix === 'eval-' && String(evalWorkActiveOriginUid || '') === String(masterUid || rowUid(targetRow)) && !!getEvalWorkById(activeEvalWorkDetailId);
