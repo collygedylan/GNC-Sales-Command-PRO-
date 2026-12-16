@@ -101,11 +101,6 @@ const dailyUpdateWindows = new WeakMap();
 let dailyUpdateStyleMounted = false;
 
 const dailyUpdateStyle = `
-    .daily-update-layout[hidden] { display:none!important }
-    .daily-update-layout { display:inline-flex; gap:2px; padding:2px; border:1px solid #8aa699;
-        border-radius:8px; align-self:center; }
-    .daily-update-layout button { padding:4px 9px; font-weight:700; border-radius:5px; }
-    .daily-update-layout button[aria-pressed=true] { background:#095d43; color:#fff; }
     [data-daily-update-scroll] { --du-bg:#fff; --du-alt:#edf6f0; --du-text:#133529; --du-rule:#8aa699;
         background:var(--du-bg); color:var(--du-text); overflow:auto; overflow-anchor:none;
         width:100%; max-width:100%; min-width:0; max-height:max(270px,calc(100dvh - 245px)); overscroll-behavior:contain; }
@@ -135,6 +130,7 @@ const dailyUpdateStyle = `
     .daily-update-table .daily-update-spacer td { padding:0; border:0; }
 `;
 
+/** @param {HTMLElement} host Result container. @param {string} view Inventory view. @param {Function} render Existing renderer. @returns {object} Mounted view. */
 function mountDailyUpdateMode(host, view, render) {
     if (!dailyUpdateStyleMounted) {
         const style = document.createElement('style');
@@ -142,22 +138,17 @@ function mountDailyUpdateMode(host, view, render) {
         document.head.append(style);
         dailyUpdateStyleMounted = true;
     }
-    const controls = document.createElement('div');
-    controls.className = 'daily-update-layout';
-    controls.setAttribute('aria-label','Inventory layout');
-    controls.innerHTML = '<button type="button" data-mode="grid">Grid</button><button type="button" data-mode="card">Card</button>';
-    const mounted = { controls, mode:'', render, owner:'' };
-    controls.addEventListener('click',event => {
-        const choice = event.target.closest('[data-mode]')?.dataset.mode;
-        if (choice === mounted.mode || !choice) return;
-        dailyUpdateLayout(window,mounted.owner,view,choice);
-        mounted.render();
+    const mounted = { mode:'', render, owner:'' };
+    bindInventoryLayout(host,{
+        mode:() => mounted.mode,
+        select:choice => {
+            dailyUpdateLayout(window,mounted.owner,view,choice);
+            mounted.render();
+        },
+        resize:() => {
+            if (dailyUpdateLayout(window,mounted.owner,view).mode !== mounted.mode) mounted.render();
+        }
     });
-    window.addEventListener('resize',() => {
-        if (getCurrentVisibleViewId() !== view) return;
-        if (dailyUpdateLayout(window,mounted.owner,view).mode !== mounted.mode) mounted.render();
-        else mounted.controls.hidden = dailyUpdateLayout(window,mounted.owner,view).tier === 'handset';
-    },{passive:true});
     dailyUpdateLayouts.set(host,mounted);
     return mounted;
 }
@@ -168,15 +159,8 @@ function syncDailyUpdateMode(host,view,render) {
     const mounted = dailyUpdateLayouts.get(host) || mountDailyUpdateMode(host,view,render);
     mounted.owner = getSupabaseReadIdentityScope();
     mounted.render = render;
-    const { tier, mode } = dailyUpdateLayout(window,mounted.owner,view);
-    mounted.mode = mode;
-    mounted.controls.hidden = tier === 'handset';
-    const slot = document.getElementById(view === 'drive' ? 'drive-toolbar-rail' : 'av-toolbar-primary');
-    if (slot && mounted.controls.parentElement !== slot) slot.append(mounted.controls);
-    mounted.controls.querySelectorAll('[data-mode]').forEach(button => {
-        button.setAttribute('aria-pressed',String(button.dataset.mode === mode));
-    });
-    return mode === 'grid';
+    mounted.mode = dailyUpdateLayout(window,mounted.owner,view).mode;
+    return mounted.mode === 'grid';
 }
 
 function dailyUpdateHead(columns) {
@@ -308,8 +292,7 @@ function createDailyUpdateGrid(host,view,prefix) {
     grid.sort = key => dailyUpdateSortRows(grid,key);
     grid.open = index => dailyUpdateOpenRow(grid,index);
     bindDailyUpdateGridEvents(grid);
-    if (view === 'drive') window.GncCardWindow?.destroy(host);
-    else host.__gncCardWindow?.dispose();
+    window.GncCardWindow?.destroy(host);
     host.replaceChildren(root);
     dailyUpdateWindows.set(host,grid);
     host.dataset.dailyUpdateLayout = 'grid';

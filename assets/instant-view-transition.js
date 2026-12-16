@@ -8,6 +8,7 @@ function dailyUpdateDeviceTier(viewport) {
     return width < 1024 ? 'tablet' : 'desktop';
 }
 
+/** @param {string} owner Account. @param {string} tier Device class. @param {string} view Workspace. @returns {string} Layout storage key. */
 function dailyUpdateLayoutKey(owner, tier, view) {
     return ['agmetric.inventory.layout', owner, tier, view].map(encodeURIComponent).join(':');
 }
@@ -15,7 +16,7 @@ function dailyUpdateLayoutKey(owner, tier, view) {
 /** @param {Window} viewport Current viewport. @param {string} owner Account identity. @param {string} view Inventory view. @param {string} choice Optional choice. @returns {object} Supported layout preference. */
 function dailyUpdateLayout(viewport, owner, view, choice) {
     const tier = dailyUpdateDeviceTier(viewport);
-    if (tier === 'handset') return { tier, mode: 'card' };
+    if (tier !== 'desktop') return { tier, mode: 'card' };
     const key = dailyUpdateLayoutKey(owner, tier, view);
     let stored = dailyUpdateLayoutChoices.get(key);
     try {
@@ -26,8 +27,72 @@ function dailyUpdateLayout(viewport, owner, view, choice) {
     }
     if (choice) dailyUpdateLayoutChoices.set(key, choice);
     const requested = choice || stored;
-    const mode = ['grid', 'card'].includes(requested) ? requested : (tier === 'desktop' ? 'grid' : 'card');
+    const mode = ['grid', 'card'].includes(requested) ? requested : 'grid';
     return { tier, mode };
+}
+
+const inventoryLayoutTargets = new WeakMap();
+let inventoryLayoutTier;
+
+/** @returns {object|undefined} The mounted layout command for the visible inventory or review list. */
+function activeInventoryLayout() {
+    const view = getCurrentVisibleViewId();
+    if (view === 'drive' || view === 'av') return inventoryLayoutTargets.get(document.getElementById(view+'-content'));
+    if (view !== 'grower-inspections') return;
+    const review = document.querySelector('#view-grower-inspections .review-list');
+    if (review?.getClientRects().length) return inventoryLayoutTargets.get(review);
+}
+
+/** @param {HTMLElement} drawer Mounted application drawer. @returns {void} Present only the current desktop layout. */
+function syncInventoryLayoutDrawer(drawer) {
+    const area = drawer.querySelector('#drawer-scroll-area');
+    if (!area) return;
+    area.querySelector('.daily-update-layout')?.remove();
+    if (dailyUpdateDeviceTier(window) !== 'desktop') return;
+    const target = activeInventoryLayout();
+    if (!target) return;
+    const group = document.createElement('div');
+    group.className = 'daily-update-layout';
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','View Layout');
+    group.innerHTML = '<span>View Layout</span><button type="button" data-mode="grid">Grid</button>'+
+        '<button type="button" data-mode="card">Card</button>';
+    const reflect = () => {
+        for (const button of group.querySelectorAll('button')) {
+            button.setAttribute('aria-pressed',String(button.dataset.mode === target.mode()));
+        }
+    };
+    group.addEventListener('click',event => {
+        const choice = event.target.closest('button')?.dataset.mode;
+        if (!choice || choice === target.mode() || dailyUpdateDeviceTier(window) !== 'desktop') return;
+        if (target !== activeInventoryLayout()) return;
+        target.select(choice);
+        reflect();
+    });
+    reflect();
+    area.prepend(group);
+}
+
+/** @returns {void} Refresh the visible list only when the desktop breakpoint changes. */
+function resizeInventoryLayout() {
+    const tier = dailyUpdateDeviceTier(window);
+    if (tier === inventoryLayoutTier) return;
+    const changed = tier === 'desktop' || inventoryLayoutTier === 'desktop';
+    inventoryLayoutTier = tier;
+    if (!changed) return;
+    activeInventoryLayout()?.resize();
+    const drawer = document.querySelector('#side-drawer.open');
+    if (drawer) syncInventoryLayoutDrawer(drawer);
+}
+
+/** @param {HTMLElement} host Retained list owner. @param {object} target Layout reader and commands.
+ * @returns {void} Keep one resize delegate and allow detached workspaces to be collected. */
+function bindInventoryLayout(host,target) {
+    if (!inventoryLayoutTier) {
+        inventoryLayoutTier = dailyUpdateDeviceTier(window);
+        window.addEventListener('resize',resizeInventoryLayout,{passive:true});
+    }
+    inventoryLayoutTargets.set(host,target);
 }
 
 /**

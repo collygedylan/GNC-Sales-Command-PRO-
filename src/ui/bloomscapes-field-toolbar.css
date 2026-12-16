@@ -100,26 +100,14 @@ html body #app-wrapper .bloomscapes-order-card {
   min-width:0; background:linear-gradient(150deg,#103220,#081c12)!important;
   color:#ecfdf5!important; border:1px solid #34765a!important; border-radius:12px;
 }
-.bloomscapes-dock-card > :is(.bloomscapes-dock-pills,.bloomscapes-dock-facts,.bloomscapes-dock-trip) {margin-top:6px}
-.bloomscapes-dock-heading, .bloomscapes-dock-pills, .bloomscapes-order-card-actions {
+.bloomscapes-dock-heading, .bloomscapes-order-card-actions {
   display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0;
 }
 .bloomscapes-dock-heading {font-size:11px}
 .bloomscapes-dock-heading > strong {margin-inline-end:auto; font-size:14px}
-.bloomscapes-dock-facts {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px}
-.bloomscapes-dock-team {grid-template-columns:repeat(3,minmax(0,1fr))}
-.bloomscapes-dock-fact, .bloomscapes-dock-pill {
-  padding:4px 7px; border:1px solid #34765a; background:#0b2719;
-  font-size:10px; overflow-wrap:anywhere;
-}
-.bloomscapes-dock-fact {display:grid; gap:2px; border-radius:7px}
-.bloomscapes-dock-pill {display:inline-flex; flex-wrap:wrap; gap:4px; border-radius:999px}
-.bloomscapes-dock-trip {padding:7px; border:1px solid #34765a; border-radius:8px; background:#081c12}
-.bloomscapes-dock-trip > * + * {margin-top:5px}
-.bloomscapes-dock-edit, .bloomscapes-order-card-actions > button {
+.bloomscapes-order-card-actions > button {
   min-height:32px; border:1px solid #45876a; border-radius:8px; padding:4px 8px; font-size:11px;
 }
-.bloomscapes-dock-edit {width:100%; background:#123d2a}
 .bloomscapes-order-card {padding:8px}
 .bloomscapes-order-card .app-drive-card-main {min-width:0}
 .bloomscapes-order-card [data-compact-order-strip], .bloomscapes-order-card-note {
@@ -143,39 +131,17 @@ html body #app-wrapper #docks-content :is(.bloomscapes-dock-card, [data-docks-st
   background: var(--dock-surface) !important;
   color: var(--dock-ink) !important;
 }
-#app-wrapper #docks-content :is(.bloomscapes-dock-heading, .bloomscapes-dock-fact, .bloomscapes-dock-pill,
-  .bloomscapes-dock-trip, .bloomscapes-dock-edit, .bloomscapes-order-card-actions button) {
+#app-wrapper #docks-content :is(.bloomscapes-dock-heading, .bloomscapes-order-card-actions button) {
   color: var(--dock-ink) !important;
   background: var(--dock-panel) !important;
 }
-#app-wrapper #docks-content .bloomscapes-dock-card :is(.bloomscapes-dock-fact, .bloomscapes-dock-pill) {
-  padding: 2px 5px;
-  gap: 2px;
-  line-height: 1.15;
-}
-#app-wrapper #view-docks #docks-content :is(button.bloomscapes-dock-heading, .bloomscapes-dock-edit, [data-docks-stop-card] button) {
+#app-wrapper #view-docks #docks-content :is(button.bloomscapes-dock-heading, [data-docks-stop-card] button) {
   min-height: 32px !important;
   height: 32px !important;
   padding-block: 1px !important;
   line-height: 1.1;
 }
-#app-wrapper #docks-content .bloomscapes-dock-trip {
-  padding: 4px;
-}
-#app-wrapper #docks-content .bloomscapes-dock-pills > .bloomscapes-dock-pill {
-  display: block;
-}
-#app-wrapper #docks-content .bloomscapes-dock-pill > strong {
-  margin-inline-end: 3px;
-}
-#app-wrapper #docks-content .bloomscapes-dock-fact {
-  display: block;
-}
-#app-wrapper #docks-content .bloomscapes-dock-fact > strong {
-  margin-inline-end: 3px;
-}
-#app-wrapper #docks-content .bloomscapes-dock-card > * + *,
-#app-wrapper #docks-content .bloomscapes-dock-trip > * + * {
+#app-wrapper #docks-content .bloomscapes-dock-card > * + * {
   margin-top: 3px;
 }
 html body #app-wrapper #docks-content [data-docks-stop-card].bloomscapes-order-card .app-drive-card-grid {

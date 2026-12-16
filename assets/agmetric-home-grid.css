@@ -80,6 +80,19 @@ html[data-agmetric-shadow] body.ops-precision-pilot.current-view-home.home-dashb
 #side-drawer #drawer-device-status h2 { font-size:.875rem; font-weight:700; margin:0; }
 #side-drawer #drawer-device-status :is(#sync-diagnostics-detail,#sync-diagnostics-badge) { position:static; max-width:none; text-align:start; }
 #side-drawer #drawer-quick-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+#side-drawer .daily-update-layout {
+  display:flex; align-items:center; gap:3px; margin:.5rem; padding:5px;
+  background:linear-gradient(150deg,#103220,#081c12); color:#ecfdf5;
+  border:1px solid #34765a; border-radius:12px; font-weight:700; font-size:14px;
+}
+#side-drawer .daily-update-layout span { margin-inline:7px auto; }
+#side-drawer .daily-update-layout button {
+  background:#081c12; color:#d1fae5; border:1px solid #45876a;
+  border-radius:7px; min-height:40px; padding:4px 12px; font:inherit;
+}
+#side-drawer .daily-update-layout button[aria-pressed=true] {
+  background:#a7f3d0; color:#082c20; border-color:#a7f3d0;
+}
 #side-drawer #drawer-scroll-area { flex:1; min-height:0; overflow-y:auto; }
 #side-drawer #drawer-footer { display:grid; flex:none; gap:.4rem; margin-top:auto; }
 #side-drawer #drawer-footer #side-drawer-logout-btn { display:block; width:100%; min-height:44px; }
