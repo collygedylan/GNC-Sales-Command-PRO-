@@ -1,6 +1,6 @@
 {
   "name": "Prod APP",
-  "version": 18,
+  "version": 19,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
   "sourceFiles": [
     {
@@ -93,11 +93,11 @@
     },
     {
       "name": "ReclassMailTemplates",
-      "sha256": "3921f98b1b8d31afa8fde44f09c7492563b4f52f03b18f0268fcdd50b5eb312a"
+      "sha256": "ec40f5c0afacb303206b202d4ca239ee7dba21b501f92656a4b848dfdc26c04c"
     },
     {
       "name": "ReclassReviewMail",
-      "sha256": "e4d33b0917d33bf3a7daf54d072cb05fd72ac169e69ff086d588294cb7bd8437"
+      "sha256": "ecb562f9776364c984971cf94227785764b38dae6c5f4e22ecffd3a3c48b93d7"
     },
     {
       "name": "RequestMail",
@@ -240,7 +240,7 @@
       "sha256": "a5edc9d07fb07e5a4d3ed9e388be0c85bb5b7b4b97e7f0a10e1e6ae8d201cdba"
     }
   ],
-  "sourceManifestSha256": "7c8aa26a1cac56c1da02dc7bd122449cdc64cd8696d7a0724788d69a4320767b",
+  "sourceManifestSha256": "c398a0c0baeefceaa5924062e00ec7640d6ce9110e8e0aeecab13dd7af6c8550",
   "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
-  "nativeSourceFilesDigest": "edb78fa2bd233ac435b10218562857cd5bd4ab45c75e2ff1a75dd05b70510d2e"
+  "nativeSourceFilesDigest": "e47c3f4651eb5ed114faf3b7d0945a4b5cf07d43971a5c86503f6d201ce4a683"
 }
