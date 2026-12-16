@@ -106,37 +106,36 @@ function buildOptimisticInventoryReclassMoveModel(state = null, command = null) 
     return { model: buildItemInquiryViewModel(state.item, rows), movedUids: context.movedUids };
 }
 
+/** @param {object} row Physical stock row. @returns {string} Warehouse and exact sales lot. */
+function reclassLotKey(row) {
+    return JSON.stringify([
+        row.warehouse_id ?? row.WAREHOUSE_ID ?? row.warehouseid ?? row.WAREHOUSEID ?? row.warehousei ?? row.WAREHOUSEI,
+        row.ITEMCODE ?? row.itemcode, row.LOTCODE ?? row.lotcode
+    ].map(value => String(value ?? '').trim().toUpperCase()));
+}
+
+/** @param {object[]} rows Inquiry stock. @param {object} command Pending splits.
+ * @returns {object} Exact lot baselines and pending quantity changes. */
 function createReclassWorksheetContext(rows, command) {
-    const movedUids = [];
-    const stockDeltas = new Map();
     const seasonOpenStocks = new Map();
-    const salesYear = row => normalizeNcrSalesYearValue(String(row.LOTCODE ?? row.lotcode ?? '').split('.')[0]) ?? getNcrExplicitSalesYear(row);
-    const currentYear = normalizeNcrSalesYearValue(getConfiguredCurrentSalesYearCode());
-    const currentSeason = String(getConfiguredCurrentSeasonCode()).toUpperCase();
-    const stockKey = row => String(row.ITEMCODE ?? row.itemcode ?? '') + '|' + reclassStockSeason(row) + '|' + salesYear(row);
-    const currentTargetPools = new Set();
-    const physicalSeasonKeys = new Set(rows.map(stockKey));
-    const cavRows = typeof cavInventory !== 'undefined' ? cavInventory : [];
-    const recordStock = (key, raw) => {
-        const value = parseAppNumber(raw);
-        if (value != null && !seasonOpenStocks.has(key)) seasonOpenStocks.set(key, value);
-    };
-    for (const row of cavRows) {
-        const key = stockKey({ ...row, LOTCODE: currentYear + '.' + reclassStockSeason(row) });
-        recordStock(key, row.OPEN_STOCK ?? row.open_stock ?? row.PTRAVAILABLE ?? row.ptravailable);
+    for (const row of rows) {
+        const key = reclassLotKey(row);
+        const stock = parseAppNumber(row.S_LTS ?? row.s_lts ?? row.OPEN_STOCK ?? row.open_stock);
+        if (!seasonOpenStocks.has(key) || seasonOpenStocks.get(key) == null) seasonOpenStocks.set(key, stock);
     }
-    for (const row of rows) recordStock(stockKey(row), row.S_LTS ?? row.s_lts);
-    const effective = row => ['H','S'].includes(String(row.HOLDSTOPCODE ?? row.holdstopcode ?? '').toUpperCase()) ? 0 : 1;
+    const salesYear = row => normalizeNcrSalesYearValue(String(row.LOTCODE ?? row.lotcode ?? '').split('.')[0]) ?? getNcrExplicitSalesYear(row);
     const physicalValue = (row, field) => row && (row[field] !== undefined ? row[field] : row[field.toUpperCase()]);
     // Match the RPC's item/location/lot lookup; priority and source aliases cannot create a second destination.
     const lineageKey = (row, lotcode = null) => JSON.stringify([
         physicalValue(row, 'itemcode'), physicalValue(row, 'locationcode'), lotcode ?? physicalValue(row, 'lotcode')
     ].map(value => String(value ?? '').trim().toUpperCase()));
-    return { rows, command, movedUids, stockDeltas, seasonOpenStocks, salesYear, currentYear, currentSeason, stockKey, currentTargetPools, physicalSeasonKeys, effective, lineageKey };
+    return { rows, command, movedUids: [], stockDeltas: new Map(), seasonOpenStocks, salesYear, lineageKey };
 }
 
+/** @param {object} context Worksheet. @param {object} move Source and splits.
+ * @param {number} moveIndex Command position. @returns {void} */
 function applyReclassWorksheetMove(context, move, moveIndex) {
-    const { rows, command, movedUids, stockDeltas, stockKey, effective } = context;
+    const { rows, command, movedUids, stockDeltas } = context;
     const uid = move.source.uniqueId;
     const sourceIndex = rows.findIndex((row) => String(row.UNIQUE_ID || row.unique_id || '') === uid);
     if (sourceIndex < 0) throw new Error('A Reclass source row is no longer in the verified worksheet. Refresh and try again.');
@@ -149,15 +148,18 @@ function applyReclassWorksheetMove(context, move, moveIndex) {
     }
     rows[sourceIndex] = { ...source, PTRONHAND: String(onHand - total), ptronhand: String(onHand - total),
         PTRAVAILABLE: String(available - total), ptravailable: String(available - total), __optimisticReclassMove: command.commandId };
-    stockDeltas.set(stockKey(source), (stockDeltas.get(stockKey(source)) || 0) - total * effective(source));
+    const key = reclassLotKey(source);
+    stockDeltas.set(key, (stockDeltas.get(key) || 0) - total);
     movedUids.push(uid);
     move.lines.forEach(line => applyReclassWorksheetTarget(context, source, moveIndex, line));
 }
 
+/** @param {object} context Worksheet. @param {object} source Physical row.
+ * @param {number} moveIndex Move number. @param {object} line Destination split. @returns {void} */
 function applyReclassWorksheetTarget(context, source, moveIndex, line) {
     const { quantity, destinationSeason: season } = line;
     const location = line.destinationLocation || source.locationcode || source.LOCATIONCODE;
-    const { rows, command, stockDeltas, seasonOpenStocks, salesYear, currentYear, currentSeason, stockKey, currentTargetPools, physicalSeasonKeys, effective } = context;
+    const { rows, command, stockDeltas, seasonOpenStocks, salesYear } = context;
     const targetLot = reclassDestinationLot(source, season);
     const targetIndex = findReclassWorksheetTarget(context, source, location, targetLot);
     const current = targetIndex >= 0 ? rows[targetIndex] : null;
@@ -169,11 +171,9 @@ function applyReclassWorksheetTarget(context, source, moveIndex, line) {
     const baseOnHand = targetOnHand == null ? 0 : targetOnHand;
     const baseAvailable = targetAvailable == null ? 0 : targetAvailable;
     const pendingUid = current ? String(current.UNIQUE_ID || current.unique_id || '') : `pending-reclass-${command.commandId}-${moveIndex}-${season}-${location}`;
-    const destinationSeasonKey = stockKey({ ...source, LOTCODE: targetLot, lotcode: targetLot });
-    if (!current && !physicalSeasonKeys.has(destinationSeasonKey)) seasonOpenStocks.set(destinationSeasonKey, 0);
-    const destinationOpenStock = current
-        ? parseAppNumber(current.S_LTS ?? current.s_lts ?? current.OPEN_STOCK ?? current.open_stock)
-        : parseAppNumber(seasonOpenStocks.get(destinationSeasonKey)) ?? 0;
+    const destinationSeasonKey = reclassLotKey({ ...source, LOTCODE: targetLot });
+    const newLot = !seasonOpenStocks.has(destinationSeasonKey);
+    if (newLot) seasonOpenStocks.set(destinationSeasonKey, 0);
     const target = { ...source, ...(current || {}), UNIQUE_ID: pendingUid, unique_id: pendingUid, LOTCODE: targetLot, lotcode: targetLot,
         LOCATIONCODE: location, locationcode: location,
         HOLDSTOPCODE: current ? (current.HOLDSTOPCODE ?? current.holdstopcode) : '', holdstopcode: current ? (current.holdstopcode ?? current.HOLDSTOPCODE) : '',
@@ -189,33 +189,33 @@ function applyReclassWorksheetTarget(context, source, moveIndex, line) {
         target[field] = target[field.toUpperCase()] = value;
     }
     if (targetIndex < 0) {
-        target.S_LTS = target.s_lts = String(destinationOpenStock);
+        target.S_LTS = target.s_lts = seasonOpenStocks.get(destinationSeasonKey);
+        const peer = rows.find(row => reclassLotKey(row) === destinationSeasonKey);
+        target.SEASON_DEMAND = target.season_demand = peer?.SEASON_DEMAND ?? peer?.season_demand ?? '0';
         target.RESERVED_QTY = target.reserved_qty = '0';
     }
-    if (season === currentSeason && salesYear(target) != null && salesYear(target) <= currentYear) currentTargetPools.add(String(target.ITEMCODE ?? target.itemcode ?? ''));
-    stockDeltas.set(stockKey(target), (stockDeltas.get(stockKey(target)) || 0) + quantity * effective(target));
+    stockDeltas.set(destinationSeasonKey, (stockDeltas.get(destinationSeasonKey) || 0) + quantity);
     if (targetIndex >= 0) rows[targetIndex] = target;
     else rows.push(target);
 }
 
-function refreshReclassWorksheetStock(context) {
-    const { rows, stockDeltas, seasonOpenStocks, salesYear, currentYear, currentSeason, stockKey, currentTargetPools, effective } = context;
-    rows.forEach(row => {
-        const key = stockKey(row);
-        const itemcode = String(row.ITEMCODE ?? row.itemcode ?? '');
-        const pooled = currentTargetPools.has(itemcode) && reclassStockSeason(row) === currentSeason && salesYear(row) != null && salesYear(row) <= currentYear;
-        const poolRows = pooled ? rows.filter(r => String(r.ITEMCODE ?? r.itemcode ?? '') === itemcode && reclassStockSeason(r) === currentSeason && salesYear(r) != null && salesYear(r) <= currentYear) : rows.filter(r => stockKey(r) === key);
-        const delta = stockDeltas.get(key) || 0;
-        const rowStock = parseAppNumber(row.S_LTS ?? row.s_lts);
-        if (pooled) row.S_LTS = row.s_lts = row.OPEN_STOCK = row.open_stock = String(poolRows.reduce((sum, r) => sum + (parseAppNumber(r.PTRAVAILABLE ?? r.ptravailable) || 0) * effective(r), 0));
-        else if (stockDeltas.has(key) && rowStock != null) {
-            row.S_LTS = row.s_lts = String(rowStock + delta);
-            row.OPEN_STOCK = row.open_stock = row.S_LTS;
-        }
-        if (pooled) row.__reclassSeasonOpenStock = row.S_LTS;
-        else if (stockDeltas.has(key) && seasonOpenStocks.has(key)) row.__reclassSeasonOpenStock = String(seasonOpenStocks.get(key) + delta);
-        row.SEASON_OH = row.season_oh = String(poolRows.reduce((sum, r) => sum + (parseAppNumber(r.PTRONHAND ?? r.ptronhand) || 0), 0));
-    });
+/** @param {object} context Physical balances after all splits. @returns {void} */
+function refreshReclassWorksheetStock({ rows, stockDeltas, seasonOpenStocks }) {
+    const totals = new Map();
+    for (const row of rows) {
+        const key = reclassLotKey(row);
+        const onHand = parseAppNumber(row.PTRONHAND ?? row.ptronhand) ?? 0;
+        totals.set(key, (totals.get(key) ?? 0) + onHand);
+    }
+    for (const row of rows) {
+        const key = reclassLotKey(row);
+        if (!stockDeltas.has(key)) continue;
+        row.SEASON_OH = row.season_oh = String(totals.get(key));
+        if (seasonOpenStocks.get(key) == null) continue;
+        const stock = String(seasonOpenStocks.get(key) + stockDeltas.get(key));
+        row.S_LTS = row.s_lts = row.OPEN_STOCK = row.open_stock = stock;
+        row.__reclassSeasonOpenStock = stock;
+    }
 }
 
 /**
@@ -311,7 +311,7 @@ function renderArgosReclassMoveProposal(rule, normalized, proposal, uid, entry, 
     const holdHtml = proposal.applyHold
             ? '<p class="argos-reclass-action-scope-notice" role="alert">This saved move uses a retired Hold option. Remove and re-add the move, then select On Hold in the action grid.</p>'
             : '<p class="argos-reclass-action-scope-notice" role="note">Use On Hold or Off Hold in the action grid for hold changes.</p>';
-    return `<fieldset class="argos-reclass-move-editor" data-reclass-move-action="${normalized}"><legend>${escapeHtml(rule.label)}</legend><div class="argos-reclass-move-heading"><p data-reclass-move-balance title="${destinationFields ? 'Split quantities share this physical row’s On Hand' : 'Open Stock (Max Move Up) is enforced separately from On Hand'}" data-over-limit="${getArgosReclassMoveBalance(entry).remaining < 0}" role="status">${escapeHtml(getArgosReclassMoveBalanceText(entry))}</p><button type="button" class="argos-reclass-action-btn" onclick="return changeArgosReclassMoveSplit(this,'${normalized}')" ${proposal.splits.length >= 100 ? 'disabled' : ''}>+ Add Split</button></div>${splitRows}${proposal.splits.length > 1 ? `<nav class="argos-reclass-split-pages" aria-label="Move split pages"><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor - 1})" ${splitCursor === 0 ? 'disabled' : ''}>◂ Previous</button><span>Split ${splitCursor + 1} of ${proposal.splits.length}</span><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor + 1})" ${splitCursor === proposal.splits.length - 1 ? 'disabled' : ''}>Next ▸</button></nav>` : ''}${proposal.applyHold ? holdHtml : ''}</fieldset>`;
+    return `<fieldset class="argos-reclass-move-editor" data-reclass-move-action="${normalized}"><legend>${escapeHtml(rule.label)}</legend><div class="argos-reclass-move-heading" style="flex-wrap:wrap;min-width:0"><p style="flex:1 1 14rem;min-width:0;white-space:normal" data-reclass-move-balance title="${destinationFields ? 'Split quantities share this physical row’s On Hand' : 'Open Stock (Max Move Up) is enforced separately from On Hand'}" data-over-limit="${getArgosReclassMoveBalance(entry).remaining < 0}" role="status">${escapeHtml(getArgosReclassMoveBalanceText(entry))}</p><button type="button" class="argos-reclass-action-btn" onclick="return changeArgosReclassMoveSplit(this,'${normalized}')" ${proposal.splits.length >= 100 ? 'disabled' : ''}>+ Add Split</button></div>${splitRows}${proposal.splits.length > 1 ? `<nav class="argos-reclass-split-pages" aria-label="Move split pages"><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor - 1})" ${splitCursor === 0 ? 'disabled' : ''}>◂ Previous</button><span>Split ${splitCursor + 1} of ${proposal.splits.length}</span><button type="button" onclick="return changeArgosReclassSplitPage(this,'${normalized}',${splitCursor + 1})" ${splitCursor === proposal.splits.length - 1 ? 'disabled' : ''}>Next ▸</button></nav>` : ''}${proposal.applyHold ? holdHtml : ''}</fieldset>`;
 }
 
 function reclassPrimaryDestinationRank(row) {
@@ -383,7 +383,7 @@ function refreshReclassWorksheetLocations(rows) {
  * @returns {void}
  */
 function projectReclassRowOpenStock(row) {
-    if (!row.__optimisticReclassMove) return;
+    if (!row.__optimisticReclassMove || parseAppNumber(row.S_LTS ?? row.s_lts) != null) return;
     const onHand = parseAppNumber(row.PTRONHAND ?? row.ptronhand);
     const review = parseAppNumber(row.PTRREVIEWED ?? row.ptrreviewed) ?? 0;
     const reserves = parseAppNumber(row.RESERVED_QTY ?? row.reserved_qty) ?? 0;

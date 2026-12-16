@@ -434,6 +434,13 @@ function toggleArgosReclassV3Action(button = null, action = '', sourceUid = '') 
     captureEvalWorkLocalDraftSoon(0);
     return false;
 }
+function refreshReclassBalance(card, uid) {
+    const entry = getArgosReclassRowEditorEntry(uid);
+    card.querySelectorAll('[data-reclass-move-balance]').forEach((node) => {
+        node.textContent = getArgosReclassMoveBalanceText(entry);
+        node.setAttribute('data-over-limit', String(getArgosReclassMoveBalance(entry).remaining < 0));
+    });
+}
 function handleArgosReclassV3ProposalInput(input = null) {
     const card = input && input.closest ? input.closest('[data-reclass-row-card]') : null;
     const uid = String(card && card.getAttribute('data-reclass-row-card') || '').trim();
@@ -445,11 +452,7 @@ function handleArgosReclassV3ProposalInput(input = null) {
         const splitIndex = Number(input.getAttribute('data-reclass-split-index'));
         if (['quantity', 'destinationSeason', 'destinationLocation', 'destinationHoldStopCode', 'destinationHoldStopReason', 'destinationLocationNote'].includes(field) && Number.isInteger(splitIndex) && proposal.splits && proposal.splits[splitIndex]) stageReclassSplitInput(proposal.splits[splitIndex],field,input);
         else return false;
-        const entry = getArgosReclassRowEditorEntry(uid);
-        card.querySelectorAll('[data-reclass-move-balance]').forEach((node) => {
-            node.textContent = getArgosReclassMoveBalanceText(entry);
-            node.setAttribute('data-over-limit', String(getArgosReclassMoveBalance(entry).remaining < 0));
-        });
+        refreshReclassBalance(card, uid);
         markArgosReclassProposalEdited(uid);
         return true;
     }
@@ -459,6 +462,7 @@ function handleArgosReclassV3ProposalInput(input = null) {
     if ((field === 'holdstopreason' || field === 'reason') && input.value !== value) input.value = value;
     proposal[field] = value;
     if (action === 'sheared' && field === 'quantity') {
+        refreshReclassBalance(card, uid);
         const preview = card && card.querySelector('[data-sheared-request-preview="true"]');
         if (preview) preview.textContent = value.trim() ? `${value.trim()}-->#` : 'â€”';
     }
