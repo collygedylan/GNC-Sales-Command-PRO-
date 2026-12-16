@@ -59,6 +59,18 @@ jobs:
               job.head_sha === run.head_sha && job.status === 'completed' && job.conclusion === 'success' &&
               job.steps?.some(step => ['Deploy verified artifact to Pages', 'Deploy to Pages'].includes(step.name) &&
                 step.status === 'completed' && step.conclusion === 'success'));
+            const promotions = jobs.filter(job => job.name === 'hosting-source' && job.run_id === run.id &&
+              job.head_sha === run.head_sha && job.status === 'completed' && job.conclusion === 'success' &&
+              job.steps?.some(step => step.name === 'Verify promoted AgMetric descriptors' &&
+                step.status === 'completed' && step.conclusion === 'success'));
+            if (promotions.length) {
+              if (promotions.length !== 1 || deployJobs.length || run.conclusion !== 'success') {
+                throw new Error('AGMETRIC_PROMOTION_AMBIGUOUS_OR_FAILED');
+              }
+              core.setOutput('should-probe', 'true');
+              core.setOutput('promoted', 'true');
+              return;
+            }
             const published = deployJobs.length === 1;
             core.setOutput('should-probe', String(published));
             core.setOutput('expected-commit', run.head_sha);
@@ -87,7 +99,7 @@ jobs:
           merge-multiple: true
       - name: Validate publication descriptor or keep legacy commit fallback
         id: descriptor
-        if: github.event_name == 'workflow_run' && steps.published.outputs.should-probe == 'true'
+        if: github.event_name == 'workflow_run' && steps.published.outputs.should-probe == 'true' && steps.published.outputs.promoted != 'true'
         env:
           DESCRIPTOR_ID: ${{ steps.published.outputs.descriptor-id }}
           PAGES_RUN_ID: ${{ github.event.workflow_run.id }}
@@ -127,11 +139,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify the production ledger and published Pages rollout
+        if: hashFiles('deployments/agmetric-production.json') != ''
+        env:
+          RELEASE_EVIDENCE_DIR: ${{ runner.temp }}/agmetric-health
+        run: node scripts/finalize-agmetric-promotion.mjs
+      - name: Check promoted AgMetric live descriptors and Supabase Auth and profile
+        if: hashFiles('deployments/agmetric-production.json') != ''
+        env:
+          PRODUCTION_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/probe-agmetric-promotion.mjs "$(git rev-parse origin/gh-pages)" --live
       # Exact commit parity belongs to the completed Pages workflow. A
       # five-minute scheduled run can otherwise see main while that workflow is
       # still building its full browser test suite, which is not an outage.
       - name: Verify the completed Pages deployment is the exact live release
-        if: github.event_name == 'workflow_run'
+        if: github.event_name == 'workflow_run' && hashFiles('deployments/agmetric-production.json') == ''
         id: live_release
         continue-on-error: true
         env:
@@ -141,6 +163,7 @@ jobs:
           CANARY_WAIT_INTERVAL_MS: '5000'
         run: node scripts/wait-for-live-release.mjs
       - name: Probe and self-heal production app services
+        if: github.event_name != 'workflow_run' || hashFiles('deployments/agmetric-production.json') == ''
         id: production_probe
         continue-on-error: true
         env:
