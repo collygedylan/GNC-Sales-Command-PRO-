@@ -478,7 +478,9 @@ function syncBloomscapesHomeTileVisibility(grid) {
 /** @returns {boolean} Whether Suspend approval reads are permitted. */
 function canReadBloomscapesSuspendApprovals() {
     if (isBloomscapesDriveTour() || isBloomscapesAreaScoped() || typeof isParkHillOrderPuller === 'function' && isParkHillOrderPuller()) return false;
-    return canonicalFeaturePermission('can_access_que') !== false;
+    if (canonicalFeaturePermission('can_access_que') !== true) return false;
+    const matrix = globalThis.GncUserAccessControl?.resolveUserAccessMatrix(currentUser);
+    return matrix?.view_permissions?.view_que_suspend !== 'N';
 }
 
 /** @param {string} tab Manager subview. @returns {string} Area permission key. */

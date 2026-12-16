@@ -74,6 +74,9 @@ function isReceiptBackedAppCommand(command, options = {}) {
  */
 async function postAppFunctionJson(url, body, options = {}) {
     const command = JSON.parse(JSON.stringify(body || {}));
+    if (command.action === 'suspend_tag' && command.operation === 'inbox' && !canReadBloomscapesSuspendApprovals()) {
+        throw Object.assign(new Error('Suspend inbox access is unavailable.'), {name:'AbortError',code:'SUSPEND_INBOX_UNAVAILABLE'});
+    }
     const bridgeOwner = command.action === 'native_session_bridge' ? getNativeSessionBridgeRequestOwner() : '';
     const owner = bridgeOwner ? null : getSupabaseReadIdentityScope();
     const epoch = nativeAuthRecoveryEpoch;
@@ -87,6 +90,10 @@ async function postAppFunctionJson(url, body, options = {}) {
         });
         return result.value;
     } catch (error) {
+        if (command.action === 'suspend_tag' && [401,403].includes(error.status)) {
+            // The fetch observer captured the refusal. Abort further dispatch, including receipt recovery.
+            throw Object.assign(error, {name:'AbortError'});
+        }
         if (isBloomscapesPhotoAction(command) && owner === getSupabaseReadIdentityScope() && epoch === nativeAuthRecoveryEpoch && !options.signal?.aborted) {
             return {ok:true,data:await sendBloomscapesPhotoCommand(command.action,command,options)};
         }

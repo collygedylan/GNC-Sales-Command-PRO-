@@ -263,14 +263,13 @@ async function postReclassCommand(body, options = {}) {
         return await recoverReclassCommand(body, request, scope, error);
     }
 }
-
 async function handleFailedAppFunctionAttempt(url, body, safeOptions, response, payload, context) {
     const { action, bridgeOwner, callOwner, nativeHeaders, headerOptions, current } = context;
     const message = payload && typeof payload === 'object' ? String(payload.error || payload.message || `Request failed (${response.status})`).trim() : `Request failed (${response.status})`;
     const responseCode = String(payload && (payload.code || payload.sqlstate || payload.sqlState) || '').trim().toUpperCase();
     const authenticatedAction = (bridgeOwner || callOwner) && (nativeHeaders?.Authorization || safeOptions.includeSession !== false);
     const read = bridgeOwner || isRecoverableOperationalRead(body);
-    if (response.status === 401 && authenticatedAction && !safeOptions.nativeRecovery?.attempted
+    if (action !== 'suspend_tag' && response.status === 401 && authenticatedAction && !safeOptions.nativeRecovery?.attempted
         && (read || safeOptions.replaySafe || !responseCode || responseCode === 'AUTH_REQUIRED') && current() && !safeOptions.signal?.aborted) {
         safeOptions.nativeRecovery.attempted = true;
         const refreshed = await waitForOperationalPrerequisite(
