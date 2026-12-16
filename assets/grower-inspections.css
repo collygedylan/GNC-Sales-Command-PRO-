@@ -165,3 +165,140 @@ body.current-view-grower-inspections:has([data-production-hub]:not([hidden], [hi
         gap: 14px;
     }
 }
+
+/* AI Review owns these surfaces inside the Grower workspace. */
+.grower-workspace-drill :is(.review-page,.review-list) {
+    min-width:0;
+    width:100%;
+    color:#ecfdf5;
+    overflow-wrap:anywhere;
+    color-scheme:dark;
+    padding:8px 2px 18px;
+}
+.grower-workspace-drill .review-menu {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    width:100%;
+    gap:6px;
+    overflow:visible;
+    padding:0;
+}
+.grower-workspace-drill .review-menu :is(input,select,button), .review-header button,
+.review-page .review-tabs button, .review-list button[data-list-more] {
+    font:700 .85rem/1.2 system-ui,sans-serif;
+    min-height:42px;
+    color:#ecfdf5;
+    border-radius:10px;
+    border:1px solid #398563;
+    background:#103c2b;
+    padding:8px 10px;
+    margin:0;
+    max-width:100%;
+    cursor:pointer;
+}
+.grower-workspace-drill .review-menu input { flex:1 1 132px; min-width:120px; width:auto; cursor:text; }
+.review-menu input::placeholder { color:#d1fae5; opacity:1; }
+.grower-workspace-drill .review-menu select { width:auto; max-width:135px; }
+.grower-workspace-drill :is(.review-toggle,.review-tabs) {
+    display:flex;
+    flex:none;
+    padding:3px;
+    gap:2px;
+    background:#041c14;
+    border:1px solid #398563;
+    border-radius:12px;
+}
+.grower-workspace-drill :is(.review-toggle,.review-tabs) button {
+    border:0;
+    background:transparent;
+    min-height:36px;
+    color:#d1fae5;
+    flex:1;
+}
+.grower-workspace-drill :is(.review-toggle,.review-tabs) button[aria-pressed=true] {
+    background:#047857;
+    color:#fff;
+    box-shadow:inset 0 0 0 1px #34d399;
+}
+.review-stack,.review-grid,.review-cards { min-width:0; }
+.review-cards { display:grid; gap:15px; grid-template-columns:minmax(0,1fr); }
+.grower-workspace-drill .review-list .review-card,
+.grower-workspace-drill .review-page :is(.review-header,.review-finding) {
+    width:100%;
+    min-width:0;
+    margin:0;
+    padding:12px;
+    background:#0a3225;
+    border:1.5px solid rgba(52,211,153,.58);
+    border-radius:16px;
+    color:#ecfdf5;
+    text-align:left;
+    font-size:.9rem;
+    line-height:1.35;
+}
+.grower-workspace-drill .review-list .review-card {
+    display:grid;
+    grid-template-columns:84px minmax(0,1fr);
+    gap:10px;
+    align-items:start;
+    content-visibility:auto;
+    contain-intrinsic-size:auto 245px;
+    cursor:pointer;
+}
+.review-copy,.review-cover { display:grid; gap:5px; min-width:0; }
+.review-copy { justify-items:start; font-weight:600; color:#ecfdf5; }
+.grower-workspace-drill :is(.review-title,.review-finding h2) { color:#fff; font-size:1.12rem; line-height:1.18; font-weight:850; }
+.review-cover { position:relative; text-align:center; }
+.grower-workspace-drill .review-cover img { width:84px; height:84px; border-radius:10px; }
+.review-empty { align-items:center; height:84px; background:#061f16; border:1px dashed #639e84; border-radius:10px; font-size:.75rem; }
+.review-cover b,.review-photos button span {
+    position:absolute;
+    top:4px;
+    left:4px;
+    border-radius:6px;
+    padding:2px 6px;
+    color:#fff;
+    background:#081c12;
+    font-size:.75rem;
+}
+.grower-workspace-drill .review-badge {
+    display:inline-block;
+    max-width:100%;
+    padding:4px 9px;
+    border-radius:14px;
+    color:#081c12;
+    background:#facc15;
+    font-size:.8rem;
+    font-weight:800;
+}
+.review-metrics { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.review-metrics > span { display:grid; text-align:center; align-content:space-between; padding:6px 1px; background:#061f16; border-radius:8px; }
+.grower-workspace-drill :is(.review-card,.review-finding) small { color:#d1fae5; font-size:clamp(10px,2.8vw,13px); font-weight:650; }
+.review-metrics strong { font-size:1.05rem; color:#fff; font-variant-numeric:tabular-nums; }
+.review-grid { overflow-x:auto; border-radius:12px; }
+.review-grid table { width:100%; background:#0a3225; color:#ecfdf5; border-collapse:collapse; }
+.review-grid :is(th,td) { padding:10px; text-align:left; border-bottom:1px solid #398563; white-space:nowrap; }
+.review-grid thead { background:#061f16; color:#d1fae5; }
+.review-grid tbody tr { cursor:pointer; content-visibility:auto; contain-intrinsic-size:auto 48px; }
+.review-grid tbody tr:hover { background:#10563d; }
+.review-grid th button { color:#fff; font-weight:800; text-align:left; }
+.review-list button[data-list-more] { width:100%; }
+.review-page { min-height:80dvh; }
+.review-page .review-header { display:grid; gap:6px; justify-items:start; }
+.review-page .review-header h1 { font-size:1.35rem; }
+.grower-workspace-drill .review-page .review-tabs { width:100%; margin:12px 0; }
+.review-page .review-finding { background:#0a3225; }
+.review-page .review-finding :is(button,select) { min-height:40px; }
+.review-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr)); gap:10px; margin:12px 0; }
+.review-photos button { position:relative; padding:0; border-radius:12px; background:#061f16; }
+.grower-workspace-drill .review-photos img { display:block; width:100%; height:auto; aspect-ratio:1; border-radius:12px; }
+.review-page .task-detail-camera-card { cursor:pointer; padding:12px; text-align:center; font-weight:700; color:#fff; background:#047857; border-radius:12px; }
+@media (min-width:760px) {
+    .review-metrics { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .grower-workspace-drill .review-list .review-card { padding:16px; gap:14px; contain-intrinsic-size:auto 188px; }
+    .review-copy { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; }
+    .review-copy .review-title { font-size:1.25rem; }
+    .review-copy > :nth-child(2) { grid-column:1; }
+    .review-copy .review-badge { grid-column:2; grid-row:1; max-width:42vw; }
+}
