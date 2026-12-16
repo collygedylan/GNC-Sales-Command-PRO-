@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "99dbbee8cf7759416cd11572557f9db722f23a29",
-  "rollbackMainCommit": "ee8c30dd745ae1f8eb06c509dc5aa30d0c94dfe7",
+  "engineSourceCommit": "ba4ddd5cab9de1a5ac77b81b2da2195fe7639af9",
+  "rollbackMainCommit": "a133b7ff69a08e0afb7c557195425c89269f5389",
   "liveBaseCommit": "0b482c820c6e3666ffde9bd517f26f80ec42221b",
-  "version": "3.1.191",
-  "pagesTree": "e170f74d906683bfb054ffcf12f0b942ad440598",
-  "sealSha256": "d2ce17acc88b70ea8a83c73975c9be920784d849a16f7d450b3a3c99b3df9fad",
-  "release": "AgMetric v3.1.191",
+  "version": "3.1.192",
+  "pagesTree": "07c6e2229beb142b18a22f3128c166c9053f31fa",
+  "sealSha256": "1a684f26c54c9283592168ac8884c863650a5b4b58b78986b511f5e46b626fdb",
+  "release": "AgMetric v3.1.192",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -347,5 +347,11 @@
     "name": "reclass_inquiry_move_link",
     "source": "supabase/migrations/agmetric/20261216173500_reclass_inquiry_move_link.sql",
     "sha256": "eb44db5768d2a39d93e3391f690703d675ba501f20d33f0db77be1ee7cb1b445"
+  },
+  "v31192Migration": {
+    "version": "20261216180500",
+    "name": "drive_low_stock_threshold",
+    "source": "supabase/migrations/agmetric/20261216180500_drive_low_stock_threshold.sql",
+    "sha256": "7a5ccfa08793cead728dd7264c77130abdc212a2b984889ce24dd256a0e3223b"
   }
 }
