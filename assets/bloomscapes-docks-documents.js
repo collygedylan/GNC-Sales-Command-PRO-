@@ -23,7 +23,7 @@ function printBloomscapesCheckerCopy(button) {
     const drop = drops?.find(candidate => pullKey(candidate) === key);
     if (!drop) return;
     const tags = archive ? drop.tags : board.tags.filter(candidate => pullKey(candidate) === key);
-    const title = `Checker Copy · Dock ${drop.dock} · STOPNUMBER ${drop.drop}`;
+    const title = `Drop manifest · Dock ${drop.dock} · STOPNUMBER ${drop.drop}`;
     const content = `<p>${pullHtml([drop.trip,drop.customer,drop.consignee,drop.rep].filter(Boolean).join(' · '))}</p>
         ${renderBloomscapesDockDocumentRows(tags)}`;
     printDockCheckerDocument(title,content);
@@ -32,7 +32,7 @@ function printBloomscapesCheckerCopy(button) {
 function printDockCheckerDocument(title,content) {
     const popup = window.open('','_blank');
     if (!popup) {
-        showToast('Checker Copy','Allow pop-ups to print this document.',true);
+        showToast('Drop manifest','Allow pop-ups to print this document.',true);
         return;
     }
     popup.opener = null;
@@ -82,16 +82,16 @@ function renderDockBrowseCheckerCopy(label,drop,rows,splits=new Map()) {
         if (!trips.has(key)) trips.set(key,[]);
         trips.get(key).push(row);
     }
-    const title = `Checker Copy · ${label} · Drop ${drop}`;
-    return `<details data-dock-checker-copy ontoggle="typeof loadSmartSalesCheckerRestrictions===&apos;function&apos; &amp;&amp; loadSmartSalesCheckerRestrictions(this)"><summary>Checker Copy</summary>
+    const title = `Drop manifest · ${label} · Drop ${drop}`;
+    return `<details data-dock-checker-copy ontoggle="typeof loadSmartSalesCheckerRestrictions===&apos;function&apos; &amp;&amp; loadSmartSalesCheckerRestrictions(this)"><summary>Drop manifest</summary>
         <div data-dock-checker-document aria-label="${pullHtml(title)}">
         <p>${pullHtml(label)} · Drop ${pullHtml(drop)} · ${rows.length} order rows</p>
         ${Array.from(trips.values(),rows=>renderDockCheckerTrip(rows,splits)).join('')}</div>
-        <button type="button" class="${pullWorkspacePill}" data-pull-click="print-browse">Print Checker Copy</button></details>`;
+        <button type="button" class="${pullWorkspacePill}" data-pull-click="print-browse">Print Drop manifest</button></details>`;
 }
 
 function pullCheckerCopyButton(drop, archive = false) {
-    return `<button type="button" class="${pullWorkspacePill}" data-pull-click="print" data-archive="${archive}" data-dock="${pullHtml(drop.dock)}" data-trip="${pullHtml(drop.trip)}" data-drop="${pullHtml(drop.drop)}">Checker Copy</button>`;
+    return `<button type="button" class="${pullWorkspacePill}" data-pull-click="print" data-archive="${archive}" data-dock="${pullHtml(drop.dock)}" data-trip="${pullHtml(drop.trip)}" data-drop="${pullHtml(drop.drop)}">Drop manifest</button>`;
 }
 
 /** @param {object} row Pull issue. @param {object} board Authorized board. @param {boolean} open Disclosure state. @returns {string} Issue card. */

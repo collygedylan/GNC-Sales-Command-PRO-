@@ -55,18 +55,192 @@ function shippingDropMetadata(drop) {
  * @param {boolean} openDock Whether Docks can be opened. @returns {string} In-progress shipping card. */
 function renderAgMetricPullingDrop(truck,drop,openDock) {
     const percentage=Math.floor(drop.pulled/drop.total*100);
-    const remaining=drop.remaining.slice(0,8).map(({line})=>'<li>'+esc(line.commonname||line.itemcode)
-        +' · '+esc(line.ordered_qty??'')+renderOrderPullLine(line)+'</li>').join('');
-    return '<article class="traffic-card"><h3>Drop '+esc(drop.stop)+'</h3><strong>'+drop.pulled+' / '+drop.total+
+    return '<div class="wingding-progress">Dock '+esc(truck.dock)+' • Drop '+esc(drop.stop)+' • <strong>'+drop.pulled+' / '+drop.total+
         ' rows pulled · '+percentage+'% Complete</strong>'+shippingDropMetadata(drop)+
-        '<details><summary>'+drop.remaining.length+' remaining items</summary><ul>'+remaining+'</ul>'+
-        (drop.remaining.length>8?'<p>Open the drop for the full list.</p>':'')+'</details>'+
-        (openDock?shippingDockButton(truck,drop):'')+'</article>';
+        (openDock?shippingDockButton(truck,drop):'')+'</div>';
 }
 
 /** @param {object} truck Exact dock and trip. @param {object} drop Selected drop. @returns {string} Docks link button. */
 function shippingDockButton(truck,drop) {
     return '<button type="button" data-board-dock="'+esc(truck.dock)+'" data-board-stop="'+esc(drop?.stop||'')+'">Open in Docks</button>';
+}
+
+/** @param {object} row Signed order. @returns {string} Farm zone or leading block alpha. */
+function wingdingZone(row) {
+    return String(row.farm_zone || row.BLOCKALPHA || row.blockalpha || row.LOCATIONCODE?.match(/^[a-z]+/i)?.[0] || '—').toUpperCase();
+}
+
+/** @param {object} row Signed line. @returns {boolean} Whether this tag is still suspended. */
+function wingdingSuspended(row) {
+    return /^(y|yes|true|1|suspend)$/i.test(String(row.SUSPEND ?? row.suspend ?? '').trim())
+        || Boolean(row.SUSPEND_TO || row.suspend_to) || ['option','candidate'].includes(row.suspend_candidate_state);
+}
+
+/** @param {object} row Physical line. @param {number} cap Trailer capacity. @returns {object} Immutable routing inputs. */
+function wingdingEntry(row,cap) {
+    const units = Math.round(Number(row.QUANTITYORDERED)*Number(row.WINGDINGUNITS || 0));
+    const zone = wingdingZone(row);
+    const plan = row.plan_start || row.PLANSTART || '';
+    const suspended = wingdingSuspended(row);
+    const blocked = suspended || !row.LOCATIONCODE || row.LOCATIONCODE==='0.00.111' || row.is_short
+        || !(row.allocated_qty>0) || !Number.isFinite(units) || units<0 || units>cap;
+    const group = [plan,row.DOCK_NUM,row.TRIPNUMBER,zone,blocked?'blocked':row.assignment?.shift_id || 'ready'];
+    return {row,units,zone,plan,blocked,suspended,key:JSON.stringify(group)};
+}
+
+/** @param {object[]} lines Prepared physical lines. @param {number} cap Unit limit. @returns {object[]} Whole-tag loads. */
+function planWingdingLoads(lines,cap) {
+    const compare = new Intl.Collator('en-US',{numeric:true}).compare;
+    const ordered = lines.map(row=>wingdingEntry(row,cap)).sort((a,b)=>compare(a.key,b.key)
+        || compare(String(b.row.STOPNUMBER),String(a.row.STOPNUMBER))
+        || compare(a.row.LOCATIONCODE,b.row.LOCATIONCODE) || compare(a.row.order_line_key,b.row.order_line_key));
+    const loads = [];
+    for (const tag of ordered) {
+        let load = loads.at(-1);
+        if (load?.key!==tag.key || load.used+tag.units>cap) {
+            load = {key:tag.key,number:loads.length+1,zone:tag.zone,plan:tag.plan,used:0,cap,tags:[],blocked:tag.blocked};
+            loads.push(load);
+        }
+        load.tags.push(tag);
+        load.used+=Number.isFinite(tag.units) ? tag.units : 0;
+    }
+    return loads;
+}
+
+/** @param {object} load Selected trailer. @returns {string} Weekday and plan date. */
+function wingdingDay(load) {
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const colors = ['#64748B','#7C3AED','#DC2626','#16A34A','#2563EB','#64748B','#64748B'];
+    const index = new Date(load.plan+'T12:00:00Z').getUTCDay();
+    return '<strong style="--plan:'+(colors[index] || colors[0])+'">Plan '+(days[index] || '')+' '+esc(load.plan || '—')+'</strong>';
+}
+
+/** @param {object} load Physical trailer. @returns {string} Filter name and occupancy. */
+function wingdingLabel(load) {
+    return 'Wingding Load #'+load.number+' • Zone '+load.zone+' ('+load.used+'/'+load.cap+' U • '+load.tags.length+' Cards)'
+        +(load.blocked?' • Review':'');
+}
+
+/** @param {object} state Mounted board. @returns {string} Load selector and assignment shift controls. */
+function wingdingToolbar(state) {
+    const {loads,load,shifts}=state;
+    const options=loads.map(entry=>'<option value="'+entry.number+'" '+(entry===load?'selected':'')+'>'+esc(wingdingLabel(entry))+'</option>');
+    const crews=Array.from(shifts.values(),shift=>'<option value="'+esc(String(shift.id))+'">'+esc(shift.puller_username+' • '+shift.unit_number)+'</option>');
+    const disabled = !state.assignable || !crews.length ? 'disabled' : '';
+    return '<div class="wingding-toolbar"><select data-wingding-load aria-label="Wingding load">'+options.join('')+'</select>'
+        +wingdingDay(load)+'<select data-wingding-assign aria-label="Assign Wingding Load" '+disabled+'>'
+        +'<option value="">Assign Wingding Load ▾</option>'+crews.join('')+'</select></div>';
+}
+
+/** @param {object} tag Physical line. @param {object} load Trailer. @returns {string} Dock and destination. */
+function wingdingRoute({row},load) {
+    const carrier = row.CARRIER || row.carrier;
+    return 'Wingding Load #'+load.number+' ('+load.zone+') • Dock '+row.DOCK_NUM+' • '+row.TRIPNUMBER
+        +(carrier?' ('+carrier+')':'')+' • Drop '+(row.drop_number || row.DROP_NUMBER || row.STOPNUMBER)+' / STOP ('+row.STOPNUMBER+')';
+}
+
+/** @param {object} tag Physical order. @param {object} state Mounted board. @returns {string} Independent card. */
+function wingdingCard(tag,state) {
+    const {row,units,suspended}=tag;
+    const metrics = readDockOrderMetrics(row);
+    const fields = formatDockOrderCardFields(buildPullTagCardFields(row,{...metrics,dock:true}),row);
+    const pull = fields.pull;
+    const key = esc(row.order_line_key);
+    const name = row.assignment?.puller_username;
+    const label = name ? dockOwnerInitials(name) : 'UNASSIGNED';
+    const controls = wingdingControls(tag,state);
+    const owner = '<div class="wingding-owner"><span data-pull-tag-code>TAG: '+esc(pull.tagCodeFormatted || '—')+'</span>'
+        +controls.assign('PULLER: '+esc(label)+' ▾')+'</div>';
+    const reason = suspended ? pull.suspendBanner || 'SUSPEND '+(row.suspend_to || '') : fields.held && (/ Hold$/.test(pull.repStateHold) ? pull.repStateHold : 'STOP');
+    const badges = reason ? '<strong>'+esc(reason)+'</strong>' : '';
+    fields.pulling=true;
+    fields.rep='';
+    fields.route=wingdingRoute(tag,state.load);
+    fields.values[0]=['ORDERED / UNITS',row.QUANTITYORDERED+' EA • '+(Number.isFinite(units)?units:'—')+' U'];
+    const photo = renderPullCardPhoto(metrics.inventory);
+    return '<article data-wingding-card data-shipping-order="'+key+'">'+renderDockOrderLayout({fields,photo,owner,badges,actions:controls.actions})+'</article>';
+}
+
+/** @param {object} state Current board. @returns {void} Render a bounded window of sibling cards. */
+function paintWingdingLoad(state) {
+    const {list,load,visible}=state;
+    state.more.hidden=!load || load.tags.length<=visible;
+    state.more.textContent='Show more cards';
+    const tags=load?.tags.slice(0,visible) || [];
+    const first=tags[0]?.row;
+    const progress=first && state.dropIndex.get(first.order_line_key);
+    const summary=progress ? renderAgMetricPullingDrop(progress.truck,progress.drop,canAccessView('docks')) : '';
+    list.innerHTML=load ? wingdingToolbar(state)+summary+tags.map(tag=>wingdingCard(tag,state)).join('') : '';
+}
+
+/** @param {object} state Mounted shipping visit. @returns {void} Prepare route groups. */
+function prepareWingdingBoard(state) {
+    const lines=[];
+    state.dropIndex=new Map();
+    for (const {truck,drops} of state.results) {
+        for (const drop of drops) {
+            for (const item of drop.remaining) {
+                state.dropIndex.set(item.key,{truck,drop});
+                lines.push(item.line);
+            }
+        }
+    }
+    state.capacity ||= 600;
+    state.loads=planWingdingLoads(lines,state.capacity);
+    state.selection=state.loads[state.selection-1] ? state.selection : 1;
+    state.load=state.loads[state.selection-1] || state.loads[0];
+    state.tags=new Map();
+    state.assignable=false;
+    state.ready=false;
+    state.shifts ||= new Map();
+    state.visible=24;
+    paintWingdingLoad(state);
+}
+
+/** @param {object} tag Prepared tag. @returns {boolean} Missing order details in the common feed. */
+function needsWingdingDetail({row}) {
+    return !(row.TAGCODE || row.tagcode) || !('QA_CODE' in row || 'qa_code' in row || row.SUSPEND_PULL_TAG);
+}
+
+/** @param {object} state Active visit. @param {Map} details Signed detail receipt. @returns {void} Join only matching lines. */
+function applyWingdingEvidence(state,details) {
+    for (const [key,detail] of details) {
+        const tag=state.tags.get(key);
+        if (!tag) continue;
+        const row=orderPullSource({...tag.row,...detail},details);
+        Object.assign(tag,wingdingEntry(row,state.load.cap),{confirmed:true});
+        if (row.consigneestate) state.dropIndex.get(key).drop.states.add(row.consigneestate);
+    }
+    state.ready=true;
+    state.assignable=state.load.tags.every(tag=>!tag.blocked && !tag.row.assignment && (!needsWingdingDetail(tag) || tag.confirmed));
+    paintWingdingLoad(state);
+}
+
+/** @param {object} state Current visit. @returns {Promise<void>} Single read for a new card window. */
+async function showWingdingWindow(state) {
+    const selected=state.loads[state.selection-1] || state.loads[0];
+    if (!selected) return;
+    const generation=state.windowId=1+(state.windowId || 0);
+    state.load=selected;
+    state.note.textContent='';
+    state.more.disabled=true;
+    state.tags=new Map(selected.tags.map(tag=>[tag.row.order_line_key,tag]));
+    state.ready=false;
+    state.assignable=false;
+    paintWingdingLoad(state);
+    const keys=[];
+    for (const tag of selected.tags.slice(Math.max(0,state.visible-24),state.visible)) {
+        if (needsWingdingDetail(tag) && !tag.confirmed) keys.push(tag.row.order_line_key);
+        else tag.confirmed=true;
+    }
+    try {
+        const details=keys.length ? await readWingdingDetails(state.scope,keys,state.controller.signal) : new Map();
+        if (state.current() && generation===state.windowId) applyWingdingEvidence(state,details);
+    } catch (error) {
+        if (state.current() && generation===state.windowId) state.note.textContent='Order details unavailable. '+error.message;
+    } finally {
+        if (state.current() && generation===state.windowId) state.more.disabled=false;
+    }
 }
 
 const agMetricShippingBoardMounts=new WeakMap();
@@ -120,20 +294,20 @@ function renderAgMetricLoadingDrop(truck,drop,openDock) {
         shippingDropMetadata(drop)+dockLoadingNotes(drop.lines)+(openDock?shippingDockButton(truck,drop):'')+'</article>';
 }
 
+/** @param {object} entry Loading truck. @param {object} state Board. @param {number} budget Remaining rows. @returns {string} Loading summary. */
 function renderAgMetricShippingBoardTruck(entry,state,budget) {
     const {truck,drops,ready}=entry;
-    const loading=state.tab==='truck-loading';
     const heading='<header><h2>Dock '+esc(truck.dock)+' · Trip '+esc(truck.trip)+'</h2>'+
         '<p>Plan Start '+esc(truck.planStart||'Unavailable')+'</p>'+
         (ready?'<strong>Truck ready · 100% Complete</strong>':'')+'</header>';
-    const status=loading?'<p>'+esc(loadingCheckin(state.traffic.get(truck.trip)))+'</p><p>'+loadingTeam(truck,state)+'</p>':'';
-    const checker=loading && canOpenAgMetricTraffic() ? '<button type="button" data-board-checker>Checker Copy</button>' : '';
-    const render=loading ? renderAgMetricLoadingDrop : renderAgMetricPullingDrop;
-    const items=drops.slice(0,budget).map(drop=>render(truck,drop,canAccessView('docks'))).join('');
-    return '<section class="traffic-card">'+heading+status+checker+items+'</section>';
+    const status='<p>'+esc(loadingCheckin(state.traffic.get(truck.trip)))+'</p><p>'+loadingTeam(truck,state)+'</p>';
+    const items=drops.slice(0,budget).map(drop=>renderAgMetricLoadingDrop(truck,drop,canAccessView('docks'))).join('');
+    return '<section class="traffic-card">'+heading+status+items+'</section>';
 }
 
+/** @param {object} state Board. @returns {void} Paint the active stage. */
 function applyAgMetricShippingBoard(state) {
+    if (state.tab==='order-pulling') return prepareWingdingBoard(state);
     let remaining=state.visible;
     const output=[];
     for (const entry of state.results) {
@@ -189,6 +363,18 @@ async function loadShippingBoardTraffic(state) {
  * @param {object[]} rows Complete order lines. @returns {Promise<void>} Fill optional metadata without losing expanded drops. */
 async function enrichShippingBoard(state,scope,rows) {
     if (!state.results.length) return;
+    if (state.tab==='order-pulling') {
+        state.scope=scope;
+        state.refresh=()=>loadAgMetricShippingBoard(state);
+        state.show=()=>showWingdingWindow(state);
+        const cap=await loadWingdingShifts(state);
+        if (state.current() && cap && cap!==state.capacity) {
+            state.capacity=cap;
+            prepareWingdingBoard(state);
+        }
+        if (state.current()) await state.show();
+        return;
+    }
     const keys=rows.map(row=>row.order_line_key);
     let states;
     try {
@@ -198,16 +384,15 @@ async function enrichShippingBoard(state,scope,rows) {
         return;
     }
     if (!state.current() || !states.size) return;
-    const expanded=Array.from(state.list.querySelectorAll('details'),node=>node.open);
     state.results=agMetricShippingBoardRows(projectAgMetricShippingDrops(rows,states),state.tab);
     applyAgMetricShippingBoard(state);
-    state.list.querySelectorAll('details').forEach((node,index)=>{node.open=expanded[index]===true;});
 }
 
 /** @param {object} state Mounted shipping visit. @returns {Promise<void>} Render only a complete, verified cohort. */
 async function loadAgMetricShippingBoard(state) {
     if (state.pending || !state.current()) return;
     state.pending=true;
+    state.windowId=(state.windowId || 0)+1;
     state.status.textContent='Loading '+agMetricShippingBoardNames[state.tab]+'…';
     const traffic=loadShippingBoardTraffic(state);
     try {
@@ -246,27 +431,18 @@ async function refreshAgMetricShippingTeam(state) {
     }
 }
 
-function openAgMetricShippingDock(dock,stop) {
-    if (!canAccessView('docks')) return;
-    switchView('docks');
-    if (getCurrentVisibleViewId()!=='docks') return;
-    selectDock(dock);
-    if (stop) selectDockStop(stop);
-}
-
+/** @param {Event} event Board click. @param {object} state Visit. @returns {void} Delegate through board commands. */
 function handleAgMetricShippingBoardClick(event,state) {
     const button=event.target.closest('button');
-    if (!button || !state.current()) return;
+    if (!button || !state.current() || state.writing) return;
+    if (button.dataset.wingdingStep) return handleWingdingAction(state,button);
     if (button.matches('[data-board-refresh]')) return void loadAgMetricShippingBoard(state);
     if (button.matches('[data-board-more]')) {
         state.visible+=agMetricShippingBoardPageSize;
+        if (state.tab==='order-pulling') return void state.show();
         return applyAgMetricShippingBoard(state);
     }
     if (button.hasAttribute('data-board-dock')) return openAgMetricShippingDock(button.dataset.boardDock,button.dataset.boardStop);
-    if (button.hasAttribute('data-board-checker')) {
-        switchView('traffic');
-        if (getCurrentVisibleViewId()==='traffic') document.querySelector('#view-traffic [data-traffic-tab="checker"]')?.click();
-    }
 }
 
 /** @param {HTMLElement|null} host Current Shipping panel. @param {string} tab Selected board.
@@ -285,6 +461,7 @@ function unmountAgMetricShippingBoard(host) {
     state.traffic.clear();
     agMetricShippingBoardMounts.delete(host);
     host.onclick=null;
+    host.onchange=null;
 }
 
 /** @param {HTMLElement} host Shipping tab host. @param {string} tab Board section.
@@ -298,13 +475,14 @@ function mountAgMetricShippingBoard(host,tab,dock='') {
         '<label>Dock <select data-board-filter><option value="">All docks</option></select></label>'+
         '<button type="button" data-board-refresh>Refresh</button></div><p role="status"></p><span data-board-note></span>'+
         '<div data-board-list></div><button type="button" data-board-more hidden>Load more drops</button></section>';
-    const state={host,tab,dock,farm,owner,controller:new AbortController(),visible:agMetricShippingBoardPageSize,results:[],
+    const state={host,tab,dock,farm,owner,selection:1,shifts:new Map(),receipts:new Map(),controller:new AbortController(),visible:agMetricShippingBoardPageSize,results:[],
         teamStatus:'unavailable',traffic:new Map(),filter:host.querySelector('[data-board-filter]'),status:host.querySelector('[role="status"]'),
         note:host.querySelector('[data-board-note]'),list:host.querySelector('[data-board-list]'),more:host.querySelector('[data-board-more]')};
     state.current=()=>agMetricShippingBoardMounts.get(host)===state && host.isConnected && getCurrentVisibleViewId()==='shipping'
         && farm===getBloomscapesFarm() && owner===getSupabaseReadIdentityScope() && canOpenAgMetricShippingBoard();
     agMetricShippingBoardMounts.set(host,state);
     host.onclick=event=>handleAgMetricShippingBoardClick(event,state);
+    if (tab==='order-pulling') host.onchange=event=>handleWingdingSelection(state,event.target);
     state.filter.onchange=()=>mountAgMetricShippingBoard(host,tab,state.filter.value);
     void loadAgMetricShippingBoard(state);
 }

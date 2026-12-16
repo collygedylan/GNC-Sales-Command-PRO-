@@ -2,7 +2,7 @@ const fieldTaggingRoute='department-field-tagging';
 
 const departments = Object.freeze([
     {id:'traffic',label:'Traffic',icon:'ph-traffic-sign',links:[
-        ['Dock Status','traffic','docks'],['Checker Copy','traffic','checker']]},
+        ['Dock Status','traffic','docks']]},
     {id:'tagging',label:'Tagging',icon:'ph-tag',links:[
         ['Tag Room','tagging','room'],['Dock Tagging','tagging','dock'],['Field Tagging',fieldTaggingRoute]]},
     {id:'inventory',label:'Inventory',icon:'ph-buildings',links:[

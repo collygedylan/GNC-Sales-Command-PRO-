@@ -565,24 +565,21 @@ body.current-view-request.agdata-pinned-results #app-wrapper:has(#view-request:n
     color:var(--suspend-short-ink);
 }
 .suspend-work-dialog [data-split-wingding] { display:block;font-size:.8rem;margin-top:.2rem; }
-html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] {
-    --dock-card-label: #1e4631;
-    --dock-card-value: #081c12;
-    --dock-card-route: #2d5a40;
-    --dock-card-cell: #edf5ef;
-    --dock-card-pill: #e1f0e6;
-    --dock-card-pill-border: #668b76;
-    padding: 12px 14px !important;
-    margin-block-end: 14px !important;
-}
-html :is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) #app-wrapper #view-docks #docks-content [data-docks-stop-card],
-html:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) body #app-wrapper #view-docks #docks-content [data-docks-stop-card] {
-    --dock-card-label: #a7f3d0;
-    --dock-card-value: #f8fafc;
+html body #app-wrapper :is(#view-docks #docks-content,#view-shipping) :is([data-docks-stop-card],[data-wingding-card]) {
+    --dock-card-label: #ecfdf5;
+    --dock-card-value: #fff;
     --dock-card-route: #d1fae5;
-    --dock-card-cell: #1e3b2b;
-    --dock-card-pill: #1d4333;
-    --dock-card-pill-border: #8ab59c;
+    --dock-card-cell: #092719;
+    --dock-card-pill: #0b3021;
+    --dock-card-pill-border: #6ee7b766;
+    background: linear-gradient(#103220,#081c12) !important;
+    color: #ecfdf5 !important;
+    border: 1.5px solid rgba(52,211,153,.58) !important;
+    padding: 12px 14px !important;
+    margin-block-end: 15px !important;
+    border-radius: 14px;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 350px;
 }
 #app-wrapper #view-docks #docks-content [data-docks-stop-card] .pull-card-facts {
     display: grid;
@@ -653,7 +650,7 @@ html:is([data-theme="dark"], .theme-dark, .dark, [data-ops-theme="dark"]) body #
     }
 }
 
-html body #app-wrapper [data-docks-stop-card] .dock-order-body {
+html body #app-wrapper :is([data-docks-stop-card],[data-wingding-card]) .dock-order-body {
     display: grid;
     grid-template-columns: 76px minmax(0,1fr);
     flex: 1 1 0;
@@ -691,7 +688,7 @@ html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] .dock-o
 html body #app-wrapper #view-docks #docks-content [data-docks-stop-card] [data-compact-order-strip] > :not(.card-eval-owner) {
     grid-column: 1;
     font-size: 13px !important;
-    color: #f0fdf4 !important;
+    color: #fff !important;
     -webkit-text-fill-color: currentColor !important;
     background: transparent !important;
 }
@@ -864,6 +861,74 @@ html body #app-wrapper .drop-load-notes {
     overflow-wrap: anywhere;
 }
 .pull-work-card .pull-work-header label { flex: 1 1 120px; min-width: 0; }
+
+html body #app-wrapper :is(#view-docks #docks-content,#view-shipping) .dock-order-body {
+    & :is(.app-drive-card-title,.app-drive-card-itemcode,.app-drive-card-photo,.app-drive-card-photo *,[data-compact-order-strip],.pull-card-route,.card-eval-owner,.wingding-owner button,.app-drive-card-title-size,[data-pull-field-tag],[data-pull-tag-code],dt,dd,.pull-card-checks button) {
+        background: #0b2b1e !important;
+        color: #ecfdf5 !important;
+        -webkit-text-fill-color: currentColor !important;
+        font-weight: 700 !important;
+        opacity: 1 !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+    & :is(.app-drive-card-title,[data-compact-order-strip] > strong,dd,.pull-card-checks button) {
+        color: #fff !important;
+        -webkit-text-fill-color: currentColor !important;
+        font-weight: 800 !important;
+    }
+    & strong[data-pull-highlight] {
+        display: inline-block;
+        margin: 2px 0 2px 4px;
+        padding: 3px 6px;
+        border-radius: 8px;
+        color: #081c12 !important;
+        background: #facc15 !important;
+        -webkit-text-fill-color: currentColor !important;
+        font-weight: 700 !important;
+    }
+    & .pull-card-facts > div {
+        background: #0b2b1e !important;
+        border: 1px solid rgba(110,231,183,.40) !important;
+        border-radius: 8px;
+        min-width: 0;
+        padding: 7px 4px;
+    }
+    & .pull-card-checks button {
+        border: 1.5px solid rgba(110,231,183,.52) !important;
+        min-height: 46px;
+        border-radius: 9px;
+    }
+    & .pull-card-checks button:disabled { border-style: dashed !important; cursor: not-allowed; }
+    & .pull-card-checks button[aria-pressed=true] { background: #05422d !important; }
+}
+#view-shipping [data-wingding-card] {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    & .dock-order-body { grid-template-columns: 58px minmax(0,1fr) !important; }
+    & .app-drive-card-photo { align-self: start; text-align: center; font-size: 12px; padding: 5px; }
+    & [data-compact-order-strip] { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,40%); gap: 5px; padding: 6px; }
+    & .wingding-owner { text-align: right; font-size: 12px; }
+    & .wingding-owner button { color: #ecfdf5; background: #0b2b1e; padding: 4px; }
+    & .wingding-quantity { background: #064530; border-radius: 6px; padding: 3px; }
+    & .dock-order-tags > strong { color: #ffedb2; background: #502900; padding: 4px; }
+    & .pull-card-route, & .app-drive-card-itemcode, & .pull-card-badges { font-size: 13px; }
+    & .pull-card-checks, & .pull-card-facts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+    & .pull-card-facts { grid-template-columns: repeat(5,minmax(0,1fr)); margin: 0; }
+    & dt { font-size: 11px; }
+    & dd { font-size: 15px; }
+    & .pull-card-checks button { padding: 5px 2px; font-size: clamp(11px,3vw,14px); }
+}
+@media (max-width:640px) {
+    #view-shipping [data-wingding-card] .pull-card-facts { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+.wingding-toolbar, [data-fulfillment-switcher] { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+#app-wrapper #view-shipping .wingding-toolbar :is(select,button), [data-fulfillment-switcher] button {
+    min-width: 0; max-width: 100%; padding: 8px; border-radius: 8px;
+    background: #092719; color: white; border: 1px solid #6ee7b7; font-weight: 700;
+}
+.wingding-toolbar strong { padding: 6px; background: #081c12; color: #fff; border-left: 9px solid var(--plan); border-radius: 6px; }
 #app-wrapper #docks-content .dock-level1-card {
     --dock-level1-surface: #f7fff9;
     --dock-level1-panel: #e5f2ea;

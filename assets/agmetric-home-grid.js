@@ -262,7 +262,7 @@
       docks: "Docks",
       queue: "Shipping Queue"
     }],
-    traffic: ["shipping", "Traffic", { "dock-status": "Dock Status", "checker-copy": "Checker Copy" }],
+    traffic: ["shipping", "Traffic", { "dock-status": "Dock Status" }],
     tagging: ["shipping", "Tagging", { "tag-room": "Tag Room", "dock-tagging": "Dock Tagging" }],
     "department-field-tagging": ["shipping", "Field Tagging", { browse: "Field Tagging", "mark-tagged": "Mark / Unmark Field Tagged" }],
     "production-schedule": ["production", "Production Schedule", { schedule: "View Production Schedule", "export-schedule": "Export Schedule" }],
@@ -433,7 +433,7 @@
     managers: { "access-control": "roster", "user-role-access": "roster", "runtime-watchdog": "watchdog" },
     shipping: { "drill-dock-setup": "dock-setup", "drill-order-pulling": "order-pulling", truckLoading: "loading" },
     tagging: { "Tag Room": "tag-room", "Dock Tagging": "dock-tagging" },
-    traffic: { "Dock Status": "dock-status", "Checker Copy": "checker-copy" }
+    traffic: { "Dock Status": "dock-status" }
   };
   function getRosterSubviewFeature(view, key) {
     const choices = rosterSubviewKeys[view];

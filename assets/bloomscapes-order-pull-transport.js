@@ -111,6 +111,28 @@ function matchesPhPullTeamReceipt(team,input) {
         && team.puller_primary === input.p_primary && team.puller_helper === input.p_helper;
 }
 
+/** @param {object} scope Signed Shipping session. @param {string[]} keys Missing physical keys in one card window.
+ * @param {AbortSignal} signal Visit cancellation. @returns {Promise<Map>} Bounded SOC evidence by exact identity. */
+async function readWingdingDetails(scope,keys,signal) {
+    if (!keys.length) return new Map();
+    if (keys.length>40) throw Error('Too many pull tags for one detail window.');
+    await verifyShippingServiceScope(scope);
+    const columns='unique_id,consigneestate,salesrepid,tagcode,transactionnumber,lotcode,master_unique_id,descriptorcode,'
+        +'picknote,qa_code,qualitycode,brand,printedcontainercode,carrier,drop_number,holdstopcode,holdstopreason,'
+        +'generalloadinstr,okloadinstructions,suspend,suspend_to,suspend_candidate_state,suspend_pull_tag,source,spec';
+    const {data,error}=await scope.client.from('prod_gnc_all_soc_master').select(columns)
+        .eq('warehouseid',scope.farm.slice(0,2)).in('unique_id',keys).abortSignal(signal);
+    await verifyShippingServiceScope(scope);
+    if (error) throw error;
+    const expected=new Set(keys);
+    const details=new Map();
+    for (const row of data || []) {
+        if (!expected.has(row.unique_id) || details.has(row.unique_id)) throw Error('Unexpected pull-tag identity.');
+        details.set(row.unique_id,row);
+    }
+    return details;
+}
+
 function phDispatchSlots(snapshot,visible) {
     const byId = new Map(visible.filter(row=>row.shuttle_ready!==false && phPullQueueRank(row)<5).map(row=>[row.pull_tag_id,row]));
     const slots = [];

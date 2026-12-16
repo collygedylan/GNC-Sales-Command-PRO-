@@ -236,6 +236,150 @@ function renderAgMetricShippingQueue(state) {
         (more?'<button type="button" data-ship-more>Load more lines</button>':'');
 }
 
+/** @param {object} tag Physical tag. @param {object} state Active signed board. @returns {object} Allowed queue actions. */
+function wingdingControls(tag,state) {
+    const key=esc(tag.row.order_line_key);
+    const permitted=state.ready && tag.confirmed && !tag.blocked && !state.writing;
+    const [next]=shippingQueueActions(tag.row,{manager:permitted},state.username,null);
+    const button=(step,title,active)=>'<button type="button" data-wingding-step="'+step+'" data-ship-line="'+key+'" '
+        +(active?'':'disabled')+'>'+title+'</button>';
+    const assign=title=>button('assign',title,permitted && next?.[0]==='assign-line' && state.shifts.size);
+    const mark=button('pull','MARK PULLED',permitted && ['PULLING','PULLED'].includes(next?.[0]));
+    const issue=button('issue','FLAG SHORT / ISSUE',!tag.suspended && canAccessView('docks'));
+    return {assign,actions:'<div class="pull-card-checks">'+mark+assign('ASSIGN PULLER')+issue+'</div>'};
+}
+
+/** @param {object} state Signed visit. @param {string} task Queue command. @param {object} input Confirmed target.
+ * @returns {Promise<object>} Durable matching command receipt. */
+async function submitWingdingCommand(state,task,input) {
+    if (!state.current() || !state.ready) throw Error('Shipping changed. Refresh the load.');
+    const key=JSON.stringify([task,input]);
+    const id=state.receipts.get(key) || crypto.randomUUID();
+    state.receipts.set(key,id);
+    const receipt=await runPullerWorkflowCommand(state.scope,task,input,id);
+    if (task==='advance-line' && receipt.status!==input.status) throw Error('Pull status was not confirmed.');
+    if (task==='assign-line' && String(receipt.shift_id)!==String(input.shift_id)) throw Error('Shift was not confirmed.');
+    state.receipts.delete(key);
+    return receipt;
+}
+
+/** @param {object} state Active visit. @param {object} tag Physical order. @returns {Promise<void>} Advance in the signed sequence. */
+async function markWingdingPulled(state,tag) {
+    let assignment=tag.row.assignment;
+    if (tag.blocked || !['ASSIGNED','PULLING'].includes(assignment?.status)) throw Error('Choose an assigned, ready tag.');
+    if (assignment.status==='ASSIGNED') {
+        assignment=await submitWingdingCommand(state,'advance-line',{line_id:assignment.id,status:'PULLING'});
+    }
+    await submitWingdingCommand(state,'advance-line',{line_id:assignment.id,status:'PULLED'});
+}
+
+/** @param {object} state Active visit. @param {string} id Shift. @param {object[]} tags Chosen lines.
+ * @returns {Promise<void>} Stop on the first unconfirmed assignment. */
+async function assignWingding(state,id,tags) {
+    const shift=state.shifts.get(id);
+    if (!shift || tags.some(tag=>tag.blocked || tag.row.assignment)) throw Error('Choose unassigned, ready tags.');
+    const used=tags.reduce((total,tag)=>total+tag.units,0);
+    if (used>shift.cap) throw Error('This load exceeds the selected trailer capacity.');
+    for (const tag of tags) {
+        await submitWingdingCommand(state,'assign-line',{order_line_key:tag.row.order_line_key,shift_id:Number(id)});
+    }
+}
+
+/** @param {object} state Active visit. @param {Function} command Signed write. @returns {Promise<void>} Refresh once after writes. */
+async function commitWingding(state,command) {
+    if (state.writing || state.pending || !state.current() || !state.ready) return;
+    state.writing=true;
+    state.status.textContent='Saving load…';
+    let failure='';
+    try {
+        await command();
+    } catch (error) {
+        failure=error.message;
+    } finally {
+        state.writing=false;
+    }
+    if (!state.current()) return;
+    await state.refresh();
+    if (failure && state.current()) state.status.textContent=failure;
+}
+
+/** @param {object} state Board. @param {object} tag Selected line. @returns {void} Choose a signed active shift. */
+function chooseWingdingPuller(state,tag) {
+    const dialog=document.createElement('dialog');
+    const picker=state.list.querySelector('[data-wingding-assign]').cloneNode(true);
+    picker.disabled=false;
+    picker.firstElementChild.textContent='Assign puller ▾';
+    picker.setAttribute('aria-label','Assign puller');
+    const close=document.createElement('button');
+    close.textContent='Cancel';
+    close.onclick=()=>dialog.close();
+    picker.onchange=()=>{
+        dialog.close();
+        if (picker.value && state.tags.get(tag.row.order_line_key)===tag) {
+            void commitWingding(state,()=>assignWingding(state,picker.value,[tag]));
+        }
+    };
+    dialog.append(picker,close);
+    dialog.onclose=()=>dialog.remove();
+    state.list.append(dialog);
+    dialog.showModal();
+}
+
+/** @param {object} state Current visit. @param {HTMLElement} button Selected tag command. @returns {void} Route through the verified queue. */
+function handleWingdingAction(state,button) {
+    const {shipLine,wingdingStep}=button.dataset;
+    const tag=state.tags.get(shipLine);
+    if (!tag || button.disabled || state.writing || !state.current()) return;
+    if (wingdingStep==='issue' && !tag.suspended && canAccessView('docks')) return openDockItemMistakeModal(shipLine);
+    if (tag.blocked || !state.ready || state.pending) return;
+    if (wingdingStep==='assign' && !tag.row.assignment) return chooseWingdingPuller(state,tag);
+    if (wingdingStep==='pull') void commitWingding(state,()=>markWingdingPulled(state,tag));
+}
+
+/** @param {object} state Current visit. @param {HTMLSelectElement} picker Toolbar. @returns {void} Filter or dispatch. */
+function handleWingdingSelection(state,picker) {
+    if (!state.current() || state.writing) return;
+    if (picker.hasAttribute('data-wingding-load')) {
+        state.visible=24;
+        state.selection=Number(picker.value);
+        state.show();
+    } else if (picker.hasAttribute('data-wingding-assign') && state.assignable && picker.value) {
+        const shift=picker.value;
+        picker.value='';
+        void commitWingding(state,()=>assignWingding(state,shift,state.load.tags));
+    }
+}
+
+/** @param {object} state Verified board visit. @returns {Promise<number|undefined>} Smallest available trailer capacity. */
+async function loadWingdingShifts(state) {
+    const {scope}=state;
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
+    const [shifts,units]=await Promise.all(['ph_puller_daily_shifts','ph_puller_units']
+        .map(table=>readPullerPage(scope,table,{signal:state.controller.signal})));
+
+    if (!state.current()) return;
+    const capacity=new Map();
+    state.shifts.clear();
+    for (const unit of units) {
+        if (unit.status==='ACTIVE') capacity.set(unit.unit_number,Math.max(500,Math.min(700,Number(unit.max_wingding_units)||600)));
+    }
+    for (const shift of shifts) {
+        if (shift.shift_date!==today || shift.shift_status!=='ACTIVE' || !capacity.has(shift.unit_number)) continue;
+        state.shifts.set(String(shift.id),{...shift,cap:capacity.get(shift.unit_number)});
+    }
+    const limits=Array.from(state.shifts.values(),shift=>shift.cap);
+    return limits.length ? Math.min(...limits) : 600;
+}
+
+/** @param {string} dock Dock. @param {string} stop Drop. @returns {void} Route to the approved Docks drill. */
+function openAgMetricShippingDock(dock,stop) {
+    if (!canAccessView('docks')) return;
+    switchView('docks');
+    if (getCurrentVisibleViewId()!=='docks') return;
+    selectDock(dock);
+    if (stop) selectDockStop(stop);
+}
+
 function shippingCommandDialog(host,title,controls,confirm) {
     host.querySelector('[data-shipping-dialog]')?.remove();
     const dialog=host.appendChild(document.createElement('dialog'));

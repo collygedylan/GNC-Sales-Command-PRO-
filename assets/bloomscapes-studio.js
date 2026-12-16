@@ -220,15 +220,18 @@ function pullPartyLine(row) {
     return pullJoin([names,location && '('+location+')'],' ');
 }
 
-function pullRouteLine(row, status) {
+/** @param {object} row Order. @param {string} status Dock status. @param {boolean} dockOnly Compact route.
+ * @returns {string} Route text for the selected workspace. */
+function pullRouteLine(row, status, dockOnly) {
     const repId = pullText(row,'salesrepid');
     const dock = pullText(row,'dock_num') || pullText(row,'dock');
     const stop = pullText(row,'stopnumber');
     const label = dock && (/^dock\b/i.test(dock) ? dock : 'Dock '+dock);
+    const route = [pullJoin([label,status && '('+status+')'],' '),pullText(row,'tripnumber'),stop && 'Drop '+stop];
+    if (dockOnly) return pullJoin(route);
     const mta = /^MTA$/i.test(pullText(row,'qa_code') || pullText(row,'qualitycode'));
     return pullJoin([repId && 'Rep #'+repId,pullText(row,'salesrepname'),
-        pullJoin([label,status && '('+status+')'],' '),pullText(row,'tripnumber'),
-        stop && 'Drop '+stop,mta && 'QA: MTA',pullText(row,'generalloadinstr') || pullText(row,'okloadinstructions')]);
+        ...route,mta && 'QA: MTA',pullText(row,'generalloadinstr') || pullText(row,'okloadinstructions')]);
 }
 
 function pullTagValues(row,inventory,available,plan) {
@@ -247,7 +250,6 @@ function pullTagValues(row,inventory,available,plan) {
  * @returns {object} Printable checker-copy fields. */
 function buildPullTagCardFields(row,{inventory,available,status,position,plan,dock=false}={}) {
     const {tag,held} = currentOrderTag(row,inventory);
-    const routeRow = dock ? {...row,salesrepid:'',SALESREPID:'',salesrepname:'',SALESREPNAME:''} : row;
     const color = pullText(inventory,'fieldtagcolor') || pullText(inventory,'field_tag_color') || pullText(row,'fieldtagcolor');
     const noteEntries = Object.entries(pullNoteNames).map(([key,label]) => [label,pullText(row,key) || pullText(inventory,key)]);
     return {
@@ -258,7 +260,7 @@ function buildPullTagCardFields(row,{inventory,available,status,position,plan,do
             (pullText(inventory,'bay') || pullText(row,'bay_number')) && 'BAY '+(pullText(inventory,'bay') || pullText(row,'bay_number'))]),
         title:pullText(row,'commonname') || pullText(row,'common_name'),
         size:pullJoin([pullText(row,'contsize') || pullText(row,'container_size'),pullText(row,'pr'),pullText(row,'add_on')]),
-        party:pullPartyLine(row),route:pullRouteLine(routeRow,status),
+        party:pullPartyLine(row),route:pullRouteLine(row,status,dock),
         values:pullTagValues(row,inventory,available,plan),day:plan?.tone || '',
         held,
         notes:noteEntries.filter(([,value])=>value)

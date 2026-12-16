@@ -357,14 +357,20 @@ function renderPullView(viewId, board, state) {
 /** @param {HTMLElement} rail Rail. @param {object} state State. @returns {void} Draw pipeline selector. */
 function drawPipelineSelector(rail,state) {
     const select = rail.querySelector('select');
-    const allowed = dockPipelineViews.filter(([key])=>state.permissions?.[key] === 'Y');
+    const allowed = dockPipelineViews.filter(([key])=>key !== 'docks_checker_copy' && state.permissions?.[key] === 'Y');
     const signature = allowed.map(([key])=>key).join('|');
     if (rail.dataset.allowedViews !== signature) {
-        select.replaceChildren(new Option('Order browse',''),...allowed.map(([key,label])=>new Option(key === 'docks_tagging_view' && usesScopedProductionSoc() ? 'Tagging' : label,key)));
+        select.replaceChildren(new Option('Docks',''),...allowed.map(([key,label])=>new Option(key === 'docks_tagging_view' && usesScopedProductionSoc() ? 'Tagging' : label,key)));
+        const bar = rail.querySelector('[data-fulfillment-switcher]');
+        const links = [['','Docks'],...allowed.filter(([key])=>['docks_order_pulling','docks_loading_crew'].includes(key))];
+        bar.replaceChildren(...links.map(([key,label])=>fulfillmentSwitch(select,key,label)));
         rail.dataset.allowedViews = signature;
     }
     select.value = state.view;
     rail.hidden = !allowed.length;
+    for (const button of rail.querySelectorAll('[data-fulfillment-switcher] button')) {
+        button.setAttribute('aria-pressed',String(button.value===state.view));
+    }
 }
 
 /** @param {HTMLElement} container Container. @param {object} state State. @param {object} handlers Pipeline commands. @returns {HTMLElement} Mount pipeline selector. */
@@ -378,12 +384,30 @@ function mountPipelineSelector(container,state,handlers) {
     rail = document.createElement('div');
     rail.dataset.dockPipelineSelector = '';
     rail.hidden = true;
-    rail.innerHTML = '<select aria-label="Docks View" class="input-field"></select>'
+    rail.innerHTML = '<nav data-fulfillment-switcher aria-label="Fulfillment"></nav><select aria-label="Docks View" class="input-field"></select>'
         + '<button type="button" class="ml-2 rounded-lg border px-2 py-1" data-dock-pipeline-refresh hidden>Refresh</button>';
     upper.insertBefore(rail,upper.querySelector('#docks-crumb'));
-    rail.addEventListener('change',selectPipelineView);
+    rail.addEventListener('change',event=>{
+        if (event.target.value !== 'docks_order_pulling' || !canOpenAgMetricShippingBoard()) return selectPipelineView(event);
+        event.target.value = state.view;
+        openOrderPullingBoard();
+    });
     rail.addEventListener('click',refreshPipelineSelection);
     container.addEventListener('click',handleDockPipelineClick);
     drawPipelineSelector(rail,state);
     return rail;
+}
+
+/** @param {HTMLSelectElement} select Pipeline owner. @param {string} key View. @param {string} label Title.
+ * @returns {HTMLButtonElement} Direct route through the existing selection command. */
+function fulfillmentSwitch(select,key,label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.value = key;
+    button.onclick = ()=>{
+        select.value = key;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    return button;
 }

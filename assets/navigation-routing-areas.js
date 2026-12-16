@@ -143,6 +143,7 @@ function syncBloomscapesDrawerAreaHubs() {
     }
     const shipping = queryBloomscapesStaticBody('side-drawer','#drawer-shipping-btn');
     if (shipping) shipping.hidden = !canShowBloomscapesHomeTile('shipping');
+    if (shipping) mountOrderPullingMenu(shipping);
     syncAgMetricTaggingMenu(drawer);
 }
 
@@ -198,4 +199,28 @@ function resolveProductionAreaRouteGrant(view, preview) {
         if (flag === 'N' || flag === 'Y') return flag === 'Y' && restricted !== false;
     }
     return restricted;
+}
+
+/** @param {HTMLElement} shipping Existing drawer destination. @returns {void} Sync the authorized pull route. */
+function mountOrderPullingMenu(shipping) {
+    let link = shipping.parentElement.querySelector('[data-drawer-pulling]');
+    if (!link) {
+        link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'drawer-item';
+        link.dataset.drawerPulling = '';
+        link.textContent = 'Order Pulling';
+        link.onclick = ()=>openOrderPullingBoard();
+        shipping.after(link);
+    }
+    link.hidden = shipping.hidden || !canOpenAgMetricShippingBoard();
+}
+
+/** @returns {void} Open the existing signed Shipping tab from Menu or Docks. */
+function openOrderPullingBoard() {
+    if (!canOpenAgMetricShippingBoard()) return;
+    openDrawerView('shipping');
+    if (getCurrentVisibleViewId()==='shipping') {
+        document.querySelector('#view-shipping [data-shipping-action="order-pulling"]')?.click();
+    }
 }

@@ -1,6 +1,6 @@
-import { make, formatQuantity } from "./primitives.js?v=AgData%20v3.1.182";
-import { canonicalAuraSize } from "../../../utils/auraLingo.js?v=AgData%20v3.1.182";
-import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.182";
+import { make, formatQuantity } from "./primitives.js?v=AgData%20v3.1.183";
+import { canonicalAuraSize } from "../../../utils/auraLingo.js?v=AgData%20v3.1.183";
+import { reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.183";
 
 function stripSelectedParty(text, party) {
   let safeText = String(text || "").slice(0, 2000);

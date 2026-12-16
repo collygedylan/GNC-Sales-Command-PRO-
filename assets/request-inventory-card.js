@@ -29,10 +29,8 @@ function dockOwnerInitials(user) {
 function formatDockOrderCardFields(fields,item={}) {
     const size = String(item.CONTSIZE || item.contsize || fields.size || fields.values[4][1] || '').split(/[·/]/)[0].trim();
     const rep = item.SALESREPNUMBER || item.salesrepnumber || item.SALESREPID || item.salesrepid;
-    const instructions = item.OKLAHOMALOADINGINSTRUCTIONS || item.oklahomaloadinginstructions;
-    const route = [fields.route,instructions && !fields.route.includes(instructions) && instructions].filter(Boolean).join(' · ');
     const values = [...fields.values.slice(0,3),['SPEC',fields.values[3][1]],['CONTSIZE',size]];
-    return {...fields,values,size,route,rep:rep ? 'Rep #'+rep : ''};
+    return {...fields,values,size,rep:rep ? 'Rep #'+rep : ''};
 }
 
 /** @param {object} row SOC order. @returns {object} Canonical inventory evidence for the four existing Docks tiles. */
@@ -144,20 +142,50 @@ function dockOwnerPill(item) {
         data-owner-value="${escapeHtml(owner)}" onclick="event.stopPropagation();${openEligibleItemOwnerPicker.name}(this)">${label}</button>`;
 }
 
-/** @param {object} model Prepared Dock content. @returns {string} Ordered header and full-width metrics and actions. */
-function renderDockOrderLayout({fields,photo,badges,owner,actions,details}) {
-    return `<div class="dock-order-body">
-        <div class="app-drive-card-photo">${photo}</div>
-        <div class="dock-order-head">
-            <div data-compact-order-strip><strong>${escapeHtml(fields.party)}</strong><span>${escapeHtml(fields.rep)}</span>${owner}</div>
-            <div class="app-drive-card-title"><span class="app-drive-card-title-size">${escapeHtml(fields.size)}</span> ${escapeHtml(fields.title)}</div>
-            <div class="app-drive-card-itemcode">${escapeHtml([fields.identity,fields.item].filter(Boolean).join(' · '))}</div>
-            <div class="pull-card-route">${escapeHtml(fields.route)}</div>
-            <div class="dock-order-tags">${renderPullCardBadges(fields)}${fields.held ? '<strong>HOLD</strong>' : ''}${badges}</div>
-        </div>
-        ${renderPullCardFacts(fields)}${details}
-        ${actions ? '<div class="bloomscapes-order-card-actions">'+actions+'</div>' : ''}
-    </div>`;
+/** @param {string} kind Highlight purpose. @param {string} value Display text. @returns {string} Nonempty annotation. */
+function dockHighlight(kind,value) {
+    const text = String(value || '').trim();
+    if (!text || /^[-—]+$/.test(text)) return '';
+    return '<strong data-pull-highlight="'+kind+'">'+escapeHtml(text)+'</strong>';
+}
+
+/** @param {object} fields Prepared order. @returns {string} Inline quality and packaging codes. */
+function dockQualityLabels(fields) {
+    const codes = new Set(fields.pull?.qaPackBadges || []);
+    return [...codes].map(code=>dockHighlight('qa',code)).join('');
+}
+
+/** @param {object} fields Prepared order. @returns {string} Physical field identification and optional pick instruction. */
+function dockFieldTags(fields) {
+    return '<div class="pull-card-badges"><span data-pull-field-tag="'+escapeHtml(fields.tone)+'">FIELD TAG: '
+        +escapeHtml(fields.color)+'</span>'+dockHighlight('pick',fields.pull?.pickHoldDisplay)+'</div>';
+}
+
+/** @param {object} fields Prepared order. @returns {string} Plant and location lines. */
+function dockPlantLines(fields) {
+    const tag = fields.pull;
+    const pot = tag?.brandPotCallout==='PW-Pot' ? ' • PW-Pot' : '';
+    const qty = fields.pulling && tag.qtyContainerCallout
+        ? '<b class="wingding-quantity">'+escapeHtml(tag.qtyContainerCallout+pot)+'</b>' : '';
+    const location = fields.pulling ? dockHighlight('location',tag.locationDisplay) : '';
+    const info = fields.pulling ? [fields.item,tag.shippingOrder,tag.repStateHold,tag.locPtn1 && 'Loc PTN1 '+tag.locPtn1]
+        : [fields.identity,fields.item];
+    return '<div class="app-drive-card-title"><span class="app-drive-card-title-size">'+escapeHtml(fields.size)
+        +'</span> '+escapeHtml(fields.title)+(qty?' '+qty:'')+'</div><div class="app-drive-card-itemcode">'+(location?location+' ':'')
+        +escapeHtml(info.filter(Boolean).join(fields.pulling ? ' • ' : ' · '))+'</div>';
+}
+
+/** @param {object} model Prepared order content. @returns {string} Shared order layout, metrics and authorized controls. */
+function renderDockOrderLayout({fields,photo,badges='',owner,actions,details=''}) {
+    const party = '<strong>'+escapeHtml(fields.party)+dockQualityLabels(fields)+'</strong>';
+    const rep = fields.rep ? '<span>'+escapeHtml(fields.rep)+'</span>' : '';
+    const hold = fields.held && !fields.pulling ? '<strong>HOLD</strong>' : '';
+    return '<div class="dock-order-body"><div class="app-drive-card-photo">'+(photo || 'NO PHOTO')+'</div>'
+        +'<div class="dock-order-head"><div data-compact-order-strip>'+party+rep+owner+'</div>'
+        +dockPlantLines(fields)+'<div class="pull-card-route">'+escapeHtml(fields.route)+'</div>'
+        +'<div class="dock-order-tags">'+dockFieldTags(fields)+hold+badges+'</div></div>'
+        +renderPullCardFacts({values:fields.values})+details
+        +(actions ? '<div class="bloomscapes-order-card-actions">'+actions+'</div>' : '')+'</div>';
 }
 
 // Shared SOC formatting exports live in this ordered classic-script owner.
@@ -508,14 +536,6 @@ function renderEvalWorkInventoryCard(context) {
     return `<div class="flex items-center w-full mb-3 item-row app-smart-card app-smart-card--inventory relative app-request-card-surface border-purple-200 p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${holdBorderClass}" data-dom-id="${esc(item.DOM_ID)}" data-eval-work-origin-row="true" data-eval-work-id="${esc(workId)}" data-eval-work-origin-uid="${esc(originUid)}" ${openAttrs}><div class="flex flex-col w-full min-w-0"><div class="flex justify-between items-start w-full"><div class="app-card-main flex-grow min-w-0 pr-2">${buildInventoryToplineHtml(item.COMMONNAME || 'Eval Work', item.CONTSIZE || '-', item)}${buildInventorySecondarylineHtml(location, reportLabel)}<div class="app-card-meta-grid grid grid-cols-2 gap-x-2 gap-y-1 mb-2 text-[11px] font-bold text-gray-600"><div class="truncate"><i class="ph-bold ph-user mr-1"></i>${esc(assignee)}</div><div class="truncate"><i class="ph-bold ph-map-pin mr-1"></i>Block ${esc(block)}</div></div><div class="app-card-chip-row flex flex-wrap gap-x-2 gap-y-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-600"><span class="px-1.5 py-0.5 rounded border ${statusTone}">${esc(statusLabel)}</span><span class="bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-100">${esc(item.ITEMCODE || '-')}</span><span class="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">Loc: ${esc(location)}</span><span class="bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">Lot: ${esc(lot)}</span><span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">Email: ${esc(deliveryStatus)}</span>${compactCardFieldChipsHtml}</div></div>${inlineThumbHtml}</div></div></div>`;
 }
 
-/** @param {object} item @returns {string} Card display content. */
-function renderOrderQualityBadge(item) {
-    const code = String(item.CUSTOMER_QA_CODE || item.customer_qa_code || item.QA_CODE ||
-        item.qa_code || item.QACODE || item.QUALITYCODE || item.qualitycode || '').trim().toUpperCase();
-    if (!['MTA', 'QA', 'QA!', '!'].includes(code)) return '';
-    return `<strong class="rounded bg-slate-900 px-2 py-1 text-xs font-black text-white" aria-label="Customer quality ${code}">${code}</strong>`;
-}
-
 /** @param {object} item @param {string} stage @param {string} label @param {boolean} complete @returns {string} Card display content. */
 function compactDockStageButton(item,stage,label,complete) {
     const uid = escJsAttrValue(item.UNIQUE_ID ?? item.unique_id);
@@ -571,7 +591,7 @@ function renderDockInventoryCard(context) {
     const choosingBadge = item.__dockChoosingLocation ? '<span data-dock-suspend-choosing>SUSPEND / Choosing Location</span>' : '';
     const layout = renderDockOrderLayout({
         fields,owner:dockOwnerPill(item),photo:dockPhotoSlot(item,inlineThumbHtml),
-        badges:choosingBadge + renderOrderQualityBadge(item) + issueBadgeHtml + syntheticBadgeHtml,
+        badges:choosingBadge + issueBadgeHtml + syntheticBadgeHtml,
         actions:renderCompactDockOrderActions(item,checkState,false),
         details:compactDockCardDetails(item,fields,inventoryEditActionHtml)
     });

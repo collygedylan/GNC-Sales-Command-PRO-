@@ -82,7 +82,7 @@ function trafficCheckerPacket(row,index) {
         '<p>'+pullHtml(row.total_drops)+' drops · '+pullHtml(row.total_rows)+' rows · Trip Weight '+pullHtml(row.total_weight ?? 'Unavailable')+
         (row.state_restriction_count?'<strong class="traffic-alert"> STATE RESTRICTION</strong>':'')+'</p>'+
         (row.drops || []).map(trafficCheckerDrop).join('')+'<div class="traffic-actions">'+
-        '<button type="button" data-traffic-print>Print Checker Copy</button>'+
+        '<button type="button" data-traffic-print>Print trip</button>'+
         (row.traffic_status==='RELEASED'?'<span class="traffic-pill">Released</span>'
             :'<button type="button" data-traffic-release="'+index+'">Mark Verified &amp; Release Truck</button>')+'</div></article>';
 }
@@ -110,10 +110,10 @@ async function releaseTrafficPacket(host,button,row,scope,current,refresh) {
     }
 }
 
-/** @param {HTMLElement} host Checker Copy workspace. @param {object[]} rows Signed packets. @param {object} scope Farm scope.
+/** @param {HTMLElement} host Truck release receipts. @param {object[]} rows Signed packets. @param {object} scope Farm scope.
  * @param {Function} current Current route fence. @param {Function} refresh Reloads the active board. @returns {void} */
 function renderTrafficCheckerCopyPanel(host,rows,scope,current,refresh) {
-    host.innerHTML = '<p role="status"></p>'+(rows.length?rows.map(trafficCheckerPacket).join(''):'<p>No Checker Copies received for '+pullHtml(scope.farm)+'.</p>');
+    host.innerHTML = '<p role="status"></p>'+(rows.length?rows.map(trafficCheckerPacket).join(''):'<p>No truck releases received for '+pullHtml(scope.farm)+'.</p>');
     host.onclick = event=>{
         if (!current()) return;
         const print = event.target.closest('[data-traffic-print]');
@@ -128,8 +128,6 @@ function renderTrafficCheckerCopyPanel(host,rows,scope,current,refresh) {
 const trafficEntryRoles = new Set(['super-admin','admin','manager','traffic','shipping']);
 let trafficGrant;
 let trafficGrantFlight;
-let trafficTab = 'docks';
-let trafficPendingCopies;
 let trafficPanel;
 
 function trafficSessionKey() {
@@ -215,11 +213,10 @@ async function loadTrafficPanel(state) {
         }
         const result = await readTrafficWorkspace(scope,state.view,{signal:state.controller.signal});
         if (!state.current()) return;
-        if (state.view === 'checker') trafficPendingCopies = {owner:state.owner,farm:state.farm,count:result.total};
-        const count = host.parentElement.querySelector('[data-traffic-pending]');
-        count.textContent = trafficPendingLabel(state);
-        (state.view === 'checker' ? renderTrafficCheckerCopyPanel : renderTrafficDockStatusPanel)
-            (host,result.rows,scope,()=>state.current(),()=>void loadTrafficPanel(state));
+        const current = ()=>state.current();
+        const refresh = ()=>void loadTrafficPanel(state);
+        renderTrafficDockStatusPanel(host,result.rows,scope,current,refresh);
+        mountTruckReleases(host,state,scope,refresh);
     } catch (error) {
         if (state.current() && error.name !== 'AbortError') {
             const status = host.querySelector('[role="status"]');
@@ -230,9 +227,24 @@ async function loadTrafficPanel(state) {
     }
 }
 
-function trafficPendingLabel(panel) {
-    const pending = trafficPendingCopies;
-    return pending?.owner === panel.owner && pending.farm === panel.farm && pending.count ? ' ('+pending.count+')' : '';
+/** @param {HTMLElement} host Dock status. @param {object} state Active visit. @param {object} scope Signed traffic scope.
+ * @param {Function} refresh Refresh status. @returns {void} Keep truck release receipts available on demand. */
+function mountTruckReleases(host,state,scope,refresh) {
+    const section = document.createElement('details');
+    section.innerHTML = '<summary>Truck releases</summary><div role="status">Loading releases…</div>';
+    host.append(section);
+    const current = ()=>state.current() && section.isConnected;
+    section.ontoggle = async ()=>{
+        if (!section.open || !current()) return;
+        section.ontoggle = null;
+        const target = section.lastElementChild;
+        try {
+            const result = await readTrafficWorkspace(scope,'checker',{signal:state.controller.signal});
+            if (current()) renderTrafficCheckerCopyPanel(target,result.rows,scope,current,refresh);
+        } catch (error) {
+            if (current()) target.textContent = error.message || 'Refresh to retry truck releases.';
+        }
+    };
 }
 
 /** @returns {boolean} Whether the selected Traffic workspace mounted. */
@@ -243,15 +255,11 @@ function renderAgMetricTraffic() {
     trafficPanel = null;
     if (renderTrafficNonShipping(root)) return true;
     root.innerHTML = '<section class="traffic-panel"><nav class="traffic-actions" aria-label="Traffic views">'+
-        '<button type="button" data-traffic-tab="docks">Dock Status</button><button type="button" data-traffic-tab="checker">Checker Copy<span data-traffic-pending></span></button>'+
+        '<button type="button" data-traffic-tab="docks" aria-pressed="true">Dock Status</button>'+
         '<button type="button" data-traffic-refresh>Refresh</button></nav><section data-traffic-board><p role="status">Loading Traffic…</p></section></section>';
-    const panel = trafficPanelState(root.querySelector('[data-traffic-board]'),trafficTab);
+    const panel = trafficPanelState(root.querySelector('[data-traffic-board]'),'docks');
     trafficPanel = panel;
-    root.querySelector('[data-traffic-pending]').textContent = trafficPendingLabel(panel);
-    for (const button of root.querySelectorAll('[data-traffic-tab]')) {
-        button.setAttribute('aria-pressed',String(button.dataset.trafficTab===trafficTab));
-        button.onclick = () => { trafficTab = button.dataset.trafficTab; renderAgMetricTraffic(); };
-    }
+    root.querySelector('[data-traffic-tab]').onclick = () => void loadTrafficPanel(panel);
     root.querySelector('[data-traffic-refresh]').onclick = () => void loadTrafficPanel(panel);
     void loadTrafficPanel(panel);
     return true;
