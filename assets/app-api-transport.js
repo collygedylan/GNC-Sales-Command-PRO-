@@ -111,6 +111,7 @@ function createSupabaseTransportClient(sdk, url, key, readAccessToken) {
             persistSession:true,
             autoRefreshToken:false,
             detectSessionInUrl:false,
+            storage:globalThis.AgMetricAuthStorage,
             storageKey:'gnc_supabase_auth_v1',
             experimental:{passkey:true}
         },
