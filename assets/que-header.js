@@ -128,6 +128,7 @@ function buildRequestPagedRenderPlan(mode, crumbText, items) {
     if (typeof rememberOperationalExport === 'function') rememberOperationalExport('request',items);
     const membershipKey = buildRequestBrowseMembershipKey(mode, items);
     const renderKey = buildRequestChunkRenderKey(mode, crumbText, items);
+    if (items.length > 80) return windowRequestPlan(crumbText,items,renderKey,membershipKey);
     return {
         empty: !items.length, crumbText, items, rows: items,
         pageIndex: 0, renderKey, renderSignature: renderKey + ':source:' + membershipKey, footerMarkup: ''

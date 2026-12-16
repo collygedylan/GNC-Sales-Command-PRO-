@@ -1,3 +1,4 @@
+/** @returns {void} Refresh current evidence. */
 function renderSavedPhotos() {
     renderOrderEvaluationAction();
     renderSavedPhotoSlots();
@@ -5,6 +6,7 @@ function renderSavedPhotos() {
     refreshProtectedSections();
 }
 
+/** @param {string} prefix Section. @param {boolean} immediate Refresh now. @returns {void} Render saved thumbnails. */
 function renderSavedPhotoSlots(prefix = '', immediate = false) {
     let shared;
     const sharedLinks = item => shared ??= getSharedAppPhotoLinkCsv(item) || '';
@@ -68,5 +70,5 @@ function renderSavedPhotoGalleryTile(entry, photoIndex, { prefix, entries, persi
     const firstVisiblePersistedIndex = persistedEntries.length ? persistedEntries[0].persistedIndex : -1;
     const lastVisiblePersistedIndex = persistedEntries.length ? persistedEntries[persistedEntries.length - 1].persistedIndex : -1;
     const reorderHtml = allowReorder && !entry.shared && !entry.pending && persistedEntries.length > 1 ? `<div class="photo-reorder-pair mt-1 flex items-center justify-center gap-1"><button type="button" class="px-2 py-1 text-[10px] font-black rounded-md border border-emerald-600 bg-emerald-950 text-emerald-100 ${entry.persistedIndex === firstVisiblePersistedIndex ? 'opacity-30 pointer-events-none' : ''}" onclick="event.stopPropagation(); movePhotoInSet('${prefix}', ${entry.persistedIndex}, -1)">LEFT</button><button type="button" class="px-2 py-1 text-[10px] font-black rounded-md border border-emerald-600 bg-emerald-950 text-emerald-100 ${entry.persistedIndex === lastVisiblePersistedIndex ? 'opacity-30 pointer-events-none' : ''}" onclick="event.stopPropagation(); movePhotoInSet('${prefix}', ${entry.persistedIndex}, 1)">RIGHT</button></div>` : '';
-    return `<div data-photo-slot="${escapeHtml(entry.uploadId || entry.id || cleanUrl)}" class="saved-photo-tile relative shrink-0">${deleteButtonHtml}<button type="button" data-photo-open class="p-0 border-0 bg-transparent" onclick="handlePhotoThumbClick('${openLink}', '${title}', ${photoIndex})"${pressAttrs}>${buildDeferredCardPhotoImg(thumb, { hydrateNow: true, loading: 'eager', className: 'w-20 h-20 object-cover rounded-lg border border-gray-300 cursor-pointer shadow-sm active:scale-95' }).replace('<img ', '<img ' + localSrc + 'data-photo-url="' + escapeHtml(cleanUrl) + '" data-local-preview-url="' + escapeHtml(entry.localPreviewUrl || entry.previewUrl || '') + '" ')}</button><div class="photo-count text-center text-[9px]">${photoIndex + 1}/${entries.length}</div>${statusHtml}${dateHtml}${reorderHtml}</div>`;
+    return `<div data-photo-slot="${escapeHtml(entry.uploadId || entry.id || cleanUrl)}" class="saved-photo-tile relative shrink-0">${deleteButtonHtml}<button type="button" data-photo-open class="p-0 border-0 bg-transparent" onclick="handlePhotoThumbClick('${openLink}', '${title}', ${photoIndex})"${pressAttrs}>${buildDeferredCardPhotoImg(thumb, { hydrateNow: true, loading: 'lazy', className: 'w-20 h-20 object-cover rounded-lg border border-gray-300 cursor-pointer shadow-sm active:scale-95' }).replace('<img ', '<img ' + localSrc + 'data-photo-url="' + escapeHtml(cleanUrl) + '" data-local-preview-url="' + escapeHtml(entry.localPreviewUrl || entry.previewUrl || '') + '" ')}</button><div class="photo-count text-center text-[9px]">${photoIndex + 1}/${entries.length}</div>${statusHtml}${dateHtml}${reorderHtml}</div>`;
 }

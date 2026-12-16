@@ -59,12 +59,32 @@ function requestPhotoOptimizerWorker(worker, blob, fileName, options) {
     });
 }
 
+async function encodePhotoFrame(source,width,height,type) {
+    const canvas = document.createElement('canvas');
+    try {
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Image canvas unavailable.');
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(source, 0, 0, width, height);
+        return await canvasToPhotoBlob(canvas, type, PHOTO_JPEG_QUALITY);
+    } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+}
+
+
 const PHOTO_MAX_WIDTH = 1280;
 const PHOTO_JPEG_QUALITY = 0.80;
 const PHOTO_DISPLAY_MAX_BYTES = 220 * 1024;
 const PHOTO_THUMB_144_MAX_BYTES = 80 * 1024;
 const PHOTO_THUMB_320_MAX_BYTES = 160 * 1024;
-const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.181';
+const PHOTO_OPTIMIZER_WORKER_URL = './assets/image-optimize-worker-v2026090401.js?v=3.1.182';
 function getPhotoOptimizerWorker() {
     return openPhotoResizeWorker(PHOTO_OPTIMIZER_WORKER_URL);
 }
@@ -94,19 +114,7 @@ async function encodeMainThreadPhotoBlob(source, target, type, maxBytes) {
     for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
         if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
         else await new Promise(resolve => setTimeout(resolve, 0));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext('2d', { alpha: false });
-        if (!context) throw new Error('Image canvas unavailable.');
-        context.imageSmoothingEnabled = true;
-        context.imageSmoothingQuality = 'high';
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, width, height);
-        context.drawImage(source, 0, 0, width, height);
-        const lastBlob = await canvasToPhotoBlob(canvas, type, PHOTO_JPEG_QUALITY);
-        canvas.width = 1;
-        canvas.height = 1;
+        const lastBlob = await encodePhotoFrame(source,width,height,type);
         if (!(lastBlob instanceof Blob) || !lastBlob.size || await getPhotoBlobEncoding(lastBlob) !== type) {
             throw new Error('IMAGE_ENCODER_UNAVAILABLE');
         }

@@ -1,3 +1,4 @@
+/** @param {string} urlStr Photos. @param {string} caption Title. @param {number} startIndex Slide. @returns {*} Viewer result. */
 function openPhotoModal(urlStr, caption, startIndex = 0) {
     const view = getCurrentVisibleViewId();
     if (['av','drive','reports','request','docks','detail'].includes(view)) {
@@ -6,6 +7,16 @@ function openPhotoModal(urlStr, caption, startIndex = 0) {
     return openLegacyPhotoModal(urlStr,caption,startIndex);
 }
 
+/** @param {Element} gallery Slide rail. @param {number} index Active position. @returns {void} Mount only the current bitmap. */
+function mountLegacyPhoto(gallery,index) {
+    const active = gallery.children[index]?.querySelector('img');
+    if (!active || active.hasAttribute('src')) return;
+    gallery.querySelector('img[src]')?.removeAttribute('src');
+    active.src = active.dataset.slideUrl;
+}
+
+/** @param {string} urlStr Photo references. @param {string} caption Label. @param {number} startIndex Slide.
+ * @returns {void} Display the selected photo. */
 function openLegacyPhotoModal(urlStr, caption, startIndex = 0) {
     const modal = document.getElementById('photo-modal');
     const gallery = document.getElementById('photo-modal-gallery');
@@ -20,11 +31,12 @@ function openLegacyPhotoModal(urlStr, caption, startIndex = 0) {
     const initialIndex = Math.max(0, Math.min(urls.length - 1, Number.isFinite(Number(startIndex)) ? Math.trunc(Number(startIndex)) : 0));
     const displayUrls = urls.map(url => findPendingPhotoPreviewByUrl(url)?.url || getExpandedImageUrl(url) || url);
     photoModalState.urls = urls;
-    photoModalState.displayUrls = displayUrls;
+    // Preserve the slide count without handing full-size URLs to the legacy five-slide preloader.
+    photoModalState.displayUrls = new Array(urls.length);
     photoModalState.index = initialIndex;
     photoModalState.primedKey = '';
-    primePhotoModalAroundIndex(initialIndex);
-    gallery.innerHTML = displayUrls.map((url, index) => `<div class="photo-modal-slide photo-date-badge-host" data-photo-index="${index}"><img src="${esc(url)}" data-full-src="${esc(urls[index] || url)}" sizes="100vw" alt="${esc(caption || `Photo ${index + 1}`)}" loading="${Math.abs(index - initialIndex) <= 1 ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${Math.abs(index - initialIndex) <= 1 ? 'high' : 'low'}" draggable="false">${buildPhotoTakenDateBadge(null, urls[index] || url)}</div>`).join('');
+    gallery.innerHTML = displayUrls.map((url, index) => `<div class="photo-modal-slide photo-date-badge-host" data-photo-index="${index}"><img data-slide-url="${esc(url)}" data-full-src="${esc(urls[index] || url)}" sizes="100vw" alt="${esc(caption || `Photo ${index + 1}`)}" loading="lazy" decoding="async" draggable="false">${buildPhotoTakenDateBadge(null, urls[index] || url)}</div>`).join('');
+    mountLegacyPhoto(gallery,initialIndex);
     bindLegacyPhotoMotion(gallery);
     bindLegacyPhotoPointers(gallery);
     bindLegacyPhotoControls(modal,gallery);
@@ -44,6 +56,7 @@ function bindLegacyPhotoMotion(gallery) {
         photoModalState.scrollFrame = requestAnimationFrame(() => {
             photoModalState.scrollFrame = null;
             syncPhotoModalIndexFromScroll();
+            mountLegacyPhoto(gallery,photoModalState.index);
         });
         if (photoModalState.scrollTimer) clearTimeout(photoModalState.scrollTimer);
         photoModalState.scrollTimer = setTimeout(() => {

@@ -1,5 +1,7 @@
+const departedInventoryWindows = new WeakMap();
 const agMetricRebuildableLists = {
-    __proto__:null,drive:['#drive-content','master'],av:['#av-content','master'],docks:['#docks-content','soc']
+    __proto__:null,drive:['#drive-content','master'],av:['#av-content','master'],docks:['#docks-content','soc'],
+    request:['#request-content','master']
 };
 
 function hasUnsubmittedViewInput(root) {
@@ -12,70 +14,80 @@ function hasUnsubmittedViewInput(root) {
     });
 }
 
+/** @param {Element} root Hidden view. @param {string} view Route. @returns {boolean} Whether results were retired. */
 function releaseAgMetricProjection(root,view) {
+    if (view==='request' && !['suspend-tag','pending'].includes(activeReqTab)) return false;
     const [selector,dataset]=agMetricRebuildableLists[view] || [];
     const list=selector && root.querySelector(selector);
     if (!list?.firstChild || !isDatasetLoaded(dataset,'full') || hasUnsubmittedViewInput(list)) return false;
+    if (list.contains(document.activeElement)) return true;
+    if (list.querySelector('dialog,[role="dialog"],form,textarea,[contenteditable="true"]')) return true;
+    if (list.matches('[data-list-window]') || list.querySelector('[data-list-window]')) {
+        syncListWindows(root,true);
+        delete list.dataset.driveRenderKey;
+        markViewDirty(view);
+        return true;
+    }
+    if (view==='request') {
+        completedPendingRequestRender = null;
+        list.__pendingRequestStage = null;
+        delete list.dataset.requestRenderKey;
+    }
+    const options = list.__gncCardWindow?.options;
+    if (options) departedInventoryWindows.set(root,{options,revision:getCanonicalInventoryRevision()});
+    list._avCardWindow?.observer?.disconnect();
+    if (list._avCardWindow) list._avCardWindow = null;
+    if (list.querySelector('[data-daily-update-scroll]')) dailyUpdateWindows.delete(list);
     releaseBloomscapesScrollWindows(list);
     releaseUnmountedDeferredCardPhotos(list);
     setContainerHtml(list,'');
+    delete list.dataset.driveRenderKey;
     markViewDirty(view);
     return true;
 }
 
-function releaseAgMetricConsolidationPanel(root) {
-    const frame=root.querySelector(':scope > [data-department-workspace="bloomscapes-consolidation"]');
-    if (!frame) return;
-    unmountFieldWorkConsolidation(frame);
-    frame.remove();
-    markViewDirty('production');
+/** @param {string} view Primary route. @returns {boolean} Only mounted card lists may be reclaimed. */
+function hasDisposableCards(view) {
+    return Boolean(agMetricRebuildableLists[view]) || ['grower-inspections','reclass'].includes(view);
 }
 
-function releaseAgMetricBlockProjection(root) {
-    const list=root.querySelector(':scope > [data-bw-result]');
-    if (!list?.firstChild || hasUnsubmittedViewInput(root) || !parkBlockWalkProjection(root)) return;
-    releaseUnmountedDeferredCardPhotos(list);
-    for (const image of list.querySelectorAll('img')) {
-        image.removeAttribute('src');
-        image.removeAttribute('srcset');
-    }
-    setContainerHtml(list,'');
-}
-
-function releaseAgMetricShippingMarkup(root) {
-    const roster=typeof mountedAgMetricShipping==='undefined' ? null : mountedAgMetricShipping;
-    const ownsRoster=roster && root.contains(roster.host);
-    if (ownsRoster && roster.writing || hasUnsubmittedViewInput(root)) return;
-    if (ownsRoster) {
-        Object.assign(roster,{rows:[],roster:{units:[],profiles:[],shifts:[]}});
-        roster.receipts.clear();
-        mountedAgMetricShipping=null;
-    }
-    releaseBloomscapesScrollWindows(root);
-    root.onclick=null;
-    root.replaceChildren();
-    markViewDirty('shipping');
+/** @param {Element} root Departing shell. @param {string} view Prior route. @returns {boolean} Preserve in-flight loads and readiness markers. */
+function projectionBusy(root,view) {
+    const keys = view==='request' ? ['master','requests','suspendTag'] : [agMetricRebuildableLists[view]?.[1] || 'master'];
+    if (root.querySelector('[aria-busy="true"],[data-render-ui-state="loading"],[data-loading="true"],[data-ready="false"]')) return true;
+    if (typeof datasetLoadState==='undefined') return false;
+    return keys.some(key => datasetLoadState[key]?.fullPromise || datasetLoadState[key]?.initialPromise);
 }
 
 /** @param {string} view Departed view. @returns {boolean} Whether this owner retired its mounted projection. */
 function releaseAgMetricViewMemory(view) {
-    if (!nativeAuthSessionActive || !usesScopedProductionSoc()) return false;
+    if (!nativeAuthSessionActive || !usesScopedProductionSoc() || !hasDisposableCards(view)) return false;
     const root=getViewElementById(view);
-    if (!root?.classList.contains('hidden')) return false;
-    if (view==='production') releaseAgMetricConsolidationPanel(root);
-    if (view==='block-walks') releaseAgMetricBlockProjection(root);
-    if (view==='shipping') {
-        cancelAgMetricDockSetupOnExit();
-        releaseAgMetricShippingMarkup(root);
-    }
-    return releaseAgMetricProjection(root,view);
+    if (!root?.classList.contains('hidden') || projectionBusy(root,view)) return false;
+    if (agMetricRebuildableLists[view]) return releaseAgMetricProjection(root,view);
+    if (hasUnsubmittedViewInput(root) || !root.querySelector('[data-list-window]')) return false;
+    syncListWindows(root,true);
+    return true;
 }
 
-/** @param {string} view Entering route. @param {HTMLElement} root Mounted view shell. @returns {void} Restores a parked Block Walks projection. */
+/** @param {Element} root Visible view. @param {string} view Route. @returns {void} Restore a bounded first paint without fetching. */
+function restoreInventoryWindow(root,view) {
+    const saved = departedInventoryWindows.get(root);
+    if (!saved) return;
+    departedInventoryWindows.delete(root);
+    const list = root.querySelector(agMetricRebuildableLists[view][0]);
+    if (!list || list.firstChild || saved.revision!==getCanonicalInventoryRevision()) return;
+    if (!saved.options.isCurrent()) return;
+    window.GncCardWindow.mount(list,{...saved.options,initialRows:1});
+    setContainerRenderSignature(list,saved.options.signature);
+    setContainerUiState(list,'content');
+}
+
+/** @param {string} view Entering route. @param {HTMLElement} root Mounted shell. @returns {void} Restores only parked cards. */
 function repaintAgMetricDepartedList(view,root) {
-    if (view!=='block-walks' || !nativeAuthSessionActive || !usesScopedProductionSoc()) return;
-    const list=root.querySelector(':scope > [data-bw-result]');
-    if (list && !list.firstChild) restoreBlockWalkProjection(root);
+    if (!nativeAuthSessionActive || !usesScopedProductionSoc() || !hasDisposableCards(view)) return;
+    syncListWindows(root,false);
+    restoreInventoryWindow(root,view);
 }
 
 /** @param {string} viewId Active route. @param {boolean} forceReset Reset view state. @param {boolean} forceRender Render even when warm. @param {boolean} syncHeader Synchronize the header immediately. @returns {void} Renders the current view. */
@@ -156,7 +168,8 @@ function mountBloomscapesPrimaryView(viewId, previous) {
     if (viewId !== previous) {
         if (viewId==='inventory' || viewId==='block-walks') markViewDirty(viewId);
         if (releaseFieldTaggingView(previous)) markViewDirty(previous);
-        else if (!releaseAgMetricViewMemory(previous)) releaseBloomscapesInactiveList(previous);
+        else if (nativeAuthSessionActive && usesScopedProductionSoc()) releaseAgMetricViewMemory(previous);
+        else releaseBloomscapesInactiveList(previous);
         repaintAgMetricDepartedList(viewId,target);
         observeBloomscapesFilterViewport(target);
         observeBloomscapesPhotoView(target);

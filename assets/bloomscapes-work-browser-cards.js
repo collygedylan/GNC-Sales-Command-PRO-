@@ -811,26 +811,6 @@ async function hydrateBlockWalkWorkspace(state) {
     }
 }
 
-/** @param {HTMLElement} root Departing Block Walk shell. @returns {boolean} Whether its owned rows and read were released. */
-function parkBlockWalkProjection(root) {
-    const state=blockWalkPanels.get(root);
-    if (!state || state.busy || state.secondary.signal.aborted) return false;
-    state.secondary.abort();
-    state.visit=null;
-    state.selection+=1;
-    Object.assign(state,{rows:[],entries:new Map(),allEntries:new Map(),receipt:null,tileMarkup:null,missing:[]});
-    return true;
-}
-
-/** @param {HTMLElement} root Returning Block Walk shell. @returns {void} Rebuilds its filtered projection from shared inventory. */
-function restoreBlockWalkProjection(root) {
-    const state=blockWalkPanels.get(root);
-    if (!state?.secondary.signal.aborted || state.owner!==getSupabaseReadIdentityScope()) return;
-    state.secondary=new AbortController();
-    rebuildBlockWalkInventory(state);
-    if (state.block) void selectBlockWalkGroup(state,state.block);
-}
-
 /** @param {HTMLElement} panel Authorized workspace root. @returns {void} Mounts a signed-in Block Walks list. */
 function renderBlockWalksView(panel) {
     const owner = getSupabaseReadIdentityScope();

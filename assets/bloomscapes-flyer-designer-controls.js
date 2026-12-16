@@ -8,6 +8,7 @@ function addBloomscapesFlyerControl(parent,text,action,value) {
     return parent.appendChild(button);
 }
 
+/** @param {object} state Designer. @returns {void} Set up controls. */
 function setupBloomscapesFlyerRail(state) {
     const rail=state.root.querySelector('.flyer-rail');
     rail.innerHTML='<h3>Assets</h3><div class="flyer-rail-tabs" aria-label="Flyer asset tabs"></div>'
@@ -35,6 +36,7 @@ function setupBloomscapesFlyerRail(state) {
     assets.ondragend=()=>{state.dragSource=null;};
 }
 
+/** @param {object} state Designer. @param {Array} choices Folders. @returns {void} Populate folder choices. */
 function setBloomscapesFlyerFolderChoices(state,choices) {
     const field=state.root.querySelector('[data-flyer-folder]');
     const chosen=field.value || state.timeline.canvas.folder || state.options.folderName;
@@ -56,7 +58,11 @@ function bloomscapesFlyerPlantButtons(state,host,search) {
         const button=addBloomscapesFlyerControl(host,row.text+' · '+row.itemcode+(row.detail?' · '+row.detail:''),'plant',row.sourceId);
         if (row.image) {
             const image=document.createElement('img');
-            image.src=row.image;image.loading='lazy';image.alt='';image.referrerPolicy='no-referrer';
+            image.loading='lazy';
+            image.decoding='async';
+            image.alt='';
+            image.referrerPolicy='no-referrer';
+            image.src=row.image;
             button.prepend(image);
         }
         button.draggable=true;
@@ -66,6 +72,7 @@ function bloomscapesFlyerPlantButtons(state,host,search) {
     if (window.index+1<window.pages) addBloomscapesFlyerControl(host,'Next plants','more-assets',window.index+1);
 }
 
+/** @param {object} state Designer. @param {string} key Panel. @returns {void} Paint panel. */
 function paintBloomscapesFlyerRail(state,key) {
     const rail=state.root.querySelector('.flyer-rail');
     const host=rail.querySelector('.flyer-asset-list');
@@ -79,6 +86,7 @@ function paintBloomscapesFlyerRail(state,key) {
     for (const [value,label] of choices) addBloomscapesFlyerControl(host,label,key==='templates'?'template':key==='badges'?'badge':'text',value);
 }
 
+/** @param {object} state Designer. @returns {void} Paint inspector. */
 function paintBloomscapesFlyerInspector(state) {
     const host=state.root.querySelector('.flyer-style');
     const page=state.timeline.canvas.pages[state.page];

@@ -1,31 +1,103 @@
 const chunkedListMounts = new WeakMap();
-
-function mountChunkedList(list,choices,render) {
-    const generation = {};
-    chunkedListMounts.set(list,generation);
-    const first = choices.slice(0,40).map(render);
-    list.replaceChildren(...first);
-    if (choices.length > first.length) appendChunkedList(list,choices,render,generation,first.length);
-}
-
-function appendChunkedList(list,choices,render,generation,start) {
-    requestAnimationFrame(() => {
-        if (!list.isConnected || chunkedListMounts.get(list) !== generation) return;
-        const end = Math.min(start+40,choices.length);
-        list.append(...choices.slice(start,end).map(render));
-        if (end < choices.length) appendChunkedList(list,choices,render,generation,end);
-    });
-}
-
 const continuousListObservers = new WeakMap();
+const protectedListContent = 'form,dialog,[role="dialog"],textarea,[contenteditable="true"],input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select';
 
+/** @returns {string} Identity and permission version for the visible data. */
+function listScope() {
+    return typeof bloomscapesStaticBodyScope === 'function' ? bloomscapesStaticBodyScope() : '';
+}
+
+/** @param {Element} list List body. @param {Function} restore Local render command.
+ * @param {Function} stop Observer teardown. @returns {object} Current list generation. */
+function ownListWindow(list,restore,stop) {
+    chunkedListMounts.get(list)?.stop();
+    const state = {restore,stop,scope:listScope(),paused:false};
+    chunkedListMounts.set(list,state);
+    list.dataset.listWindow = '';
+    return state;
+}
+
+/** @param {Element} list Results body. @param {Array} choices Complete filtered data.
+ * @param {Function} render Row renderer. @returns {void} Mount the first page. */
+function mountChunkedList(list,choices,render) {
+    const restore = () => mountChunkedList(list,choices,render);
+    const state = ownListWindow(list,restore,() => state.stopEdge?.());
+    state.limit = list.tagName === 'TBODY' ? 120 : 80;
+    list.replaceChildren();
+    appendListBatch(list,choices,render,state,0);
+}
+
+/** @param {Element} list List body. @param {Array} choices Full result. @param {Function} render Row builder.
+ * @param {object} state Generation. @param {number} start First unmounted row. @returns {void} Append once. */
+function appendListBatch(list,choices,render,state,start) {
+    const end = Math.min(start + (start ? 80 : state.limit),choices.length);
+    const batch = choices.slice(start,end).map((row,index) => render(row,start+index));
+    list.append(...batch);
+    if (end === choices.length) return;
+    const button = list.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Show more';
+    button.dataset.listMore = '';
+    const edge = mountListEdge(list,button);
+    const advance = () => {
+        if (state.paused || chunkedListMounts.get(list)!==state || !edge.isConnected) return;
+        if (state.scope!==listScope() || list.closest('[hidden],.hidden')) return;
+        state.stop();
+        edge.remove();
+        appendListBatch(list,choices,render,state,end);
+    };
+    state.stopEdge = () => {
+        button.removeEventListener('click',advance);
+        observeContinuousListEnd(edge,null);
+        state.stopEdge = null;
+    };
+    button.addEventListener('click',advance);
+    observeContinuousListEnd(edge,advance);
+}
+
+/** @param {Element} list List or table body. @param {HTMLButtonElement} button Fallback.
+ * @returns {Element} Observed edge with valid table semantics. */
+function mountListEdge(list,button) {
+    if (list.tagName !== 'TBODY') return list.appendChild(button);
+    const row = list.insertRow();
+    const cell = row.insertCell();
+    cell.colSpan = list.closest('table')?.tHead?.rows[0]?.cells.length || list.rows[0].cells.length;
+    cell.append(button);
+    return row;
+}
+
+/** @param {Element} root View body. @param {boolean} hidden Confirmed inactive.
+ * @returns {void} Release mounted rows or restore from same-scope state. */
+function syncListWindows(root,hidden) {
+    for (const list of root.querySelectorAll('[data-list-window]')) {
+        const state = chunkedListMounts.get(list);
+        if (!state || state.paused===hidden) continue;
+        if (hidden) pauseListWindow(list,state);
+        else if (!list.childElementCount && state.scope===listScope()) state.restore();
+        else chunkedListMounts.delete(list);
+    }
+}
+
+/** @param {Element} list Owned list. @param {object} state Current generation.
+ * @returns {void} Preserve interactive content and release disposable cards. */
+function pauseListWindow(list,state) {
+    if (list.closest('dialog,[role="dialog"],form') || list.querySelector(protectedListContent)) return;
+    if (list.contains(list.ownerDocument.activeElement)) return;
+    state.paused = true;
+    state.stop();
+    if (typeof releaseUnmountedDeferredCardPhotos === 'function') releaseUnmountedDeferredCardPhotos(list);
+    list.replaceChildren();
+}
+
+/** @param {Element} sentinel Continuation edge. @param {Function|null} load Next page, or null to disconnect.
+ * @returns {void} Register a single observer per edge. */
 function observeContinuousListEnd(sentinel,load) {
     const previous=continuousListObservers.get(sentinel);
     if (previous) previous.disconnect();
     continuousListObservers.delete(sentinel);
     if (!load || typeof IntersectionObserver!=='function') return;
     const observer=new IntersectionObserver(entries=>{
-        if (!sentinel.isConnected) { observer.disconnect(); return; }
+        if (continuousListObservers.get(sentinel)!==observer || !sentinel.isConnected) { observer.disconnect(); return; }
         if (!entries.some(entry=>entry.isIntersecting)) return;
         observer.disconnect();
         void load();

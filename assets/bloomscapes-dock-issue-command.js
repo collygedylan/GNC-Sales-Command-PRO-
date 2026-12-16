@@ -79,12 +79,13 @@ function applyConfirmedBloomscapesDockIssue(command) {
 }
 
 /** @param {File} file Mobile photo. @returns {Promise<Blob>} Upright 1920px JPEG. */
+/** @param {File} file Camera capture. @returns {Promise<Blob>} Resized JPEG. */
 async function prepareDockCapture(file) {
+    const canvas = document.createElement('canvas');
     const loaded = await loadDockIssuePhotoSource(file);
     try {
         const source = loaded.sourceImage;
         const scale = Math.min(1,1920/Math.max(source.width,source.height));
-        const canvas = document.createElement('canvas');
         canvas.width = Math.max(1,Math.round(source.width*scale));
         canvas.height = Math.max(1,Math.round(source.height*scale));
         canvas.getContext('2d',{alpha:false}).drawImage(source,0,0,canvas.width,canvas.height);
@@ -92,6 +93,8 @@ async function prepareDockCapture(file) {
         if (!image?.size) throw new Error('Unable to prepare Dock photo.');
         return image;
     } finally {
+        canvas.width = 0;
+        canvas.height = 0;
         loaded.cleanup?.();
     }
 }
@@ -203,6 +206,7 @@ async function attachDockReportImage(file,active) {
         if (!current()) return false;
         dockMistakeIssuePhotoLink = photo.publicUrl;
         dockMistakeIssuePhotoName = photo.fileName;
+        clearDockMistakeIssuePhotoPreviewUrl();
         dockMistakeIssuePhotoUploading = false;
         paintDockReportImage();
         return true;

@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.181';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.182';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21766,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.181';
+        const APP_VERSION = '3.1.182';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -58903,16 +58903,6 @@ function syncDriveReturnedSelectionToolbar() {
             } catch (error) { globalThis.safeIgnoreProbeError?.("hydrateInventoryConsolidationCache"); }
         }
 
-        function persistInventoryConsolidationCache() {
-            try {
-                localStorage.setItem(getInventoryConsolidationCacheKey(), JSON.stringify({
-                    rows: inventoryConsolidationRows.slice(0, 1000),
-                    currentSalesYear: inventoryConsolidationCurrentSalesYear,
-                    savedAt: new Date().toISOString()
-                }));
-            } catch (error) { globalThis.safeIgnoreProbeError?.("persistInventoryConsolidationCache"); }
-        }
-
         async function inventoryConsolidationApi() {
             const result = await postAppFunctionJson(APP_API_FUNCTION_URL, {
                 action: 'inventory_consolidation',
@@ -58944,10 +58934,10 @@ function syncDriveReturnedSelectionToolbar() {
             try {
                 const data = await inventoryConsolidationApi();
                 if (ownerKey !== getInventoryConsolidationCacheKey()) return false;
-                inventoryConsolidationRows = Array.isArray(data.rows) ? data.rows : [];
-                inventoryConsolidationCurrentSalesYear = Number(data.currentSalesYear) || null;
+                const projection = inventoryConsolidationProjection(data);
+                inventoryConsolidationRows = projection.rows;
+                inventoryConsolidationCurrentSalesYear = projection.currentSalesYear;
                 inventoryConsolidationLoaded = true;
-                persistInventoryConsolidationCache();
             } catch (error) {
                 if (ownerKey === getInventoryConsolidationCacheKey()) {
                     inventoryConsolidationError = String(error && error.message || 'Inventory Consolidation could not refresh.');

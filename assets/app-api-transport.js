@@ -120,7 +120,9 @@ function createSupabaseTransportClient(sdk, url, key, readAccessToken) {
     if (!readAccessToken) return client;
     // The SDK's accessToken option bypasses GoTrue session reads for data traffic.
     // Keep auth and Realtime on the original client and its existing event lifecycle.
-    const data = sdk.createClient(url, key, { accessToken: async () => readAccessToken(),
+    const data = sdk.createClient(url, key, {
+        auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+        accessToken: async () => readAccessToken(),
         global: { fetch: fetchObservedSupabaseRequest } });
     const dataMembers = new Set(['from', 'schema', 'rpc', 'storage', 'functions']);
     return new Proxy(client, {

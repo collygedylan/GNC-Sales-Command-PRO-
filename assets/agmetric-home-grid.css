@@ -211,6 +211,17 @@ html[data-agmetric-shadow] body.current-view-block-walks #toast-notification[dat
 html[data-agmetric-shadow] body.current-view-block-walks #toast-notification[data-kind="input-guidance"] .toast-dismiss {
   pointer-events: auto;
 }
+html[data-agmetric-shadow] :is(#drive-content,#av-content,#request-content,#docks-content) :is(.item-row,.app-smart-card,.bloomscapes-dock-card),
+html[data-agmetric-shadow] [data-list-window]:not(tbody) > :is(article,.grower-crop-actions,[data-grower-crop]) {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 220px;
+}
+html[data-agmetric-shadow] [data-list-more] {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+}
 
 :root, [data-theme="light"], .theme-light {
   --department-surface: #eef8f1;

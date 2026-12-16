@@ -8,7 +8,7 @@ function hydrateMountedInventoryCardThumbnail(card, _row, index) {
     if (!img) return;
     const firstAvPhoto = isAvCard && Number.isInteger(index) && index < 8;
     if (firstAvPhoto || isElementNearViewport(img)) {
-        img.loading = firstAvPhoto ? 'eager' : 'lazy';
+        img.loading = 'lazy';
         img.decoding = 'async';
         hydrateDeferredCardPhoto(img);
     } else {

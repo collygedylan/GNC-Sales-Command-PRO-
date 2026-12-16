@@ -138,6 +138,21 @@ function scopeMasterInventorySelect(queryString) {
     return query.toString();
 }
 
+/** @param {string} table Physical table. @param {string} query Authorized projection.
+ * @param {object} options Read options. @param {boolean} fallback Public read eligibility.
+ * @returns {Promise<object>} Parsed page shared only by identical background revision reads. */
+function sharedFarmPage(table,query,options,fallback) {
+    const {count,inventoryCsvColumns,preferAnon,timeoutMs,signal} = options;
+    const key = JSON.stringify([table,query,fallback,count,inventoryCsvColumns,preferAnon,timeoutMs,
+        getPassiveNativeReadPermissionVersion(),nativeAuthRecoveryEpoch,getBloomscapesFarm()]);
+    const cohort = signal ? getProductionLiveSyncReadSignalKey(signal) : '';
+    return runDedupeSupabaseRead('revision-page:'+key+cohort, flight =>
+        fetchDirectPostgrestReadPage(table,query,{...options,signal:flight.signal},fallback),
+        {signal,explicitRetry:options.explicitRetry});
+}
+
+/** @param {string} table Relation. @param {string} query Filters. @param {object} options Options.
+ * @param {boolean} fallback Allow anonymous reads. @returns {Promise<object>} Scoped result. */
 async function readFarmPostgrestPage(table, query, options, fallback) {
     const master = ['ph_master_inventory', 'gnc_all_master_inventory'].includes(table);
     const restricted = master && useProductionSalesRepInventoryFields();

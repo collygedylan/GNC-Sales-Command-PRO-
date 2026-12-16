@@ -1,3 +1,22 @@
+/** @param {object} bitmap Decoded photo. @param {number} width Target width.
+ * @param {number} height Target height. @param {string} type Encoder. @returns {Promise<Blob>} Compressed frame. */
+async function encodeWorkerFrame(bitmap,width,height,type) {
+    const canvas = new OffscreenCanvas(width, height);
+    try {
+        const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
+        if (!context) throw new Error('Image canvas unavailable.');
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(bitmap, 0, 0, width, height);
+        return await encodePhotoJpeg(canvas, type);
+    } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+}
+
 importScripts('./photo-bitmap-decoder.js' + self.location.search);
 importScripts(new URL('./photo-encoding.js'+self.location.search,self.location.href).href);
 /* Plant-photo optimizer. Produces one bounded display image and two static thumbnails. */
@@ -31,15 +50,7 @@ async function encodeBounded(bitmap, target, type, maxBytes) {
   let width = target.width;
   let height = target.height;
   for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    if (!context) throw new Error('Image canvas unavailable.');
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = 'high';
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(bitmap, 0, 0, width, height);
-    const blob = await encodePhotoJpeg(canvas, type);
+    const blob = await encodeWorkerFrame(bitmap,width,height,type);
     if (blob.size <= maxBytes) return { blob, width, height };
     const shrink = Math.max(0.62, Math.min(0.88, Math.sqrt(maxBytes / blob.size) * 0.94));
     width = Math.max(1, Math.round(width * shrink));

@@ -872,7 +872,9 @@ function cacheDockItemProgress(uniqueId = '', progress = null) {
     const normalized = normalizeDockItemProgress(progress);
     dockItemProgressByUid.set(normalizedUid, normalized);
     try {
-        localStorage.setItem('gnc_dock_item_' + normalizedUid, JSON.stringify(normalized));
+        const key = 'gnc_dock_item_' + normalizedUid;
+        if (globalThis.AgMetricAuthStorage) globalThis.AgMetricAuthStorage.setJSON(key,normalized);
+        else localStorage.setItem(key,JSON.stringify(normalized));
     } catch (error) {
         if (!isPendingEditsQuotaError(error) && error?.name !== 'SecurityError') throw error;
         globalThis.GncRuntimeWatchdog?.trackEnterpriseBreadcrumb?.('transport','WRITE_FAILED');

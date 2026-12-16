@@ -85,3 +85,19 @@ function loadMoreClientBrowseRows(view = '', key = '', direction = 1) {
     if (Object.hasOwn(render,safeView)) render[safeView]();
     return false;
 }
+
+/** @param {string} crumbText Queue title. @param {Array} items Complete ordered selection.
+ * @param {string} renderKey Render context. @param {string} membershipKey Source generation.
+ * @returns {object} Shared Pending and Suspend display plan. */
+function windowRequestPlan(crumbText,items,renderKey,membershipKey) {
+    const signature = renderKey + ':source:' + membershipKey;
+    const key = getClientBrowsePageKey('request',signature);
+    const pageIndex = Math.min(Math.floor((items.length-1)/80),clientBrowsePageCounts.get(key) || 0);
+    const end = Math.min(items.length,(pageIndex+1)*80);
+    const edge = renderClientBrowsePageFooter('request',key,items.length,{end});
+    return {
+        empty:false,crumbText,items,rows:items.slice(0,end),pageIndex,renderKey,
+        renderSignature:signature+':visible:'+end,
+        footerMarkup:edge ? '<div class="browse-page-footer">'+edge+'</div>' : ''
+    };
+}
