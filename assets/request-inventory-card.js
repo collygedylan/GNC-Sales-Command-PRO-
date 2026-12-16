@@ -1,9 +1,21 @@
 /** @param {object} item Active order. @param {object} plan Plan date. @returns {object} Docks card fields. */
 function dockOrderFields(item,plan) {
     const metrics = readDockOrderMetrics(item);
-    const display = dockMetricDisplay(item,metrics.inventory);
-    return formatDockOrderCardFields(buildPullTagCardFields({...display,salesrepid:"",SALESREPID:"",salesrepname:"",SALESREPNAME:""},{...metrics,
+    const display = dockMetricDisplay(dockPullDisplay(item),metrics.inventory);
+    return formatDockOrderCardFields(buildPullTagCardFields(display,{...metrics,dock:true,
         position:item.__pullStopPosition,plan,status:item.__pullDockStatus}),item);
+}
+
+/** @param {object} item Display row. @returns {object} Only authorized pull fields, without changing order or stock. */
+function dockPullDisplay(item) {
+    const evidence = item.__dockPullEvidence;
+    if (!evidence) return item;
+    const display = {...item};
+    for (const key of ['picknote','descriptorcode','wingdingunits','qacode','printedcontainercode','generalloadinstr','okloadinstructions']) {
+        const value = String(evidence[key] ?? '').trim();
+        if (value) display[key.toUpperCase()] = value;
+    }
+    return display;
 }
 
 /** @param {string} user Evaluation username. @returns {string} Two initials or an empty assignment marker. */

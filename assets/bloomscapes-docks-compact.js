@@ -235,11 +235,46 @@ function getBloomscapesDockDropIdentity(row = {}) {
     };
 }
 
+/** @param {object} row SOC or Loading line. @returns {object} General instructions without Oklahoma aliases. */
+function generalDockInstruction(row) {
+    const projected = row.SUSPEND_PULL_TAG ?? row.suspend_pull_tag;
+    return {generalloadinstr:row.GENERALLOADINSTR || row.generalloadinstr,
+        general_load_instr:row.GENERAL_LOAD_INSTR || row.general_load_instr,
+        suspend_pull_tag:{generalloadinstr:projected?.generalloadinstr}};
+}
+
 /** @param {object[]} rows Active order lines. @returns {string} Escaped, distinct drop notes. */
 function dockLoadingNotes(rows) {
-    const values = rows.map(row=>String(row.oklahomaloadinginstructions || row.OKLAHOMALOADINGINSTRUCTIONS || row.okloadinstructions || '').trim());
-    const notes = [...new Set(values.filter(Boolean))].join(' · ');
-    return notes ? '<span class="block text-xs">OKLAHOMALOADINGINSTRUCTIONS '+pullHtml(notes)+'</span>' : '';
+    const notes = collectDropLoadInstructions(rows);
+    if (!notes.length) return '';
+    const general = collectDropLoadInstructions(rows.map(generalDockInstruction));
+    const keys = new Set(general.map(note=>note.toUpperCase()));
+    const ok = notes.filter(note=>!keys.has(note.toUpperCase()));
+    const group = (label,values)=>values.length ? '<b>'+label+'</b>'+pullHtml(values.join(' · ')) : '';
+    return '<span class="drop-load-notes">'+group('GENERALLOADINSTR',general)
+        +group('OKLAHOMALOADINGINSTRUCTIONS',ok)+'</span>';
+}
+
+/** @param {object} query Selected dock. @param {object} entry Current directory.
+ * @param {Function} current Visit fence. @param {Function} read Scoped detail command.
+ * @returns {Promise<void>} Enrich authorized drops from the existing detail reader, one at a time. */
+async function populateLoadingDrops(query,entry,current,read) {
+    if (query.view !== 'docks_loading_crew' || !query.dock || !entry.page.groups?.length) return;
+    const groups = entry.page.groups.slice();
+    try {
+        for (const [index,group] of groups.entries()) {
+            if (!current()) return;
+            const detail = {...query,trip:group.trip,stopnumber:group.stopnumber,offset:0};
+            const page = await read(detail,current);
+            if (!current()) return;
+            groups[index] = {...group,loadLines:page.rows.map(generalDockInstruction)};
+        }
+    } catch (error) {
+        if (current()) entry.error = 'Could not refresh loading notes. '+error.message;
+    }
+    if (!current()) return;
+    entry.page = {...entry.page,groups};
+    scheduleDocksRender(0);
 }
 
 /** @param {object[]} rows Full dock. @returns {object[]} Drop summaries in Docks order. */

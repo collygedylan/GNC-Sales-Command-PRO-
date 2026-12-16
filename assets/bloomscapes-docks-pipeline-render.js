@@ -349,25 +349,37 @@ function dockPipelineRowButtons(row, view, readOnly) {
 /** @param {object} row Order. @param {string} view Stage. @param {boolean} readOnly Preview. @returns {string} Order card. */
 function renderDockPipelineCard(row, view, readOnly) {
     const fieldMarkup = dockPipelineFields.map(field=>dockPipelineFact(field,row)).join('');
-    const instructions = view === 'docks_loading_crew' ? [
-        ['generalloadinstr','GENERALLOADINSTR']
-    ].map(field=>dockPipelineFact(field,row)).join('') : '';
+    const strip = ['docks_loading_crew','docks_order_pulling'].includes(view) ? renderOrderPullLine(row) : '';
     const fixed = view === 'docks_inspector_copy' && row.fixed_at ? '<p>🔧 Mistake Fixed — Re-Inspect</p>' : '';
     const loaded = row.stage === 'loaded' ? '<p>✓ Loaded</p>' : '';
     return `<article class="space-y-3 rounded-xl border border-emerald-700 bg-emerald-950 p-3 text-white" data-dock-pipeline-row="${pullHtml(row.unique_id)}">
         <h3 class="text-base font-bold">${pullHtml(row.commonname || row.itemcode)}</h3>
         ${fixed}${loaded}<dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">${fieldMarkup}</dl>
-        <dl class="space-y-2 text-sm">${instructions}</dl><div class="flex flex-wrap gap-2">${dockPipelineRowButtons(row,view,readOnly)}</div></article>`;
+        ${strip}<div class="flex flex-wrap gap-2">${dockPipelineRowButtons(row,view,readOnly)}</div></article>`;
 }
 
-/** @param {object} group Group. @param {number} index Directory index. @param {number} level Browse depth. @returns {string} Directory button. */
-function renderDockPipelineGroup(group, index, level) {
+/** @param {object[]} source Authorized SOC. @param {number} level Current directory depth.
+ * @returns {Map} Active lines by normalized dock, trip and stop. */
+function loadingDropIndex(source,level) {
+    const groups = new Map();
+    if (level !== 1) return groups;
+    for (const row of activePlanStartRows(source)) {
+        const key = dockPlanKey(row,level);
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(row);
+    }
+    return groups;
+}
+
+/** @param {object} group Group. @param {number} index Directory index. @param {number} level Browse depth. @param {Map} drops Drop lines. @returns {string} Directory button. */
+function renderDockPipelineGroup(group, index, level, drops) {
+    const lines = drops?.size ? drops.get(dockPlanKey(group,level)) : null;
     const label = level ? 'STOPNUMBER '+(group.stopnumber || 'Unassigned') : 'DOCK '+(group.dock || 'Unassigned');
     const trip = level && group.trip ? ` · Trip ${pullHtml(group.trip)}` : '';
     const progress = level && group.total ? ` · ${Math.floor(100*group.completed/group.total)}% inspector complete` : '';
     return `<button type="button" data-dock-pipeline-group="${index}"
         class="block w-full rounded-xl border border-emerald-700 bg-emerald-950 p-3 text-left text-white">
-        <strong>${pullHtml(label)}</strong>${trip} · ${group.rows} rows${progress}${dockLoadingNotes([group])}</button>`;
+        <strong>${pullHtml(label)}</strong>${trip} · ${group.rows} rows${progress}${dockLoadingNotes([group,...(group.loadLines ?? lines?.map(generalDockInstruction) ?? [])])}</button>`;
 }
 
 /** @param {HTMLElement} container Docks lane. @param {HTMLElement} crumb Docks summary. @param {object} state Verified drop state. @returns {void} Updates the Docks lane. */
@@ -375,13 +387,17 @@ function paintDockPipeline(container, crumb, {view, page, query, error, busy, re
     const level = Object.hasOwn(query,'stopnumber') ? 2 : Number(Object.hasOwn(query,'dock'));
     const source = typeof getBloomscapesDockBrowseSource==='function' ? getBloomscapesDockBrowseSource() : [];
     const {rows,groups} = scopedDockPlanStartRows(page,source,level);
+    const loading = view === 'docks_loading_crew';
+    const drops = loading && loadingDropIndex(source,level);
+    const orders = (loading || view === 'docks_order_pulling') && level === 2 && new Map(source.map(row=>[dockStageUid(row),row]));
+    const visible = orders ? rows.map(row=>orderPullSource(row,orders)) : rows;
     const title = level ? 'DOCK '+(query.dock || 'Unassigned') : 'Select a Dock';
     crumb.textContent = level === 2 ? title+' › STOPNUMBER '+(query.stopnumber || 'Unassigned') : title;
     container.setAttribute('aria-busy',String(busy));
     const tag = page?.handoff && (rows.length || !page.rows?.length) ? renderDockHandoffControls(view,page.handoff,readOnly) : rows.length && view === 'docks_tagging_view' && !readOnly
         ? `<button type="button" data-dock-pipeline-action="tag" data-order-id="${pullHtml(rows[0].unique_id)}"
             class="rounded-lg border border-emerald-700 p-3">✓ Tagging Done — Send STOPNUMBER to Loading Crew</button>` : '';
-    const notes = view === 'docks_loading_crew' && level === 2 ? dockLoadingNotes(rows) : '';
+    const notes = loading && orders ? dockLoadingNotes(visible) : '';
     const summary = page?.summary;
     const completion = summary?.total ? `<p>${summary.completed}/${summary.total} Inspector completed (${Math.floor(summary.completed*100/summary.total)}%)</p>` : '';
     const message = error || (writing ? 'Saving change…' : busy && !page ? 'Loading orders…' : !rows.length && !groups.length ? 'No orders in this view.' : '');
@@ -393,9 +409,9 @@ function paintDockPipeline(container, crumb, {view, page, query, error, busy, re
     const locked = new Set(source.filter(dockStageSuspended).map(dockStageUid));
     const blocksStage = ['docks_checker_copy','docks_inspector_copy'].includes(view);
     const cards = container.querySelector('[data-dock-pipeline-cards]');
-    if (cards) renderBloomscapesScrollCards(cards,rows,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked || blocksStage && locked.has(row.unique_id))),
+    if (cards) renderBloomscapesScrollCards(cards,visible,row=>bloomscapesListNode(tagging ? renderDockTaggingRow(row) : renderDockPipelineCard(row,view,readOnly || blocked || blocksStage && locked.has(row.unique_id))),
         {size:20,estimate:180});
     const list = container.querySelector('[data-dock-pipeline-directory]');
     if (list) renderBloomscapesScrollCards(list,groups,
-        ({group,index})=>bloomscapesListNode(renderDockPipelineGroup(group,index,level)),{size:40,estimate:60});
+        ({group,index})=>bloomscapesListNode(renderDockPipelineGroup(group,index,level,drops)),{size:40,estimate:60});
 }

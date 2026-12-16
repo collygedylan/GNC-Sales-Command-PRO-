@@ -125,6 +125,8 @@ function loadDockPipelinePage(state,query,key,page) {
     void readDockPipelineVisit(state,query,key).then(receipt=>{
         if (state.queryKey !== key || !pipelineIsCurrent(state)) return;
         entry.page = receipt;
+        const current = ()=>state.pages.get(key) === entry && state.queryKey === key && pipelineIsCurrent(state);
+        void populateLoadingDrops(query,entry,current,readDockPipelineList.bind(null,state.farm));
         entry.expiresAt = Date.now() + DOCK_PIPELINE_PAGE_TTL_MS;
     }).catch(error=>{
         entry.error = error.message;

@@ -120,6 +120,71 @@ const pullJoin = (values, delimiter = ' · ') => values.filter(Boolean).join(del
 const pullFieldTones = new Set(['red','orange','yellow','green','blue','purple','pink','white','black']);
 const pullNoteNames = {picknote:'Pick',pulltagnote1:'Pull Tag 1',pulltagnote2:'Pull Tag 2',tagdeptnote:'Tag Dept',salesnote:'Sales'};
 
+/** @param {object} line Shipping, pipeline or load row. @param {Map} orders Scoped physical SOC lines.
+ * @returns {object} Printable source with the assigned location and per-piece handling factor. */
+function orderPullSource(line,orders) {
+    const key = line.order_line_key ?? line.soc_row_key ?? line.unique_id ?? line.UNIQUE_ID ?? line.pull_tag_id;
+    const order = orders.get(String(key)) || {};
+    const projection = typeof suspendPullTagEntry === 'function' && suspendPullTagEntry(order)?.source;
+    const row = {...order,...line};
+    const transaction = line.order_key !== key ? line.order_key : '';
+    const factor = line.wingding_units_per_qty ?? (line.pull_tag_id ? pullText(order,'wingdingunits') : pullText(row,'wingdingunits'));
+    const location = line.locationcode || pullText(order,'locationcode');
+    return {...row,
+        SUSPEND_PULL_TAG:row.SUSPEND_PULL_TAG ?? row.suspend_pull_tag ?? projection?.SUSPEND_PULL_TAG ?? projection?.suspend_pull_tag,
+        LOCATIONCODE:location || pullText(row,'locationcode'),
+        QUANTITYORDERED:line.ordered_qty ?? line.orderedqty ?? line.qty_ordered ?? pullText(row,'quantityordered'),
+        TRANSACTIONNUMBER:pullText(row,'transactionnumber') || transaction,
+        PRINTEDCONTAINERCODE:pullText(row,'printedcontainercode') || line.container_size,
+        TRIPNUMBER:line.trip_number ?? pullText(row,'tripnumber'),
+        DOCK_NUM:line.dock_number ?? pullText(row,'dock_num'),
+        STOPNUMBER:line.stop_number ?? pullText(row,'stopnumber'),
+        WINGDINGUNITS:factor,
+        wingdingunits:factor
+    };
+}
+
+/** @param {object} row Physical line. @param {object} inventory Exact hydrated evidence.
+ * @returns {object} Normalized card and current hold status. */
+function currentOrderTag(row,inventory) {
+    const released = typeof isHoldReleaseOverrideActiveForItem === 'function' &&
+        (isHoldReleaseOverrideActiveForItem(row) || isHoldReleaseOverrideActiveForItem(inventory));
+    const cleanHoldCode = pullText(row,'holdstopcode') || pullText(row,'hold_stop_code') || pullText(inventory,'holdstopcode');
+    const holdReasonText = pullText(row,'holdstopreason') || pullText(row,'hold_stop_reason') || pullText(inventory,'holdstopreason');
+    const hold = {cleanHoldCode,holdReasonText,holdReleaseOverrideActive:released};
+    const tag = typeof suspendPullFields === 'function' && !row.SUSPEND_PULL_TAG
+        ? suspendPullFields(row,inventory,hold) : normalizeSocPullTag(row,inventory,hold);
+    return {tag,held:!released && /^(?:H|S|HOLD|STOP)$/i.test(cleanHoldCode)};
+}
+
+/** @param {object} tag Normalized SOC fields. @param {Function} encode HTML text encoder.
+ * @param {boolean} showTag Include a tag number outside the existing checker header.
+ * @returns {string} Read-only wrap-safe order annotations. */
+function orderTagStrip(tag,encode,showTag) {
+    const flags = [['location',tag.locationDisplay],['pick',tag.pickHoldDisplay],
+        ...tag.qaPackBadges.map(value=>['qa',value])];
+    const highlights = flags.filter(([,value])=>value).map(([name,value])=>
+        '<strong data-pull-highlight="'+name+'">'+encode(value)+'</strong>').join('');
+    const facts = [tag.suspendBanner,tag.shippingOrder,showTag && tag.tagCodeFormatted && 'TAG '+tag.tagCodeFormatted,
+        tag.repStateHold,tag.qtyContainerCallout,tag.brandPotCallout,tag.locPtn1 && 'Loc PTN1 '+tag.locPtn1];
+    const chips = facts.filter(Boolean).map(value=>'<span>'+encode(value)+'</span>').join('');
+    const route = tag.logisticsStrip ? '<small>'+encode(tag.logisticsStrip)+'</small>' : '';
+    const content = highlights+chips+route;
+    return content ? '<div class="order-pull-strip">'+content+'</div>' : '';
+}
+
+/** @param {object} row Enriched line. @returns {string} Compact tag using the same lot evidence as Docks. */
+function renderOrderPullLine(row) {
+    const metrics = typeof readDockOrderMetrics === 'function' ? readDockOrderMetrics(row) : {};
+    return orderTagStrip(currentOrderTag(row,metrics.inventory).tag,esc,true);
+}
+
+/** @returns {Map} One scoped physical-line lookup per visible batch. */
+function orderPullIndex() {
+    const source = typeof getBloomscapesDockBrowseSource === 'function' ? getBloomscapesDockBrowseSource() : [];
+    return new Map(source.map(row=>[String(row.UNIQUE_ID ?? row.unique_id),row]));
+}
+
 /** @param {unknown} value SOC item identifier. @returns {string} Printable item code. */
 function displayPullItemCode(value) {
     return String(value ?? '').trim().replace(/^(\d+\.\d+)\.$/,'$1.1');
@@ -180,21 +245,22 @@ function pullTagValues(row,inventory,available,plan) {
 
 /** @param {object} row Order row. @param {object} evidence Existing canonical inventory, plan, route and position.
  * @returns {object} Printable checker-copy fields. */
-function buildPullTagCardFields(row,{inventory,available,status,position,plan}={}) {
-    const tag = pullText(row,'tagcode');
+function buildPullTagCardFields(row,{inventory,available,status,position,plan,dock=false}={}) {
+    const {tag,held} = currentOrderTag(row,inventory);
+    const routeRow = dock ? {...row,salesrepid:'',SALESREPID:'',salesrepname:'',SALESREPNAME:''} : row;
     const color = pullText(inventory,'fieldtagcolor') || pullText(inventory,'field_tag_color') || pullText(row,'fieldtagcolor');
     const noteEntries = Object.entries(pullNoteNames).map(([key,label]) => [label,pullText(row,key) || pullText(inventory,key)]);
     return {
-        tag:tag ? 'TAG: '+tag : position ? '#'+position.line+'/'+position.group.length : '',
+        pull:tag,tag:tag.tagCodeFormatted ? 'TAG '+tag.tagCodeFormatted : position ? '#'+position.line+'/'+position.group.length : '',
         color:color || 'No I.D',tone:pullFieldTones.has(color.toLowerCase()) ? color.toLowerCase() : '',
         item:displayPullItemCode(pullText(row,'itemcode_canonical') || pullText(row,'itemcode')),
         identity:pullJoin([pullText(row,'locationcode'),pullText(inventory,'desigloc') || pullText(row,'desigloc'),
             (pullText(inventory,'bay') || pullText(row,'bay_number')) && 'BAY '+(pullText(inventory,'bay') || pullText(row,'bay_number'))]),
         title:pullText(row,'commonname') || pullText(row,'common_name'),
         size:pullJoin([pullText(row,'contsize') || pullText(row,'container_size'),pullText(row,'pr'),pullText(row,'add_on')]),
-        party:pullPartyLine(row),route:pullRouteLine(row,status),
+        party:pullPartyLine(row),route:pullRouteLine(routeRow,status),
         values:pullTagValues(row,inventory,available,plan),day:plan?.tone || '',
-        held:/^(?:H|S|HOLD|STOP)$/i.test(pullText(row,'holdstopcode') || pullText(inventory,'holdstopcode')),
+        held,
         notes:noteEntries.filter(([,value])=>value)
     };
 }
@@ -229,7 +295,8 @@ function renderPullCardBadges(fields) {
 
 /** @param {object} fields Checker-copy fields. @returns {string} Accessible six-field quantity and production strip. */
 function renderPullCardFacts(fields) {
-    return '<dl class="pull-card-facts">'+fields.values.map(([label,value],index) => {
+    const strip = fields.pull ? orderTagStrip(fields.pull,escapeHtml,false) : '';
+    return strip+'<dl class="pull-card-facts">'+fields.values.map(([label,value],index) => {
         const day = index === 5 ? ' data-pull-start-day="'+escapeHtml(fields.day)+'"' : '';
         const hold = index === 5 && fields.held ? ' <span class="pull-card-hold">HOLD</span>' : '';
         return '<div'+day+'><dt>'+label+'</dt><dd>'+escapeHtml(value || '—')+hold+'</dd></div>';
@@ -300,11 +367,15 @@ function paintPhWorkTeams(state) {
         +'</div><div class="grid gap-2 my-3 sm:grid-cols-2 xl:grid-cols-3">'+snapshot.teams.map(phWorkTeamCard).join('')+'</div>';
 }
 
-function phWorkTagCard(row,selected,order,position) {
+/** @param {object} row Pull assignment. @param {Set} selected Checked tags. @param {Map} orders Scoped lines.
+ * @param {object} position Stop position. @returns {HTMLElement} One manager queue card. */
+function phWorkTagCard(row,selected,orders,position) {
+    const order = orders.get(String(row.soc_row_key ?? row.pull_tag_id));
     const id = esc(row.pull_tag_id);
-    const source = {...order,...row,locationcode:phQrPullLocation(row)};
+    const source = orderPullSource(row,orders);
     const evidence = readPullCardInventory(source);
     const fields = buildPullTagCardFields(source,{...evidence,position,status:phPullDockLabel(row.dock_status)});
+    if (row.locationcode) fields.identity = fields.identity.replace(row.locationcode,()=>phQrPullLocation(row));
     const actions = order && canAccessView('docks') && !borrowedHelpPreview() ? renderCompactDockOrderActions(order) : '';
     const side = phPullSideLabel(row);
     const trip = row.trip_total > 1 ? ' · Trip '+esc(row.trip_index)+'/'+esc(row.trip_total) : '';
@@ -326,7 +397,7 @@ function paintPhWorkRows(state,rows) {
     const fallback = pullStopLineIndex(snapshot.rows);
     mountChunkedList(root.querySelector('[data-ph-rows]'),rows,row => {
         const key = String(row.soc_row_key ?? row.pull_tag_id);
-        return phWorkTagCard(row,selected,orders.get(key),stops.get(key) || fallback.get(key));
+        return phWorkTagCard(row,selected,orders,stops.get(key) || fallback.get(key));
     });
     paintPhWorkSelection(state);
 }

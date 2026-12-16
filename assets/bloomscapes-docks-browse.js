@@ -1,8 +1,8 @@
-/** @param {object} row Order. @param {Map} positions Sequence. @param {Map} trips Dispatch. @param {object} firstCancel First canceled order. @param {object} split Allocation. @returns {string} Card. */
-function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
+/** @param {object} row Order. @param {Map} positions Sequence. @param {Map} trips Dispatch. @param {object} firstCancel First canceled order. @param {object} split Allocation. @param {object} evidence Exact pipeline fields. @returns {string} Card. */
+function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split,evidence) {
     const status = trips.get(pullTripIdentity(row.DOCK_NUM,row.TRIPNUMBER))?.truck;
     const __pullDockStatus = {live:'Live Driver',trailer:'Trailer',blank:'Blank'}[status];
-    const source = {...row,__pullStopPosition:positions.get(row.UNIQUE_ID),__pullDockStatus};
+    const source = {...row,__dockPullEvidence:evidence,__pullStopPosition:positions.get(row.UNIQUE_ID),__pullDockStatus};
     const heading = row === firstCancel ? '<h3 class="pull-card-cancels">CANCELS</h3>' : '';
     const card = heading + generateCard(getDockCardLiveInventoryDisplayRow(source),'docks','status-orange');
     const original = row.SUBBED_FROM_ITEMCODE || row.subbed_from_itemcode;
@@ -12,6 +12,19 @@ function renderFulfilledDockOrderCard(row,positions,trips,firstCancel,split) {
     const allocation = qty ? '<p class="dock-split-quantity">'+qty+'</p>' : '';
     const identity = original ? 'data-dock-substitution' : 'data-dock-allocation';
     return '<section '+identity+'>'+badge+allocation+card+'</section>';
+}
+
+/** @param {object[]} rows Visible drop lines. @returns {Map} Role-scoped detail evidence by SOC identity. */
+function selectedDockPullEvidence(rows) {
+    const state = currentDockPipelineState();
+    if (state.view || state.preview || state.permissions?.docks_order_pulling !== 'Y') return new Map();
+    const trips = new Set(rows.map(row=>row.TRIPNUMBER || row.tripnumber));
+    const [trip] = trips;
+    if (!trip || trips.size !== 1) return new Map();
+    const query = {view:'docks_order_pulling',search:'',offset:0,dock:String(selectedDockNum),
+        trip:String(trip),stopnumber:String(selectedDockStop)};
+    const {page} = getDockPipelinePage(state,query);
+    return new Map((page?.rows || []).map(line=>[dockStageUid(line),line]));
 }
 
 /** @param {object[]} rows Drop lines. @returns {string} Evidence and command revision. */
@@ -42,14 +55,16 @@ function renderBloomscapesDockDropRows(container, crumb, label, dockRows) {
     const complete = visibleDockWork(getBloomscapesDockBrowseSource()).filter(matchesSelectedDockDrop).sort(sortBloomscapesDockRows);
     const positions = pullStopLineIndex(complete.length ? complete : rows);
     const trips = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip=>[pullTripIdentity(trip.dock,trip.trip),trip]));
+    const pullEvidence = selectedDockPullEvidence(rows);
     const firstCancel = rows.find(pullOrderCanceled);
     const splits = getDockSplitReceiptIndex(complete);
     const checkerCopy = canViewBloomscapesCheckerCopy() ? renderDockBrowseCheckerCopy(label,selectedDockStop,complete,splits) : '';
     const prefixHtml = checkerCopy + renderBloomscapesDockDropTools(selectedDockNum,selectedDockStop,Boolean(checkerCopy));
     const signature = String(getManagerAssignedColumnState().dataEpoch) + ':' + buildDocksStopItemsRenderSignature(label,selectedDockStop,rows)
-        + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy + ':' + JSON.stringify([...splits]);
+        + JSON.stringify([...pullEvidence]) + getBloomscapesDockRowEvidenceSignature(rows) + ':' + bloomscapesDockBoardRevision() + ':' + checkerCopy + ':' + JSON.stringify([...splits]);
     renderBloomscapesDockPage('docks-stop-items',container,crumb,rows,crumbText,
-        row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel,splits.get(getDockSuspendDcRequestSourceUid(row))),{
+        row=>renderFulfilledDockOrderCard(row,positions,trips,firstCancel,splits.get(getDockSuspendDcRequestSourceUid(row)),
+            pullEvidence.get(dockStageUid(row))),{
             prefixHtml,approxCardHeight:265,
             emptyHtml:'<div class="p-8 text-center text-gray-400">No rows remain in this drop.</div>',
             renderSignature:signature,verifyRowSelector:'[data-docks-stop-card]',reserveSpace:true

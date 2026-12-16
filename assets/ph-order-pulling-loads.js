@@ -1,5 +1,7 @@
 const shippingPullStates = new Set(['PULLED','VERIFIED']);
 
+/** @param {Map} groups Trucks by dock and trip. @param {object} row Scoped line.
+ * @param {string} state Consignee state. @returns {void} Accumulate physical drop totals and their lines. */
 function recordShippingDrop(groups,row,state) {
     const {dock_number:dock,trip_number:trip,stop_number:stop,order_line_key:key}=row;
     if (!dock || !trip || !stop || !key) return;
@@ -8,15 +10,16 @@ function recordShippingDrop(groups,row,state) {
     const truck=groups.get(id);
     if (row.plan_start && row.plan_start<truck.planStart) truck.planStart=row.plan_start;
     if (!truck.drops.has(stop)) truck.drops.set(stop,{stop,total:0,pulled:0,staged:0,
-        planStart:row.plan_start,consignees:new Set(),states:new Set(),remaining:[]});
+        planStart:row.plan_start,consignees:new Set(),states:new Set(),remaining:[],lines:[]});
     const drop=truck.drops.get(stop);
     if (row.plan_start && row.plan_start<drop.planStart) drop.planStart=row.plan_start;
     drop.total+=1;
+    drop.lines.push(row);
     if (row.consigneename) drop.consignees.add(row.consigneename);
     if (state) drop.states.add(state);
     const available=!row.is_short && Number(row.allocated_qty)>0;
     if (available && shippingPullStates.has(row.assignment?.status)) drop.pulled+=1;
-    else drop.remaining.push({key,item:row.commonname||row.itemcode,code:row.itemcode,qty:row.ordered_qty});
+    else drop.remaining.push({key,line:row});
     if (available && row.assignment?.status==='VERIFIED') drop.staged+=1;
 }
 
@@ -29,10 +32,14 @@ function orderShippingStops(left,right) {
  * @returns {object[]} Exact dock, trip and drop totals. */
 function projectAgMetricShippingDrops(rows,states=new Map()) {
     const docks=new Map(),seen=new Set();
+    const orders=orderPullIndex();
     for (const row of rows) {
         if (seen.has(row.order_line_key)) throw Error('Shipping returned duplicate line identities.');
         seen.add(row.order_line_key);
-        recordShippingDrop(docks,row,states.get(row.order_line_key));
+        const line=orderPullSource(row,orders);
+        const state=states.get(row.order_line_key) || line.CONSIGNEESTATE || line.consigneestate;
+        if (state) line.CONSIGNEESTATE=state;
+        recordShippingDrop(docks,line,state);
     }
     return [...docks.values()].map(truck=>({...truck,drops:[...truck.drops.values()].sort(orderShippingStops)})).sort(orderShippingStops);
 }
@@ -48,7 +55,8 @@ function shippingDropMetadata(drop) {
  * @param {boolean} openDock Whether Docks can be opened. @returns {string} In-progress shipping card. */
 function renderAgMetricPullingDrop(truck,drop,openDock) {
     const percentage=Math.floor(drop.pulled/drop.total*100);
-    const remaining=drop.remaining.slice(0,8).map(row=>'<li>'+esc(row.item||row.code)+' · '+esc(row.qty??'')+'</li>').join('');
+    const remaining=drop.remaining.slice(0,8).map(({line})=>'<li>'+esc(line.commonname||line.itemcode)
+        +' · '+esc(line.ordered_qty??'')+renderOrderPullLine(line)+'</li>').join('');
     return '<article class="traffic-card"><h3>Drop '+esc(drop.stop)+'</h3><strong>'+drop.pulled+' / '+drop.total+
         ' rows pulled · '+percentage+'% Complete</strong>'+shippingDropMetadata(drop)+
         '<details><summary>'+drop.remaining.length+' remaining items</summary><ul>'+remaining+'</ul>'+
@@ -105,9 +113,11 @@ function loadingTeam(truck,state) {
         'Mistake Guy '+(team.mistake||'Unassigned')].map(esc).join(' · ');
 }
 
+/** @param {object} truck Active trip. @param {object} drop Fully staged lines. @param {boolean} openDock Docks access.
+ * @returns {string} Loading summary with one instruction strip per drop. */
 function renderAgMetricLoadingDrop(truck,drop,openDock) {
     return '<article class="traffic-card"><h3>Drop '+esc(drop.stop)+'</h3><strong>100% Complete</strong>'+
-        shippingDropMetadata(drop)+(openDock?shippingDockButton(truck,drop):'')+'</article>';
+        shippingDropMetadata(drop)+dockLoadingNotes(drop.lines)+(openDock?shippingDockButton(truck,drop):'')+'</article>';
 }
 
 function renderAgMetricShippingBoardTruck(entry,state,budget) {
