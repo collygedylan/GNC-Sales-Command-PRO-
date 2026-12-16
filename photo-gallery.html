@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="storage-origin" content="https://kzrnyjsosryejjejliii.supabase.co">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#103220">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-fx7onnNAE8GBkk6OOYqEhjg9qePZCb5s7JlsujEvY5E='; style-src 'unsafe-inline'; img-src https://kzrnyjsosryejjejliii.supabase.co/storage/v1/object/ https://drive.google.com/thumbnail https://lh3.googleusercontent.com/d/ https://drive.usercontent.google.com/download">
+<title>Plant photos · AgMetric</title>
+<style>
+* {box-sizing:border-box}
+html {background:#081c12;scroll-behavior:smooth}
+body {margin:0;min-height:100vh;background:linear-gradient(#103220,transparent 40rem);color:#f1f9f2;font:16px/1.45 system-ui,sans-serif}
+main {max-width:1080px;margin:auto;padding:24px clamp(12px,3vw,36px) 48px}
+header {overflow-wrap:anywhere;margin-bottom:20px}
+.brand,nav,footer {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand {color:#9ae6bc;font-weight:650;font-size:15px}
+.brand svg {vertical-align:-5px;margin-right:7px}
+#count {border:1px solid #548768;border-radius:2em;padding:4px 12px;font-size:13px}
+h1 {font-size:clamp(24px,4vw,36px);line-height:1.12;margin:18px 0 10px;letter-spacing:-.025em}
+dl {display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin:0}
+dl div {max-width:100%}
+dt,dd {display:inline;margin:0}
+dt {color:#a2c8b0;margin-right:6px}
+dd {font-weight:600;white-space:pre-wrap}
+.detail {width:100%}
+button {font:inherit;color:inherit;background:#153c2a;border:1px solid #3c694f;border-radius:12px;cursor:pointer;min-height:44px;padding:8px 16px;font-weight:600}
+button:hover {background:#215338}
+button:focus-visible {outline:3px solid #fcdb83;outline-offset:2px}
+button:disabled {opacity:.45;cursor:default}
+nav {margin-bottom:12px}
+nav strong,figcaption {font-size:14px;color:#bbe3c8}
+[aria-pressed=true] {color:#092616;background:#a7edbf}
+figure {position:relative;margin:0 0 14px}
+figcaption {position:absolute;top:12px;left:12px;pointer-events:none;background:#061f16e8;color:white;border-radius:8px;padding:5px 10px}
+.frame {display:grid;width:100%;place-items:center;overflow:hidden;padding:0;background:#05150f;min-height:120px}
+.frame:hover {background:#0a2118;border-color:#74b591}
+.frame img {display:block;width:100%;max-height:78vh;object-fit:contain;cursor:zoom-in}
+#feed[data-mode=single] img {height:clamp(290px,57vh,780px)}
+footer {margin-bottom:10px}
+#strip {display:flex;gap:10px;overflow:auto;padding:5px;scrollbar-color:#56876b transparent}
+#strip button {position:relative;flex:none;width:92px;height:72px;overflow:hidden;padding:0;border:2px solid transparent}
+#strip button[aria-current=true] {border-color:#9affc1}
+#strip img {width:100%;height:100%;object-fit:cover}
+#strip span {position:absolute;bottom:0;left:0;background:#061f16e8;padding:1px 7px;border-radius:0 8px 0 0;font-size:13px;color:white}
+#message {color:#ffe1a3}
+dialog {inset:0;background:#031009;color:white;border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none}
+dialog img {width:100%;height:100%;object-fit:contain}
+dialog button {position:absolute;right:12px;top:12px}
+html:has(dialog[open]) {overflow:hidden}
+[hidden] {display:none!important}
+@media(max-width:768px) {
+  main {padding-top:14px}
+  header {margin-bottom:14px}
+  h1 {margin-top:12px}
+  dl {gap:3px 14px;font-size:13px}
+  .frame img {max-height:none}
+  nav,footer,#strip {display:none}
+}
+@media(prefers-reduced-motion:reduce) {html {scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">
+<span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17C0 5 15 6 21 2c1 14-7 21-17 15ZM2 22 15 9"/></svg>AgMetric</span>
+<span id="count"></span>
+</div>
+<h1>Plant photos</h1>
+<dl></dl>
+</header>
+<p id="message" role="status" hidden></p>
+<section hidden aria-label="Plant photos">
+<nav><strong>Request photos</strong><button id="toggle" aria-pressed="false">All Photos Scroll View</button></nav>
+<div id="feed"></div>
+<footer><button id="prev">← Previous</button><span id="position" aria-live="polite"></span><button id="next">Next →</button></footer>
+<div id="strip" aria-label="Choose a photo"></div>
+</section>
+</main>
+<dialog aria-label="Expanded photo"><img alt=""><button autofocus>Close ×</button></dialog>
+<script>'use strict';
+const storage = document.querySelector('meta[name="storage-origin"]').content;
+const mobile = matchMedia('(max-width: 768px)');
+const dialog = document.querySelector('dialog');
+const feed = document.querySelector('#feed');
+const strip = document.querySelector('#strip');
+const toggle = document.querySelector('#toggle');
+const previous = document.querySelector('#prev');
+const next = document.querySelector('#next');
+const fields = new URLSearchParams(location.search);
+const fragment = new URLSearchParams(location.hash.slice(1).replace(/^\?/, ''));
+const state = {index: 0, scroll: false};
+
+/** @param {URL} url Parsed Drive link. @returns {string} Canonical image URL or empty. */
+function driveImage(url) {
+    const direct = url.pathname.match(/^\/d\/([\w-]+)(?:=w\d+)?$/);
+    if (url.origin === 'https://lh3.googleusercontent.com' && direct) {
+        return url.origin + url.pathname;
+    }
+    if (url.origin !== 'https://drive.google.com') return '';
+    const file = url.pathname.match(/^\/file\/d\/([\w-]+)(?:\/view)?\/?$/);
+    const id = file?.[1] || (/^\/(?:uc|thumbnail|open)$/.test(url.pathname) && url.searchParams.get('id'));
+    if (!id || !/^[\w-]+$/.test(id)) return '';
+    return 'https://drive.google.com/thumbnail?id=' + id + '&sz=w2048';
+}
+
+/** @param {string} raw Untrusted link. @returns {string} Allowed direct object URL or empty. */
+function photoUrl(raw) {
+    if (typeof raw !== 'string' || !/^https:\/\/[^\\\s]+$/.test(raw) || !URL.canParse(raw)) return '';
+    const url = new URL(raw);
+    if (/%2e/i.test(raw.split('?')[0])) return '';
+    if (url.username || url.password || url.hash || /(?:^|\/)\.{1,2}(?:\/|$)/.test(raw)) return '';
+    if (url.origin !== storage) return driveImage(url);
+    if (/%(?:2e|2f|5c|25|00)|\/\//i.test(url.pathname)) return '';
+    const path = url.pathname.match(/^\/storage\/v1\/object\/(public|sign)\/[\w.-]+\/.+$/);
+    if (!path || (path[1] === 'sign' && !url.searchParams.get('token'))) return '';
+    return url.href;
+}
+
+/** @param {string} input JSON, base64url JSON or delimited links. @returns {string[]} Candidate URLs. */
+function unpack(input) {
+    if (/^https:\/\//.test(input)) return input.split(/\r?\n|,(?=https?:\/\/)/);
+    try {
+        const encoded = input.replaceAll('-', '+').replaceAll('_', '/');
+        const json = input.startsWith('[') ? input :
+            new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+        const list = JSON.parse(json);
+        return Array.isArray(list) ? list : [''];
+    } catch {
+        return [''];
+    }
+}
+
+/** @param {URLSearchParams} params Link payload. @returns {string[]} Ordered photo inputs. */
+function candidates(params) {
+    const entries = [...params].filter(([key]) => /^(?:photos|p\d*)$/.test(key));
+    const rank = key => Number(key.slice(1)) || 0;
+    entries.sort(([a], [b]) => rank(a) - rank(b));
+    return entries.flatMap(([key, value]) => key === 'photos' ? unpack(value) : [value]);
+}
+
+const links = [...candidates(fields), ...candidates(fragment)];
+const photos = links.map(photoUrl).filter(Boolean);
+/** @param {string} key Context field. @returns {string} Literal display text. */
+function context(key) {
+    return (fragment.get(key) ?? fields.get(key) ?? '').trim();
+}
+
+/** @param {number} index Photo position. @returns {string} Accessible description. */
+function label(index) {
+    return 'Photo ' + (index + 1) + ' of ' + photos.length;
+}
+
+/** @returns {void} Render optional metadata only when supplied. */
+function header() {
+    document.querySelector('h1').textContent = context('name') || 'Plant photos';
+    document.querySelector('#count').textContent = photos.length + (photos.length === 1 ? ' Photo' : ' Photos');
+    const labels = {item:'Item Code',size:'Size',loc:'Location',lot:'Lot',spec:'Spec',note:'AV Note'};
+    for (const [key, title] of Object.entries(labels)) {
+        if (!context(key)) continue;
+        const pair = document.createElement('div');
+        if (key === 'spec' || key === 'note') pair.className = 'detail';
+        const term = document.createElement('dt');
+        const detail = document.createElement('dd');
+        term.textContent = title;
+        detail.textContent = context(key);
+        pair.append(term, detail);
+        document.querySelector('dl').append(pair);
+    }
+    const message = document.querySelector('#message');
+    message.hidden = photos.length > 0 && photos.length === links.length;
+    message.textContent = photos.length ? 'Some photo links were invalid and have been omitted.' :
+        'No photos to show. Open the original gallery link or ask the sender for a new one.';
+}
+
+/** @param {number} index Selected photo. @returns {void} Open the accessible lightbox. */
+function expand(index) {
+    const image = dialog.querySelector('img');
+    image.alt = label(index);
+    image.src = photos[index];
+    dialog.showModal();
+}
+
+/** @param {number} index Photo position. @returns {HTMLImageElement} Lazy image. */
+function picture(index) {
+    const image = document.createElement('img');
+    image.alt = label(index);
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = photos[index];
+    return image;
+}
+
+/** @param {number} index Photo position. @returns {void} Mount a labelled image. */
+function addPhoto(index) {
+    const figure = document.createElement('figure');
+    const caption = document.createElement('figcaption');
+    caption.textContent = label(index);
+    const button = document.createElement('button');
+    button.className = 'frame';
+    button.ariaLabel = 'Expand ' + label(index);
+    const image = picture(index);
+    image.addEventListener('error', () => {
+        button.disabled = true;
+        button.textContent = 'Photo unavailable. The link may have expired.';
+    });
+    button.append(image);
+    button.addEventListener('click', () => expand(index));
+    figure.append(button, caption);
+    feed.append(figure);
+}
+
+/** @param {number} index Thumbnail target. @returns {void} Register one shortcut. */
+function addThumbnail(index) {
+    const button = document.createElement('button');
+    button.ariaLabel = 'Show ' + label(index);
+    const number = document.createElement('span');
+    number.textContent = String(index + 1);
+    button.append(picture(index), number);
+    button.addEventListener('click', () => select(index));
+    strip.append(button);
+}
+
+/** @returns {void} Keep one feed across both layouts. */
+function render() {
+    const all = mobile.matches || state.scroll;
+    feed.dataset.mode = all ? 'all' : 'single';
+    toggle.ariaPressed = String(state.scroll);
+    toggle.textContent = state.scroll ? 'Single Photo View' : 'All Photos Scroll View';
+    previous.parentElement.hidden = all;
+    strip.hidden = all;
+    previous.disabled = state.index === 0;
+    next.disabled = state.index === photos.length - 1;
+    document.querySelector('#position').textContent = label(state.index);
+    for (let i = 0; i < photos.length; i++) {
+        feed.children[i].hidden = !all && i !== state.index;
+        strip.children[i].ariaCurrent = String(i === state.index);
+    }
+    if (!all) {
+        const tile = strip.children[state.index];
+        strip.scrollLeft = tile.offsetLeft - strip.offsetLeft - (strip.clientWidth - tile.offsetWidth) / 2;
+    }
+}
+
+/** @param {number} index New showcase position. @returns {void} Select within bounds. */
+function select(index) {
+    if (index < 0 || index >= photos.length) return;
+    state.index = index;
+    render();
+}
+
+/** @param {KeyboardEvent} event Document key. @returns {void} Navigate the desktop showcase. */
+function navigate(event) {
+    if (mobile.matches || state.scroll || dialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowLeft') select(state.index - 1);
+    if (event.key === 'ArrowRight') select(state.index + 1);
+}
+
+/** @returns {void} Initialize the standalone viewer. */
+function mountGallery() {
+    header();
+    if (!photos.length) return;
+    document.querySelector('section').hidden = false;
+    for (let i = 0; i < photos.length; i++) {
+        addPhoto(i);
+        addThumbnail(i);
+    }
+    dialog.querySelector('button').addEventListener('click', () => dialog.close());
+    previous.addEventListener('click', () => select(state.index - 1));
+    next.addEventListener('click', () => select(state.index + 1));
+    toggle.addEventListener('click', () => {
+        state.scroll = !state.scroll;
+        render();
+    });
+    document.addEventListener('keydown', navigate);
+    mobile.addEventListener('change', render);
+    render();
+}
+
+mountGallery();
+</script>
+</body>
+</html>
