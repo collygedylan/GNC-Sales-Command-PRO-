@@ -16,6 +16,7 @@ function readReclassConfirmationPayload() {
     return applyArgosInventoryTransactionSourceContext(buildArgosInventoryTransactionPayload());
 }
 
+/** @param {Error} error Submission error. @returns {string} Safe reason code. */
 function reclassExceptionReason(error) {
     const identifier = /^(?:INVENTORY_RECLASS|DRIVE_RECLASS|RECLASS)_[A-Z0-9_]{2,70}$/;
     const message = String(error?.message || error?.code || '');
@@ -23,7 +24,7 @@ function reclassExceptionReason(error) {
     if (identifier.test(message)) return message;
     if (identifier.test(code)) return code;
     if (/The draft changed\./i.test(message)) return 'RECLASS_DRAFT_CHANGED';
-    if (/choose at least one|reclass explanation|quantity|requires a hold\/stop reason/i.test(message)) {
+    if (/choose at least one|reclass explanation|quantity|requires a hold\/stop reason|hold\/stop requires current season/i.test(message)) {
         return 'RECLASS_DRAFT_VALIDATION_REQUIRED';
     }
     if (/is not defined|before initialization/.test(message)) return 'RECLASS_RUNTIME_REFERENCE_ERROR';
@@ -79,7 +80,9 @@ function describeReclassProposal(proposal, sourceLot) {
     return label;
 }
 
+/** @param {object} edit Inventory command. @returns {string} Confirmation copy. */
 function describeReclassFieldEdit(edit) {
+    if (edit.field === 'specialpuller') return 'Pul: ' + (edit.expected || 'Blank') + ' → ' + (edit.value || 'Blank');
     const label = edit.field === 'locationnote' ? 'Location Note' : edit.field;
     return label + ': ' + (edit.expected || 'blank') + ' → ' + (edit.value ?? edit.decision ?? 'blank');
 }
@@ -217,4 +220,30 @@ function reportArgosReclassDraftFailure(error, pendingDraft, submission) {
     if (submission.isIdentityCurrent()) {
         showToast('Moves Not Saved', getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.'), true);
     }
+}
+
+/** @param {object} payload Submitted command. @returns {Set<string>} Affected physical rows. */
+function getTouchedReclassSourceUids(payload) {
+    const uids = new Set((payload.transaction?.holdStopProposals || []).map(proposal => String(proposal.sourceUid || '')));
+    for (const overlay of payload.rowOverlays || []) {
+        if (overlay.proposals?.length || overlay.fieldEdits?.length || overlay.resolution === 'done') uids.add(String(overlay.unique_id || ''));
+    }
+    for (const move of payload.moves || []) uids.add(String(move.source?.uniqueId || ''));
+    return uids;
+}
+
+/** @param {string} action Action key. @param {object} rule Existing action rule.
+ * @param {object[]} scopeEntries Authorized targets. @param {number} originalOh Original stock.
+ * @returns {object} Button availability and explanation. */
+function getArgosReclassActionAvailability(action, rule, scopeEntries, originalOh) {
+    if (['move', 'sheared'].includes(rule.kind) && (!Number.isFinite(originalOh) || originalOh < 1)) {
+        return { eligible: false, title: 'Requires positive original OH' };
+    }
+    const hold = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action);
+    if (hold && !scopeEntries.length) {
+        const title = rule.kind === 'hold_off' ? `No scoped rows are currently coded ${rule.code}` : 'Current season settings or eligible rows are unavailable';
+        return { eligible: false, title };
+    }
+    const title = hold ? `${scopeEntries.length} scoped row${scopeEntries.length === 1 ? '' : 's'} affected` : '';
+    return { eligible: true, title };
 }

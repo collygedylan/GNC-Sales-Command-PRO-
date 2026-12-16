@@ -140,6 +140,12 @@ function canStageArgosReclassRow(uid) {
 /** @param {object} entry Inquiry row. @param {string} action Requested action.
  * @param {string} sourceView Authorized origin. @returns {boolean} Whether the action is eligible. */
 function canStageArgosReclassAction(entry, action, sourceView = argosInventoryTransactionState?.sourceView || '') {
+    if (RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action)) {
+        const settings = getArgosReclassScopeSettings();
+        if (isLotEligibleForHoldStop(entry?.sourceRow, settings)) return true;
+        showToast('Hold/Stop unavailable', holdStopHint(settings), true);
+        return false;
+    }
     if (!['move_up', 'move_down'].includes(action)) return true;
     const row = entry?.sourceRow?.__reclassIdentityRaw || entry?.sourceRow;
     if (String(row?.LOTCODE ?? row?.lotcode ?? '').trim().toUpperCase() !== 'Y') return true;
@@ -155,18 +161,10 @@ function getSubmittedPhysicalReclassAction(payload, uid) {
     return (payload.moves || []).some(move => String(move.source?.uniqueId || '') === uid) ? 'move_up' : '';
 }
 
-function getTouchedReclassSourceUids(payload) {
-    const uids = new Set((payload.transaction?.holdStopProposals || []).map(proposal => String(proposal.sourceUid || '')));
-    for (const overlay of payload.rowOverlays || []) {
-        if (overlay.proposals?.length || overlay.fieldEdits?.length || overlay.resolution === 'done') uids.add(String(overlay.unique_id || ''));
-    }
-    for (const move of payload.moves || []) uids.add(String(move.source?.uniqueId || ''));
-    return uids;
-}
-
 /** @param {object} payload @param {object} state @returns {void} */
 function authorizeArgosReclassSubmissionRows(payload, state) {
     const entries = new Map((state.inquiryModel?.locationRows || []).map(entry => [String(entry.unique_id || ''), entry]));
+    validateHoldStopLots(payload, entries, getArgosReclassScopeSettings());
     const uids = getTouchedReclassSourceUids(payload);
     if (!uids.size) uids.add(String(payload.source?.unique_id || state.item?.UNIQUE_ID || state.item?.unique_id || ''));
     for (const uid of uids) {

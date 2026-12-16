@@ -243,7 +243,9 @@ function buildArgosReclassActionFieldsHtml(entry = null) {
     if (globalHoldProposal && String(globalHoldProposal.sourceUid || '') === uid && !scopeActions.includes(globalHoldProposal.action)) scopeActions.push(globalHoldProposal.action);
     const scopeHtml = scopeActions.length ? `<div class="argos-reclass-action-scope">${scopeActions.map((action) => escapeHtml(ARGOS_INVENTORY_TRANSACTION_REQUEST_LABELS[action] || getReclassActionWorkflowV2Config(action).label)).join(', ')} requested for this row. Eligible manager fanout is determined by the server.</div>` : '';
     const mobileEditor = isArgosReclassMobileEditorViewport();
-    const settings = mobileEditor ? null : getArgosReclassScopeSettings();
+    const settings = getArgosReclassScopeSettings();
+    const hint = isLotEligibleForHoldStop(safeEntry.sourceRow, settings) ? ''
+        : '<small role="note">' + escapeHtml(holdStopHint(settings)) + '</small>';
     const scopeCopy = settings && settings.season && settings.salesYear != null ? `${settings.season} / sales year <= ${String(settings.salesYear).slice(-2)}` : 'settings unavailable';
     const locationOverlay = getArgosReclassTemporaryOverlay(uid, false);
     const hasLocationChanges = !!(locationOverlay && locationOverlay.temporaryChangedFields && locationOverlay.temporaryChangedFields.length);
@@ -253,33 +255,27 @@ function buildArgosReclassActionFieldsHtml(entry = null) {
     const resolutionHtml = argosInventoryTransactionState && argosInventoryTransactionState.sourceView === 'eval-work'
         ? `<section class="eval-work-row-resolution"><div><strong>Finish this row</strong><small>Use Mark Done after choosing an action or changing a location detail, or No Action when nothing needs to change. The final row automatically sends the PDF.</small></div><div class="eval-work-row-resolution-actions"><button type="button" class="eval-work-row-resolution-btn" data-eval-row-resolution-action="done" aria-pressed="${resolution === 'done' ? 'true' : 'false'}" onclick="return setEvalWorkInquiryRowResolution(this,'done')"><i class="ph-bold ph-check-circle"></i> Mark Done</button><button type="button" class="eval-work-row-resolution-btn" data-eval-row-resolution-action="no_action" aria-pressed="${resolution === 'no_action' ? 'true' : 'false'}" onclick="return setEvalWorkInquiryRowResolution(this,'no_action')"><i class="ph-bold ph-minus-circle"></i> No Action</button></div></section>`
         : '';
-    return `<section class="argos-reclass-action-panel"><div class="argos-reclass-action-panel-title"><span>Actions for this row</span>${mobileEditor ? '' : `<small>Choose an action to show its request fields. Hold / Stop starts from the selected row; the server determines any authorized matching-row scope (${escapeHtml(scopeCopy)}).</small>`}</div><div class="argos-reclass-action-grid">${buttons}</div>${buildReclassExplanationField(uid)}${scopeHtml}${proposalsHtml ? `<div class="argos-reclass-action-proposal-grid">${proposalsHtml}</div>` : ''}${locationNoteHtml}</section>${repOperations ? '' : locationDetailsHtml}${resolutionHtml}`;
+    return `<section class="argos-reclass-action-panel"><div class="argos-reclass-action-panel-title"><span>Actions for this row</span>${mobileEditor ? '' : `<small>Choose an action to show its request fields. Hold / Stop starts from the selected row; the server determines any authorized matching-row scope (${escapeHtml(scopeCopy)}).</small>`}</div><div class="argos-reclass-action-grid">${buttons}</div>${hint}${buildReclassExplanationField(uid)}${scopeHtml}${proposalsHtml ? `<div class="argos-reclass-action-proposal-grid">${proposalsHtml}</div>` : ''}${locationNoteHtml}</section>${repOperations ? '' : locationDetailsHtml}${resolutionHtml}`;
 }
 
+/** @param {string} action Action key. @param {string} uid Physical row.
+ * @param {number} originalOh Original stock. @param {object|null} globalHoldProposal Selected action.
+ * @returns {string} Action button. */
 function renderArgosReclassActionButton(action, uid, originalOh, globalHoldProposal) {
     const rule = getReclassActionWorkflowV5Config(action);
-    const scopeEntries = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action) ? getArgosReclassHoldTargetEntries(action, uid) : [];
+    const holdAction = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action);
+    const settings = getArgosReclassScopeSettings();
+    const locked = holdAction && !isLotEligibleForHoldStop(getArgosReclassRowEditorEntry(uid)?.sourceRow, settings);
+    const scopeEntries = holdAction && !locked ? getArgosReclassHoldTargetEntries(action, uid) : [];
     const proposalScopeEntries = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action) ? getArgosReclassHoldProposalTargetEntries(action) : [];
     const active = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action)
         ? !!(globalHoldProposal && globalHoldProposal.action === action && (String(globalHoldProposal.sourceUid || '') === uid || proposalScopeEntries.some((candidate) => String(candidate && candidate.unique_id || '') === uid)))
         : !!getArgosReclassV3Proposal(uid, action);
     const { eligible, title } = getArgosReclassActionAvailability(action, rule, scopeEntries, originalOh);
     const actionLabel = ({ recount: 'Re-Count', sheared: 'Sheared to #' })[action] || ARGOS_INVENTORY_TRANSACTION_REQUEST_LABELS[action] || rule.label;
-    return `<button type="button" class="argos-reclass-action-btn" data-reclass-v3-action="${escapeHtml(action)}" aria-pressed="${active ? 'true' : 'false'}" onclick="return toggleArgosReclassV3Action(this, '${escapeHtml(action)}')" ${!(eligible || active) ? 'disabled' : ''} title="${escapeHtml(title)}">${escapeHtml(actionLabel)}</button>`;
+    return `<button type="button" class="argos-reclass-action-btn" data-reclass-v3-action="${escapeHtml(action)}" aria-pressed="${active ? 'true' : 'false'}" onclick="return toggleArgosReclassV3Action(this, '${escapeHtml(action)}')" ${locked || !(eligible || active) ? 'disabled' : ''} title="${escapeHtml(locked ? holdStopHint(settings) : title)}">${escapeHtml(actionLabel)}</button>`;
 }
 
-function getArgosReclassActionAvailability(action, rule, scopeEntries, originalOh) {
-    if (['move', 'sheared'].includes(rule.kind) && (!Number.isFinite(originalOh) || originalOh < 1)) {
-        return { eligible: false, title: 'Requires positive original OH' };
-    }
-    const hold = RECLASS_ACTION_WORKFLOW_V3_HOLD_ACTIONS.includes(action);
-    if (hold && !scopeEntries.length) {
-        const title = rule.kind === 'hold_off' ? `No scoped rows are currently coded ${rule.code}` : 'Current season settings or eligible rows are unavailable';
-        return { eligible: false, title };
-    }
-    const title = hold ? `${scopeEntries.length} scoped row${scopeEntries.length === 1 ? '' : 's'} affected` : '';
-    return { eligible: true, title };
-}
 
 /** @param {object|null} item @param {string} sourceView @param {string} pressAttrs @returns {string} */
 function buildArgosInventoryTransactionRailHtml(item = null, sourceView = '', pressAttrs = '') {

@@ -228,6 +228,8 @@ function isDepletedReclassRow(row) {
         && parseAppNumber(row.PTRAVAILABLE ?? row.ptravailable) === 0;
 }
 
+globalThis.bindAgMetricReclass?.();
+
 /** @returns {boolean} Whether the AgMetric destination command is available. */
 function usesAgMetricReclassDestinationFields() {
     return typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-agmetric-shadow') === true;
@@ -255,7 +257,10 @@ function describeReclassDestinationFields(fields = {}) {
     return code + off + note;
 }
 
+/** @param {object} split Destination draft. @param {string} attrs Input attributes.
+ * @param {string} uid Row key. @param {object} entry Source entry. @returns {string} Split controls. */
 function renderReclassDestinationFields(split, attrs, uid, entry) {
+    const locked = !isLotEligibleForHoldStop(entry.sourceRow, getArgosReclassScopeSettings());
     const list = 'reclass-destination-reasons-' + uid;
     const code = String(split.destinationHoldStopCode || '').trim().toUpperCase();
     const options = ['', 'H', 'S'].map(value =>
@@ -263,8 +268,8 @@ function renderReclassDestinationFields(split, attrs, uid, entry) {
     const existing = String(entry.values?.holdstopreason || '').trim();
     const reasons = [...new Set([existing, ...getReclassHoldReasonPresets()])].filter(Boolean);
     const suggestions = reasons.map(value => `<option value="${escapeHtml(value)}"></option>`).join('');
-    return `<label class="argos-reclass-action-proposal"><span>Dest Hold/Stop Code</span><select class="argos-reclass-row-input" aria-label="Dest Hold/Stop Code" ${attrs} data-reclass-v3-proposal-field="destinationHoldStopCode" onchange="return handleArgosReclassV3ProposalInput(this)">${options}</select></label>
-        <label class="argos-reclass-action-proposal"><span>Dest Hold/Stop Reason</span><input class="argos-reclass-row-input" aria-label="Dest Hold/Stop Reason" list="${escapeHtml(list)}" maxlength="1000" value="${escapeHtml(String(split.destinationHoldStopReason ?? ''))}" ${attrs} data-reclass-v3-proposal-field="destinationHoldStopReason" oninput="return handleArgosReclassV3ProposalInput(this)"><datalist id="${escapeHtml(list)}">${suggestions}</datalist></label>
+    return `<label class="argos-reclass-action-proposal"><span>Dest Hold/Stop Code</span><select class="argos-reclass-row-input" aria-label="Dest Hold/Stop Code" ${locked ? 'disabled' : ''} ${attrs} data-reclass-v3-proposal-field="destinationHoldStopCode" onchange="return handleArgosReclassV3ProposalInput(this)">${options}</select></label>
+        <label class="argos-reclass-action-proposal"><span>Dest Hold/Stop Reason</span><input class="argos-reclass-row-input" aria-label="Dest Hold/Stop Reason" ${locked ? 'disabled' : ''} list="${escapeHtml(list)}" maxlength="1000" value="${escapeHtml(String(split.destinationHoldStopReason ?? ''))}" ${attrs} data-reclass-v3-proposal-field="destinationHoldStopReason" oninput="return handleArgosReclassV3ProposalInput(this)"><datalist id="${escapeHtml(list)}">${suggestions}</datalist></label>
         <label class="argos-reclass-action-proposal"><span>Destination Location Note</span><input class="argos-reclass-row-input" aria-label="Destination Location Note" maxlength="4000" value="${escapeHtml(String(split.destinationLocationNote ?? ''))}" ${attrs} data-reclass-v3-proposal-field="destinationLocationNote" oninput="return handleArgosReclassV3ProposalInput(this)"></label>`;
 }
 
@@ -388,7 +393,7 @@ function projectReclassRowOpenStock(row) {
 
 /** @param {object} entry @param {Function} include @returns {string} */
 function renderArgosReclassInventoryFields(entry, include) {
-    return RECLASS_INVENTORY_EDIT_FIELDS.filter(include).map((field) => {
+    const controls = RECLASS_INVENTORY_EDIT_FIELDS.filter(include).map((field) => {
         const original = String(entry.values && entry.values[field.key] != null ? entry.values[field.key] : '');
         const proposed = getArgosReclassTemporaryValue(entry, field.key);
         const attrs = `class="argos-reclass-row-input" data-reclass-temporary-field="${field.key}" oninput="return handleArgosReclassTemporaryFieldInput(this)" onchange="return handleArgosReclassTemporaryFieldInput(this)"`;
@@ -397,6 +402,7 @@ function renderArgosReclassInventoryFields(entry, include) {
             : `<textarea ${attrs} maxlength="${field.limit}">${escapeHtml(proposed)}</textarea>`;
         return `<label class="argos-reclass-action-proposal"><span>${escapeHtml(field.label)}</span>${control}</label>`;
     }).join('');
+    return include({key:'specialpuller'}) ? controls + renderReclassPul(entry) : controls;
 }
 
 /** @param {object[]} moves Source commands. @returns {void} */

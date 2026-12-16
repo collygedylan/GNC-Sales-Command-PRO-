@@ -346,6 +346,11 @@ async function submitArgosInventoryTransaction(event = null, confirmedPayload = 
 }
 
 function stageReclassSplitInput(split,field,input) {
+    if (field.startsWith('destinationHoldStop')) {
+        const uid = input.closest('[data-reclass-row-card]')?.getAttribute('data-reclass-row-card');
+        const source = getArgosReclassRowEditorEntry(uid)?.sourceRow;
+        if (!isLotEligibleForHoldStop(source, getArgosReclassScopeSettings())) return;
+    }
     const value = String(input.value ?? '');
     if (field === 'destinationHoldStopCode' && !value && split.destinationHoldStopCode) {
         split.clearDestinationHold = true;
