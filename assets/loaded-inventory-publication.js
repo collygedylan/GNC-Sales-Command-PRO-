@@ -124,6 +124,9 @@ function processAndLoadData(payload) {
     if (hasMaster || changedDatasetKeys.includes('avOpen')) restoreBloomCartSelection();
     if (hasMaster || changedDatasetKeys.includes('warehouseAssignedItems')) refreshVisibleEvalOverview();
     rememberBloomscapesFarmPublication(true);
+    if (hasMaster && globalThis.GncCustomDriveReports && canAccessView('drive')) {
+        void globalThis.GncCustomDriveReports.get().thresholds()?.load();
+    }
 }
 
 let publishedFarmSocScope = '';

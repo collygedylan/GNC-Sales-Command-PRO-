@@ -585,6 +585,246 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     window.GncDriveGrower = { badgeMarkup, detail };
   }
 
+  // src/engine/reclass-hold-stop.js
+  function salesYear(input) {
+    const text2 = String(input ?? "").trim();
+    if (!/^(?:[0-9]{2}|[1-9][0-9]{3})$/.test(text2)) return null;
+    return text2.length === 2 ? 2e3 + Number(text2) : Number(text2);
+  }
+  function isLotEligibleForHoldStop(row, activeSeasonContext) {
+    const raw = row?.__reclassIdentityRaw ?? row ?? {};
+    const settings = activeSeasonContext ?? {};
+    const current = salesYear(settings.currentSalesYear ?? settings.salesYear);
+    const season = String(settings.currentSeason ?? settings.seasonCode ?? settings.season ?? "").trim().toUpperCase();
+    const lot = String(raw.lotcode ?? raw.LOTCODE ?? "").trim().toUpperCase();
+    const parsed = /^(\d{2}|\d{4})\.([A-Z][A-Z0-9]*)$/.exec(lot);
+    if (!parsed && lot.includes(".")) return false;
+    const year = salesYear(parsed?.[1] ?? raw.salesyear ?? raw.SALESYEAR ?? raw.saleyear ?? raw.SALEYEAR);
+    const code = parsed?.[2] ?? String(raw.season ?? raw.SEASON ?? "").trim().toUpperCase();
+    return !!season && season === code && year !== null && current !== null && year <= current;
+  }
+
+  // src/engine/drive-stock-reports.js
+  var driveStockReports = [
+    { id: "low-stock", label: "Low Stock" },
+    { id: "current-priority", label: "Current Season and Sales Year with Priority" }
+  ];
+  var emptyPriority = /* @__PURE__ */ new Set(["", "-", "N/A", "NA", "NULL", "UNDEFINED"]);
+  function thresholdItemcode(value2) {
+    return String(value2 ?? "").trim().toUpperCase();
+  }
+  function quantity(input) {
+    if (typeof input !== "number" && (typeof input !== "string" || !input.trim())) return NaN;
+    const parsed = Number(input);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  function driveThreshold(thresholds, code) {
+    const value2 = thresholds?.get(thresholdItemcode(code));
+    return Number.isFinite(value2) && value2 >= 0 ? value2 : 150;
+  }
+  function isDriveRowLowStock(row, activeSeasonContext, thresholdByItemcodeMap) {
+    if (!isLotEligibleForHoldStop(row, activeSeasonContext)) return false;
+    const threshold = driveThreshold(thresholdByItemcodeMap, row.itemcode ?? row.ITEMCODE);
+    const lots = quantity(row.s_lts ?? row.S_LTS);
+    const open = quantity(row.openStock ?? row.open_stock ?? row.OPEN_STOCK);
+    return Number.isFinite(lots) && lots < threshold || Number.isFinite(open) && open < threshold;
+  }
+  function isDriveRowCurrentSeasonPriority(row, activeSeasonContext) {
+    if (!isLotEligibleForHoldStop(row, activeSeasonContext)) return false;
+    const priority = row.priority ?? row.PRIORITY ?? row.prty ?? row.PRTY;
+    return !emptyPriority.has(String(priority ?? "").trim().toUpperCase());
+  }
+  function stockReportMatcher(keys, settings, thresholds, canonical) {
+    const low = keys.has("low-stock");
+    const priority = keys.has("current-priority");
+    if (!low && !priority) return null;
+    return (source) => {
+      if (!isLotEligibleForHoldStop(source, settings)) return false;
+      const row = canonical(source) || source;
+      const lots = source.s_lts ?? source.S_LTS ?? row.s_lts ?? row.S_LTS;
+      const open = source.openStock ?? source.open_stock ?? source.OPEN_STOCK ?? row.openStock ?? row.open_stock;
+      return low && isDriveRowLowStock({ ...row, s_lts: lots, openStock: open }, settings, thresholds) || priority && isDriveRowCurrentSeasonPriority(row, settings);
+    };
+  }
+
+  // src/core/drive-thresholds.js
+  async function thresholdRpc(farm, edit) {
+    const { client, owner } = await requireBloomscapesSession();
+    const request = edit ? client.rpc("prod_set_drive_threshold_v1", { p_farm: farm, p_itemcode: edit.code, p_threshold: edit.value }) : client.rpc("prod_read_drive_thresholds_v1", { p_farm: farm });
+    const { data: data2, error } = await request.abortSignal(AbortSignal.timeout(8e3));
+    await requireBloomscapesOwner(owner);
+    if (error) throw error;
+    if (data2?.farm !== farm) throw Error("Threshold farm mismatch");
+    return data2;
+  }
+  var DriveThresholds = class {
+    /** @param {object} state Current workspace. @param {object} effects Identity and view callbacks.
+     * @param {Function} [rpc] Native transport. @returns {DriveThresholds} Farm commands. */
+    constructor(state, effects, rpc = thresholdRpc) {
+      this.state = state;
+      this.effects = effects;
+      this.rpc = rpc;
+      this.drafts = /* @__PURE__ */ new Map();
+      this.saving = /* @__PURE__ */ new Set();
+      state.lowStockThresholdByItemcode = /* @__PURE__ */ new Map();
+      state.thresholdRevision = 0;
+    }
+    /** @returns {Promise<void>|undefined} One lookup per account and farm, retried on explicit entry. */
+    load() {
+      if (this.ready || this.loading || !this.effects.current()) return this.loading;
+      this.loading = this.read();
+      return this.loading;
+    }
+    /** @returns {Promise<void>} Publish the sparse overrides together. */
+    async read() {
+      try {
+        const receipt = await this.rpc(this.effects.farm);
+        if (!this.effects.current()) return;
+        this.state.lowStockThresholdByItemcode = new Map(Object.entries(receipt.thresholds));
+        this.state.thresholdRevision++;
+        this.editable = receipt.editable === true;
+        this.ready = true;
+        this.error = "";
+      } catch {
+        this.error = "Low Stock settings unavailable. Reopen to retry.";
+        if (this.effects.current()) this.effects.failure("read");
+      } finally {
+        this.loading = null;
+        if (this.effects.current()) this.effects.changed();
+      }
+    }
+    /** @param {string} code Assigned item. @param {string} text Raw input. @returns {void} */
+    draft(code, text2) {
+      if (!this.editable || !this.effects.current() || this.saving.has(code)) return;
+      this.drafts.set(code, text2);
+      this.error = "";
+      this.effects.paint();
+    }
+    /** @param {string} code Assigned item. @returns {Promise<void>} Publish only a matching receipt. */
+    async save(code) {
+      if (!this.editable || !this.effects.current() || this.saving.has(code) || !this.drafts.has(code)) return;
+      const text2 = this.drafts.get(code).trim();
+      const value2 = Number(text2);
+      if (!/^\d+$/.test(text2) || value2 > 2147483647) {
+        this.error = "Enter a whole number from 0 to 2147483647.";
+        this.effects.paint();
+        return;
+      }
+      this.saving.add(code);
+      this.effects.paint();
+      try {
+        const receipt = await this.rpc(this.effects.farm, { code: thresholdItemcode(code), value: value2 });
+        if (!this.effects.current()) return;
+        if (receipt.itemcode !== thresholdItemcode(code) || receipt.low_stock_threshold !== value2) {
+          throw Error("Threshold receipt mismatch");
+        }
+        this.state.lowStockThresholdByItemcode.set(receipt.itemcode, value2);
+        this.state.thresholdRevision++;
+        this.drafts.delete(code);
+        this.error = "";
+      } catch {
+        this.error = "Low Stock was not saved. Retry.";
+        if (this.effects.current()) this.effects.failure("save");
+      } finally {
+        this.saving.delete(code);
+        if (this.effects.current()) this.effects.changed();
+      }
+    }
+    /** @param {string} code Item code. @returns {number} Confirmed quantity for both filter and input. */
+    value(code) {
+      return driveThreshold(this.state.lowStockThresholdByItemcode, code);
+    }
+    /** @param {object} props Live Assigned Items props. @returns {object} Existing numeric editor bindings. */
+    editor(props) {
+      const targets = { get: (code) => ({
+        ...props.lowStock.targets?.get(code),
+        manual_override_qty: this.value(code)
+      }) };
+      return {
+        lowStock: {
+          targets,
+          drafts: this.drafts,
+          saving: this.saving,
+          error: this.error,
+          canEdit: this.editable && props.canManageAssignments
+        },
+        onLowStockDraft: (code, text2) => this.draft(code, text2),
+        onLowStockSave: (code) => this.save(code)
+      };
+    }
+  };
+  function thresholdEffects(workspace, state) {
+    const paint = () => {
+      if (isViewVisible("managers") && getManagerAssignedColumnState().viewHost?.isConnected) updateManagerAssignedItemsView();
+    };
+    return {
+      farm: getBloomscapesFarm(),
+      current: () => workspace.current(state),
+      paint,
+      failure: (operation) => globalThis.GncRuntimeWatchdog?.captureHandled?.("drive_threshold_" + operation),
+      changed: () => {
+        const table = getManagerAssignedColumnState();
+        table.dataEpoch = (table.dataEpoch || 0) + 1;
+        paint();
+        if (state.selection.has("low-stock") && workspace.context.isDrive()) workspace.context.refresh();
+      }
+    };
+  }
+  var DriveReportScope = class {
+    /** @param {object} context Current view. @param {Function} cached Saved reports reader.
+     * @returns {DriveReportScope} Report state owner. */
+    constructor(context, cached) {
+      this.context = context;
+      this.cached = cached;
+    }
+    /** @returns {object} Active account and farm state. */
+    getState() {
+      const key = this.context.identity();
+      if (this.state?.key !== key) {
+        this.state?.dialog?.close();
+        this.state?.reader?.abort();
+        const cacheIdentity = key ? this.context.cacheIdentity?.() || key : "";
+        this.state = {
+          key,
+          cacheIdentity,
+          reports: this.cached(cacheIdentity, this.context.fields),
+          selection: /* @__PURE__ */ new Set(),
+          readAfter: 0,
+          revision: 0
+        };
+      }
+      return this.state;
+    }
+    /** @returns {object|undefined} Account-bound stock report selection. */
+    captureStock() {
+      const state = this.getState();
+      if (!state.key) return;
+      return { owner: state.cacheIdentity, keys: driveStockReports.map((row) => row.id).filter((id) => state.selection.has(id)) };
+    }
+    /** @param {object} saved Filter capture. @returns {void} Restore checked presets in this farm only. */
+    restoreStock(saved) {
+      const state = this.getState();
+      if (!state.key || saved?.owner !== state.cacheIdentity || !Array.isArray(saved.keys)) return;
+      for (const { id } of driveStockReports) {
+        if (saved.keys.includes(id)) state.selection.add(id);
+        else state.selection.delete(id);
+      }
+    }
+    /** @param {object} candidate Command scope. @returns {boolean} Whether the account is still current. */
+    current(candidate) {
+      return candidate === this.getState() && Boolean(candidate.key);
+    }
+    /** @param {object} candidate Workspace. @param {Iterable} [keys] Checked reports. @returns {void} */
+    updateSelection(candidate, keys = []) {
+      if (!this.current(candidate) || !this.context.isDrive()) return;
+      candidate.selection = new Set(keys);
+      if (candidate.selection.has("low-stock")) void this.thresholds()?.load();
+      globalThis.schedulePersistAppFilterState?.();
+      if (this.context.browse()) this.context.refresh();
+      else this.context.openDrive();
+    }
+  };
+
   // src/core/prod-shadow-transport-av.js
   function avBookingScope() {
     if (!nativeAuthSessionActive || !nativeAuthProfile?.id || window.__agdataSessionBoundary) return null;
@@ -783,7 +1023,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function matchesShftSeasonReport(row) {
     return shftSeasons.has(inventoryReportSeason(row)) && text(row.DESIGITEM ?? row.desigitem).includes("SHFT");
   }
-  function salesYear(value2) {
+  function salesYear2(value2) {
     const raw = text(value2);
     const year = prefixed.exec(raw)?.[1] || raw;
     if (/^\d{2}$/.test(year)) return 2e3 + Number(year);
@@ -797,7 +1037,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     const season = parts?.[2] || raw || encodedYear?.[2] || "";
     return {
       season,
-      year: salesYear(yearField) ?? salesYear(parts?.[1]),
+      year: salesYear2(yearField) ?? salesYear2(parts?.[1]),
       hold: ["H", "S"].includes(text(row.HOLDSTOPCODE || row.holdstopcode))
     };
   }
@@ -1573,7 +1813,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function driveReportChoices(catalog, reports) {
     return [...catalog.choices, ...reports.map((report) => ({ id: customReportKey(report), label: report.name }))];
   }
-  function matchingDriveReportRows(rows, selection, catalog, reports, match2) {
+  function matchingDriveReportRows(rows, selection, catalog, reports, match2, stock = null) {
     if (!selection.size) return rows;
     const custom = reports.filter((report) => selection.has(customReportKey(report)));
     const crops = new Set([...selection].filter((id) => !id.startsWith(customPrefix)));
@@ -1582,7 +1822,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     for (const report of custom) {
       for (const row of match2(rows, report)) matches.add(rowId(row));
     }
-    return distinctRows(rows.filter((row) => matches.has(rowId(row))));
+    return distinctRows(rows.filter((row) => matches.has(rowId(row)) || stock?.(row)));
   }
   function distinctRows(rows) {
     const distinct = /* @__PURE__ */ new Map();
@@ -1802,30 +2042,18 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
 
   // src/views/drive/drive-report-workspace.js
-  var DriveReportWorkspace = class {
+  var DriveReportWorkspace = class extends DriveReportScope {
+    /** @param {object} context Active view adapters. @returns {DriveReportWorkspace} Report controller. */
     constructor(context) {
-      this.context = context;
+      super(context, cachedDriveReports);
       this.transport = createDriveReportTransport(context.transport || {});
     }
-    getState() {
-      const key = this.context.identity();
-      if (this.state?.key !== key) {
-        this.state?.dialog?.close();
-        this.state?.reader?.abort();
-        const cacheIdentity = key ? this.context.cacheIdentity?.() || key : "";
-        this.state = {
-          key,
-          cacheIdentity,
-          reports: cachedDriveReports(cacheIdentity, this.context.fields),
-          selection: /* @__PURE__ */ new Set(),
-          readAfter: 0,
-          revision: 0
-        };
-      }
-      return this.state;
-    }
-    current(candidate) {
-      return candidate === this.getState() && Boolean(candidate.key);
+    /** @returns {DriveThresholds|undefined} Commands tied to this account and farm. */
+    thresholds() {
+      const state = this.getState();
+      if (!state.key) return;
+      state.thresholds ||= new DriveThresholds(state, thresholdEffects(this, state));
+      return state.thresholds;
     }
     canWrite() {
       return canAuthorDriveReport(this.context.username());
@@ -1931,22 +2159,33 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       if (candidate.selection.size !== 1) return;
       return candidate.reports.find((report) => candidate.selection.has(customReportKey(report)));
     }
+    /** @returns {string} Scope cached projections to the current threshold revision. */
     selectionSignature() {
-      const { selection, reports } = this.getState();
+      const { selection, reports, thresholdRevision } = this.getState();
       if (!selection.size || !this.context.browse()) return "";
       const custom = reports.filter((report) => selection.has(customReportKey(report)));
-      return JSON.stringify([...selection, this.context.cropSettings(), custom.map((report) => [report.id, report.updated_at])]);
+      const revision = selection.has("low-stock") ? thresholdRevision : null;
+      return JSON.stringify([...selection, this.context.cropSettings(), revision, custom.map((report) => [report.id, report.updated_at])]);
     }
+    /** @param {object[]} rows Authorized browse rows. @returns {object[]} Distinct selected physical lots. */
     scopeRows(rows) {
       const signature = this.selectionSignature();
       if (!signature || !rows.length) return rows;
-      const { selection, reports } = this.getState();
+      const { selection, reports, lowStockThresholdByItemcode } = this.getState();
+      const { season, saleyear } = this.context.cropSettings();
+      const stock = stockReportMatcher(
+        selection,
+        { season, salesYear: saleyear },
+        lowStockThresholdByItemcode,
+        (row) => resolveCanonicalInventoryRow(row)
+      );
       return this.context.projectRows(rows, "drive-report-union:" + signature, () => matchingDriveReportRows(
         rows,
         selection,
         this.context.cropCatalog(),
         reports,
-        (input, report) => this.context.match(input, report, this.context.fields)
+        (input, report) => this.context.match(input, report, this.context.fields),
+        stock
       ));
     }
     cardRenderer(render, report) {
@@ -1960,12 +2199,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         return chips.length ? card.replace(details, () => details + "<div>" + chips.join("") + "</div>") : card;
       };
     }
-    updateSelection(candidate, keys = []) {
-      if (!this.current(candidate) || !this.context.isDrive()) return;
-      candidate.selection = new Set(keys);
-      if (this.context.browse()) this.context.refresh();
-      else this.context.openDrive();
-    }
+    /** @returns {void} Mount authorized choices in the existing Report picker. */
     mountMode() {
       const host = document.querySelector("[data-drive-crop-reports]");
       if (!host) return;
@@ -1973,14 +2207,19 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       const scope = getActiveEvalReportsAccess().scope;
       host.hidden = !candidate.key || activeDriveMode !== "ok" || isBloomscapesDriveTour();
       if (host.hidden) return closeDriveReportPicker(host);
+      if (!candidate.browseEntered && appFilterStateRestoredUserKey === getAppFilterStateStorageKey()) {
+        this.restoreStock(readAppFilterStateSnapshot()?.drive?.stockReports);
+      }
       syncDriveBrowseEntry(candidate);
+      if (scope !== "hidden" && !candidate.thresholds) void this.thresholds()?.load();
       const catalog = scope === "hidden" ? { choices: [] } : this.context.cropCatalog();
       const choices = driveReportChoices(catalog, candidate.reports);
+      if (scope !== "hidden") choices.splice(catalog.choices.length, 0, ...driveStockReports);
       const available = new Set(choices.map((choice) => choice.id));
       for (const key of candidate.selection) {
         if (!available.has(key) && (scope === "hidden" || key.startsWith("custom:"))) candidate.selection.delete(key);
       }
-      host.hidden = !catalog.choices.length && !candidate.reports.length && !this.canWrite();
+      host.hidden = !choices.length && !this.canWrite();
       if (host.hidden) return closeDriveReportPicker(host);
       paintDriveReportPicker(host, {
         choices,

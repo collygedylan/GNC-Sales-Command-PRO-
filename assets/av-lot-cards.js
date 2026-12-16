@@ -291,6 +291,7 @@ function dailyUpdateOpenRow(grid,index) {
     if (uid) openDetail(uid,grid.sourceView,{sourceDomId:row.DOM_ID ?? row.dom_id});
 }
 
+/** @param {HTMLElement} host Results. @param {string} view Owner. @param {string} prefix Leading markup. @returns {object} Mounted grid. */
 function createDailyUpdateGrid(host,view,prefix) {
     const columns = dailyUpdateGridColumns(view);
     const root = document.createElement('div');
@@ -307,7 +308,8 @@ function createDailyUpdateGrid(host,view,prefix) {
     grid.sort = key => dailyUpdateSortRows(grid,key);
     grid.open = index => dailyUpdateOpenRow(grid,index);
     bindDailyUpdateGridEvents(grid);
-    host.__gncCardWindow?.dispose();
+    if (view === 'drive') window.GncCardWindow?.destroy(host);
+    else host.__gncCardWindow?.dispose();
     host.replaceChildren(root);
     dailyUpdateWindows.set(host,grid);
     host.dataset.dailyUpdateLayout = 'grid';

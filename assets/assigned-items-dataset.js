@@ -1,3 +1,21 @@
+/** @param {object} props Current assignment snapshot. @returns {object} Primary Low Stock editor and original owner actions. */
+function assignedThresholdProps(props) {
+    const commands = globalThis.GncCustomDriveReports?.get().thresholds();
+    if (!commands) return props;
+    const columns = props.columns.filter(([key]) => key !== 'LOW_STOCK_TARGET');
+    const afterCode = columns.findIndex(([key]) => key === 'ITEMCODE') + 1;
+    columns.splice(afterCode, 0, ['LOW_STOCK_TARGET','Low Stock']);
+    return {...props, columns, ...commands.editor(props)};
+}
+
+/** @param {object} module Assigned Items React entry point. @param {HTMLElement} host View root.
+ * @param {object} props Initial table snapshot. @returns {object} Existing mount with threshold-aware updates. */
+function mountThresholdTable(module, host, props) {
+    void globalThis.GncCustomDriveReports?.get().thresholds()?.load();
+    const table = module.mountAssignedItems(host, assignedThresholdProps(props));
+    return {update:next => table.update(assignedThresholdProps(next)), destroy:() => table.destroy()};
+}
+
 /**
  * @param {object} a Left inventory row.
  * @param {object} b Right inventory row.
@@ -28,6 +46,7 @@ function getManagerAssignedItemsDisplayRows(rows = null, batch = null) {
     fillMissingAssignedLocations(sourceRows);
     state.rowCollator ||= new Intl.Collator(undefined, { numeric: true });
     const compare = state.rowCollator.compare;
+    const thresholds = globalThis.GncCustomDriveReports?.get().thresholds();
     const output = sourceRows.sort((a, b) => {
         const itemCompare = compareAssignedItemCodes(a, b);
         if (itemCompare !== 0) return itemCompare;
@@ -45,7 +64,7 @@ function getManagerAssignedItemsDisplayRows(rows = null, batch = null) {
             : 150;
         return Object.assign({}, row, {
             AVG_ORDER_QTY: target && target.mean_quantity != null ? Number(target.mean_quantity) : (row.AVG_ORDER_QTY ?? ''),
-            LOW_STOCK_TARGET: target ? effectiveTarget : 150,
+            LOW_STOCK_TARGET: thresholds?.value(row.ITEMCODE) ?? effectiveTarget,
             LOW_STOCK_SUGGESTED: target && target.suggested_qty != null ? Number(target.suggested_qty) : (row.LOW_STOCK_SUGGESTED ?? ''),
             HISTORY_FROM_DATE: isHistoryReady ? target.history_from_date || '' : '',
             HISTORY_THROUGH_DATE: isHistoryReady ? target.history_through_date || '' : '',

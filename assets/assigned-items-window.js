@@ -74,6 +74,8 @@ function renderAssignedItemsFirstFrame(host, rows) {
     ));
 }
 
+/** @param {HTMLElement} host Active table host. @param {object[]} [rows] Filtered items.
+ * @param {number} [totalRows] Total before filtering. @returns {Promise<object|null>} Mounted view. */
 async function mountManagerAssignedItemsView(host, rows = null, totalRows = null) {
     if (!host || !canViewAssignedItemsExport()) return null;
     const state = getManagerAssignedColumnState();
@@ -100,7 +102,7 @@ async function mountManagerAssignedItemsView(host, rows = null, totalRows = null
         state.viewModule ||= import(new URL(`./assets/assigned-items-table.js?v=${encodeURIComponent(APP_VERSION)}`, document.baseURI).href);
         const module = await state.viewModule;
         if (state !== getManagerAssignedColumnState() || state.viewTicket !== ticket || !host.isConnected || !canViewAssignedItemsExport()) return null;
-        state.view = module.mountAssignedItems(host, getManagerAssignedItemsViewProps(rows, totalRows));
+        state.view = mountThresholdTable(module, host, getManagerAssignedItemsViewProps(rows, totalRows));
         scheduleAssignedMountedScroll(state, ticket, host, restoreScroll);
         return state.view;
     } catch {
@@ -116,6 +118,7 @@ function assignedFallbackSpacer(count, columns) {
     return count > 0 ? '<tr aria-hidden="true"><td colspan="' + columns + '" style="padding:0;height:' + count * 48 + 'px"></td></tr>' : '';
 }
 
+/** @returns {void} Prepare the current Assigned Items module. */
 function scheduleAssignedItemsPrewarm() {
     if (typeof currentUser !== 'string' || !currentUser || getCurrentVisibleViewId()!=='managers'
         || activeHomeTab!==MANAGER_ASSIGNED_ITEMS_EXPORT_VIEW || !canViewAssignedItemsExport() || !fullInventory.length) return;
@@ -136,6 +139,7 @@ function prewarmAssignedItems(state) {
     state.viewModule.catch(() => { if (state === getManagerAssignedColumnState()) state.viewModule = null; });
 }
 
+/** @param {object} state Active table. @returns {void} Render the preview. */
 function openAssignedItemsFirstFrame(state) {
     const host = document.getElementById('managers-content');
     if (!host) return;
@@ -173,6 +177,7 @@ function scheduleAssignedMountedScroll(state, ticket, host, restoreScroll) {
 const ASSIGNED_OPTION_HEIGHT = 36;
 const assignedOptionsWindows = new WeakMap();
 
+/** @returns {void} Paint the visible option window. */
 function renderManagerAssignedColumnOptions() {
     const editor = getManagerAssignedColumnState().editor;
     const host = document.getElementById('manager-assigned-filter-options');
@@ -237,6 +242,7 @@ function buildAssignedOption({value,label,count},selected) {
 }
 
 
+/** @param {string} field Column. @param {HTMLElement} trigger Anchor. @returns {boolean} Cancel default action. */
 function openManagerAssignedColumnFilter(field, trigger) {
     if (!canViewAssignedItemsExport() || !getManagerAssignedColumnDefinitions().some(([key]) => key === field)) return false;
     const state = getManagerAssignedColumnState();
@@ -270,6 +276,7 @@ function openManagerAssignedColumnFilter(field, trigger) {
     return false;
 }
 
+/** @param {string} value Search text. @returns {void} */
 function searchManagerAssignedColumnOptions(value) {
     const editor = getManagerAssignedColumnState().editor;
     if (!editor) return;
@@ -285,6 +292,7 @@ function searchManagerAssignedColumnOptions(value) {
     renderManagerAssignedColumnOptions();
 }
 
+/** @param {boolean} all Select visible matches. @returns {void} */
 function selectManagerAssignedColumnValues(all) {
     const editor = getManagerAssignedColumnState().editor;
     if (!editor) return;
@@ -300,6 +308,7 @@ function selectManagerAssignedColumnValues(all) {
 }
 
 
+/** @param {string} value Option. @param {boolean} checked Selection. @returns {void} */
 function toggleManagerAssignedColumnValue(value, checked) {
     const editor = getManagerAssignedColumnState().editor;
     if (!editor) return;

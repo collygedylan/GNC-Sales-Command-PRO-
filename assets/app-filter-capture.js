@@ -1,10 +1,12 @@
 const appFilterNumericCollator = new Intl.Collator(undefined, { numeric: true });
 
+/** @param {Set|Array} value Selected options. @returns {string[]} Sorted filter keys. */
 function appFilterSetToArray(value) {
     const source = value instanceof Set ? Array.from(value) : (Array.isArray(value) ? value : []);
     return source.map((entry) => String(entry || '').trim()).filter(Boolean).sort(appFilterNumericCollator.compare);
 }
 
+/** @returns {object} Current account filter snapshot. */
 function captureAppFilterState() {
     let visibleView = currentPrimaryViewId || 'home';
     try { visibleView = getCurrentVisibleViewId() || visibleView; } catch { globalThis.reportHandledRuntimeIssue?.("captureAppFilterState", 'HANDLED_OPERATION_FAILURE'); }
@@ -24,6 +26,37 @@ function captureAppFilterState() {
     };
 }
 
+/** @param {object} columns Current column map. @param {Function} read View-specific getter.
+ * @returns {object} Active column filters for this account. */
+function captureInventoryColumns(columns, read) {
+    return Object.keys(columns || {}).reduce((acc, key) => {
+        const safeKey = normalizeDriveColumnFilterKey(key);
+        const filter = read(safeKey);
+        if (!safeKey || !isDriveColumnFilterActive(filter)) return acc;
+        acc[safeKey] = {
+            mode: normalizeDriveColumnFilterMode(filter.mode || 'values'),
+            values: Array.isArray(filter.values) ? filter.values.map(normalizeDriveColumnValue) : [],
+            text: normalizeDriveColumnValue(filter.text)
+        };
+        return acc;
+    }, {});
+}
+
+/** @returns {object} Drive quick filter values. */
+function captureDriveQuickFilters() {
+    return {
+        driveQuickFilterName,
+        driveQuickFilterLocation,
+        driveQuickFilterLot,
+        driveQuickFilterSize,
+        driveQuickFilterPriority,
+        driveQuickFilterLtsMode,
+        driveQuickFilterLtsValue,
+        driveQuickHoldStopOnly
+    };
+}
+
+/** @returns {object} Drive navigation, report selection and filters. */
 function captureDriveFilters() {
     return {
         activeDriveMode,
@@ -35,14 +68,7 @@ function captureDriveFilters() {
         driveOpenStockReportMaxSLts,
         selectedDriveBlock,
         selectedDriveLoc,
-        driveQuickFilterName,
-        driveQuickFilterLocation,
-        driveQuickFilterLot,
-        driveQuickFilterSize,
-        driveQuickFilterPriority,
-        driveQuickFilterLtsMode,
-        driveQuickFilterLtsValue,
-        driveQuickHoldStopOnly,
+        ...captureDriveQuickFilters(),
         driveViewLevel,
         selectedDriveName,
         selectedDriveSize,
@@ -64,17 +90,8 @@ function captureDriveFilters() {
         driveLotSelectionMode,
         driveSeasonSearchTerm,
         driveSelectedSeasons: appFilterSetToArray(driveSelectedSeasons),
-        driveColumnFilters: Object.keys(driveColumnFilters || {}).reduce((acc, key) => {
-            const safeKey = normalizeDriveColumnFilterKey(key);
-            const filter = getDriveColumnFilterForField(safeKey);
-            if (!safeKey || !isDriveColumnFilterActive(filter)) return acc;
-            acc[safeKey] = {
-                mode: normalizeDriveColumnFilterMode(filter.mode || 'values'),
-                values: Array.isArray(filter.values) ? filter.values.map(normalizeDriveColumnValue) : [],
-                text: normalizeDriveColumnValue(filter.text)
-            };
-            return acc;
-        }, {}),
+        stockReports: globalThis.GncCustomDriveReports?.get().captureStock(),
+        driveColumnFilters: captureInventoryColumns(driveColumnFilters, getDriveColumnFilterForField),
         driveColumnFilterFieldKey,
         driveColumnFilterMode,
         driveColumnFilterValueSearchTerm
@@ -153,17 +170,7 @@ function captureAvFilters() {
         avRepCustomerSearchTerm,
         avHoldFilterMode,
         avHoldStopOnly,
-        avColumnFilters: Object.keys(avColumnFilters || {}).reduce((acc, rawKey) => {
-            const key = normalizeDriveColumnFilterKey(rawKey);
-            const filter = getAvColumnFilterForField(key);
-            if (!key || !isDriveColumnFilterActive(filter)) return acc;
-            acc[key] = {
-                mode: normalizeDriveColumnFilterMode(filter.mode || 'values'),
-                values: Array.isArray(filter.values) ? filter.values.map(normalizeDriveColumnValue) : [],
-                text: normalizeDriveColumnValue(filter.text)
-            };
-            return acc;
-        }, {}),
+        avColumnFilters: captureInventoryColumns(avColumnFilters, getAvColumnFilterForField),
         avColumnFilterFieldKey,
         avColumnFilterMode,
         avColumnFilterValueSearchTerm,
