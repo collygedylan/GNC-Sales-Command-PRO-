@@ -151,7 +151,7 @@ function inspectWatchdogQueueControls(toolbar, visible) {
  * @param {string} code
  * @param {string} driveCommand
  * @param {object} operation
- * @returns {boolean} Whether a sanitized field incident was recorded.
+ * @returns {boolean} Whether the field incident was recorded or its banner was already handled.
  */
 function reportWatchdogField(deps, type, scope, code, driveCommand, operation) {
     const { state, FIELD_TYPES, FIELD_SCOPES, FIELD_CODES, view, fieldSeen, MAX_QUEUED_REPORTS, record } = deps;
@@ -165,7 +165,9 @@ function reportWatchdogField(deps, type, scope, code, driveCommand, operation) {
     const banner = type === 'UI_ERROR_BANNER_SHOWN' ? operation?.bannerEvidence || '' : '';
     const diagnostic = context.errorCode ? ' errorCode=' + context.errorCode : '';
     const key = [state.username, current, scope, type, code, command, endpoint, diagnostic].join('|'), now = Date.now();
-    if (fieldSeen.has(key) && now - fieldSeen.get(key) < 60000) return false;
+    if (fieldSeen.has(key) && now - fieldSeen.get(key) < 60000) {
+        return type==='UI_ERROR_BANNER_SHOWN' && Boolean(endpoint);
+    }
     fieldSeen.delete(key);
     fieldSeen.set(key, now);
     if (fieldSeen.size > MAX_QUEUED_REPORTS) fieldSeen.delete(fieldSeen.keys().next().value);

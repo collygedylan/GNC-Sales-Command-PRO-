@@ -5,6 +5,22 @@ async function assignEvalItemcodes(itemcodes=[],assignedto='') {
 }
 
 async function saveFarmOwnerBatch(itemcodes,assignedto) {
+    if (assignedto && canManageEvalItemcodeAssignments() && !peekScopedSecondarySnapshot('picker-users:'+getBloomscapesFarm())) {
+        const farm = getBloomscapesFarm();
+        const owner = getSupabaseReadIdentityScope();
+        const token = bloomscapesFarmState.selectionToken;
+        const current = () => farm === getBloomscapesFarm() && owner === getSupabaseReadIdentityScope()
+            && token === bloomscapesFarmState.selectionToken && canManageEvalItemcodeAssignments();
+        try {
+            await readEligibleModuleDirectory(farm);
+        } catch (error) {
+            if (current() && reportEligibleModuleReadFailure(error)) {
+                showToast('Assignments', 'The owner directory could not be verified. Try again.', true);
+            }
+            return false;
+        }
+        if (!current()) return false;
+    }
     const command = prepareFarmOwnerCommand(itemcodes,assignedto);
     if (!command) return false;
     const {state,codes} = command;

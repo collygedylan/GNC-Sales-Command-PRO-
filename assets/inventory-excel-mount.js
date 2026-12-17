@@ -48,9 +48,14 @@ function getVisibleInventoryExcelFields(scope) {
     });
 }
 
-/** @param {string} scope Active inventory view. @returns {boolean} Whether the Request toolbar was mounted immediately. */
-function commitActiveRequestExcelFilters(scope) {
-    if (getCurrentVisibleViewId() !== 'request') return false;
+/** @param {string} scope Active inventory view. @returns {boolean} Whether the visible toolbar was mounted immediately. */
+function commitVisibleExcelFilters(scope) {
+    const view=getCurrentVisibleViewId();
+    if (scope==='docks' && view==='docks' && getInventoryExcelHost(scope)) {
+        mountInventoryExcelFilters(scope);
+        return true;
+    }
+    if (view !== 'request') return false;
     const host=getInventoryExcelHost(scope);
     if (host?.id !== 'request-filter-toolbar') return false;
     mountInventoryExcelFilters(scope);

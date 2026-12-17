@@ -593,6 +593,16 @@ function blockWalkHeader(state,label) {
     return '<header class="bw-block-header"><h2>'+escapeHtml(label)+'</h2><p role="status">'+escapeHtml(status)+
         (receipt?.locked?' · Finished · Locked':'')+'</p>'+executive+'</header>';
 }
+// Evidence and owner receipts can arrive between keyboard focus and Enter.
+function paintBlockWalkItems(body,markup) {
+    const active = body.ownerDocument.activeElement;
+    const uid = body.contains(active) && active?.dataset?.bwRow;
+    body.innerHTML = markup;
+    if (!uid) return;
+    const replacement = Array.from(body.querySelectorAll('[data-bw-row]')).find(button=>button.dataset.bwRow===uid);
+    replacement?.focus({preventScroll:true});
+}
+
 /** @param {object} state Current authorized Block Walks workspace. @returns {void} Paints its current drill level. */
 function renderBlockWalkGroup(state) {
     const body = state.panel.querySelector('[data-bw-result]');
@@ -612,7 +622,8 @@ function renderBlockWalkGroup(state) {
     const {alpha,number} = entries[0].identity;
     const visible=entries.map(entry=>({...entry,row:resolveCanonicalInventoryRow(entry.row) ?? entry.row}));
     const items = aggregateBlockWalkItems(visible);
-    body.innerHTML = blockWalkHeader(state,blockWalkLocationLabel(alpha,number))+items.map(item=>blockWalkItemMarkup(item,state)).join('');
+    const header = blockWalkHeader(state,blockWalkLocationLabel(alpha,number));
+    paintBlockWalkItems(body,header+items.map(item=>blockWalkItemMarkup(item,state)).join(''));
 }
 
 const blockWalkExecutiveNames = new Set(['dylan_collyge','megan_kelly']);

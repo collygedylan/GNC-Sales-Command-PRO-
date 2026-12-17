@@ -183,8 +183,8 @@ function applyInventoryExcelFilters(scope, rows) {
         state.revision++;
         state.facts = new WeakMap();
     }
-    const committed=typeof document !== 'undefined' && typeof commitActiveRequestExcelFilters === 'function'
-        && commitActiveRequestExcelFilters(scope);
+    const committed=typeof document !== 'undefined' && typeof commitVisibleExcelFilters === 'function'
+        && commitVisibleExcelFilters(scope);
     if (typeof document !== 'undefined' && !committed && !state.paintPending) {
         state.paintPending=true;
         setTimeout(()=>{state.paintPending=false;mountInventoryExcelFilters(scope);},0);
