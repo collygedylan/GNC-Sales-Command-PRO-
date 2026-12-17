@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "8c8cd4de6c6423c0ab5fc1450295beb3858a5e6f",
-  "rollbackMainCommit": "c0a0ca940a4bbf0f4648d8af7243e5cc62c0931c",
-  "liveBaseCommit": "b7e63c4dba830e4375e5e813309c3186162ff0de",
-  "version": "3.1.202",
-  "pagesTree": "d4b9cee89e14a63a394c462f5a790eafb3edf48c",
-  "sealSha256": "99fd66b3522eea169d9a1a09a09758bc38d57fd946f99594a2ed1f368f7cc3c3",
-  "release": "AgMetric v3.1.202",
+  "engineSourceCommit": "cf39d175aba0eea908d810a2dd54983f2a3673fd",
+  "rollbackMainCommit": "78e93f5a9159402117b2e5e24100bfbb5dea37c7",
+  "liveBaseCommit": "f8a018ea842a8011611466a6108a9743be294f17",
+  "version": "3.1.203",
+  "pagesTree": "9305e7b5c57125f76d24afd5456ed062f0438669",
+  "sealSha256": "59553da65a8b49ea9f069224c2c86f876682412960fc99bb19bc1105935038da",
+  "release": "AgMetric v3.1.203",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -104,191 +104,52 @@
     "version": "20261211222710"
   },
   "v31150AdditiveMigrations": [
-    {
-      "version": "20261211232021",
-      "name": "suspend_remove_false_block_and_promote_candidate",
-      "sha256": "826251e31b37418ff525385f1334274ecf8761ebfca893f10b3e6f74d5ad7bac"
-    },
-    {
-      "version": "20261211232945",
-      "name": "prod_schedule_drive_line_linker",
-      "sha256": "34dca31bfee58cf25ed219d47902c34d1f87077c4fc0725aa6da0e6ab4e923e3"
-    },
-    {
-      "version": "20261211233652",
-      "name": "prod_schedule_drive_line_linker",
-      "sha256": "6b4d43eb8eab5e7762415acaf135f821f651c788a2ce6c4562166809ee7583e0"
-    },
-    {
-      "version": "20261211234327",
-      "name": "farm_weather_zipcode_config",
-      "sha256": "6120bf4be874219bebaa3c802042407b31a9f2e7dfc0fd8fd483f2a0ca10453c"
-    },
-    {
-      "version": "20261212032110",
-      "name": "anti_balloon_existing_ledgers_and_order_snapshot_views",
-      "sha256": "71a19202d9110f83c0f79996bc65656a80786420880d2b4c600e9d61d4ab23f8"
-    },
-    {
-      "version": "20261212033208",
-      "name": "consolidation_cpb_bed_capacity_and_queue",
-      "sha256": "18ed687232d3f47c7b704cf167d0359b6f113cb318172b01e034a38ace6ba503"
-    },
-    {
-      "version": "20261212034439",
-      "name": "smart_sales_goals_restrictions_presets_and_left_to_sell",
-      "sha256": "4681604b74a77536a9501f0756c4dc8b50fa66b192903467ee9b8ac6c1dbd644"
-    },
-    {
-      "version": "20261212040031",
-      "name": "smart_sales_goals_restrictions_presets_and_left_to_sell",
-      "sha256": "01734d78c7308595b5f90fbeb3ca9c4dd66924fa243c216c9784169c69278e55"
-    }
+    {"version":"20261211232021","name":"suspend_remove_false_block_and_promote_candidate","sha256":"826251e31b37418ff525385f1334274ecf8761ebfca893f10b3e6f74d5ad7bac"},
+    {"version":"20261211232945","name":"prod_schedule_drive_line_linker","sha256":"34dca31bfee58cf25ed219d47902c34d1f87077c4fc0725aa6da0e6ab4e923e3"},
+    {"version":"20261211233652","name":"prod_schedule_drive_line_linker","sha256":"6b4d43eb8eab5e7762415acaf135f821f651c788a2ce6c4562166809ee7583e0"},
+    {"version":"20261211234327","name":"farm_weather_zipcode_config","sha256":"6120bf4be874219bebaa3c802042407b31a9f2e7dfc0fd8fd483f2a0ca10453c"},
+    {"version":"20261212032110","name":"anti_balloon_existing_ledgers_and_order_snapshot_views","sha256":"71a19202d9110f83c0f79996bc65656a80786420880d2b4c600e9d61d4ab23f8"},
+    {"version":"20261212033208","name":"consolidation_cpb_bed_capacity_and_queue","sha256":"18ed687232d3f47c7b704cf167d0359b6f113cb318172b01e034a38ace6ba503"},
+    {"version":"20261212034439","name":"smart_sales_goals_restrictions_presets_and_left_to_sell","sha256":"4681604b74a77536a9501f0756c4dc8b50fa66b192903467ee9b8ac6c1dbd644"},
+    {"version":"20261212040031","name":"smart_sales_goals_restrictions_presets_and_left_to_sell","sha256":"01734d78c7308595b5f90fbeb3ca9c4dd66924fa243c216c9784169c69278e55"}
   ],
   "v31151AdditiveMigrations": [
-    {
-      "version": "20261212060952",
-      "name": "traffic_dock_status_checker_copy_and_dock_setup",
-      "sha256": "b71c1f57d9e5b52f4ec833fc353452f030367ec7c76c0d2a8f5a3a9b38ea6e74"
-    },
-    {
-      "version": "20261212063113",
-      "name": "watchdog_enterprise_triage_and_stale_client_filter",
-      "sha256": "73f91c803ca50af9d7e231e784ac933f13647a131535af86faf863524de928ad"
-    }
+    {"version":"20261212060952","name":"traffic_dock_status_checker_copy_and_dock_setup","sha256":"b71c1f57d9e5b52f4ec833fc353452f030367ec7c76c0d2a8f5a3a9b38ea6e74"},
+    {"version":"20261212063113","name":"watchdog_enterprise_triage_and_stale_client_filter","sha256":"73f91c803ca50af9d7e231e784ac933f13647a131535af86faf863524de928ad"}
   ],
   "v31152AdditiveMigrations": [
-    {
-      "version": "20261212165438",
-      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand",
-      "source": "supabase/migrations/agmetric/20261212164500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
-      "sha256": "7a8210db5dd770961ad3832bdd8063a3adb3910b5012434858fcb5455a5639da"
-    },
-    {
-      "version": "20261212165857",
-      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand_fast_facts",
-      "source": "supabase/migrations/agmetric/20261212170500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
-      "sha256": "8634c2faa946b6868ec0d6a3e131c6d49a8e20c1c48a686e8a480807ce491e71"
-    },
-    {
-      "version": "20261212172319",
-      "name": "smart_sales_call_reports_pricing_advisor_and_geo_demand_scalar_reuse",
-      "source": "supabase/migrations/agmetric/20261212173500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql",
-      "sha256": "bee5d33b51c37a815a262b5bb0f70405f1b8cf394e3c8dc752dd028ed01b7531"
-    }
+    {"version":"20261212165438","name":"smart_sales_call_reports_pricing_advisor_and_geo_demand","source":"supabase/migrations/agmetric/20261212164500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql","sha256":"7a8210db5dd770961ad3832bdd8063a3adb3910b5012434858fcb5455a5639da"},
+    {"version":"20261212165857","name":"smart_sales_call_reports_pricing_advisor_and_geo_demand_fast_facts","source":"supabase/migrations/agmetric/20261212170500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql","sha256":"8634c2faa946b6868ec0d6a3e131c6d49a8e20c1c48a686e8a480807ce491e71"},
+    {"version":"20261212172319","name":"smart_sales_call_reports_pricing_advisor_and_geo_demand_scalar_reuse","source":"supabase/migrations/agmetric/20261212173500_smart_sales_call_reports_pricing_advisor_and_geo_demand.sql","sha256":"bee5d33b51c37a815a262b5bb0f70405f1b8cf394e3c8dc752dd028ed01b7531"}
   ],
   "v31153AdditiveMigrations": [
-    {
-      "version": "20261213005514",
-      "name": "consolidation_prod_schedule_cpb_and_block_beds",
-      "sha256": "d40b90a0b5fc5ae409b1644dd2868307f3a4dd53c40616b0d9dcac3f3df9cf13"
-    },
-    {
-      "version": "20261213012422",
-      "name": "field_tagging_inventory_status_and_rpc",
-      "sha256": "f1ebd3c5360e16994f79579a00d173268d8e509e16ac0d943f985530fbe72782"
-    },
-    {
-      "version": "20261213015232",
-      "name": "consolidation_views_sub250ms_indexes_and_plan",
-      "sha256": "4901e3b97892c9b17b87ab84de26ac9d804f54de52ef8c906004f35fc5dc3fd9"
-    },
-    {
-      "version": "20261213063120",
-      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover",
-      "sha256": "44c2432281ceb1b49def262951004b1a7df3b7a8ee946728551088b139a19d6b"
-    },
-    {
-      "version": "20261213063443",
-      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_plan_input",
-      "sha256": "def9f5b0b85732012864b3f8b263c8578c4698d8c79ce38ac393405c76e5c570"
-    },
-    {
-      "version": "20261213063649",
-      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_single_scan",
-      "sha256": "97b916a9bf8866b203dac4c8337fb794ad577b52d55172d85fa6776a89387933"
-    },
-    {
-      "version": "20261213063753",
-      "name": "consolidation_materialized_schedule_cpb_and_fast_carryover_snapshot_projection",
-      "sha256": "3be8197a0c2dc77cc7bdf5d85e62be6e73b5a7793c84a035a975c7220dc7a33d"
-    },
-    {
-      "version": "20261213072518",
-      "name": "consolidation_pregrouped_fast_snapshot",
-      "sha256": "ee3f23ed99f90124e51cf3aaba986c1aa4e1715ed3738e98faa3954505e277dd"
-    },
-    {
-      "version": "20261213072826",
-      "name": "consolidation_pregrouped_fast_snapshot",
-      "sha256": "8ed9340372902e5cabfc4ca312207892ade456d72b4e327a446ec49bd2471011"
-    },
-    {
-      "version": "20261213074759",
-      "name": "consolidation_pregrouped_fast_snapshot",
-      "sha256": "9561f276e5a754372edc5778fd6176d99e15f8146d0d36a8ad390151737c7952"
-    },
-    {
-      "version": "20261213074840",
-      "name": "consolidation_pregrouped_fast_snapshot",
-      "sha256": "267aa177811a8e6cabc39889a936aa235a506bc705962cc58d74247d390538f5"
-    }
+    {"version":"20261213005514","name":"consolidation_prod_schedule_cpb_and_block_beds","sha256":"d40b90a0b5fc5ae409b1644dd2868307f3a4dd53c40616b0d9dcac3f3df9cf13"},
+    {"version":"20261213012422","name":"field_tagging_inventory_status_and_rpc","sha256":"f1ebd3c5360e16994f79579a00d173268d8e509e16ac0d943f985530fbe72782"},
+    {"version":"20261213015232","name":"consolidation_views_sub250ms_indexes_and_plan","sha256":"4901e3b97892c9b17b87ab84de26ac9d804f54de52ef8c906004f35fc5dc3fd9"},
+    {"version":"20261213063120","name":"consolidation_materialized_schedule_cpb_and_fast_carryover","sha256":"44c2432281ceb1b49def262951004b1a7df3b7a8ee946728551088b139a19d6b"},
+    {"version":"20261213063443","name":"consolidation_materialized_schedule_cpb_and_fast_carryover_plan_input","sha256":"def9f5b0b85732012864b3f8b263c8578c4698d8c79ce38ac393405c76e5c570"},
+    {"version":"20261213063649","name":"consolidation_materialized_schedule_cpb_and_fast_carryover_single_scan","sha256":"97b916a9bf8866b203dac4c8337fb794ad577b52d55172d85fa6776a89387933"},
+    {"version":"20261213063753","name":"consolidation_materialized_schedule_cpb_and_fast_carryover_snapshot_projection","sha256":"3be8197a0c2dc77cc7bdf5d85e62be6e73b5a7793c84a035a975c7220dc7a33d"},
+    {"version":"20261213072518","name":"consolidation_pregrouped_fast_snapshot","sha256":"ee3f23ed99f90124e51cf3aaba986c1aa4e1715ed3738e98faa3954505e277dd"},
+    {"version":"20261213072826","name":"consolidation_pregrouped_fast_snapshot","sha256":"8ed9340372902e5cabfc4ca312207892ade456d72b4e327a446ec49bd2471011"},
+    {"version":"20261213074759","name":"consolidation_pregrouped_fast_snapshot","sha256":"9561f276e5a754372edc5778fd6176d99e15f8146d0d36a8ad390151737c7952"},
+    {"version":"20261213074840","name":"consolidation_pregrouped_fast_snapshot","sha256":"267aa177811a8e6cabc39889a936aa235a506bc705962cc58d74247d390538f5"}
   ],
   "v31154AdditiveMigrations": [
-    {
-      "version": "20261213081153",
-      "name": "weather_stations_20_tx_40_nc",
-      "source": "supabase/migrations/agmetric/20261213081153_weather_stations_20_tx_40_nc.sql",
-      "sha256": "4d5dd680613bdb8b8ee15d383d7caba7d52ae5b50fe4dd645df433d49d771654"
-    }
+    {"version":"20261213081153","name":"weather_stations_20_tx_40_nc","source":"supabase/migrations/agmetric/20261213081153_weather_stations_20_tx_40_nc.sql","sha256":"4d5dd680613bdb8b8ee15d383d7caba7d52ae5b50fe4dd645df433d49d771654"}
   ],
   "v31155AdditiveMigrations": [
-    {
-      "version": "20261213154956",
-      "name": "user_home_icon_layout_preferences",
-      "source": "supabase/migrations/agmetric/20261213154956_user_home_icon_layout_preferences.sql",
-      "sha256": "1a148500cd2f044af29583f085b40083b8d306a8528e08913649ef20a9738b48"
-    }
+    {"version":"20261213154956","name":"user_home_icon_layout_preferences","source":"supabase/migrations/agmetric/20261213154956_user_home_icon_layout_preferences.sql","sha256":"1a148500cd2f044af29583f085b40083b8d306a8528e08913649ef20a9738b48"}
   ],
   "v31160Migrations": [
-    {
-      "version": "20261214004842",
-      "name": "dept156_and_7tier_org_tree_permission_ceiling",
-      "source": "supabase/migrations/agmetric/20261214003611_dept156_and_7tier_org_tree_permission_ceiling.sql",
-      "sha256": "3e5d439ae5b78f6b4113aec9f6e587c334749f1b9c42a57c04e73b1bdd5e0a07"
-    },
-    {
-      "version": "20261214010952",
-      "name": "quota_duplicate_indexes_rls_initplans_and_watchdog_ttl",
-      "source": "supabase/migrations/agmetric/20261214005900_quota_duplicate_indexes_rls_initplans_and_watchdog_ttl.sql",
-      "sha256": "a7eb79bc8fe1c1b253c62ce63ad69ea932a35c499138a72d8a50a66ec2c9b3b5"
-    }
+    {"version":"20261214004842","name":"dept156_and_7tier_org_tree_permission_ceiling","source":"supabase/migrations/agmetric/20261214003611_dept156_and_7tier_org_tree_permission_ceiling.sql","sha256":"3e5d439ae5b78f6b4113aec9f6e587c334749f1b9c42a57c04e73b1bdd5e0a07"},
+    {"version":"20261214010952","name":"quota_duplicate_indexes_rls_initplans_and_watchdog_ttl","source":"supabase/migrations/agmetric/20261214005900_quota_duplicate_indexes_rls_initplans_and_watchdog_ttl.sql","sha256":"a7eb79bc8fe1c1b253c62ce63ad69ea932a35c499138a72d8a50a66ec2c9b3b5"}
   ],
   "v31161Migrations": [
-    {
-      "version": "20261214032208",
-      "name": "self_healing_watchdog_bridge286_and_thumbnails",
-      "source": "supabase/migrations/agmetric/20261214033000_self_healing_watchdog_bridge286_and_thumbnails.sql",
-      "sha256": "69ab2e51f511c33c67ccbfbf217817c138249f8a67edc3673281b733b4103abd"
-    },
-    {
-      "version": "20261214045725",
-      "name": "scope_consolidation_epoch_invalidation_690",
-      "source": "supabase/migrations/agmetric/20261214045725_scope_consolidation_epoch_invalidation_690.sql",
-      "sha256": "8cf93921e865a9820c514e932da728ba8ee0d289d8bae6e2c095575287942573"
-    },
-    {
-      "version": "20261214144608",
-      "name": "scope_revision_pulse_actor_lookup_693",
-      "source": "supabase/migrations/agmetric/20261214144608_scope_revision_pulse_actor_lookup_693.sql",
-      "sha256": "1f453b648f23cbdd57e17f853daf57948d390267d25a51c6488bf161d4bc0768"
-    },
-    {
-      "version": "20261214161554",
-      "name": "direct_password_reset_biometrics_and_all_104_logins",
-      "source": "supabase/migrations/agmetric/20261214030000_direct_password_reset_biometrics_and_all_104_logins.sql",
-      "sha256": "c2de2ee14f6437304d453c66c838b18543f6c93cdca7dc6330d65a7c0664c882"
-    }
+    {"version":"20261214032208","name":"self_healing_watchdog_bridge286_and_thumbnails","source":"supabase/migrations/agmetric/20261214033000_self_healing_watchdog_bridge286_and_thumbnails.sql","sha256":"69ab2e51f511c33c67ccbfbf217817c138249f8a67edc3673281b733b4103abd"},
+    {"version":"20261214045725","name":"scope_consolidation_epoch_invalidation_690","source":"supabase/migrations/agmetric/20261214045725_scope_consolidation_epoch_invalidation_690.sql","sha256":"8cf93921e865a9820c514e932da728ba8ee0d289d8bae6e2c095575287942573"},
+    {"version":"20261214144608","name":"scope_revision_pulse_actor_lookup_693","source":"supabase/migrations/agmetric/20261214144608_scope_revision_pulse_actor_lookup_693.sql","sha256":"1f453b648f23cbdd57e17f853daf57948d390267d25a51c6488bf161d4bc0768"},
+    {"version":"20261214161554","name":"direct_password_reset_biometrics_and_all_104_logins","source":"supabase/migrations/agmetric/20261214030000_direct_password_reset_biometrics_and_all_104_logins.sql","sha256":"c2de2ee14f6437304d453c66c838b18543f6c93cdca7dc6330d65a7c0664c882"}
   ],
   "v31161Edge": {
     "name": "prod-app-api",
@@ -392,47 +253,15 @@
     "ezbr_sha256": "c92528dc2f112453dc8c5e63ac471c549ea90587241b24ca4ce38b2dc95f3129"
   },
   "v31201Migrations": [
-    {
-      "version": "20261217120000",
-      "name": "ph_change_only_history",
-      "source": "supabase/migrations/agmetric/20261217120000_ph_change_only_history.sql",
-      "sha256": "7817d4ac30cc75cbeaea68f4638c4faf37cc6c517724061314f6f96e845f9c1d"
-    },
-    {
-      "version": "20261217154000",
-      "name": "ph_workbook_history",
-      "source": "supabase/migrations/agmetric/20261217154000_ph_workbook_history.sql",
-      "sha256": "399f10e31d789b49e67d3503e4519156215e135ccf87c0e940f5359aed1b3253"
-    },
-    {
-      "version": "20261217154500",
-      "name": "ph_mixed_replay",
-      "source": "supabase/migrations/agmetric/20261217154500_ph_mixed_replay.sql",
-      "sha256": "581fb55234b9e2194030d71451c8a153f0cbd048416f5240209534280fd2fd2f"
-    },
-    {
-      "version": "20261217155000",
-      "name": "retire_expired_erp_stages",
-      "source": "supabase/migrations/agmetric/20261217155000_retire_expired_erp_stages.sql",
-      "sha256": "4a3525bed22389887cc113008875246305aeaa69befb84d5ca7c648ce63f321c"
-    }
+    {"version":"20261217120000","name":"ph_change_only_history","source":"supabase/migrations/agmetric/20261217120000_ph_change_only_history.sql","sha256":"7817d4ac30cc75cbeaea68f4638c4faf37cc6c517724061314f6f96e845f9c1d"},
+    {"version":"20261217154000","name":"ph_workbook_history","source":"supabase/migrations/agmetric/20261217154000_ph_workbook_history.sql","sha256":"399f10e31d789b49e67d3503e4519156215e135ccf87c0e940f5359aed1b3253"},
+    {"version":"20261217154500","name":"ph_mixed_replay","source":"supabase/migrations/agmetric/20261217154500_ph_mixed_replay.sql","sha256":"581fb55234b9e2194030d71451c8a153f0cbd048416f5240209534280fd2fd2f"},
+    {"version":"20261217155000","name":"retire_expired_erp_stages","source":"supabase/migrations/agmetric/20261217155000_retire_expired_erp_stages.sql","sha256":"4a3525bed22389887cc113008875246305aeaa69befb84d5ca7c648ce63f321c"}
   ],
   "v31202Migrations": [
-    {
-      "version": "20261217173000",
-      "name": "ph_cold_history_pointer",
-      "sha256": "cc8e34c9d51452f5f5cdaa2ea2f8dd0c4a8bb91fb556adc9c39dd9a73813588f"
-    },
-    {
-      "version": "20261217173100",
-      "name": "compact_ready_import_history",
-      "sha256": "9fc5f0bdd3a1813f780fbd16fd7e2478520005fefcd32c448465797dc1b712a6"
-    },
-    {
-      "version": "20261217173500",
-      "name": "sales_cut_vault_probe",
-      "sha256": "1e54b3ab26d6dde56e857c56fc4092ba24ee9852a0a6319b01b4ce9c6f9b5198"
-    }
+    {"version":"20261217173000","name":"ph_cold_history_pointer","sha256":"cc8e34c9d51452f5f5cdaa2ea2f8dd0c4a8bb91fb556adc9c39dd9a73813588f"},
+    {"version":"20261217173100","name":"compact_ready_import_history","sha256":"9fc5f0bdd3a1813f780fbd16fd7e2478520005fefcd32c448465797dc1b712a6"},
+    {"version":"20261217173500","name":"sales_cut_vault_probe","sha256":"1e54b3ab26d6dde56e857c56fc4092ba24ee9852a0a6319b01b4ce9c6f9b5198"}
   ],
   "v31202Compaction": {
     "measuredAt": "2026-12-17T17:49:55.740Z",
@@ -440,5 +269,24 @@
     "afterBytes": 38209186963,
     "reclaimedBytes": 7409754112,
     "wave2TablesDropped": 0
+  },
+  "v31203Migrations": [
+    {"version":"20261217201000","name":"reconcile_drive_projection","sha256":"e44ff5dc03e268e9245fc68e4b01a2a11a695319ed9a923f62f2b327afbb6893"},
+    {"version":"20261217201100","name":"anchor_hold_learning","sha256":"b05599333e8fe8040cc28236ee9889c67d0c00252550ed6fb25aee9522936ed3"},
+    {"version":"20261217201200","name":"publish_forward_learning","sha256":"461c0cd7b4538676b6ea9a76474b6461e79207cb1c85679395863b62cb263525"},
+    {"version":"20261217201300","name":"drive_archive_pages","sha256":"1c3285076fd9b9b39c82e97b465478df5e7bea42cc0111dd82afe7119dd97901"},
+    {"version":"20261217201400","name":"retire_drive_snapshots","sha256":"e51ac76b1b90f51aa8fa648b20242a8839c9a5b4a6d27253a76b662e68d4cd19"}
+  ],
+  "v31203Step4B": {
+    "measuredAt": "2026-12-17T20:16:36.272Z",
+    "beforeBytes": 38212209811,
+    "afterBytes": 20342172819,
+    "reclaimedBytes": 17870036992,
+    "frozenBaselineBytes": 79265792,
+    "frozenEpisodes": 16946,
+    "forwardEpisodes": 18021,
+    "archiveJobs": 8,
+    "priorOnlyPreserved": 13,
+    "wave2TablesDropped": 4
   }
 }
