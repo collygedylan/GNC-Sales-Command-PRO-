@@ -241,29 +241,66 @@ function syncSalesSupplyConstrained(state,cards) {
     refreshSmartSalesOverviewDisplay(state);
 }
 
+/** @param {object} request Scoped signal, ownership check and status writer.
+ * @param {Function} operation Signed read. @param {Function} apply Current result consumer.
+ * @returns {Promise<void>} Settled panel update. */
+async function runSmartSalesRead(request,operation,apply) {
+    const {controller,owned,status}=request;
+    status('Loading…');
+    try {
+        const result=await operation(createSmartSalesPort(owned,controller.signal));
+        if (!owned()) return;
+        apply(result);
+        if (owned()) status('');
+    } catch (error) {
+        if (!owned()) return;
+        status(error?.message || 'Smart Sales could not refresh.');
+        controller.abort('read_failed');
+    }
+}
+
+/** @param {object} state Mounted tab within the signed workspace and view fence.
+ * @param {object} input Normalized form filters. @param {boolean} append Continue the demand table.
+ * @param {Function} apply Publish both pages together. @returns {Promise<void>} Shared in-flight read. */
+function readSmartSalesDemand(state,input,append,apply) {
+    const warehouse=getBloomscapesFarm();
+    const drill=state.drill;
+    const filters=drill ? {...input,state_code:drill,drill:true} : input;
+    const offset=append?state.rows.length:0;
+    const key=JSON.stringify(['geo',warehouse,drill,append,offset,filters]);
+    const current=()=>state.mode==='geo' && state.drill===drill && getBloomscapesFarm()===warehouse;
+    return state.panel.read(port=>{
+        const geoSummaryPromise=port.intelligence.read('geo',filters,offset);
+        const buyerRosterPromise=drill && !append ? port.intelligence.read('roster',filters) : null;
+        return Promise.all([geoSummaryPromise,buyerRosterPromise]);
+    },apply,{key,current});
+}
+
 /** @param {HTMLElement} host Current panel. @param {Function} routeCurrent Signed route and tab fence. @returns {object} Scoped read and write controls. */
 function createSmartSalesPanel(host,routeCurrent) {
-    let open=true,readController=null;
+    let open=true,generation=0,active=null;
     const current=()=>open && host.isConnected && routeCurrent();
     const status=message=>{if(current()) host.querySelector('[data-sales-panel-status]').textContent=message;};
-    async function read(operation,apply) {
-        readController?.abort('view_navigation');
+    /** @param {Function} operation Signed read. @param {Function} apply Current result consumer.
+     * @param {object} [scope] Optional normalized query key and owner guard.
+     * @returns {Promise<void>} Shared work for the active query only. */
+    function read(operation,apply,scope) {
+        if (!current()) return Promise.resolve();
+        if (scope && active?.key===scope.key && active.owned()) return active.promise;
+        const token=++generation;
+        active?.controller.abort('view_navigation');
         const controller=new AbortController();
-        readController=controller;
-        const owned=()=>current() && readController===controller && !controller.signal.aborted;
-        status('Loading…');
-        try {
-            const result=await operation(createSmartSalesPort(owned,controller.signal));
-            if (!owned()) return;
-            apply(result);
-            status('');
-        } catch (error) {
-            if (owned()) status(error.message || 'Smart Sales could not refresh.');
-        }
+        const owned=()=>token===generation && current() && !controller.signal.aborted && (!scope || scope.current());
+        const request={key:scope?.key,controller,owned,status};
+        active=request;
+        request.promise=runSmartSalesRead(request,operation,apply).finally(()=>{
+            if (token===generation && active===request) active=null;
+        });
+        return request.promise;
     }
     function close() {
         open=false;
-        readController?.abort('view_navigation');
+        active?.controller.abort('view_navigation');
         host.onclick=null;
         host.onsubmit=null;
         host.oninput=null;
@@ -712,17 +749,14 @@ function paintGeoDemand(state) {
         (state.more?'<button type="button" data-geo-more>Load more demand</button>':'');
 }
 
+/** @param {object} state Mounted tab. @param {boolean} [append] Keep previously loaded rows.
+ * @returns {void} Dispatch a single fenced demand update. */
 function readGeoPage(state,append=false) {
     const filters=readCallAndGeoFilters(state,'[data-geo-filter]');
-    if (state.drill) Object.assign(filters,{state_code:state.drill,drill:true});
-    void state.panel.read(async port=>{
-        const data=await port.intelligence.read('geo',filters,append?state.rows.length:0);
-        const buyers=state.drill && !append ? (await port.intelligence.read('roster',filters)).rows : state.buyers;
-        return {data,buyers};
-    },({data,buyers})=>{
+    void readSmartSalesDemand(state,filters,append,([data,roster])=>{
         state.rows=append ? state.rows.concat(data.rows) : data.rows;
         state.more=data.rows.length===40;
-        state.buyers=buyers;
+        if (roster) state.buyers=roster.rows;
         paintGeoDemand(state);
     });
 }
