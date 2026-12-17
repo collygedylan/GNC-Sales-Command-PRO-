@@ -142,10 +142,8 @@ function requestArgosReclassSubmission(event = null, mode = 'apply') {
 }
 
 function reclassInquiryWriteRows(payload) {
-    const overlays = payload.rowOverlays || [];
-    const holdRows = payload.transaction?.holdStopProposals || [];
-    return [...new Set([payload.source?.unique_id, ...overlays.map(row => row.unique_id),
-        ...holdRows.map(row => row.sourceUid)].filter(Boolean))].sort();
+    const touched = [...getTouchedReclassSourceUids(payload)].filter(Boolean);
+    return touched.length ? touched.sort() : [payload.source?.unique_id].filter(Boolean);
 }
 
 function sendReclassInquiry(operation, payload, options) {
@@ -157,21 +155,24 @@ function sendReclassInquiry(operation, payload, options) {
     });
 }
 
-/** Uses the same ordered per-row queue for each overlapping inquiry write.
- * @param {string} operation The requested inquiry operation.
- * @param {object} payload The inquiry command or lookup.
- * @param {object} options Authenticated transport options.
- * @returns {Promise<unknown>} The API response.
- */
+/** @param {string} operation Command. @param {object} payload Inquiry. @param {object} options Transport. @returns {Promise<object>} API receipt. */
 function driveReclassApi(operation = 'create', payload = {}, options = {}) {
     const command = String(operation || '').trim().toLowerCase();
     const body = payload && typeof payload === 'object' ? payload : {};
     const send = () => sendReclassInquiry(command, body, options);
+    if (command === 'status' && body.idempotencyToken) {
+        return send().then(result => result?.requestId && result.idempotencyToken === body.idempotencyToken
+            ? separateReclassMailFailure(result) : result);
+    }
     if (command !== 'create' || !body.idempotencyToken) return send();
+    const rows = reclassInquiryWriteRows(body);
+    const verify = rows.length && (body.transaction?.holdStopProposals?.length
+        || body.rowOverlays?.some(row => row.proposals?.some(entry => entry.action === 'priority_change')));
+    const write = verify ? () => reconcileInquirySave(body, rows, send) : send;
     const writeKey = 'reclass|' + body.idempotencyToken;
     // Acquire row locks in the same order for each overlapping inquiry.
-    const enqueue = reclassInquiryWriteRows(body).reduceRight(
-        (next, id) => () => serializeSuspendTagRowWrite({ UNIQUE_ID: id }, next, writeKey), send);
+    const enqueue = rows.reduceRight(
+        (next, id) => () => serializeSuspendTagRowWrite({ UNIQUE_ID: id }, next, writeKey), write);
     return enqueue();
 }
 
@@ -181,7 +182,7 @@ function driveReclassApi(operation = 'create', payload = {}, options = {}) {
  * @returns {void}
  */
 function reportArgosReclassSubmitFailure(error, submission) {
-    if (!submission.isContextCurrent()) return;
+    if (!submission.isContextCurrent() || error.recoveryAvailable) return;
     if (error?.inventoryMovePending || error?.inventoryStatusPending) {
         showToast('Move Confirmation Pending', 'Your saved command will retry with the same request ID.');
         return;
@@ -199,27 +200,20 @@ function reportArgosReclassSubmitFailure(error, submission) {
     showToast(submission.moveSaved ? 'Moves Saved' : 'Email Error', message, true);
 }
 
-/** Keeps a failed inquiry available for retry.
- * @param {unknown} error Inquiry failure.
- * @param {object} pendingDraft The saved inquiry.
- * @param {object} submission The account-bound submission context.
- * @returns {void}
- */
+/** @param {Error} error Failure. @param {object} pendingDraft Draft. @param {object} submission Owner. @returns {void} */
 function reportArgosReclassDraftFailure(error, pendingDraft, submission) {
-    if (String(error?.code || '').toUpperCase() === 'REQUEST_ABORTED') return;
+    if (!submission.isIdentityCurrent() || error?.code === 'REQUEST_ABORTED') return;
     if (isInventoryStatusOutcomeUncertain(error) || error?.inventoryStatusPending) {
         if (submission.isIdentityCurrent()) showToast('Move Confirmation Pending', 'Your saved inquiry will retry with the same request ID.');
         return;
     }
     reportReclassOperationException(error, 'inquiry');
     upsertReclassDeliveryJob(Object.assign({}, pendingDraft, {
-        status: 'failed', pendingCreate: true,
+        status: error.moveUnknown ? 'move_unknown' : 'move_failed', pendingCreate: true,
         errorCode: String(error?.code || error?.status || ''),
-        message: getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.')
+        moveLabels: pendingDraft.moveLabels || inquiryMoveLabels(pendingDraft.payload),
+        message: error.moveReason || error.message || 'The server rejected the inquiry.'
     }));
-    if (submission.isIdentityCurrent()) {
-        showToast('Moves Not Saved', getFriendlyBackendErrorMessage(error, 'The inquiry was not queued. Your saved draft is available to retry.'), true);
-    }
 }
 
 /** @param {object} payload Submitted command. @returns {Set<string>} Affected physical rows. */

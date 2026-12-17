@@ -59,8 +59,8 @@ function buildInventoryReclassMoveCommand(payload = {}, state = null) {
     const destinationCommand = moves.some(move => move.lines.some(line => line.destinationFields));
     if (!destinationCommand) validateReclassMoveUpLots(moves);
     validateReclassMoveLineages(moves);
-    if (readPendingArgosInventoryReclassMove(getArgosReclassLiveEditIdentityKey())) {
-        throw new Error('Another inventory move is still being confirmed. Reopen its source row and retry the same move first.');
+    if (pendingStockForRows(moves.map(move => move.source.uniqueId))) {
+        throw new Error('A selected row already has a pending move. Retry or discard it first.');
     }
     if (!state || !canUseProductionLiveSync()
         || state.verificationIdentityKey && state.verificationIdentityKey !== getArgosReclassLiveEditIdentityKey()

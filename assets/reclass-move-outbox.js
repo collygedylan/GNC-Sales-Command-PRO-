@@ -49,7 +49,7 @@ function findDurableReclassMoveOutbox(identityKey, storage) {
         const key = storage.key(index);
         if (!key?.startsWith(prefix)) continue;
         const record = readReclassMoveOutboxRecord(storage, key, identityKey);
-        if (record && reclassMoveOutboxKey(identityKey, record.command.commandId) === key) return record;
+        if (record && !record.failure && reclassMoveOutboxKey(identityKey, record.command.commandId) === key) return record;
     }
     return null;
 }
@@ -63,11 +63,12 @@ function reclassDeliveryLabel(transaction = {}) {
 
 /** @param {object[]} jobs Account-tagged jobs. @returns {object[]} Persisted jobs, retaining every live command. */
 function storeReclassDeliveryJobs(jobs) {
-    const valid = (Array.isArray(jobs) ? jobs : []).filter(job => job?.token);
+    const valid = (Array.isArray(jobs) ? jobs : []).filter(job => job?.token).map(normalizeMoveJob);
     const active = valid.filter(job => job.status !== 'delivered');
     const retained = valid.filter((job,index) => job.status !== 'delivered' || index >= valid.length - 20);
     try {
         localStorage.setItem(RECLASS_DELIVERY_STORAGE_KEY, JSON.stringify(retained));
+        if (typeof renderMoveRecovery === 'function') queueMicrotask(renderMoveRecovery);
         return retained;
     } catch (error) {
         if ((error?.name === 'QuotaExceededError' || error?.code === 22) && active.length < retained.length) {
@@ -137,7 +138,7 @@ function persistPendingArgosInventoryReclassMove(state, identityKey, completedCo
             return true;
         }
         const record = {
-            identityKey, command: pending.command, inquiryPayload: pending.inquiryPayload || null,
+            identityKey, failure: pending.failure, labels: pending.labels, command: pending.command, inquiryPayload: pending.inquiryPayload || null,
             movedUids: pending.movedUids || [], sourceUid: String(state.snapshot?.uniqueId || ''),
             sourceView: String(state.sourceView || 'drive')
         };
@@ -155,4 +156,82 @@ function isPendingReclassMoveDurable(state, identityKey) {
     const stored = readPendingArgosInventoryReclassMove(identityKey, pending.command.commandId);
     return !!stored && JSON.stringify(stored.command) === JSON.stringify(pending.command)
         && JSON.stringify(stored.inquiryPayload || null) === JSON.stringify(pending.inquiryPayload || null);
+}
+
+function normalizeMoveJob(job) {
+    if (!job.pendingCreate || !job.payload || !['failed','conflict'].includes(job.status)) return job;
+    return { ...job, status: 'move_failed' };
+}
+
+/** @param {string} identity Account. @returns {object[]} Unresolved stock commands. */
+function unresolvedStockMoves(identity) {
+    const records = [];
+    const prefix = reclassMoveOutboxPrefix(identity);
+    const legacy = readLegacyReclassMoveOutbox(identity);
+    if (legacy) records.push(legacy);
+    for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith(prefix)) continue;
+        const saved = readReclassMoveOutboxRecord(localStorage, key, identity);
+        if (saved && key === reclassMoveOutboxKey(identity, saved.command.commandId)) records.push(saved);
+    }
+    return records;
+}
+
+/** @param {string[]} uids Physical sources. @returns {object|undefined} Overlapping command. */
+function pendingStockForRows(uids) {
+    const sources = new Set(uids);
+    return unresolvedStockMoves(getArgosReclassLiveEditIdentityKey())
+        .find(record => record.command.moves.some(move => sources.has(move.source.uniqueId)));
+}
+
+function savedInquiryMatches(body, result, rows) {
+    if (!result || result.idempotencyToken !== body.idempotencyToken || !result.requestId) return false;
+    if (result.status === 'missing' || result.status === 'conflict' || !Array.isArray(result.liveEdits)) return false;
+    const confirmed = new Set(result.liveEdits.map(edit => edit.unique_id));
+    return rows.every(uid => confirmed.has(uid));
+}
+
+/** @param {object} result Confirmed write or email status. @returns {object} Non-blocking delivery state. */
+function separateReclassMailFailure(result) {
+    const failed = ['failed','delivery_failed','email_failed'].includes(result?.status)
+        || result?.deliveryStatus === 'failed' || result?.wakeFailed === true || result?.emailError;
+    if (!failed) return result;
+    showToast('Email Retry', 'Inventory saved. Email delivery needs a retry.');
+    return { ...result, status: 'delivery_failed' };
+}
+
+async function lookupInquirySave(body, rows, current, failure) {
+    if (!current()) throw staleSupabaseReadScopeError();
+    let status;
+    try {
+        status = await postReclassCommand({
+            action: 'drive_reclass_inquiry', operation: 'status', idempotencyToken: body.idempotencyToken
+        }, { timeoutMs: 12000, label: 'Drive Reclass status' });
+    } catch (error) {
+        failure ||= error;
+    }
+    if (!current()) throw staleSupabaseReadScopeError();
+    if (savedInquiryMatches(body, status, rows)) return status;
+    const missing = status?.status === 'missing';
+    const reason = String(failure?.message || failure?.error || 'The server returned an incomplete receipt.');
+    const message = missing ? 'No saved command was found.' : 'Server confirmation unavailable.';
+    throw Object.assign(new Error(message, { cause: failure }), { moveReason: reason, moveUnknown: !missing });
+}
+
+/** @param {object} body Inquiry. @param {string[]} rows Changed sources. @param {Function} send Existing writer.
+ * @returns {Promise<object>} Account, token and source matched receipt. */
+async function reconcileInquirySave(body, rows, send) {
+    const identity = getArgosReclassLiveEditIdentityKey();
+    const scope = getSupabaseReadIdentityScope();
+    const current = () => scope === getSupabaseReadIdentityScope() && identity === getArgosReclassLiveEditIdentityKey();
+    let result;
+    try {
+        result = await send();
+    } catch (error) {
+        result = error;
+    }
+    if (!current()) throw staleSupabaseReadScopeError();
+    if (!savedInquiryMatches(body, result, rows)) result = await lookupInquirySave(body, rows, current, result);
+    return separateReclassMailFailure({ ...result, ok: true });
 }

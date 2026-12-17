@@ -59,6 +59,55 @@ function renderFocusedReclassRows(root, uid) {
     if (body) body.scrollTop = 0;
 }
 
+function moveRecoveryCard(entry, identity) {
+    const card = document.createElement('div');
+    card.className = 'reclass-delivery-job reclass-delivery-job--failed';
+    const copy = document.createElement('div');
+    const heading = document.createElement('strong');
+    heading.textContent = entry.unknown ? 'Move confirmation pending' : 'Moves Not Saved';
+    copy.append(heading);
+    for (const text of [...entry.labels, entry.message]) {
+        const line = document.createElement('small');
+        line.textContent = text;
+        line.style.overflowWrap = 'anywhere';
+        copy.append(line);
+    }
+    const controls = document.createElement('div');
+    for (const label of ['Retry', 'Discard']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.disabled = recoveringMoveTokens.has(entry.token);
+        button.addEventListener('click', () => {
+            void recoverSelectedMove(entry.token, identity, label === 'Discard');
+        });
+        controls.append(button);
+    }
+    card.append(copy, controls);
+    return card;
+}
+
+/** @param {Element|null} shell Signed-in surface. @returns {void} */
+function renderMoveRecovery(shell = document.getElementById('app-wrapper')) {
+    if (!shell) return;
+    const existing = document.getElementById('reclass-move-recovery');
+    const identity = getArgosReclassLiveEditIdentityKey();
+    const entries = nativeAuthSessionActive && nativeAuthProfile?.id && currentUser ? moveRecoveryEntries(identity) : [];
+    if (!entries.length) {
+        existing?.remove();
+        return;
+    }
+    const tray = existing || document.createElement('aside');
+    tray.id = 'reclass-move-recovery';
+    tray.className = 'reclass-delivery-status-tray';
+    tray.setAttribute('aria-live', 'polite');
+    tray.style.bottom = 'max(5rem, env(safe-area-inset-bottom))';
+    tray.style.maxHeight = '35dvh';
+    tray.style.overflowY = 'auto';
+    tray.replaceChildren(...entries.map(entry => moveRecoveryCard(entry, identity)));
+    if (!existing) shell.append(tray);
+}
+
 function resolveArgosReclassOpenContext(uid, sourceView, options) {
     const safeUid = String(uid || '').trim();
     const displayedItem = options.inquiryRow || findItemByUniqueId(safeUid);
@@ -99,8 +148,8 @@ function createArgosReclassOpenState(context, options) {
             scrollTop: Number(document.getElementById('main-scroll-area') && document.getElementById('main-scroll-area').scrollTop || 0)
         } : null
     };
-    const savedMove = readPendingArgosInventoryReclassMove(getArgosReclassLiveEditIdentityKey());
-    if (savedMove && String(savedMove.sourceUid || '') === String(snapshot.uniqueId || '')
+    const savedMove = pendingStockForRows([String(snapshot.uniqueId)]);
+    if (savedMove && !savedMove.failure && String(savedMove.sourceUid || '') === String(snapshot.uniqueId || '')
         && savedMove.command.moves.some((move) => move.source.uniqueId === String(snapshot.uniqueId || ''))) {
         argosInventoryTransactionState.moveCommandId = savedMove.command.commandId;
         argosInventoryTransactionState.pendingReclassMove = { command: savedMove.command, originalModel: inquiryModel,
