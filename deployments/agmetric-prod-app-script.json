@@ -1,6 +1,6 @@
 {
   "name": "Prod APP",
-  "version": 22,
+  "version": 23,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
   "sourceFiles": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "name": "DropFolderScan",
-      "sha256": "fe825f274f0e9e5986612f7359907484b4c838e9e47645b3ab9f7bcf6b7c7900"
+      "sha256": "51d0bcd1632198b57c8fee7ef57a1350f768dff14106bbe70fa3e77e3a875c42"
     },
     {
       "name": "ErpArrivals",
@@ -82,6 +82,10 @@
     {
       "name": "MailVisualProof",
       "sha256": "66d9063f33280d2d82ff0385c814eb38ac07d76152c56bedbce1bba404e88c23"
+    },
+    {
+      "name": "PhNativeRead",
+      "sha256": "dba0cc94e58c670803d5acfa946467085bb1590f745ed329c31db2a0a53122b3"
     },
     {
       "name": "PhotoArchive",
@@ -237,10 +241,10 @@
     },
     {
       "name": "Workers",
-      "sha256": "72bf0a775117417d6321a2074acc0a6a6ac54547c5d6aced4e6920309b7dffbf"
+      "sha256": "a2cc84efc49d569979c7031ac9feb90f979f8627425eaf0c047da35266088b6d"
     }
   ],
-  "sourceManifestSha256": "4b9c9e3b59db03db52210ab12e3c885e7d29f259a9fd5bd64bc6ae60f732dc14",
+  "sourceManifestSha256": "2995a8093d2198133ffcd1d45916f13fca6eb7be96e0bfc2bb2e733368881ad2",
   "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
-  "nativeSourceFilesDigest": "d618c44b98dc5012e995f5a8039086feaf44148b98ae58f49e5cb0947385040b"
+  "nativeSourceFilesDigest": "e2fb11f6d17b7013e8489704406e8c6379e11a0d07225f88986aeecbef79b629"
 }
