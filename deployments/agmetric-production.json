@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "cf39d175aba0eea908d810a2dd54983f2a3673fd",
-  "rollbackMainCommit": "78e93f5a9159402117b2e5e24100bfbb5dea37c7",
-  "liveBaseCommit": "f8a018ea842a8011611466a6108a9743be294f17",
-  "version": "3.1.203",
-  "pagesTree": "9305e7b5c57125f76d24afd5456ed062f0438669",
-  "sealSha256": "59553da65a8b49ea9f069224c2c86f876682412960fc99bb19bc1105935038da",
-  "release": "AgMetric v3.1.203",
+  "engineSourceCommit": "f04c451cffc65ab394e63905e417f37b57125ca9",
+  "rollbackMainCommit": "330d39d594db0dc68df99a25f0d1ac87fffae4df",
+  "liveBaseCommit": "92631beb9f159b652bc5fe363c7ecd549545c9ab",
+  "version": "3.1.204",
+  "pagesTree": "bb5202c76c1a641935a5d2158717032e3890a97e",
+  "sealSha256": "0e13de9a7dfcce36d01d5e26d2b59c554780762237d124ccbd8eb90360e7df53",
+  "release": "AgMetric v3.1.204",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -288,5 +288,8 @@
     "archiveJobs": 8,
     "priorOnlyPreserved": 13,
     "wave2TablesDropped": 4
-  }
+  },
+  "v31204Migrations": [
+    {"version":"20261217203000","name":"drive_inquiry_parity","sha256":"9196d77fe5a0f3d994452bc6e0f5f67956eee6f3b262d47437cbca78089d2106"}
+  ]
 }
