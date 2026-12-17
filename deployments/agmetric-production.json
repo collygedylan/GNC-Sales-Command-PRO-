@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "a080bf0156727143d06e59901a1947a36758f572",
-  "rollbackMainCommit": "876f5f33c8f5be24bda1872605b99aec02415c91",
-  "liveBaseCommit": "460cb08fb393d3e091d5dab22a6d336f35828064",
-  "version": "3.1.201",
-  "pagesTree": "379b9634001dbe4885da364e8a622ab8abc70e59",
-  "sealSha256": "364fe477f8f7995a1c1e676633ad8d27e859b0566a3fb8f8418e7526b17af01b",
-  "release": "AgMetric v3.1.201",
+  "engineSourceCommit": "8c8cd4de6c6423c0ab5fc1450295beb3858a5e6f",
+  "rollbackMainCommit": "c0a0ca940a4bbf0f4648d8af7243e5cc62c0931c",
+  "liveBaseCommit": "b7e63c4dba830e4375e5e813309c3186162ff0de",
+  "version": "3.1.202",
+  "pagesTree": "d4b9cee89e14a63a394c462f5a790eafb3edf48c",
+  "sealSha256": "99fd66b3522eea169d9a1a09a09758bc38d57fd946f99594a2ed1f368f7cc3c3",
+  "release": "AgMetric v3.1.202",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -416,5 +416,29 @@
       "source": "supabase/migrations/agmetric/20261217155000_retire_expired_erp_stages.sql",
       "sha256": "4a3525bed22389887cc113008875246305aeaa69befb84d5ca7c648ce63f321c"
     }
-  ]
+  ],
+  "v31202Migrations": [
+    {
+      "version": "20261217173000",
+      "name": "ph_cold_history_pointer",
+      "sha256": "cc8e34c9d51452f5f5cdaa2ea2f8dd0c4a8bb91fb556adc9c39dd9a73813588f"
+    },
+    {
+      "version": "20261217173100",
+      "name": "compact_ready_import_history",
+      "sha256": "9fc5f0bdd3a1813f780fbd16fd7e2478520005fefcd32c448465797dc1b712a6"
+    },
+    {
+      "version": "20261217173500",
+      "name": "sales_cut_vault_probe",
+      "sha256": "1e54b3ab26d6dde56e857c56fc4092ba24ee9852a0a6319b01b4ce9c6f9b5198"
+    }
+  ],
+  "v31202Compaction": {
+    "measuredAt": "2026-12-17T17:49:55.740Z",
+    "beforeBytes": 45618941075,
+    "afterBytes": 38209186963,
+    "reclaimedBytes": 7409754112,
+    "wave2TablesDropped": 0
+  }
 }
