@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "c0dfa818be7c39de6ad396045c6b39786874f600",
-  "rollbackMainCommit": "d0a7aba16b86ad826514f40fd83de4b0aa3fb2c3",
-  "liveBaseCommit": "711f07885dbb2d7f4b6aac59dc364f88e59e5079",
-  "version": "3.1.206",
-  "pagesTree": "787825fded9bf243a2394ebf3064b59f18eed315",
-  "sealSha256": "44a15edd2761a55d9f09dec38263b58f86b3d8b860343c3eddd0b0b45fa953ff",
-  "release": "AgMetric v3.1.206",
+  "engineSourceCommit": "3a35e725402121a555ca5fa9311ca04ab59434c8",
+  "rollbackMainCommit": "9c33c65193f7aec912bead9467e891ce14e424b2",
+  "liveBaseCommit": "eac9c4268993380a5807c35ab344ea8d54a11f8b",
+  "version": "3.1.207",
+  "pagesTree": "f556a00ebf9efecb346d1fd7f0261db30c2706b8",
+  "sealSha256": "fefeaa50c011ce8f936db74f2ffbde52f8b6b38ab2650525245f1013a8a74326",
+  "release": "AgMetric v3.1.207",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -309,5 +309,24 @@
       63
     ],
     "previousPagesCommit": "711f07885dbb2d7f4b6aac59dc364f88e59e5079"
+  },
+  "v31207Migrations": [
+    {"version":"20261217230000","name":"sparse_history_store","sha256":"e0eb5099e93584d4f54d742ee55490a295111fba7435bdc2906a7a66f96716a6"},
+    {"version":"20261217230100","name":"sparse_history_load","sha256":"4632b4a5a09666a778535ffb5da5f06424e11559778ce5e5170ae68fafcb8b52"},
+    {"version":"20261217230130","name":"sparse_history_proofs","sha256":"7296b2508cd02ecf2dd03f8394e95b34e580943326b74300bae72bfdf17b6d30"},
+    {"version":"20261217230200","name":"sparse_history_contracts","sha256":"a9a839f30ef50d34cf0af7675b53b28e2e7b25a5c4ce1f7b477c084faf5163f6"},
+    {"version":"20261217230300","name":"sparse_history_swap","sha256":"b7d4fd22e4f810b4d9923605bef263a2a837f22d720e8c17b2b8376aa173e5b2"},
+    {"version":"20261217230400","name":"finished_cron_retention","sha256":"d40b0f580a3bd41317155ec72323195e39cee3743d6a140a366f660c189a9ffb"}
+  ],
+  "v31207Step4D": {
+    "measuredAt": "2026-12-18T00:49:37.688Z",
+    "beforeBytes": 19155258515,
+    "afterBytes": 13753093267,
+    "reclaimedBytes": 5402165248,
+    "eventsVerified": 9097646,
+    "driveEventsRestored": 1943033,
+    "finishedCronRunsPruned": 97051,
+    "wideTablesRetired": 3,
+    "previousPagesCommit": "eac9c4268993380a5807c35ab344ea8d54a11f8b"
   }
 }
