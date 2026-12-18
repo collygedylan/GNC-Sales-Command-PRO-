@@ -36,6 +36,7 @@ function canonicalInventorySameLot(row, target) {
     return !!left && left === right;
 }
 
+/** @param {object} item Inventory source. @returns {string[]} Current published photo URLs. */
 function currentCanonicalAvPhotoUrls(item) {
     if (!item) return [];
     const row = resolveCanonicalInventoryRow(item) || item;
@@ -44,9 +45,27 @@ function currentCanonicalAvPhotoUrls(item) {
     if (!(onHand > 0 && match > 0)) return [];
     const now = Date.now();
     const expiry = Date.parse(canonicalInventoryValue(row,'PHOTO_EXPIRES_AT'));
-    if (Number.isFinite(expiry) && expiry <= now) return [];
-    return getAvRowPhotoUrls(row).filter(url=>{
+    const capture = Date.parse(canonicalInventoryValue(row,'PHOTO_DATE'));
+    const superseded = Number.isFinite(capture) && capture <= now && expiry < capture;
+    if (Number.isFinite(expiry) && expiry <= now && !superseded) return [];
+    return getAvRowPhotoUrls(row, true).filter(url=>{
         const stamp=getPhotoEntryDateMs(url,row);
         return Number.isFinite(stamp) && stamp <= now && !isPhotoDateMsExpired(stamp);
+    });
+}
+
+function hasAvEvidenceSource(row) {
+    return !!(row.PHOTO_LINK || row.photo_link || row.SAVED_PHOTO_LINK || row.PHOTO_URL || row.photo_url
+        || row.PHOTOS?.length || row.photos?.length);
+}
+
+/** @param {object[]} rows Authorized master. @param {object} state Scoped note index. @param {string} scope Current session.
+ * @returns {object[]} Potential evidence owners only. The canonical resolver still decides lot, expiry and stock. */
+function canonicalAvPhotoCandidates(rows, state, scope) {
+    const notes = state.noteScope === scope ? state.locationSalesNotes : null;
+    return rows.filter(row => {
+        if (hasAvEvidenceSource(row)) return true;
+        const code = String(row.ITEMCODE ?? row.itemcode ?? '').trim().toUpperCase();
+        return notes?.get(code)?.some(hasAvEvidenceSource);
     });
 }

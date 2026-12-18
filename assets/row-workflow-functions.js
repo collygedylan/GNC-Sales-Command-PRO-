@@ -1747,8 +1747,8 @@ function showSavedRequestReviewChoices(owner) {
 
 
 
-function getAvRowPhotoUrls(row = {}) {
-    row = resolveCanonicalInventoryRow(row) || row;
+function getAvRowPhotoUrls(row = {}, resolved = false) {
+    if (!resolved) row = resolveCanonicalInventoryRow(row) || row;
     return [...new Set([row.PHOTOS,row.photos,row.PHOTO_LINK,row.photo_link,row.PHOTO_URL,row.photo_url,row.SAVED_PHOTO_LINK]
         .flatMap(value => getPhotoUrlList(value || '')).filter(url => /^https?:\/\//i.test(url)))];
 }
@@ -1758,13 +1758,11 @@ function isValidPhotoRow(row) {
 function hasValidRowPhoto(row) {
     return isValidPhotoRow(row);
 }
-function getCanonicalValidPhotoRows() {
-    // The authorized complete master is the same source as Drive. Never use
-    // an AV stock projection or its bounded preparation preview here.
+function getCanonicalValidPhotoRows(sources = fullInventory) {
     const seen = new Set(), rows = [];
-    for (const source of Array.isArray(fullInventory) ? fullInventory : []) {
+    for (const source of Array.isArray(sources) ? sources : []) {
+        if (!isValidPhotoRow(source)) continue;
         const row = resolveCanonicalInventoryRow(source) || source;
-        if (!isValidPhotoRow(row)) continue;
         const key = [row.ITEMCODE ?? row.itemcode, row.LOCATIONCODE ?? row.locationcode, row.LOTCODE ?? row.lotcode]
             .map(value => String(value ?? '').trim().toUpperCase()).join('|');
         if (seen.has(key)) continue;

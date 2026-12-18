@@ -174,16 +174,16 @@ function dailyUpdateHead(columns) {
 function dailyAvThumbnail(row) {
     const urls = resolveCanonicalPhotoUrls(row,'av');
     if (!urls.length) return '—';
-    const src = esc(getDirectImageUrl(urls[0],'card-thumb'));
+    const attributes = avThumbnailAttributes(urls[0],'card-thumb');
     return '<button type="button" data-du-gallery data-fast-press-ignore aria-label="View '+urls.length+' photos">'
-        +'<img src="'+src+'" alt="" decoding="async" loading="lazy"><span>1/'+urls.length+'</span></button>';
+        +'<img '+attributes+' alt=""><span>1/'+urls.length+'</span></button>';
 }
 
 /** @param {object} column Field. @param {object} row Canonical inventory. @param {object} grid View. @returns {string} Cell HTML. */
 function dailyUpdateCell(column,row,grid) {
     const { id,value } = column;
+    if (grid.view === 'av' && id === 'photo') return dailyAvThumbnail(row);
     const data = value?.(row,grid.view) ?? '';
-    if (grid.view === 'av' && id === 'photo' && data) return dailyAvThumbnail(row);
     if (grid.view === 'av' && id === 'date' && row.PHOTO_DATE) return esc(formatPhotoDateLabel_(row.PHOTO_DATE));
     const text = data === '' ? '—' : esc(String(data));
     if (id === 'photo' && data) return `<img src="${text}" alt="" decoding="async" loading="lazy">`;
@@ -323,6 +323,68 @@ function renderDriveDailyUpdateGrid(host,rows,{tokenKey,crumb,crumbText,renderKe
 }
 
 let avValidPhotosOnly = false;
+let avSeasonRead;
+let avPhotoRead;
+
+function repaintConfirmedAvScope(scope) {
+    if (scope !== getSupabaseReadIdentityScope() || !isViewVisible('av')) return;
+    invalidateAvFilterSelectionCaches();
+    scheduleAVRender(0, 16, true);
+}
+
+/** @param {object} row Realtime settings receipt. @returns {boolean} Whether the current setting was applied. */
+function applyAvSeasonReceipt(row) {
+    const settings = parseRemoteAppSeasonSettingsRow(row);
+    if (!settings || settings.revision < getCurrentAppSeasonSettings().revision) return false;
+    writeLocalAppSeasonSettings(settings);
+    appSeasonSettingsRemoteLoaded = true;
+    invalidateAvFilterSelectionCaches();
+    if (isViewVisible('av')) scheduleAVRender(0, 16, true);
+    return true;
+}
+
+async function readAvSeason(scope) {
+    if (!shouldUseProductionLiveSyncSideLoad()) return refreshCurrentSeasonSettingsFromRemote();
+    const context = getProductionLiveSyncContext();
+    const adapter = productionLiveSyncSideAdapters.getAdapter('side:settings', context);
+    const settings = await adapter.stage({signal:productionLiveSyncNavigation.signal});
+    if (scope !== getSupabaseReadIdentityScope() || settings.revision < getCurrentAppSeasonSettings().revision) return;
+    adapter.commit(settings);
+}
+
+function confirmAvSeason(scope) {
+    if (appSeasonSettingsRemoteLoaded || avSeasonRead?.scope === scope) return;
+    const before = getCurrentAppSeasonSettings();
+    const flight = {scope};
+    avSeasonRead = flight;
+    readAvSeason(scope).then(() => {
+        const settings = getCurrentAppSeasonSettings();
+        if (settings.seasonCode !== before.seasonCode || settings.salesYear !== before.salesYear) {
+            repaintConfirmedAvScope(scope);
+        }
+    }).catch(error => {
+        if (error.code !== 'REQUEST_ABORTED') reportHandledRuntimeIssue('confirmAvSeason','HANDLED_OPERATION_FAILURE',error);
+    })
+        .finally(() => {
+            if (avSeasonRead === flight) avSeasonRead = null;
+        });
+}
+
+/** @returns {void} Share the authenticated settings and complete master reads with normal AV navigation. */
+function queueAvCatalogReads() {
+    const scope = getSupabaseReadIdentityScope();
+    confirmAvSeason(scope);
+    if (!(avValidPhotosOnly || ['valid_photos','photos'].includes(getAvPhotoMode()))) return;
+    if (!isAvLiveCatalogIncomplete() || avPhotoRead?.scope === scope) return;
+    const flight = {scope};
+    avPhotoRead = flight;
+    ensureDatasetLoaded('master','full',{preserveRequestedMode:true}).then(() => {
+        if (!isAvLiveCatalogIncomplete()) repaintConfirmedAvScope(scope);
+    }).catch(error => reportHandledRuntimeIssue('queueAvCatalogReads','HANDLED_OPERATION_FAILURE',error))
+        .finally(() => {
+            if (avPhotoRead === flight) avPhotoRead = null;
+        });
+}
 
 /** @returns {boolean} Suppresses the default action after toggling current valid-photo membership. */
 function toggleAvValidPhotos() {
@@ -472,7 +534,26 @@ function buildAvRawFilterMembership(tab, prepared) {
         const rows = getCanonicalValidPhotoRows();
         return isBloomscapesDriveTour() ? scopeSalesRepValidPhotos(rows) : getAvSalesRowsForBucket(activeAvSalesBucket,rows);
     }
-    return getAvRawTabItems(tab,prepared ? {salesRows:prepared.rows} : {});
+    if (getAvPhotoMode() === 'valid_photos') {
+        const candidates = canonicalAvPhotoCandidates(fullInventory, getManagerAssignedColumnState(), getSupabaseReadIdentityScope());
+        return getAvRawTabItems(tab, {photoCandidates:candidates});
+    }
+    const rows = getAvRawTabItems(tab,prepared ? {salesRows:prepared.rows} : {});
+    return prepared || getAvPhotoMode() === 'photos' ? filterAvStockWindow(tab, rows) : rows;
+}
+
+/** @param {string} tab Active AV source. @param {object[]} rows Authorized projection. @returns {object[]} Stock window. */
+function filterAvStockWindow(tab, rows) {
+    if (tab !== 'open' || activeAvSalesBucket !== 'current' || getAvPhotoMode() === 'valid_photos') return rows;
+    const season = getConfiguredCurrentSeasonCode();
+    const year = getConfiguredCurrentSalesYearCode();
+    return getCanonicalDriveProjection(rows, 'av-season:' + season + ':' + year, () => rows.filter(row => {
+        const sale = row.SALEYEAR ?? row.saleyear ?? row.SALESYEAR ?? row.salesyear;
+        const code = row.SEASON || row.season;
+        if (!sale && !code) return itemMatchesAvCurrentSeasonBucket(row);
+        const value = normalizeNcrSalesYearValue(sale);
+        return value != null && value <= year && String(code || '').trim().toUpperCase() === season;
+    }));
 }
 
 
@@ -480,7 +561,7 @@ function findAvPhotoSearchMatches(term, searchProfile) {
     const extra = getAvNamePhotoSearchRows(term);
     if (!extra.length) return [];
     const eligible = getAvSalesRowsForBucket(activeAvSalesBucket, extra);
-    const photos = getAvRawTabItems('open', {salesRows: eligible});
+    const photos = filterAvStockWindow('open', getAvRawTabItems('open', {salesRows: eligible}));
     const filtered = applyAvColumnFiltersToItems(photos).filter(createAvTopFilterPredicate());
     return filterBySearch(filtered, term, searchProfile);
 }
@@ -535,8 +616,7 @@ function renderAvInventoryRecords(container,crumb,rows,{sourceView,term,caption,
     }
     const page = getClientBrowsePage('av',pageKey,rows);
     const footer = renderClientBrowsePageFooter('av',page.key,rows.length,page);
-    const validPhotos = activeAVTab === 'open' && getAvPhotoMode() === 'valid_photos';
-    if (!validPhotos && shouldUseChunkedAVOpenRender(page.rows)) {
+    if (shouldUseChunkedAVOpenRender(page.rows)) {
         renderAVOpenCardsChunked(container,crumb,page.rows,sourceView,caption,footer,{firstPreviewCardSync:warm});
         return;
     }
@@ -560,7 +640,6 @@ function renderAvInventoryItems(container,crumb,{items,term,isPartial,reportLabe
     renderAvPhotoOutreachPanel(open && !isPartial ? rows : []);
     renderAvInventoryRecords(container,crumb,rows,{sourceView,term,caption,warm:open && isPartial === true});
 }
-
 /** @param {string} farm Warm authorized farm code. @returns {void} Schedules the existing AV derivation for that farm. */
 function prepareBloomscapesFarmAvBrowse(farm) {
     if (usesScopedProductionSoc() || !window.AgMetricAvDerivedRows || !window.BloomscapesBatteryGovernor?.canPrewarm()) return;
@@ -588,6 +667,7 @@ function renderAV() {
     if (prior) prior.retained = false;
     else cancelChunkRenderWorkForView('av');
     try {
+        queueAvCatalogReads();
         const warm = canRenderWarmAvInventory();
         if (ensureViewDataForRender('av')) return;
         applyRepScopedAvState();

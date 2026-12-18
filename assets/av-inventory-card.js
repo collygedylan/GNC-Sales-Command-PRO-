@@ -1,4 +1,13 @@
 
+/** @param {string} url Published original. @param {string} preset Render size. @returns {string} Safe image attributes. */
+function avThumbnailAttributes(url, preset) {
+    const original = normalizeStoragePublicUrl(url);
+    const src = normalizeStoragePublicUrl(getDirectImageUrl(original, preset)) || original;
+    const alternate = original && original !== src ? ' data-av-photo-fallback="' + escapeHtml(original) + '"' : '';
+    return 'src="' + escapeHtml(src) + '"' + alternate
+        + ' loading="lazy" decoding="async" fetchpriority="high" onerror="handleAvCardPhotoError(this)"';
+}
+
 /** @param {object} context @returns {string} */
 function renderInventoryCardAvHero(context) {
     const { hasValidAvPhotos, validAvPhotoUrls, resolvedAvPhotoLink, item, photoCaption } = context;
@@ -8,12 +17,9 @@ function renderInventoryCardAvHero(context) {
     const photoCount = validAvPhotoUrls.length;
     const name = item.COMMONNAME || 'AV Item';
     const safePhotoCsv = escJsAttrValue(resolvedAvPhotoLink);
-    const src = normalizeStoragePublicUrl(getDirectImageUrl(validAvPhotoUrls[0], 'card-feature'));
-    const fallback = normalizeStoragePublicUrl(validAvPhotoUrls[0]);
-    const fallbackAttr = fallback && fallback !== src ? ` data-av-photo-fallback="${escapeHtml(fallback)}"` : '';
     const label = escapeHtml(`View ${photoCount} photo${photoCount === 1 ? '' : 's'} of ${name}`);
     const previewHtml = `<button type="button" class="app-av-photo-slide" data-fast-press-ignore data-av-photo-index="0" data-av-photo-open aria-label="${label}" onclick="event.stopPropagation(); return openAvPhotoViewer('${safePhotoCsv}', '${photoCaption}', 0, this)">
-        <img src="${escapeHtml(src)}"${fallbackAttr} loading="lazy" decoding="async" alt="${escapeHtml(`${name} photo 1 of ${photoCount}`)}" onerror="handleAvCardPhotoError(this)">
+        <img ${avThumbnailAttributes(validAvPhotoUrls[0], "card-thumb")} alt="${escapeHtml(`${name} photo 1 of ${photoCount}`)}">
         <span class="app-av-catalog-photo-status" hidden>Photo unavailable</span>
     </button>`;
     return `<div class="app-av-hero"><div class="app-av-photo-carousel" data-fast-press-ignore><div class="app-av-photo-track">${previewHtml}</div><span class="app-av-photo-count" aria-hidden="true">1/${photoCount}</span></div></div>`;
@@ -29,7 +35,11 @@ function handleAvCardPhotoError(image) {
         return;
     }
     image.hidden = true;
-    image.nextElementSibling.hidden = false;
+    const status = image.nextElementSibling;
+    if (status) {
+        status.textContent = 'Photo unavailable';
+        status.hidden = false;
+    }
 }
 
 function createAvInventoryCardModel(context) {
@@ -126,8 +136,7 @@ function renderPrivateAvCard({item,canonicalCardPhotoUrls}) {
     const name = escapeHtml(item.COMMONNAME || 'AV Item');
     const size = escapeHtml(item.CONTSIZE || '');
     const source = canonicalCardPhotoUrls?.[0];
-    const photo = source && normalizeStoragePublicUrl(getDirectImageUrl(source,'card-feature'));
-    const image = photo ? `<img src="${escapeHtml(photo)}" alt="${name}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+    const image = source ? `<img ${avThumbnailAttributes(source,'card-thumb')} alt="${name}" referrerpolicy="no-referrer"><span hidden>Photo unavailable</span>` : '';
     const evidence = getLiveDriveNoteRow(item) || item;
     const note = firstNonEmptyValue(evidence.AV_NOTE,evidence.av_note,item.AV_NOTE,item.av_note,item.AVNOTE,item.AV_NOTES);
     return `<article class="app-av-catalog-card app-inventory-card-overhaul">
@@ -150,7 +159,7 @@ function renderAvInventoryCard(context) {
 function getAvRawTabItems(tab = activeAVTab, options = {}) {
     const mode = options?.ignoreSecondaryTab ? 'all' : getAvPhotoMode();
     if (mode === 'valid_photos') {
-        const rows = getCanonicalValidPhotoRows();
+        const rows = getCanonicalValidPhotoRows(options.photoCandidates);
         return isBloomscapesDriveTour() ? scopeSalesRepValidPhotos(rows) : filterBloomscapesPreviewInventoryRows(rows);
     }
     let items = Array.isArray(options?.salesRows) ? options.salesRows : getAvSalesRowsForBucket(activeAvSalesBucket);

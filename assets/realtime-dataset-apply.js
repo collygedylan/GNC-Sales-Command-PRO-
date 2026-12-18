@@ -145,9 +145,11 @@ function applyRealtimeCalendarRows(tableName, payload, realtimeApplyStartedAt) {
     }
 }
 
+/** @param {string} tableName Source. @param {object} payload Event. @param {boolean} deferVisualSync Batch flag. @returns {boolean} Applied. */
 function applyRealtimeChange(tableName = '', payload = null, deferVisualSync = false) {
     if (!payload || !payload.eventType) return false;
     if (getUniversalLiveSyncTables().includes(tableName) && bufferRowPatchUntilHydrated(tableName, { kind: 'realtime', payload })) return false;
+    if (tableName === 'ph_app_settings' && payload.new?.key === APP_SEASON_SETTINGS_KEY) return applyAvSeasonReceipt(payload.new);
     const realtimeApplyStartedAt = beginInternalPerfMeasure();
     const eventType = String(payload.eventType || '').toUpperCase();
     const special = applyRealtimeDockStatusRows(tableName, payload, eventType, realtimeApplyStartedAt)
@@ -334,7 +336,6 @@ function applyRealtimeSettingsAndLookupRows(tableName, eventType, nextRow, uniqu
         return changed;
     }
 }
-
 function applyRealtimeCoverageRows(tableName, payload, eventType, nextRow, uniqueId) {
     let changed = false;
     if (tableName === 'ph_av_notes') {
