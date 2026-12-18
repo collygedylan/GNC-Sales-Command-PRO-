@@ -172,6 +172,7 @@ async function commitDockPipelineAction(state,action,id,racks) {
     state.writeError = '';
     scheduleDocksRender(0);
     try {
+        if (usesScopedProductionSoc()) await guardShippingHandoff(action,id);
         if (usesScopedProductionSoc() && ['send_to_tagging','mta_done','mta_yes','mta_no','racks','complete_loading'].includes(action)) {
             const needsRacks = action === 'racks' || action === 'complete_loading';
             if (needsRacks && (!Number.isInteger(racks) || racks < 0 || racks > 1000)) throw Error('Enter 0 to 1000 racks.');

@@ -556,7 +556,7 @@ function compactDockStageButton(item,progress,action,label) {
     const flag = action === 'flag';
     const uid = escJsAttrValue((flag && item.DOCK_ISSUE_SOURCE_UID) || item.UNIQUE_ID || item.unique_id);
     const complete = Boolean(progress[action]);
-    const disabled = complete || !dockStageAllowed(item,flag ? 'inspector' : action);
+    const disabled = complete || !dockStageAllowed(item,action);
     const command = flag ? `openDockItemMistakeModal('${uid}')` : `${toggleDockItemState.name}('${uid}','${action}')`;
     const status = flag ? 'data-pull-flag-issue' : `aria-pressed="${complete}"`;
     return `<button type="button" data-fast-press-ignore ${status} ${disabled ? 'disabled' : ''}
@@ -566,7 +566,7 @@ function compactDockStageButton(item,progress,action,label) {
 /** @param {object} item Exact order. @param {object} progress Display state. @param {boolean} standalone Include pull commands. @returns {string} Order controls. */
 function renderCompactDockOrderActions(item,progress = getDockItemProgress(item.UNIQUE_ID ?? item.unique_id),standalone=true) {
     const orderActions = standalone ? compactDockOrderActions(item) : '';
-    if (standalone && getRoleAccessState().isRep && !dockStageAllowed(item,'checker') && !dockStageAllowed(item,'inspector')) return orderActions;
+    if (typeof getRoleAccessState==='function' && getRoleAccessState().isRep && !dockStageAllowed(item,'checker') && !dockStageAllowed(item,'inspector')) return orderActions;
     const button = standalone ? compactDockStageButton : dockCardAction;
     return orderActions + '<div class="pull-card-checks">'
         + button(item,progress,'checker','VERIFIED')

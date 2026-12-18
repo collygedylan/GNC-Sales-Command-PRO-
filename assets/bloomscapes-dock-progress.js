@@ -294,13 +294,15 @@ function dockStageAdmin() {
 /** @param {object} row Current SOC order. @returns {boolean} Whether the order is awaiting release. */
 function dockStageSuspended(row) {
     if (row.__dockChoosingLocation) return true;
+    const receipt=typeof shippingReceiptFor==='function' && shippingReceiptFor(row);
+    if (receipt?.closed || row.suspend_completed || row.SUSPEND_COMPLETED) return false;
     if (typeof suspendTagInventory!=='undefined' && suspendTagInventory?.length) {
         const tag = getDockSuspendDcSourceRowLookup(suspendTagInventory).get(dockStageUid(row));
         if (tag && !isPhysicalSuspendTagClosed(tag) && isDockSuspendDcRequestSource(tag)) return true;
     }
     const state = String(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state || '').toLowerCase();
     if (['approved','fulfilled'].includes(state)) return false;
-    if (/^suspend(ed)?$/i.test(String(row.SUSPEND || row.suspend || '').trim())) return true;
+    if (/^(esp|suspend(ed)?)$/i.test(String(row.SUSPEND || row.suspend || '').trim())) return true;
     return String(row.LOCATIONCODE || row.locationcode || '').trim()==='0.00.111'
         && !(row.DATE_COMPLETED || row.date_completed);
 }
@@ -367,16 +369,22 @@ function dockStageBlock(row,stage,visibilityOnly) {
     if (progress[stage]) return stage === 'checker' ? 'Already verified.' : 'Already inspected.';
     if (pullOrderCanceled(row)) return 'This order is canceled.';
     if (/^(complete[d]?|deleted)$/i.test(row.STATUS || row.status || '')) return 'This order is closed.';
+    const saved=typeof shippingReceiptFor==='function' && shippingReceiptFor(row);
+    if (stage!=='flag' && saved && shippingBlocked(saved)) return 'Resolve the active Shipping hold first.';
     if (getDockIssueStatus(id)?.issueState === 'open') return 'Resolve the open issue before continuing.';
     if (stage === 'inspector' && !progress.checker) return 'Verify this order first.';
     if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage) ? '' : 'You cannot edit this stage.';
     if (!bloomscapesFarmRowIsVisible(row)) return 'This order is outside the active farm.';
     const state = currentDockPipelineState();
-    if (state.work) return state.work[id] === stage ? '' : 'This stage is outside your current Dock assignment.';
-    if (dockStageAdmin() || stage === 'checker' && matrix?.edit_any_row === 'Y') return '';
+    if (dockStageAdmin() || matrix?.edit_any_row === 'Y') return '';
+    if (state.work?.[id] === stage && !saved?.load?.[stage]) return '';
     const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
+    const assigned=saved?.load?.checker || team.checker;
+    if (['checker','flag'].includes(stage) && assigned && isAssignedToCurrentUser(assigned)) return '';
+    if (['inspector','flag'].includes(stage) && saved?.load?.inspector===currentUser) return '';
+    if (state.work && stage==='inspector') return 'This stage is outside your current Dock assignment.';
     if (stage==='checker' && team.inspector && isAssignedToCurrentUser(team.inspector)) return '';
-    const owner = team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
+    const owner = saved?.load?.[stage] || team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
     return owner && isAssignedToCurrentUser(owner) ? '' : 'You are not assigned as '+stage+' for this order.';
 }
 
@@ -421,8 +429,8 @@ function explainDockBlock(message,failure=false) {
 async function toggleDockItemState(uid,type) {
     const key = dockFlightKey(uid);
     if (bloomscapesDockProgressFlights.has(key)) return explainDockBlock('This order already has a change in progress.');
-    const stage = type === 'flag' ? 'inspector' : type;
-    if (!['checker','inspector'].includes(stage)) return explainDockBlock('Unknown Dock action. Refresh the drop.');
+    const stage = type;
+    if (!['checker','inspector','flag'].includes(stage)) return explainDockBlock('Unknown Dock action. Refresh the drop.');
     bloomscapesDockProgressFlights.set(key,null);
     try {
         const row = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item) === uid);
@@ -434,7 +442,8 @@ async function toggleDockItemState(uid,type) {
         if (!confirmed) return false;
         bloomscapesDockProgressFlights.set(key,stage);
         scheduleDocksRender(0);
-        const receipt = await saveBloomscapesDockProgress(confirmed,stage);
+        const receipt = usesScopedProductionSoc() && typeof shippingReceiptFor==='function' && shippingReceiptFor(confirmed)
+            ? await shippingVerify(confirmed,stage) : await saveBloomscapesDockProgress(confirmed,stage);
         if (key!==dockFlightKey(uid)) return explainDockBlock('Account or farm changed. Review progress on the original Dock.');
         cacheDockItemProgress(uid,normalizeDockItemProgress(receipt));
         invalidateDockStagePages();

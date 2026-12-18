@@ -107,7 +107,8 @@ function mountDocksFilterDisclosure(view) {
 function getNavigationHomeModuleRegistry(base, smartMoves) {
     if (nativeAuthSessionActive) {
         const agMetric = globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow');
-        return agMetric ? withInventoryHubHomeTile(BLOOMSCAPES_HOME_MODULES) : BLOOMSCAPES_HOME_MODULES;
+        if (!agMetric) return BLOOMSCAPES_HOME_MODULES;
+        return withInventoryHubHomeTile(BLOOMSCAPES_HOME_MODULES.filter(module=>module.view!=='docks'));
     }
     const retired = new Set(['sales-office', 'office', 'qc', 'production', 'sales-inventory']);
     const modules = base.filter(module => !retired.has(module.view)).map(module =>

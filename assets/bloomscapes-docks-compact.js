@@ -117,7 +117,7 @@ function renderBloomscapesCompactDockCard(card, canEdit, tripIndex = new Map()) 
                 <strong class="dock-level1-title">${pullHtml(card.dockLabel)}</strong>
                 ${singleTrip ? dockLevelOneHeaderBadges(singleTrip,workflowFor(singleTrip)) : ''}
                 <span class="dock-level1-pill">${summary.dropCount} DROPS · ${summary.rowCount} ROWS · QTY ${pullHtml(summary.quantity)}</span>
-                ${summary.suspended ? `<span class="dock-level1-pill">SUSPENDED ${pullHtml(summary.suspended)}</span>` : ''}
+                ${card.shipping || (summary.suspended ? `<span class="dock-level1-pill">SUSPENDED ${pullHtml(summary.suspended)}</span>` : '')}
                 ${agMetricDockTaggingSlot(card.dockNum)}
             </span>
             <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
@@ -205,7 +205,7 @@ function summarizeBloomscapesDockCard(dockNum, rows) {
     const rep = row => firstNonEmptyValue(row.SALESREPNAME,row.SALESREPID,row.SALESREP,'');
     const names = selector => [...new Set(rows.map(row => String(selector(row) || '').trim()).filter(Boolean))].slice(0,3).join(', ');
     return {
-        dockNum,dockLabel:formatDockViewDockLabel(dockNum),count:rows.length,summary:buildDockBrowseSummary(rows),
+        shipping:shippingDockBadges(rows),dockNum,dockLabel:formatDockViewDockLabel(dockNum),count:rows.length,summary:buildDockBrowseSummary(rows),
         consigneeSummary:names(consignee) || 'Unknown Consignee',repSummary:names(rep) || 'Unknown Rep',
         states,planStartDates,trips,dockTeamRenderVersion:dockTeamStatusRenderVersion
     };
@@ -286,4 +286,13 @@ function dockDropCards(rows) {
         stop,items,summary:buildDockBrowseSummary(items),done:countBloomscapesVerifiedDockRows(items),
         identity:getBloomscapesDockDropIdentity(items[0]),planStarts:[...new Set(items.map(getDockCardPlanStartValue).filter(Boolean))]
     })).sort((a,b) => sortBloomscapesDockLabels(b.stop,a.stop));
+}
+
+/** @param {Array} rows Visible order lines. @returns {string} Current evaluator and tag counts. */
+function shippingDockBadges(rows) {
+    if (typeof shippingReceiptFor!=='function') return '';
+    const matches=rows.map(shippingReceiptFor).filter(Boolean);
+    if (!matches.length || matches.length!==rows.length) return '';
+    const {esp,missing,owners}=shippingSummary(matches);
+    return `<span class="dock-level1-pill">Suspend ${esp} · Missing ${missing} · EVAL: ${pullHtml(owners.join(', ') || 'Unassigned')}</span>`;
 }
