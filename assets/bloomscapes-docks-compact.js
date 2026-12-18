@@ -219,12 +219,9 @@ function getDockBrowseUrgency(card,tripIndex) {
     },pullTagDockUrgency(null));
 }
 
-/** @param {Array} rows @returns {number} Completed rows. */
-function countBloomscapesCompletedDockRows(rows) {
-    return rows.filter(item => {
-        const progress = getDockItemProgress(item.UNIQUE_ID);
-        return progress.checker && progress.inspector;
-    }).length;
+/** @param {Array} rows @returns {number} Verified rows in the checker summary only. */
+function countBloomscapesVerifiedDockRows(rows) {
+    return rows.filter(item => dockDisplayProgress(item.UNIQUE_ID).checker).length;
 }
 
 /** @param {object} row @returns {object} Delivery identity. */
@@ -286,7 +283,7 @@ function dockDropCards(rows) {
         grouped.get(stop).push(row);
     }
     return Array.from(grouped,([stop,items]) => ({
-        stop,items,summary:buildDockBrowseSummary(items),done:countBloomscapesCompletedDockRows(items),
+        stop,items,summary:buildDockBrowseSummary(items),done:countBloomscapesVerifiedDockRows(items),
         identity:getBloomscapesDockDropIdentity(items[0]),planStarts:[...new Set(items.map(getDockCardPlanStartValue).filter(Boolean))]
     })).sort((a,b) => sortBloomscapesDockLabels(b.stop,a.stop));
 }

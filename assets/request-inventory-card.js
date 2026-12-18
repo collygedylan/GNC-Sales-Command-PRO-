@@ -536,26 +536,42 @@ function renderEvalWorkInventoryCard(context) {
     return `<div class="flex items-center w-full mb-3 item-row app-smart-card app-smart-card--inventory relative app-request-card-surface border-purple-200 p-4 rounded-xl border shadow-sm active:scale-[0.99] transition-transform cursor-pointer overflow-hidden ${holdBorderClass}" data-dom-id="${esc(item.DOM_ID)}" data-eval-work-origin-row="true" data-eval-work-id="${esc(workId)}" data-eval-work-origin-uid="${esc(originUid)}" ${openAttrs}><div class="flex flex-col w-full min-w-0"><div class="flex justify-between items-start w-full"><div class="app-card-main flex-grow min-w-0 pr-2">${buildInventoryToplineHtml(item.COMMONNAME || 'Eval Work', item.CONTSIZE || '-', item)}${buildInventorySecondarylineHtml(location, reportLabel)}<div class="app-card-meta-grid grid grid-cols-2 gap-x-2 gap-y-1 mb-2 text-[11px] font-bold text-gray-600"><div class="truncate"><i class="ph-bold ph-user mr-1"></i>${esc(assignee)}</div><div class="truncate"><i class="ph-bold ph-map-pin mr-1"></i>Block ${esc(block)}</div></div><div class="app-card-chip-row flex flex-wrap gap-x-2 gap-y-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-600"><span class="px-1.5 py-0.5 rounded border ${statusTone}">${esc(statusLabel)}</span><span class="bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-100">${esc(item.ITEMCODE || '-')}</span><span class="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">Loc: ${esc(location)}</span><span class="bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">Lot: ${esc(lot)}</span><span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">Email: ${esc(deliveryStatus)}</span>${compactCardFieldChipsHtml}</div></div>${inlineThumbHtml}</div></div></div>`;
 }
 
-/** @param {object} item @param {string} stage @param {string} label @param {boolean} complete @returns {string} Card display content. */
-function compactDockStageButton(item,stage,label,complete) {
-    const uid = escJsAttrValue(item.UNIQUE_ID ?? item.unique_id);
-    const disabled = complete || !dockStageAllowed(item,stage);
-    const command = toggleDockItemState.name;
-    return `<button type="button" data-fast-press-ignore aria-pressed="${complete}" ${disabled ? 'disabled' : ''}
-        onclick="event.stopPropagation();return ${command}('${uid}','${stage}')">${label}</button>`;
+/** @param {HTMLButtonElement} button Docks card action. @returns {boolean} Keep the current order open. */
+function dispatchDockCardAction(button) {
+    void toggleDockItemState(button.dataset.orderId,button.dataset.dockAction);
+    return false;
 }
 
-/** @param {object} item Exact Dock order row. @param {object} progress Confirmed stage flags. @param {boolean} standalone Include pull commands. @returns {string} Authorized order actions. */
+/** @param {object} item SOC row. @param {object} progress Display state. @param {string} action Stage or issue. @param {string} label Caption. @returns {string} Tappable even when a guard must explain a restriction. */
+function dockCardAction(item,progress,action,label) {
+    const id = escapeHtml(dockStageUid(item));
+    const status = action === 'flag' ? 'data-pull-flag-issue' : `aria-pressed="${Boolean(progress[action])}"`;
+    const caption = action === progress.pending ? 'Saving…' : label;
+    return `<button type="button" data-fast-press-ignore data-order-id="${id}" data-dock-action="${action}" ${status}
+        onclick="event.stopPropagation();return ${dispatchDockCardAction.name}(this)">${caption}</button>`;
+}
+
+/** @param {object} item Order. @param {object} progress Stage state. @param {string} action Command. @param {string} label Caption. @returns {string} Pull workspace control. */
+function compactDockStageButton(item,progress,action,label) {
+    const flag = action === 'flag';
+    const uid = escJsAttrValue((flag && item.DOCK_ISSUE_SOURCE_UID) || item.UNIQUE_ID || item.unique_id);
+    const complete = Boolean(progress[action]);
+    const disabled = complete || !dockStageAllowed(item,flag ? 'inspector' : action);
+    const command = flag ? `openDockItemMistakeModal('${uid}')` : `${toggleDockItemState.name}('${uid}','${action}')`;
+    const status = flag ? 'data-pull-flag-issue' : `aria-pressed="${complete}"`;
+    return `<button type="button" data-fast-press-ignore ${status} ${disabled ? 'disabled' : ''}
+        onclick="event.stopPropagation();return ${command}">${label}</button>`;
+}
+
+/** @param {object} item Exact order. @param {object} progress Display state. @param {boolean} standalone Include pull commands. @returns {string} Order controls. */
 function renderCompactDockOrderActions(item,progress = getDockItemProgress(item.UNIQUE_ID ?? item.unique_id),standalone=true) {
-    const orderActions = standalone ? compactDockOrderActions(item) : "";
-    if (getRoleAccessState().isRep && !dockStageAllowed(item,'checker') && !dockStageAllowed(item,'inspector')) return orderActions;
-    const issueUid = escJsAttrValue(item.DOCK_ISSUE_SOURCE_UID || item.UNIQUE_ID || item.unique_id);
-    return orderActions + `<div class="pull-card-checks">
-        ${compactDockStageButton(item,'checker','VERIFIED',Boolean(progress.checker))}
-        ${compactDockStageButton(item,'inspector','INSPECT',Boolean(progress.inspector))}
-        <button type="button" data-fast-press-ignore data-pull-flag-issue ${dockStageAllowed(item,'inspector') ? '' : 'disabled'}
-            onclick="event.stopPropagation();return openDockItemMistakeModal('${issueUid}')">FLAG ISSUE</button>
-        </div>`;
+    const orderActions = standalone ? compactDockOrderActions(item) : '';
+    if (standalone && getRoleAccessState().isRep && !dockStageAllowed(item,'checker') && !dockStageAllowed(item,'inspector')) return orderActions;
+    const button = standalone ? compactDockStageButton : dockCardAction;
+    return orderActions + '<div class="pull-card-checks">'
+        + button(item,progress,'checker','VERIFIED')
+        + button(item,progress,'inspector','INSPECT')
+        + button(item,progress,'flag','FLAG ISSUE') + '</div>';
 }
 
 /** @param {string} id @returns {boolean} */
@@ -579,7 +595,7 @@ function renderDockInventoryCard(context) {
     const dockPlanstartInfo = getDockSuspendDcRequestPlanstartInfo(item);
     const dockPlanstartClass = dockPlanstartInfo.valid ? `app-operational-planstart-card ${dockPlanstartInfo.className} ${dockPlanstartInfo.legacyClassName}` : '';
     const dockPlanstartData = ` data-checker-copy-card data-docks-stop-card="${escapeHtml(item.DOM_ID || item.UNIQUE_ID || '')}" data-docks-inventory-uid="${escapeHtml(item.__dockInventoryUid || '')}"` + (dockPlanstartInfo.valid ? ` data-planstart-value="${escapeHtml(dockPlanstartInfo.value)}" data-planstart-tone="${escapeHtml(dockPlanstartInfo.tone)}" data-planstart-valid="true"` : '');
-    const checkState = getDockItemProgress(item.UNIQUE_ID || item.unique_id);
+    const checkState = dockDisplayProgress(dockStageUid(item));
     const issueState = String(firstNonEmptyValue(item.DOCK_ISSUE_STATE,'')).trim().toLowerCase();
     const issueBadgeHtml = issueState === 'open'
         ? `<span class="bg-red-50 text-red-700 px-2 py-1 rounded border border-red-200">Issue Open</span>`

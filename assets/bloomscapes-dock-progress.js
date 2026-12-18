@@ -279,7 +279,7 @@ if (typeof window !== 'undefined') window.addEventListener('bloomscapes-farm-rea
     else renderAgMetricTraffic();
 });
 
-const bloomscapesDockProgressFlights = new Set();
+const bloomscapesDockProgressFlights = new Map();
 
 /** @param {object} row Visible SOC line. @returns {string} Physical order identity independent of inventory evidence. */
 function dockStageUid(row) {
@@ -341,33 +341,60 @@ async function confirmDockStage(row,stage) {
     const owner = getSupabaseReadIdentityScope();
     const farm = getBloomscapesFarm();
     if (!await askDockStage(message)) return null;
-    if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm() || !requireCurrentDocksWriteProof()) return null;
+    if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) {
+        explainDockBlock('Account or farm changed. Review the current order.');
+        return null;
+    }
+    if (!requireCurrentDocksWriteProof()) return null;
     const current = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item)===dockStageUid(row));
-    if (!current || !dockStageAllowed(current,stage) || dockStageMessage(current,stage)!==message) {
-        showToast('Order changed','Review the current Dock order before confirming.',true);
+    const reason = dockStageBlock(current,stage,false);
+    if (reason || dockStageMessage(current,stage)!==message) {
+        explainDockBlock(reason || 'Review the current Dock order before confirming.');
         return null;
     }
     return current;
 }
 
-/** @param {object} row SOC line. @param {string} stage Requested stage. @param {boolean} [visibilityOnly] Include locked rows for display. @returns {boolean} Current actor and receipt eligibility. */
-function dockStageAllowed(row,stage,visibilityOnly=false) {
-    if (!visibilityOnly && dockStageSuspended(row)) return false;
-    if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage);
+/** @param {object} row SOC line. @param {string} stage Requested stage. @param {boolean} visibilityOnly Include locked rows in work lists. @returns {string} Empty when eligible. */
+function dockStageBlock(row,stage,visibilityOnly) {
     const id = dockStageUid(row);
-    if (!id || isBloomscapesDriveTour() || borrowedHelpPreview() || !bloomscapesFarmRowIsVisible(row)) return false;
-    const work = currentDockPipelineState().work;
-    if (work) return work[id]===stage;
+    if (!id) return 'The order is no longer on this Dock. Refresh the drop.';
+    if (isBloomscapesDriveTour() || borrowedHelpPreview()) return 'Preview is view only. Return to your own account.';
+    const matrix = resolveUserAccessMatrix(currentUser);
+    if (!visibilityOnly && ['VIEW_ONLY','HIDDEN'].includes(matrix?.module_access?.docks)) return 'Your Docks access is view only.';
+    if (!visibilityOnly && dockStageSuspended(row)) return 'Complete the Suspend tag before changing Dock progress.';
     const progress = getDockItemProgress(id);
-    if (progress.inspector || stage !== (progress.checker ? 'inspector' : 'checker')) return false;
-    if (pullOrderCanceled(row) || /^(complete[d]?|deleted)$/i.test(row.STATUS || row.status || '')) return false;
-    if (getDockIssueStatus(id)?.issueState === 'open') return false;
-    if (dockStageAdmin()) return true;
-    if (stage === 'checker' && resolveUserAccessMatrix(currentUser)?.edit_any_row === 'Y') return true;
+    if (progress[stage]) return stage === 'checker' ? 'Already verified.' : 'Already inspected.';
+    if (pullOrderCanceled(row)) return 'This order is canceled.';
+    if (/^(complete[d]?|deleted)$/i.test(row.STATUS || row.status || '')) return 'This order is closed.';
+    if (getDockIssueStatus(id)?.issueState === 'open') return 'Resolve the open issue before continuing.';
+    if (stage === 'inspector' && !progress.checker) return 'Verify this order first.';
+    if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage) ? '' : 'You cannot edit this stage.';
+    if (!bloomscapesFarmRowIsVisible(row)) return 'This order is outside the active farm.';
+    const state = currentDockPipelineState();
+    if (state.work) return state.work[id] === stage ? '' : 'This stage is outside your current Dock assignment.';
+    if (dockStageAdmin() || stage === 'checker' && matrix?.edit_any_row === 'Y') return '';
     const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
-    if (stage==='checker' && team.inspector && isAssignedToCurrentUser(team.inspector)) return true;
+    if (stage==='checker' && team.inspector && isAssignedToCurrentUser(team.inspector)) return '';
     const owner = team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
-    return !!owner && isAssignedToCurrentUser(owner);
+    return owner && isAssignedToCurrentUser(owner) ? '' : 'You are not assigned as '+stage+' for this order.';
+}
+
+/** @param {object} row SOC line. @param {string} stage Requested operation. @param {boolean} [visibilityOnly] Include suspended work. @returns {boolean} Stage access. */
+function dockStageAllowed(row,stage,visibilityOnly=false) {
+    return !dockStageBlock(row,stage,visibilityOnly);
+}
+
+/** @param {string} uid Order identity. @returns {string} Account and farm scoped single-flight key. */
+function dockFlightKey(uid) {
+    return JSON.stringify([getSupabaseReadIdentityScope(),getBloomscapesFarm(),uid]);
+}
+
+/** @param {string} uid Order identity. @returns {object} Display only. Pending checks never grant permission to inspect or load. */
+function dockDisplayProgress(uid) {
+    const progress = getDockItemProgress(uid);
+    const pending = bloomscapesDockProgressFlights.get(dockFlightKey(uid));
+    return pending ? {...progress,[pending]:true,pending} : progress;
 }
 
 /** @returns {void} Refreshes role-scoped queues after a durable transition. */
@@ -381,35 +408,46 @@ function invalidateDockStagePages() {
     signalProductionLiveSync('dock-pipeline-receipt',0);
 }
 
-/** @param {string} uid Physical order identity. @param {string} type Dock stage. @returns {Promise<boolean>} Whether the action navigates. */
+let dockNoticeSequence = 0;
+
+/** @param {string} message Actionable reason. @param {boolean} [failure] Unconfirmed write. @returns {false} Leave the current drop open. */
+function explainDockBlock(message,failure=false) {
+    const fingerprint = 'dock-action-' + ++dockNoticeSequence;
+    showToast('Dock progress',message,true,{fingerprint,requestInputGuidance:!failure});
+    return false;
+}
+
+/** @param {string} uid Order identity. @param {string} type Docks command. @returns {Promise<boolean>} Stay on the card. */
 async function toggleDockItemState(uid,type) {
-    if (!requireCurrentDocksWriteProof()) return false;
-    if (!['checker','inspector'].includes(type)) return false;
-    const stage = type;
-    const row = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item) === uid);
-    if (getDockItemProgress(uid)[stage]===true) return false;
-    if (!row || !dockStageAllowed(row,stage)) {
-        showToast('Restricted','This Dock row is not available for your current stage.',true);
-        return false;
-    }
-    const owner = getSupabaseReadIdentityScope();
-    const farm = getBloomscapesFarm();
-    const key = JSON.stringify([owner,farm,uid]);
-    if (bloomscapesDockProgressFlights.has(key)) return false;
-    bloomscapesDockProgressFlights.add(key);
+    const key = dockFlightKey(uid);
+    if (bloomscapesDockProgressFlights.has(key)) return explainDockBlock('This order already has a change in progress.');
+    const stage = type === 'flag' ? 'inspector' : type;
+    if (!['checker','inspector'].includes(stage)) return explainDockBlock('Unknown Dock action. Refresh the drop.');
+    bloomscapesDockProgressFlights.set(key,null);
     try {
+        const row = getBloomscapesDockBrowseSource().find(item=>dockStageUid(item) === uid);
+        const reason = dockStageBlock(row,stage,false);
+        if (reason) return explainDockBlock(reason);
+        if (!requireCurrentDocksWriteProof()) return false;
+        if (type === 'flag') return openDockItemMistakeModal(row.DOCK_ISSUE_SOURCE_UID || uid);
         const confirmed = await confirmDockStage(row,stage);
         if (!confirmed) return false;
+        bloomscapesDockProgressFlights.set(key,stage);
+        scheduleDocksRender(0);
         const receipt = await saveBloomscapesDockProgress(confirmed,stage);
-        if (owner!==getSupabaseReadIdentityScope() || farm!==getBloomscapesFarm()) return false;
+        if (key!==dockFlightKey(uid)) return explainDockBlock('Account or farm changed. Review progress on the original Dock.');
         cacheDockItemProgress(uid,normalizeDockItemProgress(receipt));
         invalidateDockStagePages();
-        publishPhPullDockStatus(getBloomscapesFarm(),owner,{kind:'item-progress'});
+        publishPhPullDockStatus(getBloomscapesFarm(),getSupabaseReadIdentityScope(),{kind:'item-progress'});
         markViewDirty('docks');
-        scheduleDocksRender(16);
     } catch (error) {
-        if (owner===getSupabaseReadIdentityScope()) showToast('Dock progress',error.message,true);
-    } finally { bloomscapesDockProgressFlights.delete(key); }
+        if (key===dockFlightKey(uid)) return explainDockBlock(error.message || 'Save failed. Review this order and retry.',true);
+        return explainDockBlock('Account or farm changed. Review the original Dock.');
+    } finally {
+        const pending = bloomscapesDockProgressFlights.get(key);
+        bloomscapesDockProgressFlights.delete(key);
+        if (pending && key===dockFlightKey(uid)) scheduleDocksRender(16);
+    }
     return false;
 }
 

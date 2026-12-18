@@ -32,8 +32,8 @@ function getBloomscapesDockRowEvidenceSignature(rows) {
     return JSON.stringify(rows.map(row => {
         const live = getQueueDisplayEvidenceRow({...row,SOURCE_TABLE:'ph_soc_master'}) || {};
         const {inventory,available} = readDockOrderMetrics(row);
-        const progress = getDockItemProgress(row.UNIQUE_ID);
-        return [progress.checker,progress.inspector,row.__dockChoosingLocation,row.SUSPEND,row.suspend,
+        const progress = dockDisplayProgress(row.UNIQUE_ID);
+        return [progress.checker,progress.inspector,progress.pending,row.__dockChoosingLocation,row.SUSPEND,row.suspend,
             inventory?.UNIQUE_ID,inventory?.PHOTO_LINK,inventory?.SPEC,inventory?.SOURCE,inventory?.SPECIALPULLER,available,
             currentDockPipelineState().work?.[dockStageUid(row)],row.UNIQUE_ID,row.ITEMCODE,row.LOCATIONCODE,row.LOTCODE,row.QUANTITYORDERED,row.SUBBED_FROM_ITEMCODE,live.UNIQUE_ID,live.PHOTO_LINK,live.SPEC,live.AV_NOTE,live.MATCH,live.LOC_MATCH_QTY,live.PTRONHAND,live.LAST_UPDATED];
     }));
@@ -398,6 +398,7 @@ function renderBloomscapesDockDrops(container, crumb, label, rows) {
     const cards = dockDropCards(rows);
     renderBloomscapesDockPage('docks-stops',container,crumb,cards,label + ' › Select a Drop',
         card => renderBloomscapesDockDropCard(card,label),{
+            renderSignature:buildRowsRenderSignature('docks-stops',cards,['stop','done']),
             approxCardHeight:140, emptyHtml:'<div class="p-8 text-center text-gray-400">No stops remain in this Dock.</div>'
         });
 }
