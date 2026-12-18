@@ -46,17 +46,3 @@ function applyBloomscapesDockControlMutations(records) {
         for (const node of record.addedNodes) applyDocksWriteProofToNode(node,docksWriteControlsVerified);
     }
 }
-
-/** @param {object} state Visit. @param {object} input Command or revision. @returns {Promise<object>} Authenticated receipt. */
-async function shippingRequest(state,input) {
-    if (borrowedHelpPreview() || state!==shippingWorkspace() || !usesScopedProductionSoc()) throw Error('Check signed Shipping access');
-    const {client,owner}=await requireBloomscapesSession();
-    if (state!==shippingWorkspace()) throw Error('Shipping account changed');
-    const result=await client.rpc('prod_shipping218',{p_farm:state.farm,p_input:input}).abortSignal(AbortSignal.timeout(8500));
-    await requireBloomscapesOwner(owner);
-    if (state!==shippingWorkspace()) throw Error('Shipping farm changed');
-    const data=bloomscapesData(result);
-    if (input.history) return data;
-    if (data.farm!==state.farm || data.actor!==currentUser) throw Error('Shipping receipt scope mismatch');
-    return data;
-}

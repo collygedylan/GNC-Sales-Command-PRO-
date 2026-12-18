@@ -179,8 +179,7 @@ function resolveFooterNavigationSelection(buttons, currentView, access, personal
         const allowed = scope ?? (personal || canShowFooterViewButton(view, access));
         if (!personal || scope!==null) button.classList.toggle('hidden', !allowed);
         if (!allowed || button.classList.contains('hidden')) continue;
-        if (view === 'shipping' || view==='docks') syncPhShippingFooterButton(button);
-        if (view==='docks' && currentView==='shipping') parent=button;
+        if (view === 'shipping') syncPhShippingFooterButton(button);
         if (!selected && view === currentView) selected = button;
         if (view === 'communication' && ['communication','chat','department-calendar'].includes(currentView)) parent = button;
         if (!parent && view === 'sales' && currentView !== 'home' && isSalesShellAccess(access)) parent = button;

@@ -85,7 +85,6 @@ function mountPrimaryOperationalView(nextView,previousView) {
         traffic:renderAgMetricTraffic,tagging:openAgMetricTaggingWorkspace
     };
     mounts[nextView]?.();
-    if (typeof mountShippingHub==='function') mountShippingHub(nextView);
 }
 
 /** @param {object} context Pending navigation and origin state. @returns {boolean} Whether navigation may continue. */

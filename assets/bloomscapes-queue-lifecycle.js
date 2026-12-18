@@ -1,4 +1,3 @@
-/** @param {object} item Queue row. @returns {boolean} Whether pending. */
 function isRequestPendingVisible(item) {
     if (!item) return false;
     const active = isTruthishHistoryValue(item.REQUEST_ACTIVE);
@@ -11,7 +10,6 @@ function isRequestPendingVisible(item) {
         && ['','pending','open'].includes(status);
 }
 
-/** @param {object} row Request. @returns {object} Stock display. */
 function hydrateBloomscapesMissingRequestStock(row) {
     if (!row || row.REQUEST_HISTORY || findLinkedMasterRow(row)) return row;
     for (const key of ['PTRONHAND','PTRREVIEWED','PTRAVAILABLE','ON_HAND','REVIEW','AVAILABLE','OPEN_STOCK','S_LTS','LOC_ON_HAND','LOC_PHOTO_MATCH']) {
@@ -20,7 +18,6 @@ function hydrateBloomscapesMissingRequestStock(row) {
     return row;
 }
 
-/** @param {Array} rows Tags. @param {object} res Snapshot. @returns {Array} Current holds. */
 function filterBloomscapesSuspendSnapshot(rows,res) {
     if (res._fromCache || !res._verifiedLiveSync) return rows;
     const meta = res.data?.readMeta;
@@ -45,22 +42,16 @@ function filterBloomscapesSuspendSnapshot(rows,res) {
     });
 }
 
-/** @param {object} row Physical tag. @returns {boolean} Durable closure. */
 function isPhysicalSuspendTagClosed(row) {
     const status=String(row.STATUS || row.status || '').toLowerCase();
-    const retained=/^(esp|suspend(ed)?)$/i.test(String(row.SUSPEND || row.suspend || '').trim());
-    if (/^(approved|fulfilled)$/i.test(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state)) return true;
-    if (typeof shippingReceiptFor==='function' && shippingReceiptFor(row)?.closed) return true;
+    const retained=['SUSPEND','SUSPENDED'].includes(String(row.SUSPEND || row.suspend || '').toUpperCase());
     return row.suspend_completed===true || row.SUSPEND_COMPLETED===true || row.completed===true
-        || status==='deleted' || !retained && ['complete','completed'].includes(status);
+        || status==='deleted' || ['complete','completed'].includes(status) && !retained;
 }
 
-/** @param {Array} rows Candidates. @returns {Array} Unique open holds. */
 function uniquePhysicalSuspendTags(rows) {
     const seen = new Set(), orders = new Set();
     return rows.filter(row => {
-        const kind = [row.TYPE,row.type,row.tag_type,row.TAG_TYPE,row.status,row.STATUS,row.SOURCE_TABLE,row.source_table].join(' ');
-        if (row.pull_tag_id || row.PULL_TAG_ID || /tags?[_ -]+pending|pull[_ -]*tag|wingding/i.test(kind)) return false;
         if (isPhysicalSuspendTagClosed(row)) return false;
         const key = getPhysicalSuspendTagKey(row), order = getDockOrderBusinessKey(row);
         if (!key || seen.has(key) || order && orders.has(order)) return false;
@@ -68,3 +59,4 @@ function uniquePhysicalSuspendTags(rows) {
         return true;
     });
 }
+

@@ -886,8 +886,6 @@ function cacheDockItemProgress(uniqueId = '', progress = null) {
 function getDockItemProgress(uniqueId = '') {
     const normalizedUid = bloomscapesDockProgressKey(uniqueId);
     if (!normalizedUid) return getDefaultDockItemProgress();
-    const saved=typeof shippingReceiptFor==='function' && shippingReceiptFor({UNIQUE_ID:uniqueId});
-    if (saved?.verified) return normalizeDockItemProgress({...dockItemProgressByUid.get(normalizedUid),checker:true,inspector:saved.inspected});
     if (dockItemProgressByUid.has(normalizedUid)) return normalizeDockItemProgress(dockItemProgressByUid.get(normalizedUid));
     const legacy = readLegacyDockItemProgress(uniqueId);
     dockItemProgressByUid.set(normalizedUid, legacy);

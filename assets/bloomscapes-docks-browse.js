@@ -369,7 +369,7 @@ function renderBloomscapesDockList(container, crumb, items) {
         card => renderBloomscapesCompactDockCard(card,canEdit,tripIndex),{
             approxCardHeight:130,
             emptyHtml:'<div class="p-8 text-center text-gray-400">No dock items found.</div>',
-            renderSignature:buildRowsRenderSignature('docks-main|Select a Dock',cards,['dockNum','dockTeamRenderVersion','shipping']) + ':' + bloomscapesDockBoardRevision()
+            renderSignature:buildRowsRenderSignature('docks-main|Select a Dock',cards,['dockNum','dockTeamRenderVersion']) + ':' + bloomscapesDockBoardRevision()
         });
 }
 
@@ -398,7 +398,7 @@ function renderBloomscapesDockDrops(container, crumb, label, rows) {
     const cards = dockDropCards(rows);
     renderBloomscapesDockPage('docks-stops',container,crumb,cards,label + ' › Select a Drop',
         card => renderBloomscapesDockDropCard(card,label),{
-            renderSignature:buildRowsRenderSignature('docks-stops',cards,['stop','done'])+':'+dockWorkflowStateEpoch,
+            renderSignature:buildRowsRenderSignature('docks-stops',cards,['stop','done']),
             approxCardHeight:140, emptyHtml:'<div class="p-8 text-center text-gray-400">No stops remain in this Dock.</div>'
         });
 }
@@ -413,15 +413,14 @@ function renderBloomscapesDockDropStart(value) {
 /** @param {object} card Drop. @param {string} label Dock label. @param {string} [trafficDock] Read-only dock. @returns {string} Drop markup. */
 function renderBloomscapesDockDropCard(card, label, trafficDock) {
     const {stop,summary,done,identity,items,planStarts} = card;
-    const shipping=trafficDock?'':shippingDockBadges(items);
-    const statuses = [['Suspended',shipping?0:summary.suspended],['Approved',summary.approved],['Ready',summary.ready]];
+    const statuses = [['Suspended',summary.suspended],['Approved',summary.approved],['Ready',summary.ready]];
     const badges = statuses.filter(([,qty]) => qty).map(([name,qty]) => `<span>${name} ${pullHtml(qty)}</span>`).join('');
     return `<button type="button" class="bloomscapes-dock-card mb-2 block w-full space-y-1 p-3 text-left"
         data-docks-drop-card="${pullHtml(stop)}" ${trafficDock ? 'data-pull-click="traffic-drop"' : buildFastInvokeAttrs('selectDockStop',[stop],`Open Drop ${stop}`)}>
         <span class="flex items-center justify-between"><strong>Drop ${pullHtml(stop)}</strong><span class="text-xs">${trafficDock ? items.length : done}/${items.length} Done</span></span>${phDockUnloadBadge(items)}${agMetricDockTaggingSlot(trafficDock || selectedDockNum,stop)}${trafficDock ? dockLoadingNotes(items) : ''}
         <span class="block text-xs">${pullHtml(label)} · ${items.length} Rows · Qty ${pullHtml(summary.quantity)}</span>
         <strong class="block text-sm">${pullHtml(identity.cust)}${identity.cons && identity.cons !== identity.cust ? ' · '+pullHtml(identity.cons) : ''}</strong>
-        <span class="flex flex-wrap items-center gap-2 text-xs"><span>${pullHtml(identity.rep)} · ${pullHtml(identity.state)}</span>${shipping}${badges}${planStarts.map(renderBloomscapesDockDropStart).join('')}</span></button>`;
+        <span class="flex flex-wrap items-center gap-2 text-xs"><span>${pullHtml(identity.rep)} · ${pullHtml(identity.state)}</span>${badges}${planStarts.map(renderBloomscapesDockDropStart).join('')}</span></button>`;
 }
 
 /** @param {string} key List. @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail.
