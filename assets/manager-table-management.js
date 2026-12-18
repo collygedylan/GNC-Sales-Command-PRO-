@@ -29,8 +29,10 @@ const COLUMNS = Object.freeze({
   'inquiry-coverage': [['scope', 'Scope'], ['block', 'Block'], ['location', 'Location'], ['group_name', 'Group'], ['primary_user', 'Primary user'], ['backup_user', 'Backup user'], ['active', 'Active']],
 });
 
+/** @param {unknown} value Cell value. @returns {string} Display text. */
 function text(value) { return String(value == null ? '' : value); }
 function escape(value) { return text(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
+/** @param {Array} rows Rows. @param {Array} columns Ordered columns. @returns {string} Quoted CSV. */
 function csv(rows, columns) {
   const quote = value => `"${text(value).replace(/"/g, '""')}"`;
   return [columns.map(([, label]) => quote(label)).join(','), ...rows.map(row => columns.map(([key]) => quote(row[key])).join(','))].join('\r\n');
@@ -42,7 +44,9 @@ function managedScopeOptions(value) {
 }
 
 function managedUserOptions(users,value,includeEmail) {
-    return users.map(user => {
+    const missing = value && !users.some(user=>user.username.toLowerCase()===text(value).toLowerCase());
+    const previous = missing ? '<option disabled selected value="'+escape(value)+'">Choose a replacement</option>' : '';
+    return previous+users.map(user => {
         const selected = text(value).toLowerCase() === text(user.username).toLowerCase() ? ' selected' : '';
         const label = [user.display_name,user.username,includeEmail && user.email].filter(Boolean).map(escape).join(' · ');
         return '<option value="'+escape(user.username)+'"'+selected+'>'+label+'</option>';
@@ -87,19 +91,46 @@ function renderInlineField(row,key,users) {
     return '<input'+attr+' maxlength="'+limit+'" value="'+escape(value)+'">';
 }
 
+/** @param {Set} allowedTables Authorized keys. @returns {string} Table choices. */
 function managedTablePicker(allowedTables) {
     const editable = TABLES.filter(item => item.section === 'editable' && allowedTables.has(item.id)).map(item => `<button type="button" data-table-select="${item.id}" class="tm-choice"><strong>${escape(item.label)}</strong><span>${escape(item.description)}</span><em>EDITABLE TABLE</em></button>`).join('');
     const archives = TABLES.filter(item => item.section === 'archive' && allowedTables.has(item.id)).map(item => `<button type="button" data-table-select="${item.id}" class="tm-choice"><strong>${escape(item.label)}</strong><span>${escape(item.description)}</span><em>READ-ONLY ARCHIVE</em></button>`).join('');
     return `<section class="tm-shell"><header><h2>Table Management</h2><p>Choose a maintained table or browse an archive.</p></header><h3>Editable maintained tables</h3><div class="tm-grid">${editable}</div><h3>Read-only historical and photo archives</h3><div class="tm-grid">${archives}</div></section>`;
 }
 
+function managedCoveragePanel(state,options) {
+    if (state.selected!=='inquiry-coverage') return '';
+    if (!options.currentCoverage) {
+        return '<aside class="tm-legacy-coverage">'+(options.legacyCoverage?.() || '')+'</aside>';
+    }
+    const current = options.currentCoverage();
+    if (!current) return '';
+    if (!current.loaded) return '<p role="status">'+escape(state.directoryError || current.error || 'Loading coverage…')+'</p>';
+    const away = current.sharonAway;
+    const unavailable = !away && (!current.backupReady || !state.users.length);
+    const selected = state.users.find(user=>user.username===current.backupUser);
+    const name = selected?.display_name || current.backupUser || 'Backup unavailable';
+    const disabled = current.saving || unavailable || state.saving || state.formOpen;
+    const action = away ? 'Mark Sharon Here' : 'Mark Sharon Gone';
+    const status = away ? 'Sharon Gone · Backup: '+escape(name) : 'Sharon Here · Normal routing is active.';
+    const picker = away ? '' : '<label>Inventory backup<select data-coverage-backup '+(disabled?'disabled':'')+'>'+
+        '<option value="">Choose an Inventory user</option>'+managedUserOptions(state.users,'',false)+'</select></label>';
+    const message = unavailable ? 'No verified Inventory backup available.' : '';
+    return '<aside class="tm-legacy-coverage"><strong role="status">'+status+'</strong>'+
+        picker+'<p role="alert">'+escape([current.error,message,state.directoryError].filter(Boolean).join(' '))+'</p>'+
+        '<button type="button" data-coverage-away '+(disabled?'disabled':'')+'>'+
+        (current.saving?'Saving…':action)+'</button></aside>';
+}
+
+/** @param {object} selected Table. @param {object} state Current rows. @param {object} options Commands. @returns {string} Editor. */
 function managedTableMarkup(selected,state,options) {
     const labels = COLUMNS[state.selected];
     const rows = state.rows.map(row => `<tr data-inline-row="${escape(row.id)}">${labels.map(([key]) => `<td>${renderInlineField(row, key, state.users)}</td>`).join('')}<td><button type="button" data-save-row="${escape(row.id)}">Save Changes</button><button type="button" data-edit="${escape(row.id)}">More fields</button><button type="button" data-delete="${escape(row.id)}">Delete</button></td></tr>`).join('');
     const form = state.formOpen ? renderForm(state.selected, state.editing, state.users, state.error, state.saving) : '';
-    return `<section class="tm-shell"><header><button type="button" data-back>All tables</button><span class="tm-badge">EDITABLE TABLE</span><h2>${escape(selected.label)}</h2><p>${escape(selected.description)}</p></header>${state.selected === 'inquiry-coverage' && typeof options.legacyCoverage === 'function' ? `<aside class="tm-legacy-coverage">${options.legacyCoverage()}</aside>` : ''}${state.selected === 'company-directory' && options.canOpenLegacyDirectory === true ? '<aside class="tm-legacy-coverage"><p>Open the existing contacts, block capacities, and production code directory.</p><button type="button" data-legacy-directory>Company contacts, blocks &amp; production codes</button></aside>' : ''}<div class="tm-toolbar"><label><input aria-label="Search table" type="search" data-managed-table-search data-search value="${escape(state.query)}" maxlength="120"></label><button type="button" data-refresh ${state.loading ? 'disabled' : ''}>Refresh</button><button type="button" data-export>Export CSV</button><button type="button" data-add>+ Add Row</button></div>${state.error && !state.formOpen ? `<div role="status" class="tm-error">${escape(state.error)} <button type="button" data-refresh>Retry</button></div>` : ''}${state.loading && !state.rows.length ? '<p role="status">Loading…</p>' : ''}<div class="tm-scroll"><table><thead><tr>${labels.map(([, label]) => `<th>${escape(label)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${rows || (!state.loading ? `<tr><td colspan="${labels.length + 1}">No rows found.</td></tr>` : '')}</tbody></table></div><footer><span>${state.total.toLocaleString()} rows</span></footer>${form}</section>`;
+    return `<section class="tm-shell"><header><button type="button" data-back>All tables</button><span class="tm-badge">EDITABLE TABLE</span><h2>${escape(selected.label)}</h2><p>${escape(selected.description)}</p></header>${managedCoveragePanel(state,options)}${state.selected === 'company-directory' && options.canOpenLegacyDirectory === true ? '<aside class="tm-legacy-coverage"><p>Open the existing contacts, block capacities, and production code directory.</p><button type="button" data-legacy-directory>Company contacts, blocks &amp; production codes</button></aside>' : ''}<div class="tm-toolbar"><label><input aria-label="Search table" type="search" data-managed-table-search data-search value="${escape(state.query)}" maxlength="120"></label><button type="button" data-refresh ${state.loading ? 'disabled' : ''}>Refresh</button><button type="button" data-export>Export CSV</button><button type="button" data-add>+ Add Row</button></div>${state.error && !state.formOpen ? `<div role="status" class="tm-error">${escape(state.error)} <button type="button" data-refresh>Retry</button></div>` : ''}${state.loading && !state.rows.length ? '<p role="status">Loading…</p>' : ''}<div class="tm-scroll"><table><thead><tr>${labels.map(([, label]) => `<th>${escape(label)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${rows || (!state.loading ? `<tr><td colspan="${labels.length + 1}">No rows found.</td></tr>` : '')}</tbody></table></div><footer><span>${state.total.toLocaleString()} rows</span></footer>${form}</section>`;
 }
 
+/** @returns {HTMLStyleElement} Styles owned by the mount. */
 function installManagedTableStyle() {
     const style = document.createElement('style');
     style.dataset.managerTableStyle = 'true';
@@ -109,11 +140,62 @@ function installManagedTableStyle() {
     return style;
 }
 
-let retained = {identity:'',tables:new Map()};
-
+/** @param {object} view Table context. @param {string} key Requested table. @returns {object|undefined} Authorized table. */
 function managedTableSelection(view,key) {
     return TABLES.find(item => item.id === key && view.allowed.has(item.id));
 }
+
+/** @param {Array} rows Signed roster. @returns {Array} Active Inventory choices. */
+function inventoryCoverageUsers(rows) {
+    const users = new Map();
+    for (const row of rows) {
+        const username = text(row.username).trim().toLowerCase();
+        if (!username || row.is_active!==true || row.department!=='Inventory') continue;
+        if (/^(?:rep|sales(?:[-_ ]?rep)?|external)$/i.test(row.role)) continue;
+        users.set(username,{username,display_name:row.name || username});
+    }
+    return [...users.values()];
+}
+
+/** @param {Iterable} inputs Editor fields. @returns {object} Command payload. */
+function managedTablePayload(inputs) {
+    return Object.fromEntries([...inputs].map(input => [
+        input.dataset.inlineField || input.name,input.type === 'checkbox' ? input.checked : text(input.value).trim() || null
+    ]));
+}
+
+/** @param {object} row Stored row. @returns {object} Row identity and revision. */
+function managedRowPayload(row) {
+    return {id:row.id,expectedRevision:String(row.revision)};
+}
+
+/** @param {object} view Mounted table. @returns {void} Exports the complete visible selection. */
+function exportManagedTable(view) {
+    const {state} = view;
+    if (state.rows.length !== state.total || state.loading) return;
+    const columns = COLUMNS[state.selected];
+    if (typeof window.downloadManagerRowsToExcel === 'function') {
+        window.downloadManagerRowsToExcel(columns,state.rows,managedTableSelection(view,state.selected).label);
+        return;
+    }
+    const blob = new Blob(['\uFEFF',csv(state.rows,columns)],{type:'text/csv;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = state.selected+'.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),10000);
+}
+
+/** @param {Element} root Mount. @param {object} selected Table. @param {object} state Data.
+ * @param {object} options Commands. @returns {void} Preserve a still eligible unsaved selection. */
+function paintManagedEditor(root,selected,state,options) {
+    const choice = root.querySelector('[data-coverage-backup]')?.value;
+    root.innerHTML = managedTableMarkup(selected,state,options);
+    const picker = root.querySelector('[data-coverage-backup]');
+    if (choice && picker && state.users.some(user=>user.username===choice)) picker.value = choice;
+}
+
+let retained = {identity:'',tables:new Map()};
 
 function mountManagerTableManagement(root,options = {}) {
     if (!root || typeof options.request !== 'function' || typeof options.openTable !== 'function') {
@@ -157,7 +239,7 @@ function redrawManagedTable(view) {
     const key = JSON.stringify([state.selected,state.query]);
     const previous = root.querySelector('.tm-scroll');
     const position = previous?.dataset.scrollKey === key ? [previous.scrollTop,previous.scrollLeft] : [0,0];
-    root.innerHTML = managedTableMarkup(selected,state,options);
+    paintManagedEditor(root,selected,state,options);
     const next = root.querySelector('.tm-scroll');
     if (next) {
         next.dataset.scrollKey = key;
@@ -186,25 +268,31 @@ function closeManagedTable(view) {
     redrawManagedTable(view);
 }
 
-async function openManagedTable(view,selected) {
+async function openManagedTable(view,selected,refresh=false) {
     const {state} = view;
     state.selected = selected.id;
     if (!selected.managed) return redrawManagedTable(view);
-    state.query = '';
-    state.rows = [];
-    state.total = 0;
-    if (selected.id === 'inquiry-coverage' && !state.users.length) await loadManagedTableUsers(view,selected.id);
+    if (!refresh) Object.assign(state,{query:'',rows:[],total:0});
+    if (selected.id === 'inquiry-coverage') await loadManagedTableUsers(view,selected.id);
     if (!view.lifetime.signal.aborted && state.selected === selected.id) await loadManagedTable(view);
 }
 
 async function loadManagedTableUsers({options,state,lifetime},table) {
     try {
+        state.users = [];
+        state.directoryError = '';
+        if (options.readCoverage) {
+            const rows = await options.readCoverage(lifetime.signal);
+            if (lifetime.signal.aborted || state.selected!==table) return;
+            state.users = inventoryCoverageUsers(rows);
+            return;
+        }
         const response = await options.request({action:'manager_table_management',operation:'users',table,payload:{}});
         if (lifetime.signal.aborted || state.selected !== table) return;
         const rows = (response?.data || response).rows;
         state.users = Array.isArray(rows) ? rows.filter(user => user?.username && user?.display_name) : [];
     } catch (error) {
-        state.error = error.message || 'User directory unavailable.';
+        state.directoryError = error.message || 'User directory unavailable.';
     }
 }
 
@@ -258,19 +346,30 @@ function queueManagedTableSearch(view,event) {
     state.searchTimer = setTimeout(() => void loadManagedTable(view),250);
 }
 
-function managedTablePayload(inputs) {
-    return Object.fromEntries([...inputs].map(input => [
-        input.dataset.inlineField || input.name,input.type === 'checkbox' ? input.checked : text(input.value).trim() || null
-    ]));
-}
-
-function managedRowPayload(row) {
-    return {id:row.id,expectedRevision:String(row.revision)};
+async function toggleManagedCoverage(view) {
+    const {state,options,lifetime} = view;
+    const current = options.currentCoverage?.();
+    if (state.selected!=='inquiry-coverage' || !current?.loaded || current.saving || state.saving || state.formOpen) return;
+    const picker = view.root.querySelector('[data-coverage-backup]');
+    if (!current.sharonAway && (!current.backupReady || !state.users.some(user=>user.username===picker?.value))) {
+        picker?.focus();
+        return;
+    }
+    const change = options.changeCoverage(!current.sharonAway,picker?.value);
+    redrawManagedTable(view);
+    await change;
+    if (!lifetime.signal.aborted && state.selected==='inquiry-coverage') redrawManagedTable(view);
 }
 
 async function saveManagedTableChange(view,operation,payload,{close = false,refresh = false} = {}) {
     const {state,options,lifetime} = view;
     const table = state.selected;
+    if (table==='inquiry-coverage' && options.readCoverage && operation!=='delete' &&
+        [payload.primary_user,payload.backup_user].some(name=>name && !state.users.some(user=>user.username===name))) {
+        state.error = 'Choose active Inventory users before saving.';
+        redrawManagedTable(view);
+        return;
+    }
     const signature = JSON.stringify([operation,table,payload]);
     const commandId = state.commandTokens.get(signature) || window.crypto.randomUUID();
     state.commandTokens.set(signature,commandId);
@@ -299,22 +398,6 @@ async function applyManagedTableSave(view,response,{close,refresh}) {
     state.rows = state.rows.map(row => row.id === receipt.id ? receipt : row);
 }
 
-function exportManagedTable(view) {
-    const {state} = view;
-    if (state.rows.length !== state.total || state.loading) return;
-    const columns = COLUMNS[state.selected];
-    if (typeof window.downloadManagerRowsToExcel === 'function') {
-        window.downloadManagerRowsToExcel(columns,state.rows,managedTableSelection(view,state.selected).label);
-        return;
-    }
-    const blob = new Blob(['\uFEFF',csv(state.rows,columns)],{type:'text/csv;charset=utf-8'});
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = state.selected+'.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href),10000);
-}
-
 async function dispatchManagedTableClick(view,event) {
     const button = event.target.closest('button');
     if (!button || !view.root.contains(button)) return;
@@ -326,8 +409,9 @@ async function dispatchManagedTableClick(view,event) {
     if (button.hasAttribute('data-back')) return closeManagedTable(view);
     if (button.hasAttribute('data-legacy-directory')) return options.openLegacyDirectory?.();
     if (button.hasAttribute('data-export')) return exportManagedTable(view);
-    if (button.hasAttribute('data-refresh')) return loadManagedTable(view);
-    if (state.saving) return;
+    if (button.hasAttribute('data-coverage-away')) return toggleManagedCoverage(view);
+    if (button.hasAttribute('data-refresh')) return openManagedTable(view,managedTableSelection(view,state.selected),true);
+    if (state.saving || options.currentCoverage?.()?.saving) return;
     const id = button.dataset.edit || button.dataset.saveRow || button.dataset.delete;
     const row = state.rows.find(item => String(item.id) === id);
     if (button.dataset.saveRow && row) {

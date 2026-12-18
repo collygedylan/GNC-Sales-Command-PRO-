@@ -121,7 +121,20 @@
     return token;
   }
   function indexRosterSearch(users, roleLabel) {
-    for (const user of users) rosterSearchToken(user, roleLabel);
+    const byId = /* @__PURE__ */ new Map();
+    for (const user of users) {
+      const prior = byId.get(user.roster_id);
+      if (prior && prior.username !== user.username) throw Error("Roster identity changed. Refresh the roster.");
+      if (!prior || Number(user.revision) >= Number(prior.revision)) byId.set(user.roster_id, user);
+    }
+    const names = /* @__PURE__ */ new Set();
+    for (const user of byId.values()) {
+      const name = user.username.trim().toLowerCase();
+      if (!name || names.has(name)) throw Error("Ambiguous roster account. Refresh the roster.");
+      names.add(name);
+      rosterSearchToken(user, roleLabel);
+    }
+    if (byId.size !== users.length) users.splice(0, users.length, ...byId.values());
   }
   function visibleRosterUsers(state, roleLabel) {
     const { search, roles, farms, statuses } = state.filters;

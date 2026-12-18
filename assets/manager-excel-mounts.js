@@ -85,7 +85,7 @@ function mountStandardManagerTableManagement(root) {
                 if (!response || response.ok === false) throw new Error(response?.message || response?.error || response?.code || 'Table Management request failed.');
                 return response;
             }),
-            legacyCoverage: () => renderItemInquiryCoveragePanel(),
+            ...managerCoverageOptions(identity),
             canOpenLegacyDirectory: getManagersToolAccess().canManageCompanyDirectory === true,
             openLegacyDirectory: () => {
                 if (!getManagersToolAccess().canManageCompanyDirectory) return false;
@@ -95,5 +95,68 @@ function mountStandardManagerTableManagement(root) {
             },
             openTable: key => openManagerTableManagement(key)
         })
+    };
+}
+
+async function requestInventoryCoverage(command,signal) {
+    const {client,owner} = await requireBloomscapesSession();
+    const rpc = command ? 'prod_set_item_inquiry_coverage_v1' : 'prod_get_item_inquiry_coverage_v1';
+    const deadline = AbortSignal.timeout(12000);
+    const result = await client.rpc(rpc,command || {}).abortSignal(signal ? AbortSignal.any([signal,deadline]) : deadline);
+    await requireBloomscapesOwner(owner);
+    if (result.error) throw result.error;
+    const data = result.data;
+    if (!data?.ok || !Number.isSafeInteger(data.revision) || !Array.isArray(data.users) ||
+        typeof data.sharonAway!=='boolean' || (data.sharonAway && !data.backupUser)) {
+        throw Error('Coverage status could not be verified.');
+    }
+    return data;
+}
+
+function publishInventoryCoverage(data) {
+    if (itemInquiryCoverageState.loaded && data.revision<itemInquiryCoverageState.revision) return;
+    itemInquiryCoverageState = {...normalizeItemInquiryCoverage(data),backupUser:data.backupUser};
+}
+
+async function changeInventoryCoverage(current,away,backup) {
+    const state = itemInquiryCoverageState;
+    if (!current() || !state.loaded || state.saving) return;
+    const command = {p_away:away,p_backup_user:away ? backup : null,
+        p_expected_revision:state.revision,p_idempotency_key:crypto.randomUUID()};
+    state.saving = true;
+    state.error = '';
+    try {
+        const data = await requestInventoryCoverage(command);
+        if (!current()) return;
+        if (data.sharonAway!==away || data.backupUser!==command.p_backup_user ||
+            data.revision!==command.p_expected_revision+1) throw Error('Coverage was not confirmed.');
+        publishInventoryCoverage(data);
+    } catch (error) {
+        if (!current()) return;
+        try {
+            const latest = await requestInventoryCoverage();
+            if (current()) publishInventoryCoverage(latest);
+        } catch (refreshError) {
+            if (current()) itemInquiryCoverageState.error = 'Refresh coverage before retrying. '+refreshError.message;
+        }
+        if (current() && !itemInquiryCoverageState.error) itemInquiryCoverageState.error = error.message;
+    } finally {
+        if (current()) state.saving = false;
+    }
+}
+
+function managerCoverageOptions(identity) {
+    if (!isAgMetricManagerWorkspace()) return {legacyCoverage:()=>renderItemInquiryCoveragePanel()};
+    const current = () => identity===getSupabaseReadIdentityScope() && canManageItemInquiryCoverage();
+    return {
+        currentCoverage: () => current() ? itemInquiryCoverageState : null,
+        readCoverage: async signal => {
+            if (!current()) return [];
+            const data = await requestInventoryCoverage(null,signal);
+            if (!current() || signal.aborted) throw staleSupabaseReadScopeError();
+            publishInventoryCoverage(data);
+            return data.users;
+        },
+        changeCoverage: (away,backup) => changeInventoryCoverage(current,away,backup)
     };
 }

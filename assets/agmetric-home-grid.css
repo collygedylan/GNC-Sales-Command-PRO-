@@ -988,3 +988,16 @@ body[data-ops-theme="light"] .user-roster-access {
 }
 .device-signin-offer button { min-height: 44px; padding-inline: .4rem; color: inherit; }
 .device-signin-offer button:first-child { font-weight: 700; }
+
+.user-roster-access :is(.roster-actions,.roster-filters,.roster-tabs,.roster-quick-controls) > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.user-roster-access :is(.roster-actions,.roster-filters,.roster-tabs,.roster-quick-controls) button {
+  block-size: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.user-roster-access .roster-actions { align-items: center; }
+.user-roster-access .roster-actions > button { flex: 1 1 9rem; }
