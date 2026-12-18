@@ -257,9 +257,9 @@ function superAdminPreviewRoles(receipt) {
 
 /** @returns {void} Mounts the authorized access preview controls. */
 function mountSuperAdminViewAs() {
-    const root = document.querySelector('.nav-header-meta-row');
+    const root = queryBloomscapesStaticBody('side-drawer','#drawer-scroll-area');
     if (!root) return;
-    const host = document.querySelector('[data-superadmin-lens]');
+    const host = root.querySelector('[data-superadmin-lens]');
     if (!isSuperAdminLensOwner()) {
         host?.remove();
         document.querySelector('[data-superadmin-preview-banner]')?.remove();
@@ -274,7 +274,8 @@ function mountSuperAdminViewAs() {
     }
     const state = superAdminLens;
     state.roster = getAppAccessSnapshot()?.viewAsRoster || null;
-    const picker = host || root.appendChild(document.createElement('div'));
+    const picker = host || document.createElement('div');
+    if (!host) root.prepend(picker);
     picker.dataset.superadminLens = '';
     paintSuperAdminLens(picker,state);
     if (changedOwner && owner) {
@@ -342,7 +343,9 @@ function paintSuperAdminChoices(host,state) {
     const input = host.querySelector('input');
     const query = state.query || '';
     if (input.value !== (state.searchText || '')) input.value = state.searchText || '';
-    const users = (globalThis.GncUserRosterAccess?.rosterPreviewPeople(state.roster?.users || []) ?? [...(state.roster?.users || [])]).sort((left,right)=>left.label.localeCompare(right.label));
+    const roster = state.roster?.users || [];
+    const people = globalThis.GncUserRosterAccess?.rosterPreviewPeople(roster) ?? roster;
+    const users = [...people].sort((left,right)=>left.label.localeCompare(right.label));
     const self = {id:'self',label:'Myself — dylan_collyge (Super-Admin)'};
     host.querySelector('[data-lens-self]').replaceChildren(superAdminChoiceButton(host,state,self));
     const profiles = isBloomscapesDriveTour() ? [] : [...superAdminPreviewRoles(state.roster),...users];
@@ -382,9 +385,6 @@ function paintSuperAdminBanner(profile) {
     const chrome = document.getElementById('app-top-chrome');
     if (!chrome) return;
     const current = chrome.querySelector('[data-superadmin-preview-banner]');
-    const picker = document.querySelector('[data-superadmin-lens]');
-    const puller = isParkHillOrderPuller(profile);
-    if (!puller && current && picker?.parentElement === current) document.querySelector('.nav-header-meta-row')?.append(picker);
     if (!profile) { current?.remove(); return; }
     const banner = current || chrome.appendChild(document.createElement('aside'));
     banner.dataset.superadminPreviewBanner = '';
@@ -396,7 +396,6 @@ function paintSuperAdminBanner(profile) {
     button.onclick = () => applySuperAdminLens(superAdminLens,null);
     const account = profile.username ? ' (@'+profile.username+' · '+profile.role+')' : '';
     banner.replaceChildren('👁️ Viewing as '+profile.label+account+' · ',button);
-    if (puller && picker) button.before(picker);
 }
 
 function applySuperAdminLens(state,profile) {
@@ -407,7 +406,7 @@ function applySuperAdminLens(state,profile) {
     avResolvedBaseStateKey = '';
     driveVisibleItemsStateCache = null;
     driveVisibleItemsStateCacheKey = '';
-    const trigger = document.querySelector('[data-lens-trigger]');
+    const trigger = queryBloomscapesStaticBody('side-drawer','[data-lens-trigger]');
     if (trigger) trigger.textContent = '👁️ View As: '+(profile?.label || 'Myself (Super-Admin)')+' ▾';
     paintSuperAdminBanner(state.selected);
     const view = getCurrentVisibleViewId();

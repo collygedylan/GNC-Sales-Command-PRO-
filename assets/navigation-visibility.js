@@ -344,6 +344,10 @@ function mountBloomscapesStaticBody(id,reset=false) {
     const root = document.getElementById(id);
     const body = root && bloomscapesDormantBodies.get(root);
     if (body) {
+        if (body.sync) {
+            body.sync.slot.replaceWith(body.sync.panel);
+            body.sync.host.remove();
+        }
         root.append(body.fragment);
         bloomscapesDormantBodies.delete(root);
         if (reset || body.scope!==bloomscapesStaticBodyScope()) resetBloomscapesStaticBodyScope(root);
@@ -359,9 +363,23 @@ function detachBloomscapesStaticBody(id,scope=bloomscapesStaticBodyScope()) {
     restoreBloomscapesDormantHeaderSearch(root);
     if (root.contains(document.activeElement)) document.activeElement.blur();
     const body = document.createDocumentFragment();
+    const sync = id==='side-drawer' ? parkMenuSyncPanel(root) : null;
     body.append(...root.childNodes);
-    bloomscapesDormantBodies.set(root,{fragment:body,scope});
+    bloomscapesDormantBodies.set(root,{fragment:body,scope,sync});
     if (['view-advertisement','view-sales-inventory'].includes(id) && typeof markViewDirty === 'function') markViewDirty(id.slice(5));
+}
+
+// The ERP publisher addresses the active status panel by ID even when Menu is closed.
+function parkMenuSyncPanel(root) {
+    const panel = root.querySelector('#drawer-device-status #dashboard-sync-accordion');
+    if (!panel || !document.documentElement.hasAttribute('data-agmetric-shadow')) return null;
+    const slot = document.createComment('Menu sync status');
+    const host = document.createElement('div');
+    host.hidden = true;
+    panel.replaceWith(slot);
+    host.append(panel);
+    document.body.append(host);
+    return {slot,host,panel};
 }
 
 function restoreBloomscapesDormantHeaderSearch(root) {
