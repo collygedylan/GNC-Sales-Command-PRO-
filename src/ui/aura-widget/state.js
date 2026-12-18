@@ -1,5 +1,5 @@
-import { createAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.206";
-import { GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.206";
+import { createAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.207";
+import { GEMINI_VOICES } from "./primitives.js?v=AgData%20v3.1.207";
 
 /**
  * Initialize state, including remembered hands-free consent, for one mount.
