@@ -22,7 +22,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     const deadline = work => typeof root.withBootDeadline === 'function' ? root.withBootDeadline(work,null) : Promise.resolve(null);
     const runtimeReady = () => typeof root.saveWorkStateBeforeAppUpdate === 'function' && typeof root.getAppUpdateBusyState === 'function' && typeof root.isAppUpdateSnapshotCurrent === 'function' && typeof root.commitAppUpdateSnapshotForReload === 'function';
     const busy = () => {
-        if (!restoreReady || !runtimeReady() || doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]') || Array.from(doc.querySelectorAll?.('dialog[open],[aria-modal=true],.modal-overlay.open') || []).some(node => node.getClientRects().length)) return true;
+        if (!restoreReady || !runtimeReady() || root.AgMetricUpdateControls?.busy() || doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]') || Array.from(doc.querySelectorAll?.('dialog[open],[aria-modal=true],.modal-overlay.open') || []).some(node => node.getClientRects().length)) return true;
         try { return root.isAgDataAuthTransitionActive?.() === true || root.isAgDataEditorActive?.() === true || root.GncCameraState?.cameraCaptureInFlight === true || root.isCameraCaptureProtected?.() === true || Number(root.GncLiveUpdateNetwork?.pendingWrites || 0)>0 || root.getAppUpdateBusyState()?.busy !== false; }
         catch (error) { reportUnexpected(error,'UPDATE_BUSY_CHECK_FAILED'); return true; }
     };
@@ -130,16 +130,18 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             else root.sessionStorage.setItem(reloadMarkerKey,previous);
         } catch {}
     }
-    function navigate(target,receipt) {
+    function navigate(target,receipt,fallback=false) {
         if (!snapshotIsCurrent(receipt,target)) return false;
+        const retry = root.AgMetricUpdateControls?.retrying(target);
         let previousMarker;
         try {
             previousMarker=root.sessionStorage.getItem(reloadMarkerKey);
             const prior=JSON.parse(previousMarker || 'null');
-            if (prior?.target===target && prior?.from===currentVersion()) return false;
+            if (!retry && prior?.target===target && prior?.from===currentVersion()) return false;
         } catch (error) { reportUnexpected(error,'UPDATE_RELOAD_MARKER_FAILED'); return false; }
         const next=new URL(root.location.href);next.search='';next.hash='';
-        // Claim only after shell proof, and release the claim if the exact snapshot cannot commit.
+        if (fallback || retry) next.search = new URLSearchParams({shellv:'AgData v'+target,_reload:String(Date.now())});
+        if (retry) return commitNavigation(target,receipt,next.href,previousMarker);
         return root.claimShellReloadOnce?.(target,()=>commitNavigation(target,receipt,next.href,previousMarker)) === true;
     }
     function readReloadHandoff() {
@@ -195,8 +197,8 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         const tap = {worker:null, target, receipt, resolve, completion};
         activation = tap;
         activationTimer = root.setTimeout(() => {
-            activationTimer = null;
-            finishActivation(tap,false);
+            const fallback = tap.shellVerified && automaticRelease===target && !registration?.installing;
+            finishActivation(tap,fallback && navigate(target,receipt,true));
         }, 2500);
         return tap;
     }
@@ -220,20 +222,20 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         return finishActivation(tap,navigate(tap.target,tap.receipt));
     }
     async function prepareUpdateActivation(tap) {
-        const verified = await verifyShell(tap.target);
-        if (activation !== tap) return reloading;
-        if (!verified) {
-            return finishActivation(tap,false);
-        }
-        if (!snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
+        if (!await verifyShell(tap.target)) return finishActivation(tap,false);
+        if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
         const reg = await ensureRegistration(true);
         if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
         tap.shellVerified=true;
         if (reg?.installing && !reg.waiting) return tap.completion;
+        if (!reg?.waiting && !serviceWorker?.controller && automaticRelease===tap.target) {
+            return finishActivation(tap,navigate(tap.target,tap.receipt,true));
+        }
         if (serviceWorker?.register) {
             const worker = reg?.waiting || serviceWorker.controller;
-            if (await askWorkerVersion(worker) !== tap.target || worker !== (reg?.waiting || serviceWorker.controller)
-                || activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
+            const version = await askWorkerVersion(worker);
+            if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
+            if (version !== tap.target || worker !== (reg?.waiting || serviceWorker.controller)) return tap.completion;
         }
         if (!reg?.waiting) return finishActivation(tap,navigate(tap.target,tap.receipt));
         return activateWaitingWorker(tap,reg.waiting);
@@ -249,7 +251,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         return Promise.race([preparing,tap.completion]);
     }
     function applyAutomaticUpdate() {
-        if (!targetVersion || !visible() || busy() || reloading || applyFlight || activation) return false;
+        if (!targetVersion || root.AgMetricUpdateControls?.blocked(targetVersion) || !visible() || busy() || reloading || applyFlight || activation) return false;
         applyFlight = applyTarget(targetVersion).catch(error => {
             reportUnexpected(error,'UPDATE_AUTO_APPLY_FAILED');
             return false;
@@ -270,7 +272,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     }
     async function readUpdateManifest(signal) {
         const response=await root.fetch('./version.json?t='+Date.now(),{cache:'no-store',referrerPolicy:'no-referrer',credentials:'same-origin',headers:{Accept:'application/json'},signal});
-        return response?.status === 200 ? response.json() : null;
+        return response?.status === 200 && !response.redirected ? response.json() : null;
     }
     function shellRevision(shell) {
         const href = shell?.querySelector?.('link[rel=preload][href*="live-app-runtime-"]')?.getAttribute('href');
@@ -302,14 +304,14 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
                 manifest = await deadline(readUpdateManifest(controller.signal));
             } catch (error) {reportUnexpected(error,'UPDATE_MANIFEST_RESPONSE_FAILED');} finally {controller.abort();}
             updateManifestBackoff(manifest);
+            automaticRelease = normalize(manifest?.version || manifest?.release);
+            root.AgMetricUpdateControls?.checked(automaticRelease);
             if(manifest) {
-                const release = manifest.version || manifest.release;
-                automaticRelease = normalize(release);
-                rememberTarget(release);
+                rememberTarget(automaticRelease);
                 if (!targetVersion && automaticRelease===currentVersion()) await stageSameVersionWorker(manifest);
                 void resumeReloadHandoff();
             }
-            if (targetVersion && manifest) { void applyAutomaticUpdate(); return true; }
+            if (targetVersion && automaticRelease===targetVersion) { void applyAutomaticUpdate(); return true; }
             return false;
         })().finally(()=>{inFlightCheck=null;});return inFlightCheck;
     }
@@ -350,7 +352,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         root.BloomscapesBatteryGovernor?.schedule?.('shell-version', () => {
             if (!visible() || reloading || inFlightCheck || Date.now() < retryNotBefore) return;
             void checkForLiveAppUpdate('interval',{force:true});
-        },60000);
+        },45000);
         return true;
     }
     serviceWorker?.addEventListener?.('message',event=>{
@@ -374,7 +376,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             else announceCurrentShell(worker);
         });
     });
-    const resumed=reason=>{if(visible())void checkForLiveAppUpdate(reason);};
+    const resumed=reason=>{if(visible())void checkForLiveAppUpdate(reason,{force:reason==='visible'||reason==='online'});};
     doc.addEventListener('visibilitychange',()=>resumed('visible'),{passive:true});
     root.addEventListener('online',()=>resumed('online'));root.addEventListener('pageshow',()=>resumed('pageshow'));root.addEventListener('focus',()=>resumed('focus'));
     let cameraResumeTimer;

@@ -21,12 +21,7 @@ async function fetchWithTimeout(request, options = {}, timeoutMs = INSTALL_ASSET
   }
 }
 async function getCachedShellFallback(cache, requestedShellUrl, navigationRequest) {
-  const candidates = [
-    APP_SHELL_URL,
-    requestedShellUrl,
-    './index.html',
-    navigationRequest
-  ];
+  const candidates = [APP_SHELL_URL, requestedShellUrl, './index.html', navigationRequest];
   for (const candidate of candidates) {
     if (!candidate) continue;
     try {
@@ -72,7 +67,7 @@ async function installCurrentShell() {
   await Promise.all(Array.from({ length: Math.min(6, pending.length) }, () => fillShellInstallLane(cache, state)));
   if (state.failure) throw state.failure;
   await cache.put(SHELL_INSTALL_RECEIPT, new Response(APP_SHELL_BUILD, { status: 200 }));
-  await self.skipWaiting();
+  if (!self.registration.active) await self.skipWaiting();
 }
 function releaseDescriptorUrl(request) {
   const url = getRequestUrl(request);
@@ -93,7 +88,7 @@ async function fetchCurrentShellResource(request, descriptor, event) {
       candidate => validateShellNetworkResponse(candidate, descriptor, explicitBuild));
   } catch {
     // A reachability probe must not mistake offline HTML for a fresh origin response.
-    if (verification) return Response.error();
+    if (verification || (descriptor && url.searchParams.has('t'))) return Response.error();
     const cache = await caches.open(CACHE_NAME).catch(() => null);
     const saved = descriptor ? await matchRootCache(descriptor)
       : explicitBuild ? await matchRootCache(buildShellUrl(explicitBuild))
@@ -164,10 +159,6 @@ async function handleShellResourceRequest(event, descriptor) {
   try {
     const response = await fetchCurrentShellResource(request, descriptor, event);
     if (response && response.type !== 'error') return response;
-  } catch { /* A cache failure still permits a direct network attempt. */ }
-  try {
-    const direct = await fetchWithTimeout(request, {cache: 'no-store'}, SHELL_FETCH_TIMEOUT_MS);
-    if (direct && direct.type !== 'error') return direct;
   } catch { /* Offline navigation can use the installed root document. */ }
   try {
     const cached = !descriptor && await matchRootCache(new URL('./index.html', self.registration.scope).href);
@@ -250,6 +241,7 @@ async function prepareCurrentShellActivation() {
   return true;
 }
 
-self.GncLiveShellWorker = Object.freeze({ fetchImmutableAsset, fetchRuntimeResource, isImmutableAssetRequest, installCurrentShell, fetchWithTimeout, handleShellResourceRequest, acceptsBannerCheckpoint,
-  releaseDescriptorUrl, broadcastShellVersion, retireUnusedShellGenerations, activateBannerCheckpoint, prepareCurrentShellActivation });
+self.GncLiveShellWorker = { fetchImmutableAsset, fetchRuntimeResource, isImmutableAssetRequest, installCurrentShell, fetchWithTimeout, handleShellResourceRequest, acceptsBannerCheckpoint,
+  releaseDescriptorUrl, broadcastShellVersion, retireUnusedShellGenerations, activateBannerCheckpoint, prepareCurrentShellActivation };
 }
+Object.freeze(self.GncLiveShellWorker);

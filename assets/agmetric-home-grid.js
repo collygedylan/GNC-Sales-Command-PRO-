@@ -178,12 +178,12 @@
   function title(tile) {
     return tile.querySelector("span")?.textContent.trim() || tile.textContent.trim();
   }
-  function control(text, action, label = text) {
+  function control(text, action2, label = text) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = text;
     button.setAttribute("aria-label", label);
-    button.onclick = action;
+    button.onclick = action2;
     return button;
   }
   function reorder(draft, tile, delta) {
@@ -1097,10 +1097,10 @@
     if (text) element2.textContent = text;
     return element2;
   }
-  function rosterButton(doc, title2, action) {
+  function rosterButton(doc, title2, action2) {
     const button = rosterElement(doc, "button", title2);
     button.type = "button";
-    button.addEventListener("click", action);
+    button.addEventListener("click", action2);
     return button;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
@@ -1321,8 +1321,8 @@
     });
     return tabs;
   }
-  function rosterBackButton(doc, label, action) {
-    const button = rosterButton(doc, label, action);
+  function rosterBackButton(doc, label, action2) {
+    const button = rosterButton(doc, label, action2);
     button.dataset.secondaryBack = "true";
     button.dataset.rosterBack = "true";
     if (doc.documentElement.hasAttribute("data-agmetric-shadow")) {
@@ -2375,6 +2375,190 @@
     return sync;
   }
 
+  // src/core/pwa-update.js
+  var fieldSelector = "input,textarea,select,[contenteditable]:not([contenteditable=false])";
+  var modalSelector = '[role=alertdialog],[aria-modal=true],[id$="-modal"],dialog[open]';
+  function dirtyField(node, original) {
+    if (!node.isConnected || !node.getClientRects().length) return false;
+    if (node.isContentEditable) return node.textContent !== original;
+    if (node.tagName === "SELECT") return [...node.options].some((option) => option.selected !== option.defaultSelected);
+    if (["checkbox", "radio"].includes(node.type)) return node.checked !== node.defaultChecked;
+    return node.value !== node.defaultValue;
+  }
+  function protectEditors(env) {
+    const doc = env.document;
+    const edits = /* @__PURE__ */ new Map();
+    doc.addEventListener("beforeinput", (event) => {
+      const field = event.target.closest?.(fieldSelector);
+      if (field?.isContentEditable && !edits.has(field)) edits.set(field, field.textContent);
+    }, true);
+    function record(event) {
+      const field = event.target.closest?.(fieldSelector);
+      for (const node of edits.keys()) {
+        if (!node.isConnected) edits.delete(node);
+      }
+      if (field && !edits.has(field)) edits.set(field, null);
+    }
+    doc.addEventListener("input", record, true);
+    doc.addEventListener("change", record, true);
+    return () => {
+      if (env.state?.cameraCaptureInFlight || doc.activeElement?.closest(fieldSelector)) return true;
+      if ([...doc.querySelectorAll(modalSelector)].some((node) => node.getClientRects().length)) return true;
+      for (const [node, value] of edits) {
+        if (dirtyField(node, value)) return true;
+        edits.delete(node);
+      }
+      return false;
+    };
+  }
+  function watchIdle(env, resume) {
+    const doc = env.document;
+    let timer;
+    function schedule() {
+      env.clearTimeout(timer);
+      timer = env.setTimeout(resume, 180);
+    }
+    const observer = new env.MutationObserver(schedule);
+    function watch() {
+      for (const node of doc.querySelectorAll(modalSelector + ", [role=dialog],#view-detail")) {
+        observer.observe(node, { attributes: true, attributeFilter: ["class", "hidden", "open", "style", "aria-modal"] });
+      }
+    }
+    doc.addEventListener("focusout", schedule);
+    doc.addEventListener("reset", schedule);
+    doc.addEventListener("close", schedule, true);
+    env.addEventListener("agdata:camera-settled", schedule);
+    env.GncLiveUpdateNetwork?.subscribe(schedule);
+    return watch;
+  }
+  async function refreshWorker(env) {
+    try {
+      const registration = env.__swReg || await env.GncLiveAppUpdate.ensureRegistration();
+      if (registration?.update && !registration.installing) await registration.update();
+    } catch {
+      env.GncLiveAppUpdate.scheduleApply();
+    }
+  }
+  function attempted(env, target) {
+    try {
+      return !!env.sessionStorage.getItem("agdata_sw_reload_once_" + target);
+    } catch {
+      return true;
+    }
+  }
+  function manualResult(view, received, running) {
+    if (received === running) view.notify("Up to date \xB7 v" + running);
+    else if (!received) view.notify("Couldn\u2019t check for updates. Try again when online.");
+  }
+  function connectUpdateControls(env, view) {
+    const owner = env.GncLiveAppUpdate;
+    const running = owner.getState().currentVersion;
+    let pending = "", dismissed = "", received = "", manual = false;
+    let retry = "";
+    const watch = watchIdle(env, () => {
+      if (pending) owner.scheduleApply();
+    });
+    function checked(version) {
+      received = version;
+      retry = "";
+      if (!version || env.compareAgDataVersions(version, running) <= 0) return;
+      if (manual && attempted(env, version)) retry = version;
+      if (pending !== version) {
+        pending = version;
+        void refreshWorker(env);
+      }
+      if (dismissed !== version) view.present(version);
+      watch();
+    }
+    async function check() {
+      if (manual) return;
+      manual = true;
+      dismissed = "";
+      received = "";
+      try {
+        await owner.check("menu", { force: true });
+        manualResult(view, received, running);
+      } finally {
+        manual = false;
+      }
+    }
+    const blocked = (target) => target !== received || retry !== target && attempted(env, target);
+    env.AgMetricUpdateControls = { checked, busy: protectEditors(env), blocked, retrying: (target) => retry === target };
+    return { check, dismiss() {
+      dismissed = pending;
+      view.present("");
+    } };
+  }
+
+  // src/ui/pwa-update.js
+  function action(doc, label) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.style.cssText = "min-height:44px;padding:0 14px;color:inherit;background:transparent;border:none;font:inherit";
+    return button;
+  }
+  function updateBanner(doc) {
+    const banner = doc.createElement("aside");
+    banner.setAttribute("aria-label", "App update");
+    banner.style.cssText = [
+      "position:fixed;left:50%;transform:translateX(-50%);z-index:1050",
+      "background:#043d31;color:#f2fff8;border:1px solid #40ae86;border-radius:24px",
+      "box-shadow:0 4px 16px #032f2540;font:600 14px system-ui;white-space:nowrap"
+    ].join(";");
+    const apply = action(doc, "");
+    const dismiss = action(doc, "\xD7");
+    dismiss.setAttribute("aria-label", "Dismiss update");
+    dismiss.style.borderLeft = "1px solid #478575";
+    dismiss.style.fontSize = "20px";
+    banner.append(apply, dismiss);
+    banner.hidden = true;
+    doc.body.append(banner);
+    return { banner, apply, dismiss };
+  }
+  function positionBanner(doc, banner) {
+    const nav = doc.getElementById("bottom-nav")?.getBoundingClientRect();
+    const header = doc.getElementById("app-top-chrome")?.getBoundingClientRect();
+    const height = doc.documentElement.clientHeight;
+    const bottom = nav?.height ? Math.min(height, nav.top) : height;
+    banner.style.bottom = Math.max(12, height - bottom + 10) + "px";
+    banner.style.visibility = bottom - (header?.bottom || 0) < 66 ? "hidden" : "visible";
+  }
+  function mountUpdateMenu(doc, utilities) {
+    const env = doc.defaultView;
+    const owner = env.GncLiveAppUpdate;
+    if (!owner || doc.getElementById("menu-check-update")) return;
+    const check = doc.createElement("button");
+    check.id = "menu-check-update";
+    check.type = "button";
+    check.className = "drawer-action-tile";
+    check.append("Check for Update", doc.createElement("br"), "v" + owner.getState().currentVersion);
+    utilities.append(check);
+    const { banner, apply, dismiss } = updateBanner(doc);
+    const position = () => positionBanner(doc, banner);
+    const controls = connectUpdateControls(env, {
+      present(target) {
+        banner.hidden = !target;
+        if (!target) return;
+        apply.textContent = "Update to v" + target;
+        position();
+      },
+      notify: (message) => env.showToast(message, "")
+    });
+    check.addEventListener("click", () => {
+      env.setMenuOpenState?.(false);
+      void controls.check();
+    });
+    dismiss.addEventListener("click", controls.dismiss);
+    apply.addEventListener("click", controls.check);
+    env.addEventListener("resize", position, { passive: true });
+    const observer = new env.ResizeObserver(position);
+    for (const id of ["bottom-nav", "app-top-chrome"]) {
+      const node = doc.getElementById(id);
+      if (node) observer.observe(node);
+    }
+  }
+
   // src/core/network-lifecycle-guard.js
   function backgroundReadSignal(signal) {
     const governor = window.BloomscapesBatteryGovernor;
@@ -2723,6 +2907,7 @@
     print.textContent = "Print";
     print.onclick = () => doc.defaultView.print();
     utilities.append(print);
+    mountUpdateMenu(doc, utilities);
     const manual = doc.getElementById("drawer-manual-sync");
     if (manual) {
       manual.setAttribute("aria-label", "Manual Sync");
