@@ -2,13 +2,13 @@
   "host": "agmetricapp.com",
   "project": "kzrnyjsosryejjejliii",
   "api": "prod-app-api",
-  "engineSourceCommit": "efda8ad9451cc9a096d4995021d24f957b15befe",
-  "rollbackMainCommit": "9f03fc9846afd7fedbd5c71cd030ef93e0a23ec9",
-  "liveBaseCommit": "2caa55a30c1024f264e2c8db190bd03360a8d24f",
-  "version": "3.1.218",
-  "pagesTree": "9f0e9f9dac2c4df1f31e28c7852d6f9cbf860223",
-  "sealSha256": "be967e7165be21395b7a5a3f7f63e2a5d3761d64768bfcb36b4d9f8c7272cea4",
-  "release": "AgMetric v3.1.218",
+  "engineSourceCommit": "ac9d21d09d7a7058d8aaee0cb1f63f8641f06682",
+  "rollbackMainCommit": "a4babab53b34a35d6796f80d97bfb1f0c7432def",
+  "liveBaseCommit": "9a0abcc2c73c2d06817e1e86e14f57594f60713d",
+  "version": "3.1.219",
+  "pagesTree": "d5e27838a4de991851dd525771d4f1796a28c2fd",
+  "sealSha256": "90e77fab955d0e05e5f0662f0bc7b91c15933c22d44ee2899ef125d6b24cbb65",
+  "release": "AgMetric v3.1.219",
   "appsScriptFingerprint": "deployments/agmetric-prod-app-script.json",
   "databaseMigration": {
     "name": "agmetric_batch2_v31140_dispatch_calls_and_private_push",
@@ -363,11 +363,5 @@
       "updated_at": 1797624208288,
       "ezbr_sha256": "64d0fa614fe26711329e8be5016b583cae2661181e201a1bc8c580b9c4503996"
     }
-  },
-  "v31218Shipping": {
-    "version": "20261218223000",
-    "name": "shipping_workflow",
-    "source": "supabase/migrations/agmetric/20261218223000_shipping_workflow.sql",
-    "sha256": "f7313ea9483f0895b98ed847dde594f2ce0d608fca04c6ea812dcd8a53c59441"
   }
 }
