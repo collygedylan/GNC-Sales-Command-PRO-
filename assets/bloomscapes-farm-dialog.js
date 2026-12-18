@@ -24,11 +24,15 @@ function confirmBloomscapesFarmSwitch(previous,next,initial=false) {
     return state.promise;
 }
 
+function sessionFarmOptions() {
+    return [...getBloomscapesAllowedFarms()].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+}
+
 function appendBloomscapesFarmDialogChoices(dialog,next,initial) {
     if (!initial) return null;
     const select = dialog.appendChild(document.createElement('select'));
     select.setAttribute('aria-label','Session farm');
-    for (const farm of getBloomscapesAllowedFarms()) {
+    for (const farm of sessionFarmOptions()) {
         const option = select.appendChild(document.createElement('option'));
         option.value = option.textContent = farm;
     }
@@ -84,7 +88,7 @@ function bindBloomscapesFarmTouch(button,command) {
 function appendBloomscapesFarmPills(dialog,choose) {
     const pills = dialog.appendChild(document.createElement('div'));
     pills.className = 'bloomscapes-farm-pills';
-    for (const farm of getBloomscapesAllowedFarms()) {
+    for (const farm of sessionFarmOptions()) {
         const button = pills.appendChild(document.createElement('button'));
         button.type = 'button';
         button.textContent = farm;
@@ -96,7 +100,7 @@ function appendBloomscapesFarmPills(dialog,choose) {
 async function syncBloomscapesFarmSelector() {
     const select = document.getElementById('bloomscapes-farm-selector');
     if (!select) return;
-    const farms = getBloomscapesAllowedFarms();
+    const farms = sessionFarmOptions();
     const allowed = typeof bloomscapesVisibleFarmChoices==='function' ? bloomscapesVisibleFarmChoices(farms) : farms;
     const signature = allowed.join(',');
     if (select.dataset.farms!==signature) {

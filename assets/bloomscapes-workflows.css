@@ -277,8 +277,8 @@ html body #app-wrapper #av-filter-options :is(.inventory-excel-bar,.inventory-ex
 html body #app-wrapper #av-filter-options .inventory-excel-chips {display:none;}
 
 .bloomscapes-farm-dialog button {touch-action:manipulation;position:relative;z-index:2147483647;pointer-events:auto;min-height:44px}
-.bloomscapes-farm-pills {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.bloomscapes-farm-pills button {flex:1;min-width:85px;border-radius:999px}
+.bloomscapes-farm-pills {display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px}
+.bloomscapes-farm-pills button {box-sizing:border-box;width:100%;margin:0;border-radius:999px}
 body.bloomscapes-farm-choosing #mobile-push-enable-prompt {display:none!important}
 @media(max-width:899px) {input,select,textarea {font-size:16px!important}}
 

@@ -2132,13 +2132,25 @@
     env.GncLiveUpdateNetwork?.subscribe(schedule);
     return watch;
   }
-  async function refreshWorker(env) {
-    try {
-      const registration = env.__swReg || await env.GncLiveAppUpdate.ensureRegistration();
-      if (registration?.update && !registration.installing) await registration.update();
-    } catch {
-      env.GncLiveAppUpdate.scheduleApply();
-    }
+  function homeIdentity(env) {
+    const owner = env.getAppUpdateWorkOwner?.();
+    const runtime = env.__agdataUpdateWorkRuntime;
+    const view = env.getCurrentVisibleViewId?.();
+    if (view !== "view-home" || runtime?.editedControls?.size) return null;
+    return JSON.stringify([owner, view, runtime?.revision, env.getAppUpdateInteractionKey?.()]);
+  }
+  function boundedSnapshot(env, work, remaining) {
+    const identity = homeIdentity(env);
+    const previous = env.__agdataUpdateWorkRuntime?.receipt;
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = env.setTimeout(() => {
+        const receipt = env.__agdataUpdateWorkRuntime?.receipt;
+        if (receipt && receipt !== previous) return resolve(receipt);
+        resolve(identity && { idleTimeout: () => identity === homeIdentity(env) });
+      }, remaining);
+    });
+    return Promise.race([work, timeout]).finally(() => env.clearTimeout(timer));
   }
   function attempted(env, target) {
     try {
@@ -2147,7 +2159,30 @@
       return true;
     }
   }
-  function manualResult(view, received, running) {
+  function waitForNetwork(env) {
+    const network = env.GncLiveUpdateNetwork;
+    return new Promise((resolve) => {
+      const unsubscribe = network.subscribe(() => {
+        if (!network.pendingWrites) finish(true);
+      });
+      const timer = env.setTimeout(() => finish(false), 12e3);
+      function finish(settled) {
+        unsubscribe();
+        env.clearTimeout(timer);
+        resolve(settled);
+      }
+    });
+  }
+  async function manualResult(env, view, received, running, pending) {
+    const owner = env.GncLiveAppUpdate;
+    if (pending && received === pending) {
+      await owner.requestApply();
+      if (!owner.getState().reloading && env.GncLiveUpdateNetwork?.pendingWrites && await waitForNetwork(env)) {
+        await owner.scheduleApply();
+      }
+      if (!owner.getState().reloading) view.notify("Update pending. Finish active work and try again.");
+      return;
+    }
     if (received === running) view.notify("Up to date \xB7 v" + running);
     else if (!received) view.notify("Couldn\u2019t check for updates. Try again when online.");
   }
@@ -2155,40 +2190,44 @@
     const owner = env.GncLiveAppUpdate;
     const running = owner.getState().currentVersion;
     let pending = "", dismissed = "", received = "", manual = false;
-    let retry = "";
-    const watch = watchIdle(env, () => {
-      if (pending) owner.scheduleApply();
-    });
+    let started = 0;
+    const remaining = () => manual ? Math.max(0, 900 - (Date.now() - started)) : 900;
+    const watch = watchIdle(env, () => pending && owner.scheduleApply());
     function checked(version) {
       received = version;
-      retry = "";
       if (!version || env.compareAgDataVersions(version, running) <= 0) return;
-      if (manual && attempted(env, version)) retry = version;
-      if (pending !== version) {
-        pending = version;
-        void refreshWorker(env);
-      }
-      if (dismissed !== version) view.present(version);
+      pending = version;
+      if (dismissed !== version) view.present(version, manual);
       watch();
     }
     async function check() {
       if (manual) return;
       manual = true;
+      started = Date.now();
+      if (pending) view.present(pending, true);
       dismissed = "";
       received = "";
       try {
         await owner.check("menu", { force: true });
-        manualResult(view, received, running);
+        await manualResult(env, view, received, running, pending);
       } finally {
         manual = false;
+        if (pending && !dismissed && !owner.getState().reloading) view.present(pending);
       }
     }
-    const blocked = (target) => target !== received || retry !== target && attempted(env, target);
-    env.AgMetricUpdateControls = { checked, busy: protectEditors(env), blocked, retrying: (target) => retry === target };
-    return { check, dismiss() {
+    env.AgMetricUpdateControls = {
+      checked,
+      busy: protectEditors(env),
+      remaining,
+      blocked: (target) => target !== received || (!manual || target === dismissed) && attempted(env, target),
+      retrying: (target) => manual && target === received && target !== dismissed,
+      snapshot: (work) => boundedSnapshot(env, work, remaining())
+    };
+    function dismiss() {
       dismissed = pending;
       view.present("");
-    } };
+    }
+    return { check, dismiss };
   }
 
   // src/ui/pwa-update.js
@@ -2238,10 +2277,10 @@
     const { banner, apply, dismiss } = updateBanner(doc);
     const position = () => positionBanner(doc, banner);
     const controls = connectUpdateControls(env, {
-      present(target) {
+      present(target, updating) {
         banner.hidden = !target;
         if (!target) return;
-        apply.textContent = "Update to v" + target;
+        apply.textContent = updating ? "Updating\u2026" : "Update to v" + target;
         position();
       },
       notify: (message) => env.showToast(message, "")

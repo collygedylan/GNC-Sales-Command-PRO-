@@ -68,7 +68,8 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             if (!reg) return null;
             registeredVersion = version;
             watchRegistration(reg);
-            if (update && reuse && !reg.waiting && !reg.installing) await deadline(Promise.resolve().then(()=>reg.update?.()));
+            if (update && !reg.waiting && !reg.installing) await deadline(Promise.resolve().then(()=>reg.update?.()));
+            watchInstallation(reg);
             return reg;
         })().catch(error=>{reportUnexpected(error,'UPDATE_REGISTRATION_FAILED');return null;}).finally(()=>{registrationFlight=null;});return registrationFlight;
     }
@@ -100,19 +101,25 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     function snapshotIsCurrent(receipt,target,sameRelease=false) {
         const validTarget = sameRelease ? target===currentVersion() : target===targetVersion && newer(target,currentVersion());
         return visible() && !reloading && validTarget && !busy()
-            && receipt?.ok===true && root.isAppUpdateSnapshotCurrent(receipt)===true;
+            && (receipt?.idleTimeout ? receipt.idleTimeout() : receipt?.ok===true && root.isAppUpdateSnapshotCurrent(receipt)===true);
     }
     async function checkpoint(target,sameRelease=false) {
         if (!visible() || busy()) return null;
-        let receipt;try { receipt=await root.saveWorkStateBeforeAppUpdate({targetVersion:target,deadlineMs:1500}); } catch (error) { reportUnexpected(error,'UPDATE_CHECKPOINT_FAILED'); return null; }
-        return snapshotIsCurrent(receipt,target,sameRelease) ? receipt : null;
+        try {
+            const work = root.saveWorkStateBeforeAppUpdate({targetVersion:target,deadlineMs:900});
+            const receipt = await (root.AgMetricUpdateControls?.snapshot(work) ?? work);
+            return snapshotIsCurrent(receipt,target,sameRelease) ? receipt : null;
+        } catch (error) {
+            reportUnexpected(error,'UPDATE_CHECKPOINT_FAILED');
+            return null;
+        }
     }
     const reloadMarkerKey='agdata_live_update_reload_v1';
     function commitNavigation(target,receipt,href,previousMarker) {
         if (!snapshotIsCurrent(receipt,target)) return false;
         let marked = false;
         try {
-            if (root.commitAppUpdateSnapshotForReload(receipt)!==true || !snapshotIsCurrent(receipt,target)) {
+            if (!receipt.idleTimeout && (root.commitAppUpdateSnapshotForReload(receipt)!==true || !snapshotIsCurrent(receipt,target))) {
                 root.cancelAppUpdateSnapshotReload?.(receipt);return false;
             }
             root.sessionStorage.setItem(reloadMarkerKey,JSON.stringify({target,from:currentVersion(),at:Date.now(),snapshotId:receipt.snapshotId,owner:receipt.owner,tabNonce:receipt.tabNonce}));
@@ -141,8 +148,12 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         } catch (error) { reportUnexpected(error,'UPDATE_RELOAD_MARKER_FAILED'); return false; }
         const next=new URL(root.location.href);next.search='';next.hash='';
         if (fallback || retry) next.search = new URLSearchParams({shellv:'AgData v'+target,_reload:String(Date.now())});
-        if (retry) return commitNavigation(target,receipt,next.href,previousMarker);
-        return root.claimShellReloadOnce?.(target,()=>commitNavigation(target,receipt,next.href,previousMarker)) === true;
+        let tried = false;
+        const claimed = root.claimShellReloadOnce?.(target,()=>{
+            tried = true;
+            return commitNavigation(target,receipt,next.href,previousMarker);
+        });
+        return claimed === true || !!retry && !tried && commitNavigation(target,receipt,next.href,previousMarker);
     }
     function readReloadHandoff() {
         try {
@@ -167,6 +178,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             if (await askWorkerVersion(worker)!==currentVersion() || reg.waiting!==worker) return false;
             if (!await verifyShell(currentVersion()) || busy() || reg.waiting!==worker) return false;
             const receipt=await checkpoint(currentVersion(),true);
+            if (!receipt?.ok) return false;
             const current = marker ? handoffReceiptMatches(readReloadHandoff(),receipt)
                 : automaticRelease === currentVersion() && snapshotIsCurrent(receipt,currentVersion(),true);
             if (!current || reg.waiting!==worker) return false;
@@ -193,13 +205,12 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     function beginUpdateActivation(target, receipt) {
         let resolve;
         const completion = new Promise(done => { resolve=done; });
-        root.clearTimeout(activationTimer);
         const tap = {worker:null, target, receipt, resolve, completion};
         activation = tap;
         activationTimer = root.setTimeout(() => {
-            const fallback = tap.shellVerified && automaticRelease===target && !registration?.installing;
-            finishActivation(tap,fallback && navigate(target,receipt,true));
-        }, 2500);
+            const ready = automaticRelease===target && (!registration?.installing || root.AgMetricUpdateControls?.retrying(target));
+            finishActivation(tap,ready && navigate(target,receipt,true));
+        }, root.AgMetricUpdateControls?.remaining() ?? 900);
         return tap;
     }
     function activateWaitingWorker(tap, worker) {
@@ -207,48 +218,37 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         tap.worker = worker;
         try { worker.postMessage({type:'SKIP_WAITING',protocol:'agdata-update-restore-v1',trigger:'update-auto',snapshotId:tap.receipt.snapshotId,targetBuild:build,build,version:build}); }
         catch (error) { reportUnexpected(error,'UPDATE_ACTIVATION_MESSAGE_FAILED'); }
-        return true;
     }
     async function offerInstalledWorker(reg) {
         const tap=activation,worker=reg.waiting;
-        if (!tap?.shellVerified || !worker || tap.worker || !snapshotIsCurrent(tap.receipt,tap.target)) return;
+        if (!tap || !worker || tap.worker || !snapshotIsCurrent(tap.receipt,tap.target)) return;
         if (await askWorkerVersion(worker) !== tap.target) return;
         if (activation !== tap || reg.waiting !== worker || tap.worker || !snapshotIsCurrent(tap.receipt,tap.target)) return;
         activateWaitingWorker(tap,worker);
+        if (!root.AgMetricUpdateControls) tap.resolve(true);
     }
     function finishUpdateActivation(worker, version) {
         const tap = activation;
-        if (!tap?.shellVerified || (tap.worker && tap.worker !== worker) || worker !== serviceWorker?.controller || tap.target !== version) return false;
+        if (!tap || (tap.worker && tap.worker !== worker) || worker !== serviceWorker?.controller || tap.target !== version) return false;
         return finishActivation(tap,navigate(tap.target,tap.receipt));
     }
-    async function prepareUpdateActivation(tap) {
-        if (!await verifyShell(tap.target)) return finishActivation(tap,false);
-        if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
-        const reg = await ensureRegistration(true);
-        if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
-        tap.shellVerified=true;
-        if (reg?.installing && !reg.waiting) return tap.completion;
-        if (!reg?.waiting && !serviceWorker?.controller && automaticRelease===tap.target) {
-            return finishActivation(tap,navigate(tap.target,tap.receipt,true));
-        }
-        if (serviceWorker?.register) {
-            const worker = reg?.waiting || serviceWorker.controller;
-            const version = await askWorkerVersion(worker);
-            if (activation !== tap || !snapshotIsCurrent(tap.receipt,tap.target)) return finishActivation(tap,false);
-            if (version !== tap.target || worker !== (reg?.waiting || serviceWorker.controller)) return tap.completion;
-        }
-        if (!reg?.waiting) return finishActivation(tap,navigate(tap.target,tap.receipt));
-        return activateWaitingWorker(tap,reg.waiting);
-    }
     async function applyTarget(target) {
-        const receipt = await checkpoint(target);
-        if (!receipt) return false;
+        const manual = root.AgMetricUpdateControls?.retrying(target);
+        const workerReady = manual && root.__swReg ? watchRegistration(root.__swReg) : ensureRegistration(true);
+        const [receipt,verified,reg] = await Promise.all([checkpoint(target),verifyShell(target),workerReady]);
+        if (!verified || !snapshotIsCurrent(receipt,target)) return false;
+        if (receipt.idleTimeout && reg?.installing && !manual) return false;
+        if (receipt.idleTimeout || (!reg?.waiting && !reg?.installing && (!serviceWorker?.controller || manual))) {
+            return navigate(target,receipt,automaticRelease===target);
+        }
         const tap = beginUpdateActivation(target,receipt);
-        const preparing = prepareUpdateActivation(tap).catch(error => {
-            reportUnexpected(error,'UPDATE_ACTIVATION_PREPARATION_FAILED');
-            return finishActivation(tap,false);
-        });
-        return Promise.race([preparing,tap.completion]);
+        if (reg?.waiting) {
+            void offerInstalledWorker(reg);
+        } else if (!reg?.installing) {
+            const worker = serviceWorker.controller;
+            void askWorkerVersion(worker).then(version=>finishUpdateActivation(worker,version));
+        }
+        return tap.completion;
     }
     function applyAutomaticUpdate() {
         if (!targetVersion || root.AgMetricUpdateControls?.blocked(targetVersion) || !visible() || busy() || reloading || applyFlight || activation) return false;
