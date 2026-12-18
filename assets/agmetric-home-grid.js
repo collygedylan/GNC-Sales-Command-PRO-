@@ -29,291 +29,6 @@
     return rosterRequestRepDecision(currentRosterRequestPolicy(actor), actor, rep, true) !== false;
   }
 
-  // src/core/user-ui-preferences-service.js
-  var layoutKey = "agmetric_home_layout_v1:";
-  var tileKey = /^home-tile-[a-z0-9-]{1,96}$/;
-  function normalizeHomeLayout(value = {}) {
-    const keys = (items) => Array.isArray(items) ? [...new Set(items.filter((id) => typeof id === "string" && tileKey.test(id)))].slice(0, 100) : [];
-    return { order: keys(value?.order), hidden: keys(value?.hidden).filter((id) => id !== "home-tile-managers") };
-  }
-  function loadHomeLayout(env, owner, farm) {
-    try {
-      const saved = JSON.parse(env.localStorage.getItem(layoutKey + owner));
-      if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
-        return { layout: normalizeHomeLayout(saved), dirty: saved.dirty === true };
-      }
-      const legacy = JSON.parse(env.localStorage.getItem("agmetric-home-order-v1:" + owner + ":" + farm));
-      return { layout: normalizeHomeLayout(legacy), dirty: false };
-    } catch {
-      return { layout: normalizeHomeLayout(), dirty: false };
-    }
-  }
-  function storeHomeLayout(env, scope) {
-    try {
-      env.localStorage.setItem(layoutKey + scope.owner, JSON.stringify({ ...scope.layout, dirty: scope.dirty }));
-    } catch {
-    }
-  }
-  async function homeLayoutRequest(owner, layout2, signal, current) {
-    const session = readCachedNativeAuthSession();
-    const headers = getPassiveNativeAuthRequestHeaders();
-    if (session?.user?.id !== owner || !headers || !current() || signal.aborted) return void 0;
-    const rpc = layout2 ? "upsert_user_home_layout_v1" : "get_user_home_layout_v1";
-    const values = layout2 ? { p_tile_order: layout2.order, p_hidden_tiles: layout2.hidden } : {};
-    const response = await fetchWithTimeout(SUPABASE_URL + "/rest/v1/rpc/" + rpc, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(values),
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      recoverableRpcAttempt: true,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(4e3)])
-    }, 4e3, "Home layout preferences");
-    if (!response.ok) return void 0;
-    const rows = await response.json();
-    if (!Array.isArray(rows)) return void 0;
-    const row = rows[0];
-    if (!row) return layout2 ? void 0 : null;
-    if (row.user_key !== owner) return void 0;
-    return normalizeHomeLayout({ order: row.home_tile_order, hidden: row.home_hidden_tiles });
-  }
-  var UserUiPreferences = class {
-    constructor({ identity, render, env = globalThis, request = homeLayoutRequest }) {
-      Object.assign(this, { identity, render, env, request, scope: null, paused: false, timer: null, flight: null });
-      env.addEventListener("online", () => this.retry());
-    }
-    current(job) {
-      return this.scope === job && this.identity()?.owner === job.owner;
-    }
-    clear() {
-      this.env.clearTimeout(this.timer);
-      this.timer = null;
-    }
-    async sync() {
-      this.clear();
-      const job = this.scope;
-      if (!job || !this.current(job) || this.paused || this.flight || this.env.navigator.onLine === false || this.env.document?.hidden) return;
-      if (!job.dirty && job.read) return;
-      const controller = new AbortController();
-      const revision = job.revision;
-      this.flight = controller;
-      job.nextReadAt = Date.now() + 15e3;
-      try {
-        const result = await this.request(job.owner, job.dirty ? job.layout : null, controller.signal, () => this.current(job));
-        if (!this.acceptReceipt(job, revision, controller, result)) return;
-        job.read = true;
-        if (result === null) return;
-        job.layout = result;
-        job.dirty = false;
-        storeHomeLayout(this.env, job);
-        this.render(job.layout);
-      } catch {
-      } finally {
-        this.flight = null;
-        if (this.scope && (this.scope !== job || job.revision !== revision || controller.signal.aborted)) this.schedule(400);
-      }
-    }
-    acceptReceipt(job, revision, controller, result) {
-      return this.current(job) && !controller.signal.aborted && !this.paused && revision === job.revision && result !== void 0;
-    }
-    schedule(delay) {
-      this.clear();
-      const { scope, paused } = this;
-      if (!scope || paused || scope.read && !scope.dirty) return;
-      const wait = scope.dirty ? delay : Math.max(delay, (scope.nextReadAt || 0) - Date.now());
-      this.timer = this.env.setTimeout(() => this.sync(), wait);
-    }
-    bind() {
-      const actor = this.identity();
-      if ((actor?.owner || "") === (this.scope?.owner || "")) return;
-      this.clear();
-      this.flight?.abort();
-      this.paused = false;
-      this.scope = actor ? { ...loadHomeLayout(this.env, actor.owner, actor.farm), owner: actor.owner, revision: 0, read: false } : null;
-      this.render(this.scope?.layout || normalizeHomeLayout());
-      this.schedule(2e3);
-    }
-    save(layout2) {
-      const job = this.scope;
-      if (!job || !this.current(job)) return;
-      job.layout = normalizeHomeLayout(layout2);
-      job.dirty = true;
-      job.revision += 1;
-      storeHomeLayout(this.env, job);
-      this.schedule(400);
-    }
-    setEditing(editing) {
-      this.paused = editing;
-      if (editing) {
-        this.clear();
-        if (this.scope && !this.scope.dirty) this.flight?.abort();
-        return;
-      }
-      this.schedule(400);
-    }
-    retry() {
-      this.schedule(400);
-    }
-  };
-  function createUserUiPreferences(options) {
-    return new UserUiPreferences(options);
-  }
-
-  // src/ui/home-icon-customizer.js
-  var limit = 8;
-  function homeLayoutIdentity(grid) {
-    if (typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive) return null;
-    if (typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) return null;
-    const owner = nativeAuthProfile?.id;
-    const farm = getBloomscapesFarm();
-    return owner && grid.dataset.agmetricHomeReady === owner + ":" + farm ? { owner, farm } : null;
-  }
-  function pinned(modules2, layout2) {
-    const slots = new Map(modules2.map((tile) => [tile.id, tile]));
-    const ordered = layout2.order.filter((id) => !layout2.hidden.includes(id)).map((id) => slots.get(id)).filter(Boolean);
-    const fallback = modules2.filter((tile) => !layout2.hidden.includes(tile.id));
-    return (ordered.length ? ordered : fallback.length ? fallback : modules2).slice(0, limit);
-  }
-  function title(tile) {
-    return tile.querySelector("span")?.textContent.trim() || tile.textContent.trim();
-  }
-  function control(text, action2, label = text) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.setAttribute("aria-label", label);
-    button.onclick = action2;
-    return button;
-  }
-  function reorder(draft, tile, delta) {
-    const index = draft.indexOf(tile);
-    draft.splice(index, 1);
-    draft.splice(index + delta, 0, tile);
-  }
-  function choice(tile, draft, paint) {
-    const row = document.createElement("div");
-    row.className = "home-choice";
-    const index = draft.indexOf(tile);
-    const name = title(tile);
-    const toggle = control(name, () => {
-      if (index < 0) draft.push(tile);
-      else draft.splice(index, 1);
-      paint(tile);
-    });
-    toggle.setAttribute("aria-pressed", String(index >= 0));
-    toggle.disabled = index < 0 && draft.length >= limit;
-    row.append(toggle);
-    if (index < 0) return row;
-    const move = (delta) => {
-      reorder(draft, tile, delta);
-      paint(tile);
-    };
-    const up = control("\u2191", () => move(-1), "Move " + name + " up");
-    const down = control("\u2193", () => move(1), "Move " + name + " down");
-    up.disabled = index === 0;
-    down.disabled = index === draft.length - 1;
-    row.append(up, down);
-    return row;
-  }
-  function editChoices(dialog, modules2, selected, save) {
-    let draft = [...selected];
-    const count = document.createElement("p");
-    count.setAttribute("role", "status");
-    const list = document.createElement("div");
-    list.className = "home-options";
-    const done = control("Save", () => save(draft));
-    const reset = control("Reset to Default", () => {
-      draft = modules2.slice(0, limit);
-      paint();
-    });
-    function paint(focus) {
-      done.disabled = !draft.length;
-      count.textContent = draft.length + " of " + limit + " selected \xB7 Tap a name to add or remove it";
-      const items = [...draft, ...modules2.filter((tile) => !draft.includes(tile))];
-      const rows = items.map((tile) => choice(tile, draft, paint));
-      list.replaceChildren(...rows);
-      rows[items.indexOf(focus)]?.firstChild.focus();
-    }
-    const footer = document.createElement("footer");
-    footer.append(reset, done);
-    dialog.append(count, list, footer);
-    paint();
-  }
-  function showModules(dialog, tiles, launch) {
-    const list = document.createElement("div");
-    list.className = "home-options";
-    for (const tile of tiles) {
-      const button = control(title(tile), () => launch(tile));
-      button.dataset.moduleLaunch = tile.dataset.homeModuleView;
-      list.append(button);
-    }
-    dialog.append(list);
-  }
-  function createDialog() {
-    const dialog = document.createElement("dialog");
-    dialog.className = "home-picker";
-    dialog.setAttribute("aria-labelledby", "home-picker-title");
-    document.body.append(dialog);
-    return dialog;
-  }
-  function prepareDialog(dialog, edit) {
-    const heading = document.createElement("h2");
-    heading.id = "home-picker-title";
-    heading.textContent = edit ? "Customize Home" : "All modules";
-    heading.append(control("Close", () => dialog.close()));
-    dialog.replaceChildren(heading);
-  }
-  function savedLayout(modules2, draft) {
-    const standard = modules2.slice(0, limit);
-    const reset = standard.length === draft.length && standard.every((tile, i) => tile === draft[i]);
-    return normalizeHomeLayout({ order: reset ? [] : draft.map((tile) => tile.id) });
-  }
-  function mountHomeIconCustomizer(grid) {
-    const dialog = createDialog();
-    const identity = () => homeLayoutIdentity(grid);
-    let layout2 = normalizeHomeLayout();
-    let current;
-    const preferences = createUserUiPreferences({ identity, render: (value) => {
-      layout2 = value;
-      current?.sync();
-    } });
-    dialog.onclose = () => preferences.setEditing(false);
-    function reconcile(modules2, allowed, sync) {
-      preferences.bind();
-      const owner = identity()?.owner;
-      const signature = JSON.stringify([owner, grid.dataset.agmetricHomeReady, allowed.map((tile) => tile.id)]);
-      if (current?.signature !== signature || grid.closest("#view-home")?.classList.contains("hidden")) dialog.close();
-      const selected = pinned(modules2, layout2);
-      current = { owner, signature, modules: modules2, allowed, selected, sync };
-      return selected;
-    }
-    function save(draft) {
-      if (!current.owner || current.owner !== identity()?.owner || !draft.length || draft.length > limit) return;
-      if (draft.some((tile) => !current.modules.includes(tile))) return;
-      layout2 = savedLayout(current.modules, draft);
-      preferences.save(layout2);
-      dialog.close();
-      current.sync();
-    }
-    function launch(tile) {
-      if (!current.allowed.includes(tile) || tile.hidden || !grid.contains(tile)) return;
-      dialog.close();
-      tile.click();
-    }
-    function open(edit) {
-      current.sync();
-      if (edit && !identity()) return;
-      prepareDialog(dialog, edit);
-      if (edit) {
-        preferences.setEditing(true);
-        editChoices(dialog, current.modules, current.selected, save);
-      } else showModules(dialog, current.allowed, launch);
-      dialog.showModal();
-    }
-    return { reconcile, open, canCustomize: () => Boolean(identity()) };
-  }
-
   // src/ui/virtual-card-window.js
   var maxCards = 36;
   var routeModules = /* @__PURE__ */ new Map([
@@ -414,7 +129,7 @@
     const words = terms.map((term) => term.replace(/^@/, ""));
     return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && words.every((term) => (rosterSearchIndex.get(user) ?? rosterSearchToken(user, roleLabel)).includes(term)));
   }
-  function rosterRange(layout2, limit2) {
+  function rosterRange(layout2, limit) {
     const { heights, scrollRoot, columns, rows, baseOffset, stickBottom } = layout2;
     const restore = layout2.options.restoreIndex;
     if (restore >= 0) {
@@ -425,7 +140,7 @@
       layout2.setScroll(outside ? distance : offset);
       layout2.options.restoreIndex = -1;
     }
-    const capacity = Math.max(1, Math.floor((maxCards - Number(limit2 < 50)) / columns));
+    const capacity = Math.max(1, Math.floor((maxCards - Number(limit < 50)) / columns));
     const top = Math.max(0, scrollRoot.scrollTop - baseOffset);
     const anchor = heights.at(top);
     const bottom = stickBottom ? heights.count - 1 : heights.at(top + scrollRoot.clientHeight);
@@ -651,8 +366,8 @@
       request_rep_policy: { ...row.request_rep_policy, view_all: false }
     };
   }
-  function restrictRosterFlags(defaults2, grants) {
-    return Object.fromEntries(Object.entries(defaults2).map(([key, allowed]) => [key, allowed && grants?.[key] === true]));
+  function restrictRosterFlags(defaults, grants) {
+    return Object.fromEntries(Object.entries(defaults).map(([key, allowed]) => [key, allowed && grants?.[key] === true]));
   }
   function rosterModuleKey(route) {
     const aliases = {
@@ -1097,15 +812,15 @@
     if (text) element2.textContent = text;
     return element2;
   }
-  function rosterButton(doc, title2, action2) {
-    const button = rosterElement(doc, "button", title2);
+  function rosterButton(doc, title, action2) {
+    const button = rosterElement(doc, "button", title);
     button.type = "button";
     button.addEventListener("click", action2);
     return button;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
-    const control2 = rosterElement(doc, "label");
-    control2.className = "roster-switch";
+    const control = rosterElement(doc, "label");
+    control.className = "roster-switch";
     const input = rosterElement(doc, "input");
     input.type = "checkbox";
     input.setAttribute("role", "switch");
@@ -1115,9 +830,9 @@
     const track = rosterElement(doc, "span");
     track.className = "roster-switch-track";
     track.setAttribute("aria-hidden", "true");
-    control2.append(input, track, rosterElement(doc, "span", label));
-    if (mode) control2.append(rosterElement(doc, "small", mode));
-    return control2;
+    control.append(input, track, rosterElement(doc, "span", label));
+    if (mode) control.append(rosterElement(doc, "small", mode));
+    return control;
   }
   function inspectorGrant(fields, key) {
     const local = fields.overrides;
@@ -1224,20 +939,20 @@
   }
 
   // src/ui/account-enrollment-handoff.js
-  function emailEnrollmentLink(view, receipt, url, title2) {
+  function emailEnrollmentLink(view, receipt, url, title) {
     const address = typeof receipt.email === "string" ? receipt.email.trim() : "";
     const recipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? encodeURIComponent(address) : "";
     const body = "Open this link to choose a password for @" + receipt.username + ". It expires in 72 hours.\n\n" + url;
-    view.location.href = "mailto:" + recipient + "?subject=" + encodeURIComponent(title2) + "&body=" + encodeURIComponent(body);
+    view.location.href = "mailto:" + recipient + "?subject=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
   }
-  async function shareEnrollmentLink(navigator2, title2, url, status) {
+  async function shareEnrollmentLink(navigator2, title, url, status) {
     try {
-      await navigator2.share({ title: title2, url });
+      await navigator2.share({ title, url });
     } catch (error) {
       if (error.name !== "AbortError") status.textContent = "Sharing unavailable. Copy or email the link.";
     }
   }
-  function enrollmentLinkActions(doc, receipt, url, title2, status) {
+  function enrollmentLinkActions(doc, receipt, url, title, status) {
     const view = doc.defaultView;
     const actions = rosterElement(doc, "div");
     actions.className = "roster-actions";
@@ -1249,9 +964,9 @@
         status.textContent = "Select the link and copy it.";
       }
     });
-    actions.append(copy, rosterButton(doc, "Email Link", () => emailEnrollmentLink(view, receipt, url, title2)));
+    actions.append(copy, rosterButton(doc, "Email Link", () => emailEnrollmentLink(view, receipt, url, title)));
     if (typeof view.navigator.share === "function") {
-      actions.append(rosterButton(doc, "Share", () => shareEnrollmentLink(view.navigator, title2, url, status)));
+      actions.append(rosterButton(doc, "Share", () => shareEnrollmentLink(view.navigator, title, url, status)));
     }
     return actions;
   }
@@ -1260,10 +975,10 @@
     const location = doc.defaultView.location;
     const url = new URL("/", location.origin);
     url.hash = "enroll=" + receipt.token;
-    const title2 = reset ? "Password reset link" : "Welcome link";
+    const title = reset ? "Password reset link" : "Welcome link";
     const dialog = rosterElement(doc, "dialog");
     dialog.className = "roster-profile-dialog";
-    dialog.setAttribute("aria-label", title2);
+    dialog.setAttribute("aria-label", title);
     const label = rosterElement(doc, "label", "Link for @" + receipt.username);
     const field = rosterElement(doc, "input");
     field.type = "text";
@@ -1272,10 +987,10 @@
     label.append(field);
     const status = rosterElement(doc, "p");
     status.setAttribute("role", "status");
-    const actions = enrollmentLinkActions(doc, receipt, url.href, title2, status);
+    const actions = enrollmentLinkActions(doc, receipt, url.href, title, status);
     actions.append(rosterButton(doc, "Done", () => dialog.close()));
     dialog.append(
-      rosterElement(doc, "h2", title2),
+      rosterElement(doc, "h2", title),
       label,
       rosterElement(doc, "p", "Expires in 72 hours and can be used once."),
       actions,
@@ -1370,10 +1085,10 @@
     const { doc, treePath } = state;
     const row = rosterElement(doc, "li");
     row.className = "roster-tree-heading";
-    const title2 = rosterElement(doc, "h3", leader ? "Reports to " + leader.username : unassigned);
-    title2.tabIndex = -1;
+    const title = rosterElement(doc, "h3", leader ? "Reports to " + leader.username : unassigned);
+    title.tabIndex = -1;
     if (treePath.length) row.append(rosterBackButton(doc, "\u2039 Previous level", () => previousBranch(state)));
-    row.append(title2);
+    row.append(title);
     if (leader) {
       const open = rosterButton(doc, rosterTierTitle(leader), () => pick(leader.roster_id));
       open.dataset.rosterEntry = String(leader.roster_id);
@@ -1667,10 +1382,10 @@
     status.setAttribute("role", "status");
     actions.append(rosterButton(doc, "Cancel", () => dialog.close()), save);
     form.append(actions, status);
-    const title2 = rosterElement(doc, "h2", "Add User");
-    title2.id = "user-roster-dialog-title";
-    dialog.setAttribute("aria-labelledby", title2.id);
-    dialog.append(title2, form);
+    const title = rosterElement(doc, "h2", "Add User");
+    title.id = "user-roster-dialog-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    dialog.append(title, form);
     root.append(dialog);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1732,13 +1447,13 @@
       "notes"
     ]]
   ];
-  function profileSection(doc, title2, fields) {
+  function profileSection(doc, title, fields) {
     const section = rosterElement(doc, "section");
     section.className = "roster-profile-section";
     const grid = rosterElement(doc, "div");
     grid.className = "roster-profile-form";
     grid.append(...fields);
-    section.append(rosterElement(doc, "h3", title2), grid);
+    section.append(rosterElement(doc, "h3", title), grid);
     return section;
   }
   function profileIdentity(doc, model) {
@@ -1766,8 +1481,8 @@
     fields.disabled = locked;
     fields.append(profileIdentity(doc, model));
     const contact = { ...user.contact, display_name: user.display_name, reports_to: user.reports_to };
-    for (const [title2, keys] of profileGroups) {
-      fields.append(profileSection(doc, title2, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
+    for (const [title, keys] of profileGroups) {
+      fields.append(profileSection(doc, title, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
     }
     const submit = rosterElement(doc, "button", "Save User Info");
     submit.type = "submit";
@@ -1821,10 +1536,10 @@
   function accountBadge(doc, active) {
     return rosterBadge(doc, active ? "Active" : "Deactivated", active ? "roster-active" : "roster-inactive");
   }
-  function rosterMetric(doc, title2, values) {
+  function rosterMetric(doc, title, values) {
     const tile = rosterElement(doc, "span");
     tile.className = "roster-card-metric";
-    const caption = rosterElement(doc, "span", title2);
+    const caption = rosterElement(doc, "span", title);
     caption.className = "roster-metric-label";
     tile.append(caption, ...values.length ? values : [rosterElement(doc, "span", "\u2014")]);
     return tile;
@@ -1850,15 +1565,15 @@
       rosterBadge(doc, custom ? "+ Custom Toggles" : "Role Default")
     ]);
   }
-  function rosterCard(doc, id, title2, pick) {
+  function rosterCard(doc, id, title, pick) {
     const item = rosterElement(doc, "li");
     const card = rosterButton(doc, "", () => pick(id));
     card.className = "roster-card";
     card.dataset.rosterEntry = String(id);
-    card.setAttribute("aria-label", title2);
+    card.setAttribute("aria-label", title);
     const heading = rosterElement(doc, "span");
     heading.className = "roster-card-heading";
-    heading.append(rosterElement(doc, "strong", title2));
+    heading.append(rosterElement(doc, "strong", title));
     const tiles = rosterElement(doc, "span");
     tiles.className = "roster-card-metrics";
     tiles.id = "roster-card-metrics-" + id;
@@ -1935,15 +1650,15 @@
     const header = rosterElement(doc, "header");
     header.className = "roster-detail-header";
     const back = rosterBackButton(doc, roleMode ? "\u2039 Back to Roles" : "\u2039 Back to User Roster", model.back);
-    const title2 = rosterElement(doc, "h2", roleMode ? rosterRoleLabel(entry.role) : entry.username.toLowerCase());
-    title2.tabIndex = -1;
+    const title = rosterElement(doc, "h2", roleMode ? rosterRoleLabel(entry.role) : entry.username.toLowerCase());
+    title.tabIndex = -1;
     const actions = rosterElement(doc, "div");
     actions.className = "roster-actions roster-credentials";
     actions.append(back);
     if (!roleMode && entry.is_active && model.scope?.canEdit(entry) && (model.scope.chief || model.scope.actor?.role === "admin")) {
       actions.append(credentialControls(doc, entry));
     }
-    header.append(actions, title2);
+    header.append(actions, title);
     if (!roleMode) {
       const meta = rosterElement(doc, "div");
       meta.className = "roster-detail-meta";
@@ -2044,14 +1759,14 @@
     return state.mode !== "roles" ? state.users.find((row) => row.roster_id === state.selected) : state.roles.find((row) => row.role === state.selected);
   }
   function rosterFilterSelect(doc, label, values) {
-    const control2 = rosterElement(doc, "select");
-    control2.setAttribute("aria-label", label);
-    for (const [value, title2] of values) {
-      const option = rosterElement(doc, "option", title2);
+    const control = rosterElement(doc, "select");
+    control.setAttribute("aria-label", label);
+    for (const [value, title] of values) {
+      const option = rosterElement(doc, "option", title);
       option.value = value;
-      control2.append(option);
+      control.append(option);
     }
-    return control2;
+    return control;
   }
   function renderRosterToolbar(state) {
     const { doc, host } = state;
@@ -2066,9 +1781,9 @@
     const farms = rosterFilterSelect(doc, "Filter farm", [["", "All farms"], ...Object.keys(ROSTER_FARMS).map((key) => [key, key])]);
     const statuses = rosterFilterSelect(doc, "Filter status", [["", "All statuses"], ["active", "Active"], ["inactive", "Deactivated"]]);
     state.filters = { search, roles, farms, statuses };
-    for (const control2 of [search, roles, farms, statuses]) {
-      control2.addEventListener(control2 === search ? "input" : "change", () => paintRosterList(state));
-      tools.append(control2);
+    for (const control of [search, roles, farms, statuses]) {
+      control.addEventListener(control === search ? "input" : "change", () => paintRosterList(state));
+      tools.append(control);
     }
     state.add = rosterButton(doc, "Add user", () => rosterAddAction(state));
     state.add.hidden = true;
@@ -2282,58 +1997,41 @@
     } };
   }
 
-  // src/ui/home-tile-reorder.js
-  var registryOrdersByGrid = /* @__PURE__ */ new WeakMap();
-  function homeHubRegistryOrder(grid) {
-    const tiles = [...grid.children];
-    const previous = registryOrdersByGrid.get(grid);
-    if (previous && tiles.every((tile) => previous.has(tile))) return previous;
-    const slots = new Map(tiles.map((tile, index) => [tile, index]));
-    registryOrdersByGrid.set(grid, slots);
-    return slots;
+  // src/ui/home-module-catalog.js
+  var sections = [
+    ["sales", "Sales & Eval", "Sales & Inventory Evaluation"],
+    ["inventory", "Inventory & Field", "Inventory, Field & Consolidation"],
+    ["shipping", "Shipping & Docks", "Docks, Shipping, Traffic & Tagging"],
+    ["production", "Production & QC", "Production & Plant Health"],
+    ["management", "Management & Comms", "Management, Workforce & Comms"]
+  ];
+  function routesInHomeSection(id) {
+    return Object.keys(ROSTER_MODULES).filter((route) => ROSTER_MODULES[route].section === id);
   }
-  function placeHomeHubs(grid, registry) {
-    const tiles = [...grid.children];
-    if (!tiles.every((tile) => tile.hasAttribute("data-home-module-view"))) return;
-    const rank = (tile) => registry ? registry.get(tile) : Number(tile.style.order);
-    tiles.sort((left, right) => rank(left) - rank(right));
-    let cursor = grid.firstElementChild;
-    for (const tile of tiles) {
-      if (tile === cursor) cursor = cursor.nextElementSibling;
-      else if (typeof grid.moveBefore === "function") grid.moveBefore(tile, cursor);
-      else grid.insertBefore(tile, cursor);
-    }
-  }
+  var HOME_SECTIONS = Object.freeze(sections.map(([id, filter, title]) => Object.freeze({ id, filter, title, routes: Object.freeze(routesInHomeSection(id)) })));
 
   // src/ui/home-organized-layout.js
-  var parents = /* @__PURE__ */ new Map([
-    ["block-walks", "inventory"],
-    ["department-field-tagging", "tagging"],
-    ["docks", "shipping"],
-    ["production-schedule", "managers"],
-    ["smart-moves", "managers"],
-    ["borrowed-work", "managers"],
-    ["time-cards", "managers"],
-    ["messages", "managers"]
-  ]);
-  var defaults = ["drive", "av", "request", "inventory", "shipping", "studio", "grower-inspections", "managers"];
-  function moduleList(grid) {
-    const order = homeHubRegistryOrder(grid);
-    const allowed = [...grid.querySelectorAll(":scope > .home-module-tile[id]")].filter((tile) => !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true").sort((a, b) => order.get(a) - order.get(b));
-    const routes = new Set(allowed.map((tile) => tile.dataset.homeModuleView));
-    const modules2 = allowed.filter((tile) => !routes.has(parents.get(tile.dataset.homeModuleView)));
-    const rank = (tile) => defaults.indexOf(tile.dataset.homeModuleView);
-    modules2.sort((a, b) => (rank(a) < 0 ? defaults.length : rank(a)) - (rank(b) < 0 ? defaults.length : rank(b)));
-    return { allowed, modules: modules2 };
+  function sectionHeading(doc, title) {
+    const heading = doc.createElement("h2");
+    heading.className = "home-workspace-heading";
+    const count = doc.createElement("span");
+    heading.append(title, count);
+    return { heading, count };
   }
-  function displayTiles(grid, selected) {
-    const ranks = new Map(selected.map((tile, index) => [tile, index]));
-    for (const tile of grid.querySelectorAll(":scope > .home-module-tile")) {
-      tile.toggleAttribute("data-home-layout-hidden", !ranks.has(tile));
-      const position = String(ranks.get(tile) ?? selected.length);
-      if (tile.style.order !== position) tile.style.order = position;
+  function sectionEntries(section, tiles) {
+    const group = section.routes.map((route) => tiles.get(route)).filter(Boolean);
+    const total = group.filter((tile) => !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true").length;
+    if (section.count.textContent !== String(total)) section.count.textContent = String(total);
+    section.heading.toggleAttribute("hidden", !total);
+    return [section.heading, ...group];
+  }
+  function arrangeGrid(grid, entries) {
+    let cursor = grid.firstElementChild;
+    for (const entry of entries) {
+      if (entry === cursor) cursor = cursor.nextElementSibling;
+      else if (grid.moveBefore && entry.parentElement === grid) grid.moveBefore(entry, cursor);
+      else grid.insertBefore(entry, cursor);
     }
-    placeHomeHubs(grid, null);
   }
   function bindCollapsedMenuExit(grid) {
     const doc = grid.ownerDocument;
@@ -2350,29 +2048,19 @@
       env.detachBloomscapesStaticBody?.("side-drawer");
     });
   }
-  function mountHomeOrganizedLayout(grid, editor) {
+  function mountHomeOrganizedLayout(grid) {
     bindCollapsedMenuExit(grid);
     installCardIntent(grid.ownerDocument);
-    const bar = document.createElement("div");
-    bar.className = "home-workspace-bar";
-    const all = document.createElement("button");
-    all.type = "button";
-    all.textContent = "All modules";
-    all.onclick = () => editor.open(false);
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.textContent = "Customize";
-    edit.onclick = () => editor.open(true);
-    bar.append(all, edit);
-    grid.before(bar);
-    function sync() {
-      const { modules: modules2, allowed } = moduleList(grid);
-      const selected = editor.reconcile(modules2, allowed, sync);
-      bar.hidden = !modules2.length || !grid.dataset.agmetricHomeReady;
-      edit.hidden = !editor.canCustomize();
-      displayTiles(grid, selected);
-    }
-    return sync;
+    const sections2 = HOME_SECTIONS.map(({ title, routes }) => ({
+      routes,
+      ...sectionHeading(grid.ownerDocument, title)
+    }));
+    grid.dataset.homeOrganized = "";
+    return () => {
+      const nodes = grid.querySelectorAll(":scope > .home-module-tile[data-home-module-view]");
+      const tiles = new Map(Array.from(nodes, (tile) => [tile.dataset.homeModuleView, tile]));
+      arrangeGrid(grid, sections2.flatMap((section) => sectionEntries(section, tiles)));
+    };
   }
 
   // src/core/pwa-update.js
@@ -4024,6 +3712,9 @@
     const nav = document.getElementById("bottom-nav");
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
+    const header = document.querySelector("#app-top-chrome .nav-header");
+    const controls = document.getElementById("global-header-search-row");
+    if (header && controls) header.append(controls);
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;
@@ -4036,7 +3727,7 @@
         layout(grid, nav);
       });
     }
-    const organize = mountHomeOrganizedLayout(grid, mountHomeIconCustomizer(grid));
+    const organize = mountHomeOrganizedLayout(grid);
     const visibility = new MutationObserver(schedule);
     visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count", "hidden"], childList: true, subtree: true });
     visibility.observe(home, { attributes: true, attributeFilter: ["class"] });

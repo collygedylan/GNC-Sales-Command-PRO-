@@ -49,6 +49,8 @@ function goBackUniversal() {
         if (archiveBack) { archiveBack.click(); return false; }
     }
     if (typeof backBloomscapesDockCreditVault==='function' && backBloomscapesDockCreditVault()) return false;
+    if (currentView==='managers' && typeof backFromHomeProductionSchedule==='function'
+        && backFromHomeProductionSchedule()) return false;
     if (typeof backBloomscapesDepartmentWorkspace==='function' && backBloomscapesDepartmentWorkspace(currentView)) return false;
     if (currentView==='managers') {
         const rosterBack=getVisibleSecondaryBack();
@@ -57,7 +59,6 @@ function goBackUniversal() {
             return false;
         }
         if (typeof backFromManagerHubTable==='function' && backFromManagerHubTable()) return false;
-        if (typeof backFromHomeProductionSchedule==='function' && backFromHomeProductionSchedule()) return false;
         if (typeof MANAGER_BLOCK_CLEARING_VIEW !== 'undefined' && activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW
             && !getActiveBloomscapesUserDirectory()) return backManagerBlockClearing();
         return backGlobalManagersSurface({restoreViewBack:restoreGlobalViewBack,currentView});
