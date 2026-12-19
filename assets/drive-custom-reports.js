@@ -32,10 +32,16 @@
   }
 
   // src/views/drive/item-columns.js
-  function displayValue(value2) {
-    if (value2 == null || value2 === "") return "\u2014";
-    if (typeof value2 !== "object") return String(value2);
-    return JSON.stringify(value2, (key, part) => key.startsWith("__") ? void 0 : part);
+  function displayValue(key, value2) {
+    if (value2 && typeof value2 === "object") {
+      return JSON.stringify(value2, (name, part) => name.startsWith("__") ? void 0 : part);
+    }
+    const text2 = formatDriveDetailFieldValue(value2);
+    if (/code|lot|sku|id$/i.test(key) || !/^-?(?:0|[1-9]\d*)\.\d+$/.test(text2)) return text2;
+    const number = Number(text2);
+    if (!Number.isFinite(number) || Math.abs(number) >= 1e13) return text2;
+    if (/price|cost|currency/i.test(key)) return number.toFixed(2);
+    return String(Number(number.toPrecision(15)));
   }
   function itemColumns(rows, headers, lookup) {
     const keys = new Set(headers);
@@ -45,7 +51,7 @@
       }
     }
     return Array.from(keys, (key) => {
-      const values = rows.map((row) => displayValue(Object.hasOwn(row, key) ? row[key] : lookup(row, key)));
+      const values = rows.map((row) => displayValue(key, Object.hasOwn(row, key) ? row[key] : lookup(row, key)));
       return { key, values, search: [key, ...values].join("\n").toLowerCase() };
     });
   }
@@ -92,6 +98,14 @@
     return list;
   }
   var style = `
+#item-column-search{position:sticky;top:0;z-index:2;background:#103322;padding:8px;border:1px solid #437559;border-radius:10px;margin-bottom:8px}
+.column-summary,.column-controls{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.column-summary{font-size:13px;color:#caffdd;margin-bottom:6px;flex-wrap:wrap}
+.column-summary output{padding:3px 8px;border-radius:16px;background:#20573b;font-variant-numeric:tabular-nums}
+.column-controls input{min-width:0;flex:1;background:#081c12;border:1px solid #84ad91;color:white;font:inherit;font-size:16px;padding:8px;border-radius:7px;height:44px}
+.column-controls input::placeholder{color:#b4cebf}
+.column-controls button{min-height:44px;padding:6px}
+.lot-cards{max-height:60dvh;overflow:auto}
 .lot-grid{max-width:100%;overflow:auto;max-height:60dvh;border:1px solid #437559}
 .lot-grid table{border-spacing:0;color:#f0faf3;font-size:14px}
 .lot-grid :is(td,th){min-width:10rem;max-width:22rem;padding:9px;text-align:left;white-space:pre-wrap;border:1px solid #325940}
@@ -104,32 +118,40 @@
   function showItemColumns(area, item) {
     const lots = itemLots(item);
     const columns2 = itemColumns(lots, DRIVE_DETAIL_ITEM_FIELD_ORDER, getDriveDetailFieldRawValue);
-    const host = el("div", null, { id: "item-column-search", class: "sticky-search" });
+    const host = el("div", null, { id: "item-column-search" });
+    const summary = el("div", null, { class: "column-summary" });
+    const count = el("output", null, { for: "item-column-query" });
+    const controls = el("div", null, { class: "column-controls" });
     const input = el("input", null, {
-      type: "search",
-      class: "input-field w-full",
+      type: "text",
       id: "item-column-query",
-      placeholder: "Search row column headers or values...",
-      "aria-label": "Search row column headers or values"
+      enterkeyhint: "done",
+      placeholder: "Quick Search Column Header...",
+      "aria-label": "Search column headers or values"
     });
+    const clear = button("Clear", () => {
+      input.value = "";
+      paint();
+      input.focus();
+    });
+    const results = el("div");
     function paint() {
       const term = input.value.trim().toLowerCase();
       const visible = term ? columns2.filter((column) => column.search.includes(term)) : columns2;
+      count.textContent = visible.length + " of " + columns2.length + " columns";
+      clear.hidden = !input.value;
       const content = document.documentElement.dataset.viewLayout === "grid" ? grid(visible, lots.length) : cards(visible, lots);
-      area.replaceChildren(el("style", style), visible.length ? content : el("p", "No matching columns."));
+      results.replaceChildren(visible.length ? content : el("p", "No matching columns."));
     }
-    host.append(input);
-    document.getElementById("view-detail").append(host);
+    summary.append(el("label", "Item Details", { for: input.id }), count);
+    controls.append(input, clear);
+    host.append(summary, controls);
+    area.append(el("style", style), host, results);
     input.oninput = paint;
+    input.onkeydown = dismissSearchKeyboard;
     window.addEventListener("agmetric:layout", paint);
-    syncGlobalHeaderChrome({ force: true });
     paint();
-    return () => {
-      window.removeEventListener("agmetric:layout", paint);
-      host.remove();
-      document.querySelector('[data-header-search-placeholder="item-column-search"]')?.remove();
-      syncGlobalHeaderChrome({ force: true });
-    };
+    return () => window.removeEventListener("agmetric:layout", paint);
   }
 
   // src/core/grower-detail-access.js
