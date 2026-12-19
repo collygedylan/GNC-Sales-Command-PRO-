@@ -657,14 +657,21 @@ body[data-ops-theme="light"] .user-roster-access {
 }
 .user-roster-access button[aria-pressed="true"] { background: var(--roster-selected); }
 .user-roster-access * { box-sizing: border-box; }
-.roster-filters input[type=search] { flex: 1 1 20rem; min-width: 0; }
-.roster-filters select { flex: 1 1 8rem; }
+.user-roster-access > div > .roster-tabs { display: grid; grid-template-columns: 1.1fr .8fr 1.2fr; margin-top: 0; }
+.user-roster-access > div > .roster-tabs button { min-width: 0; padding: .25rem; line-height: 1.15; }
+.user-roster-access .roster-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.user-roster-access .roster-filters > * { min-width: 0; width: 100%; }
+@media (max-width: 540px) {
+  .user-roster-access .roster-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .user-roster-access > div > .roster-tabs button { font-size: .82rem; }
+}
+.user-roster-access .roster-switch[hidden] { display: none; }
 .roster-tabs > button { flex: 1 1 auto; }
 .roster-control-panel .roster-switch:has(:disabled) { opacity: .56; }
 .roster-switch:has(:disabled) input { cursor: not-allowed; }
 .user-roster-access :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .user-roster-access :is(button,fieldset):disabled { opacity: .6; }
-.roster-farm-toggles,.roster-module {
+.roster-farm-toggles,.roster-module,.roster-global-tools {
   min-width: 0;
   border: 1px solid var(--roster-line);
   border-radius: .5rem;
@@ -727,6 +734,7 @@ body[data-ops-theme="light"] .user-roster-access {
   gap: .55rem;
 }
 .roster-profile-form label { display: grid; gap: .25rem; min-width: 0; }
+.roster-profile-form label:has(> input[type="email"]) { grid-column: 1 / -1; }
 .roster-profile-form :is(.roster-actions,[role="status"]) { grid-column: 1 / -1; }
 
 
@@ -751,7 +759,7 @@ body[data-ops-theme="light"] .user-roster-access {
 
 .table-management-workspace .user-roster-access:has(.roster-card-list:not([hidden])) {
   display: grid;
-  grid-template-rows: auto auto auto minmax(8rem, 1fr);
+  grid-template-rows: auto auto minmax(8rem, 1fr);
   block-size: 100cqb;
 }
 

@@ -120,6 +120,12 @@ function hideAgMetricManagerOption(id) {
 /** @param {string} content Mounted table markup. @param {string} selected Table identity. @returns {string} Manager table workspace. */
 function renderManagerDirectoryWorkspace(content, selected) {
     if (!document.documentElement.hasAttribute('data-agmetric-shadow')) return renderManagerTableManagementWorkspace(content,selected);
+    if (selected==='user-role-access') {
+        return `<section id="view-table-management" data-table-directory-mode="table"
+            data-selected-table="user-role-access" aria-label="User Roster &amp; Access">
+            <div class="table-management-workspace" data-table-workspace>${content}</div>
+        </section>`;
+    }
     const items = managerTableItemsWithConsolidation(getManagerTableManagementItems());
     const available = items.filter(item => item.id === selected || showAgMetricTable(item.id));
     const visible = globalThis.GncUserRosterAccess?.rosterTableItems(available,selected) ?? available;
@@ -131,4 +137,21 @@ function showAgMetricTable(id) {
     if (!globalThis.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return true;
     return !['president-command-center','approved-execution-plan',
         'bunch-notes-simulator','scientific-evidence','water-rating','header-control','prod-schedule'].includes(id);
+}
+
+/** @param {HTMLElement} detail Current editor. @param {string} value Global query. @returns {void} Filters visible rows. */
+function filterRosterInspector(detail,value) {
+    const term=value.trim().toLowerCase().replaceAll('_',' ');
+    const match=label=>label.toLowerCase().includes(term);
+    for (const toggle of detail.querySelectorAll('.roster-switch')) {
+        toggle.hidden=!match(toggle.querySelector('input')?.getAttribute('aria-label') || toggle.textContent);
+    }
+    for (const section of detail.querySelectorAll('details')) {
+        const hit=Boolean(section.querySelector('.roster-switch:not([hidden])'));
+        section.hidden=!!term && !hit;
+        if (term && hit) section.open=true;
+    }
+    for (const group of detail.querySelectorAll('.roster-module,.roster-farm-toggles,.roster-global-tools')) {
+        group.hidden=!!term && !group.querySelector('.roster-switch:not([hidden])');
+    }
 }

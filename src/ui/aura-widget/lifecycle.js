@@ -1,4 +1,4 @@
-import { createAuraConversation, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.221";
+import { createAuraConversation, reduceAuraConversation } from "../../../services/auraConversation.js?v=AgData%20v3.1.222";
 
 function current(widget) {
   if (widget.destroyed || !widget.options.isAuthorized()) {

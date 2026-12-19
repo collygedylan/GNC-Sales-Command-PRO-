@@ -325,15 +325,21 @@
         if (button.id === FOOTER_IDS.bloom) return 'bloom';
         return '';
     }
+    function showFooterAura() {
+        if (!root.document?.documentElement?.hasAttribute('data-agmetric-shadow')) return hooks.canDisplay?.('aura');
+        return !root.isBloomscapesNavigationPreview?.() && root.isAuraRouterWidgetAuthorized?.() === true;
+    }
     function getFooterChoices() {
         if (root.isBloomscapesDriveTour?.()) {
-            return ['menu','home',...['drive','av','historical-requests','docks'].filter(permitted)];
+            const tour = ['menu','home',...['drive','av','historical-requests','docks'].filter(permitted)];
+            if (root.document?.documentElement?.hasAttribute('data-agmetric-shadow') && showFooterAura()) tour.push('aura');
+            return tour;
         }
         const custom = shortcuts();
         const canCommunicate = fullVisibility() || (typeof hooks.canDisplay === 'function' ? hooks.canDisplay('communication') : !hooks.canAccess || hooks.canAccess('communication'));
         const choices = ['menu','home',custom[0],custom[1],canCommunicate ? 'communication' : null,custom[2],custom[3],'aura'];
         if (root.usesBloomscapesEffectiveNavigation?.()) {
-            return choices.filter(view => view && (view === 'menu' || view === 'home' || hooks.canDisplay?.(view)));
+            return choices.filter(view => view === 'aura' ? showFooterAura() : view && (view === 'menu' || view === 'home' || hooks.canDisplay?.(view)));
         }
         return choices.map((view, index) => view || `unavailable-${index + 1}`);
     }

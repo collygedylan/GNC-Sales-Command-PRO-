@@ -39,6 +39,7 @@ function persistAppAccessSnapshot(snapshot = null, loadedAt = Date.now()) {
     const profileId = nativeAuthProfile?.id || '';
     if (!snapshot?.username) return;
     const cached = {snapshot,loadedAt,profileId};
+    if (typeof syncAuraWidgetForSession==='function') void syncAuraWidgetForSession();
     try {
         localStorage.setItem(getAppAccessCacheKey(snapshot.username),JSON.stringify(cached));
     } catch { globalThis.safeIgnoreProbeError?.('persistAppAccessSnapshot'); }

@@ -59,6 +59,7 @@ function goBackUniversal() {
             rosterBack.click();
             return false;
         }
+        if (backFromRosterWorkspace()) return false;
         if (typeof backFromManagerHubTable==='function' && backFromManagerHubTable()) return false;
         if (typeof MANAGER_BLOCK_CLEARING_VIEW !== 'undefined' && activeHomeTab === MANAGER_BLOCK_CLEARING_VIEW
             && !getActiveBloomscapesUserDirectory()) return backManagerBlockClearing();
@@ -100,6 +101,21 @@ function backFromManagerHubTable() {
         origin.tab!==activeHomeTab || origin.table!==managerTableManagementSelection) return false;
     quickAccessNestedBackState=null;
     openManagersModules();
+    return true;
+}
+
+function backFromRosterWorkspace() {
+    if (activeHomeTab!=='table-management' || !document.documentElement.hasAttribute('data-agmetric-shadow')) return false;
+    if (managerTableManagementSelection==='user-role-access') {
+        openManagerTableManagement();
+        quickAccessNestedBackState={account:currentUser,tab:activeHomeTab,origin:'home',parent:'roster'};
+        updateGlobalBackButton();
+        return true;
+    }
+    if (managerTableManagementSelection || quickAccessNestedBackState?.parent!=='roster'
+        || quickAccessNestedBackState.account!==currentUser) return false;
+    quickAccessNestedBackState=null;
+    fastBackHome();
     return true;
 }
 

@@ -16,7 +16,7 @@ function syncManagersHeaderChrome() {
     if (title) title.innerText = meta.label || 'Managers';
     if (searchContainer) searchContainer.classList.toggle('hidden', tab === MANAGER_PRODUCTION_SCHEDULE_VIEW || tab === MANAGER_HR_COMMAND_VIEW || tab === MANAGER_COMPANY_DIRECTORY_VIEW);
     if (input) {
-        input.placeholder = getManagersSearchPlaceholder();
+        input.placeholder = activeRosterHeader()?.placeholder ?? getManagersSearchPlaceholder();
         if (document.activeElement !== input && input.value !== managersSearchTerm) input.value = managersSearchTerm;
     }
     if (clearBtn) clearBtn.classList.toggle('hidden', !String(managersSearchTerm || '').trim());
@@ -30,6 +30,7 @@ function handleManagersSearch() {
     const searchSelectionStart = input && Number.isInteger(input.selectionStart) ? input.selectionStart : null;
     const searchSelectionEnd = input && Number.isInteger(input.selectionEnd) ? input.selectionEnd : null;
     managersSearchTerm = input ? input.value : '';
+    if (dispatchRosterSearch()) return false;
     if (activeHomeTab === MANAGER_TABLE_MANAGEMENT_VIEW && !managerTableManagementSelection) {
         const query = managersSearchTerm.trim().toLowerCase();
         document.querySelectorAll('[data-manager-table-card]').forEach(card => { card.hidden = !card.textContent.toLowerCase().includes(query); });
@@ -138,6 +139,7 @@ function clearManagersSearch() {
     managersSearchTerm = '';
     const input = document.getElementById('managers-search');
     if (input) input.value = '';
+    if (dispatchRosterSearch()) return false;
     if (activeHomeTab === MANAGER_TRANSACTIONS_KEYED_VIEW) {
         managerTransactionsKeyedState.search = '';
         loadTransactionsKeyedDashboard(true).catch(() => {});
@@ -187,4 +189,43 @@ function restoreManagerSearchCaret(input,start,end) {
     } catch {
         globalThis.safeIgnoreProbeError?.("handleManagersSearch");
     }
+}
+
+/** @param {object} view Mounted roster commands. @returns {object} Manager header lifecycle. */
+function bindRosterHeader(view) {
+    const input=document.getElementById('managers-search');
+    const scheduled=input.oninput;
+    input.oninput=handleManagersSearch;
+    const search={
+        get placeholder() {
+            return view.controls() ? 'Search AURA, modules, views, fields, actions...' :
+                'Search name, @username, phone, ext, email, role, farm...';
+        },
+        apply:value=>view.search(value)
+    };
+    const sync=()=>{
+        managersSearchTerm=view.query();
+        input.value=managersSearchTerm;
+        syncManagersHeaderChrome();
+    };
+    view.onRender(sync);
+    queueMicrotask(()=>{ if (activeRosterHeader()===search) sync(); });
+    return {search,destroy(){
+        if (input.oninput===handleManagersSearch) input.oninput=scheduled;
+        view.destroy();
+    }};
+}
+
+function activeRosterHeader() {
+    if (activeHomeTab!=='table-management' || managerTableManagementSelection!=='user-role-access') return null;
+    return managerTableManagementInstance?.search;
+}
+
+
+function dispatchRosterSearch() {
+    const search=activeRosterHeader();
+    if (!search) return false;
+    search.apply(managersSearchTerm);
+    syncManagersHeaderChrome();
+    return true;
 }

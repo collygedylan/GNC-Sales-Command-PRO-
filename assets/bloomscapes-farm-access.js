@@ -258,7 +258,12 @@ function mountBloomscapesFarmWorkspace(root,selected) {
         root.dataset.owner=getSupabaseReadIdentityScope();
         root.dataset.selected=selected;
         if (isAgMetricManagerWorkspace() && globalThis.GncUserRosterAccess?.mountUserRosterAccessView) {
-            return globalThis.GncUserRosterAccess.mountUserRosterAccessView(root);
+            if (selected==='user-role-access') destroyManagerTableManagement();
+            const view=globalThis.GncUserRosterAccess.mountUserRosterAccessView(root);
+            if (selected!=='user-role-access') return view;
+            const panel=bindRosterHeader(view);
+            managerTableManagementInstance={root,identity:root.dataset.owner,selected,...panel};
+            return panel;
         }
         if (selected==='user-role-access' && isAgMetricManagerWorkspace()) return mountAgMetricUserAccessMatrix(root);
         const directory=mountBloomscapesUserDirectory(root);

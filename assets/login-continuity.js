@@ -70,6 +70,13 @@ function loginFailure(reason) {
 }
 
 let auraSessionLoad = null;
+function hasSignedAuraGrant(username) {
+    if (!document.documentElement.hasAttribute('data-agmetric-shadow')) {
+        return window.GncUserAccessControl?.resolveUserAccessMatrix?.(username,nativeAuthProfile.role)?.use_aura_assistant !== 'N';
+    }
+    const snapshot=getAppAccessSnapshot();
+    return snapshot?.username===username && snapshot.permissionMap?.use_aura_assistant?.allowed===true;
+}
 
 function auraSessionOwner() {
     return isAuraRouterProfileCandidate() ? String(nativeAuthProfile.id) + ':' + getSupabaseReadIdentityScope() : '';
@@ -130,8 +137,7 @@ async function loadAuraWidgetForActiveSession(owner, ticket) {
         auraRouterCapabilities = { ...capabilities, configured: access.configured === true };
         auraRouterVerifiedProfileId = profileId;
         if (isAuraProfileCandidate()) auraVerifiedProfileId = profileId;
-        const supported = ['inventory', 'history', 'drafts', 'socReserves', 'socOpenOrders'];
-        if (!access.configured || !supported.some(key => capabilities[key] === true)) {
+        if (!access.configured || capabilities.auraEnabled !== true) {
             disposeAuraRouterVoiceWidget();
             return false;
         }

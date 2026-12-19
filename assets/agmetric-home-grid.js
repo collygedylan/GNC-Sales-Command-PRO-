@@ -199,9 +199,9 @@
   // src/ui/module-permission-taxonomy.js
   var ROSTER_FARMS = Object.freeze({
     "10-PH": "Park Hill, OK",
-    "60-HL": "HL, OK (Farm 60)",
     "20-TX": "El Campo, TX",
-    "40-NC": "Tarboro, NC"
+    "40-NC": "Tarboro, NC",
+    "60-HL": "HL, OK (Farm 60)"
   });
   var modules = {
     drive: ["sales", "Drive Mode", {
@@ -213,7 +213,20 @@
       "reassign-eval": "Reassign EVAL Owner",
       "create-request": "Create Sales Request (Bloom Picker)",
       "stage-reclass": "Stage Reclass / Priority Move",
-      "edit-hold-stop": "Edit Hold / Stop"
+      "edit-hold-stop": "Edit Hold / Stop",
+      "delete-photos": "Delete Photos",
+      "edit-spec": "Edit SPEC",
+      "edit-caliper": "Edit CALIPER",
+      "edit-loc-match": "Edit LOC MATCH %",
+      "edit-av-note": "Edit AV NOTE",
+      "edit-eval-notes": "Edit Eval Notes",
+      "edit-grower-notes": "Edit Grower Notes",
+      "edit-pul": "Edit Pul",
+      "edit-priority": "Edit Priority",
+      "submit-reclass": "Submit Reclass",
+      "edit-assigned-rows-only": "Edit Assigned Rows Only",
+      "can-edit-assigned-items": "Edit Assigned Items",
+      "use-weather-hold-risk-tools": "Weather Hold Risk Tools"
     }],
     av: ["sales", "AV", {
       "photo-gallery": "Photo Gallery View",
@@ -227,7 +240,14 @@
       suspend: "Que \u2192 SUSPEND View",
       "approve-alt-pull": "Approve Alternate Pull Location",
       consolidation: "Consolidation Queue View",
-      "view-all-requests": "View All Reps' Requests"
+      "complete-suspend-tag": "Complete Tag",
+      "view-all-suspend": "View All Suspend",
+      "approve-suspend-tags": "Approve Suspend Tags",
+      "make-request": "Make Request",
+      "request-all-reps": "Request for All Reps",
+      "can-make-request": "Can Make Request",
+      "own-requests": "Default to Own Requests",
+      "own-suspend": "Default to Own Suspend Tags"
     }],
     "smart-moves": ["sales", "Smart Sales & Move Intelligence", {
       overview: "Sales & Move Overview",
@@ -235,6 +255,8 @@
       "view-demand": "View Geo Demand"
     }],
     sales: ["sales", "Sales & Marketing Studio", {
+      "create-project": "Create Project",
+      "can-manage-flyers": "Manage Flyers",
       "sales-office": "Sales Office",
       "view-flyers": "Flyer Folders",
       "edit-flyers": "Design & Manage Flyers"
@@ -266,9 +288,13 @@
       browse: "Dock \u2192 Drop \u2192 Order Rows View",
       "approve-location": "Rep Location Approval",
       "private-photos": "Private Dock Inspection Photos",
-      "swap-location": "Swap Invoiced Location"
+      "swap-location": "Swap Invoiced Location",
+      checker: "Docks Checker",
+      inspector: "Docks Inspector",
+      "can-assign-docks": "Assign Docks"
     }],
     shipping: ["shipping", "Shipping", {
+      "can-assign-shipping": "Assign Shipping",
       "dock-setup": "Dock Set Up",
       "order-pulling": "Order Pulling",
       loading: "Truck Loading",
@@ -276,7 +302,7 @@
       queue: "Shipping Queue"
     }],
     traffic: ["shipping", "Traffic", { "dock-status": "Dock Status" }],
-    tagging: ["shipping", "Tagging", { "tag-room": "Tag Room", "dock-tagging": "Dock Tagging" }],
+    tagging: ["shipping", "Tagging", { "can-manage-tag-room": "Manage Tag Room", "tag-room": "Tag Room", "dock-tagging": "Dock Tagging" }],
     "department-field-tagging": ["shipping", "Field Tagging", { browse: "Field Tagging", "mark-tagged": "Mark / Unmark Field Tagged" }],
     "production-schedule": ["production", "Production Schedule", { schedule: "View Production Schedule", "export-schedule": "Export Schedule" }],
     "disease-pest": ["production", "QC", {
@@ -286,9 +312,16 @@
     "grower-inspections": ["production", "Grower Inspections", {
       grower: "Grower View",
       pest: "Pest Control View",
-      "edit-inspections": "Edit Grower Inspections"
+      "edit-inspections": "Edit Grower Inspections",
+      "view-grower-in-drive": "View Grower in Drive",
+      "edit-note-for-grower": "Edit Note for Grower",
+      "review-pest-diagnostics": "Review Pest Diagnostics",
+      "edit-scout-reports": "Edit Scout Reports"
     }],
     managers: ["management", "Managers", {
+      "manage-tables": "Manage Tables",
+      "manage-user-access": "Manage User Access",
+      "view-nursery-command-tables": "View Nursery Command Tables",
       roster: "User Roster & Access",
       "assigned-items": "Table Management \u2192 Assigned Items",
       "inquiry-coverage": "Table Management \u2192 Inquiry Coverage",
@@ -366,10 +399,16 @@
   }
   function rosterRoleDefaults(row) {
     if (rosterRoleKey(row.role) !== "rep") return row;
-    return { ...row, role: "rep", module_toggles: repModules, sub_feature_toggles: repFeatures };
+    return {
+      ...row,
+      role: "rep",
+      module_toggles: row.module_toggles ?? repModules,
+      sub_feature_toggles: row.sub_feature_toggles ?? repFeatures
+    };
   }
   function rosterUserPolicy(row) {
     if (rosterRoleKey(row.role) !== "rep") return row;
+    if (Number.isSafeInteger(row.roster_id)) return { ...row, role: "rep" };
     return {
       ...row,
       role: "rep",
@@ -436,10 +475,10 @@
     return isActiveRosterUser(row) && Object.hasOwn(ROSTER_FARMS, code) && Array.isArray(row.effective_farms) && row.effective_farms.includes(code);
   }
   function canAccessModule(row, module) {
-    return isActiveRosterUser(row) && Object.hasOwn(ROSTER_MODULES, module) && (rosterRoleKey(row.role) !== "rep" || repModules[module]) && hasGrantedFlag(row.effective_modules, module);
+    return isActiveRosterUser(row) && Object.hasOwn(ROSTER_MODULES, module) && hasGrantedFlag(row.effective_modules, module);
   }
   function canAccessSubFeature(row, module, feature) {
-    return canAccessModule(row, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && (rosterRoleKey(row.role) !== "rep" || repFeatures[module + "." + feature]) && hasGrantedFlag(row.effective_sub_features, module + "." + feature);
+    return canAccessModule(row, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && hasGrantedFlag(row.effective_sub_features, module + "." + feature);
   }
   var rosterSubviewKeys = {
     request: { "suspend-tag": "suspend", request: "requests", requests: "requests", consolidation: "consolidation" },
@@ -641,6 +680,7 @@
       p_contact: rosterEditContact(context, user, draft)
     });
     if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id) throw new Error("User save could not be confirmed.");
+    if (saved.username !== user.username) ownRosterPolicyState().users.delete(user.username);
     return publishRosterUserPolicy(rosterPerson(saved));
   }
   async function saveUserRosterRole(role) {
@@ -670,7 +710,7 @@
   async function issueRosterEnrollmentLink(user, fields) {
     if (!rosterCommandContext(ownRosterPolicyState(), user).scope.chief) throw Error("Super-Admin access required.");
     const saved = user ? await runRosterCommand("issue_super_admin_password_reset_link_v1", { p_username: user.username }) : await runRosterCommand("create_user_enrollment_link_v1", { p_fields: fields, p_command: crypto.randomUUID() });
-    if (!user && fields?.role === "crew" && saved?.is_active === false && !saved.token && saved.username === fields.username && Number.isSafeInteger(saved.roster_id)) return saved;
+    if (!user && (fields?.role === "crew" || fields?.active === "No") && saved?.is_active === false && !saved.token && saved.username === fields.username && Number.isSafeInteger(saved.roster_id)) return saved;
     if (!/^[a-f0-9]{64}$/.test(saved?.token || "") || saved.username !== (user?.username || fields?.username) || !Number.isSafeInteger(saved.roster_id) || user && saved.roster_id !== user.roster_id) {
       throw new Error("Enrollment link issuance could not be verified.");
     }
@@ -901,6 +941,42 @@
     const primary = effective[values.primary_farm] ? values.primary_farm : Object.keys(ROSTER_FARMS).find((farm) => effective[farm]);
     return { user_farm_overrides: farms, primary_farm: primary };
   }
+  var globalTools = {
+    "managers.aura": "AURA (Voice & Analytics Assistant)",
+    "managers.bloom-picker": "Bloom Picker",
+    walkie: "Push to Talk",
+    "request.view-all-requests": "View All Requests",
+    "drive.edit-any-row": "Edit Any Row"
+  };
+  function renderShellTools(context) {
+    const { doc, fields, roleMode, values, scope } = context;
+    const group = rosterElement(doc, "section");
+    group.className = "roster-global-tools";
+    group.append(rosterElement(doc, "h3", "Global Shell & Assistant Access"));
+    for (const [key, label] of Object.entries(globalTools)) {
+      const module = key === "walkie";
+      const field = module ? fields.modules : fields.features;
+      const name = module ? "module" : "sub_feature";
+      const patch = roleMode ? name + "_toggles" : "user_" + name + "_overrides";
+      const forced = key === "managers.aura" && ["super-admin", "admin"].includes(values.role);
+      const explicit = key === "request.view-all-requests" && !roleMode ? values.request_rep_policy?.view_all : void 0;
+      const enabled = forced || (explicit ?? inspectorGrant(field, key));
+      const change = (value) => changeRosterFlag(context, patch, key, value);
+      const control = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field, key), change);
+      control.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
+      group.append(control);
+    }
+    return group;
+  }
+  function expansionActions(doc, host) {
+    const actions = rosterElement(doc, "div");
+    actions.className = "roster-actions";
+    const expand = (open) => {
+      for (const item of host.closest("fieldset").querySelectorAll("details:not([hidden])")) item.open = open;
+    };
+    actions.append(rosterButton(doc, "Expand All", () => expand(true)), rosterButton(doc, "Collapse All", () => expand(false)));
+    return actions;
+  }
   function renderRosterModuleDetails(context, key, module) {
     const { doc, fields, roleMode, openModules } = context;
     const details = rosterElement(doc, "details");
@@ -934,16 +1010,17 @@
     const context = { doc, ...model, fields };
     const host = rosterElement(doc, "div");
     host.className = "roster-permission-inspector";
-    host.append(renderRosterFarmInspector(context), rosterElement(doc, "h3", "Modules"));
+    host.append(renderShellTools(context), renderRosterFarmInspector(context), rosterElement(doc, "h3", "Modules"), expansionActions(doc, host));
     for (const [key, module] of Object.entries(ROSTER_MODULES)) {
       const row = rosterElement(doc, "section");
       row.className = "roster-module";
-      row.append(rosterToggle(
+      const change = (value) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value);
+      if (key !== "walkie") row.append(rosterToggle(
         doc,
         module.label,
         inspectorGrant(fields.modules, key),
         inspectorMode(fields.modules, key),
-        (value) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value)
+        change
       ));
       row.append(renderRosterModuleDetails(context, key, module));
       host.append(row);
@@ -1236,7 +1313,7 @@
     controls.className = "roster-actions roster-quick-controls";
     const reset = rosterButton(doc, "Reset Toggles to Role Default", commands.reset);
     controls.append(renderRosterStatusSwitch(doc, entry, commands.changeStatus));
-    reset.title = rosterRoleKey(entry.role) === "rep" ? "Sales Rep defaults are locked." : roleDenial(model, baseline);
+    reset.title = roleDenial(model, baseline);
     reset.disabled = Boolean(reset.title);
     controls.append(
       renderRosterRoleChoice(doc, model),
@@ -1245,8 +1322,7 @@
     controls.append(reset);
     return controls;
   }
-  function restrictAccessFields(panel, { scope, entry }) {
-    const rep = rosterRoleKey(entry.role) === "rep";
+  function restrictAccessFields(panel, { scope }) {
     const farms = Object.keys(ROSTER_FARMS);
     const modules2 = Object.entries(ROSTER_MODULES);
     const farmGroup = panel.querySelector(".roster-farm-toggles");
@@ -1259,9 +1335,9 @@
     panel.querySelectorAll(".roster-module").forEach((row, index) => {
       const [module, config] = modules2[index];
       const features = Object.keys(config.features);
-      row.querySelector("input").disabled = rep || !scope.canToggle("module", module);
+      if (module !== "walkie") row.querySelector("input").disabled = !scope.canToggle("module", module);
       row.querySelectorAll("details input").forEach((input, i) => {
-        input.disabled = rep || !scope.canToggle("feature", module + "." + features[i]);
+        input.disabled = !scope.canToggle("feature", module + "." + features[i]);
       });
     });
   }
@@ -1272,7 +1348,7 @@
     if (!model.roleMode) fields.append(renderRosterAccountControls(doc, model));
     const permissionPanel = renderRosterPermissionInspector(doc, { ...model, values: model.entry });
     restrictAccessFields(permissionPanel, model);
-    permissionPanel.querySelector("h3")?.replaceChildren("Farm Access Toggles");
+    permissionPanel.querySelector(".roster-farm-toggles h3")?.replaceChildren("Farm Access Toggles");
     const heading = [...permissionPanel.children].find((child) => child.tagName === "H3");
     heading?.replaceChildren("Module & View Access Toggles");
     fields.append(permissionPanel);
@@ -1290,15 +1366,6 @@
     section.addEventListener("toggle", () => section.open ? openModules.add("request-reps") : openModules.delete("request-reps"));
     section.append(rosterElement(doc, "summary", "Sales Rep Request Access"));
     const apply = (next) => save({ request_rep_policy: { ...policy, ...next } });
-    const viewAll = rosterToggle(
-      doc,
-      "View All Requests",
-      (policy.view_all ?? entry.request_rep_default_view_all) === true,
-      "",
-      (view_all) => apply({ view_all })
-    );
-    if (rosterRoleKey(entry.role) === "rep") viewAll.querySelector("input").disabled = true;
-    section.append(viewAll);
     for (const rep of users.filter((user) => user.is_active && rosterRoleKey(user.role) === "rep")) {
       const label = "Rep: " + rep.display_name;
       const granted = reps[rep.username] ?? rep.username === entry.username;
@@ -1311,6 +1378,8 @@
 
   // src/views/user-roster-profile-modal.js
   var contactFields = {
+    username: "Username",
+    tier_level: "Tier",
     display_name: "Full name",
     first_name: "First name",
     last_name: "Last name",
@@ -1374,6 +1443,26 @@
       rosterFormOptionField(doc, "default_farm", "Primary farm", Object.keys(ROSTER_FARMS), "10-PH"),
       rosterFormOptionField(doc, "role", "Role", validRoles)
     );
+    const role = form.elements.namedItem("role");
+    const tier = rosterFormOptionField(doc, "tier_level", "Tier", [1, 2, 3, 4, 5, 6], rosterRoleTier(role.value));
+    const leaders = ["", ...(model.users || []).filter((row) => row.is_active).map((row) => row.username).sort()];
+    const leader = rosterFormOptionField(doc, "reports_to", "Reports To", leaders);
+    leader.lastChild.required = false;
+    leader.lastChild.firstChild.textContent = "Unassigned";
+    const active = rosterFormOptionField(doc, "active", "Account Active", ["Yes", "No"], "Yes");
+    const defaults = () => {
+      tier.lastChild.value = rosterRoleTier(role.value);
+      active.lastChild.value = role.value === "crew" ? "No" : "Yes";
+    };
+    role.addEventListener("change", defaults);
+    defaults();
+    form.append(tier, leader, active);
+    for (const key of ["job_title", "work_phone", "extension", "cell_phone", "department_number", "salesrepid"]) {
+      form.append(rosterFormField(doc, key, contactFields[key], ""));
+    }
+    for (const code of Object.keys(ROSTER_FARMS)) {
+      form.append(rosterFormOptionField(doc, code, code, ["Off", "On"], "Off"));
+    }
     return form;
   }
   function openRosterProfileModal(root, model) {
@@ -1411,6 +1500,8 @@
     if (save.disabled) return;
     save.disabled = true;
     const fields = Object.fromEntries(new FormData(form));
+    fields.farms = Object.keys(ROSTER_FARMS).filter((code) => fields[code] === "On" || code === fields.default_farm);
+    for (const code of Object.keys(ROSTER_FARMS)) delete fields[code];
     try {
       if (await model.save(fields, save)) dialog.close();
     } catch (error) {
@@ -1472,12 +1563,11 @@
   function profileIdentity(doc, model) {
     const user = model.entry;
     const fields = ["display_name", "first_name", "last_name", "initials", "department", "department_number", "salesrepid", "job_title"].map((key) => rosterFormField(doc, key, contactFields[key], key === "display_name" ? user.display_name : user.contact?.[key]));
-    const farm = user.primary_farm;
-    const identity = { username: user.username, role: rosterRoleLabel(user.role), farm: farm + " \xB7 " + ROSTER_FARMS[farm] };
-    for (const [key, label] of [["username", "Username"], ["role", "Role"], ["farm", "Farm"]]) {
-      const field = rosterFormField(doc, key, label, identity[key]);
-      field.lastElementChild.readOnly = true;
-      fields.push(field);
+    if (model.scope.chief) {
+      fields.push(
+        rosterFormField(doc, "username", "Username", user.username, true),
+        rosterFormOptionField(doc, "tier_level", "Tier", [1, 2, 3, 4, 5, 6], user.tier_level)
+      );
     }
     fields.push(rosterLeaderField(doc, model));
     return profileSection(doc, "Identity & Role", fields);
@@ -1493,7 +1583,13 @@
     const fields = rosterElement(doc, "fieldset");
     fields.disabled = locked;
     fields.append(profileIdentity(doc, model));
-    const contact = { ...user.contact, display_name: user.display_name, reports_to: user.reports_to };
+    const contact = {
+      ...user.contact,
+      username: user.username,
+      tier_level: String(user.tier_level),
+      display_name: user.display_name,
+      reports_to: user.reports_to
+    };
     for (const [title, keys] of profileGroups) {
       fields.append(profileSection(doc, title, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
     }
@@ -1631,11 +1727,11 @@
     return notice;
   }
   function rosterRoleEntries(state, pick) {
-    const counts = /* @__PURE__ */ new Map();
-    for (const user of state.users) counts.set(user.role, (counts.get(user.role) || 0) + 1);
-    const term = state.filters.search.value.trim().toLowerCase();
-    const roles = state.roles.filter(({ role }) => rosterRoleLabel(role).toLowerCase().includes(term));
-    const templates = roles.filter((row) => !counts.has(row.role));
+    const counts = Object.groupBy(state.users, (user) => user.role);
+    const term = String(state.controlQuery || "").trim().toLowerCase();
+    const matching = state.roles.filter(({ role }) => rosterRoleLabel(role).toLowerCase().includes(term));
+    const roles = matching.length ? matching : state.roles;
+    const templates = roles.filter((row) => !counts[row.role]);
     state.templates.hidden = !templates.length;
     state.templates.replaceChildren(rosterElement(state.doc, "strong", "Unassigned role templates"));
     for (const { role } of templates) {
@@ -1643,7 +1739,7 @@
       button.dataset.rosterEntry = role;
       state.templates.append(button);
     }
-    return roles.filter((row) => counts.has(row.role)).map((row) => renderRosterRoleCard(state.doc, row, counts.get(row.role), pick));
+    return roles.filter((row) => counts[row.role]).map((row) => renderRosterRoleCard(state.doc, row, counts[row.role].length, pick));
   }
   function rosterDetailTabs(doc, model) {
     const tabs = rosterElement(doc, "div");
@@ -1786,16 +1882,12 @@
     const tabs = rosterViewTabs(state);
     const tools = rosterElement(doc, "div");
     tools.className = "roster-filters";
-    const search = rosterElement(doc, "input");
-    search.type = "search";
-    search.placeholder = "Search name, @username, phone, ext, email, role, farm\u2026";
-    search.setAttribute("aria-label", "Search roster");
     const roles = rosterFilterSelect(doc, "Filter role", [["", "All roles"]]);
     const farms = rosterFilterSelect(doc, "Filter farm", [["", "All farms"], ...Object.keys(ROSTER_FARMS).map((key) => [key, key])]);
     const statuses = rosterFilterSelect(doc, "Filter status", [["", "All statuses"], ["active", "Active"], ["inactive", "Deactivated"]]);
-    state.filters = { search, roles, farms, statuses };
-    for (const control of [search, roles, farms, statuses]) {
-      control.addEventListener(control === search ? "input" : "change", () => paintRosterList(state));
+    state.filters = { search: { value: "" }, roles, farms, statuses };
+    for (const control of [roles, farms, statuses]) {
+      control.addEventListener("change", () => paintRosterList(state));
       tools.append(control);
     }
     state.add = rosterButton(doc, "Add user", () => rosterAddAction(state));
@@ -1819,6 +1911,7 @@
   function returnToRosterList(state) {
     const id = state.selected;
     state.selected = null;
+    state.controlQuery = "";
     state.restoreId = id;
     paintRosterWorkspace(state);
     state.list.scrollTop = state.listOrigin;
@@ -1888,6 +1981,7 @@
       back: () => returnToRosterList(state),
       changeTab: (tab) => changeRosterTab(state, entry, tab)
     }));
+    globalThis.filterRosterInspector?.(state.detail, state.controlQuery);
   }
   function changeRosterTab(state, entry, tab) {
     state.activeTab = tab;
@@ -1899,6 +1993,7 @@
     for (const [key, button] of state.tabs) button.hidden = key === "roles" && !state.scope.chief;
     if (state.mode === "roles" && !state.scope.chief) state.mode = "users";
     const entry = findRosterEntry(state);
+    state.sync?.();
     state.toolbar.hidden = Boolean(entry);
     state.list.hidden = Boolean(entry);
     state.detail.hidden = !entry;
@@ -1943,7 +2038,7 @@
       if (role?.trim()) void submitRosterRole(state, newRosterRole(rosterRoleKey(role.trim().toLowerCase()), "10-PH"));
       return;
     }
-    openRosterProfileModal(state.host, { roles: state.roles, save: (fields) => {
+    openRosterProfileModal(state.host, { roles: state.roles, users: state.users, save: (fields) => {
       const selected = { ...fields, username: normalizeSignedAppUsername(fields.username), division: fields.default_farm };
       return issueRosterLink(state, null, selected);
     } });
@@ -1981,6 +2076,7 @@
       paint: () => paintRosterWorkspace(state),
       mode: "users",
       selected: null,
+      controlQuery: "",
       treePath: [],
       assign: (user, reports_to) => submitRosterUser(state, user, { contact: { reports_to } }),
       users: [],
@@ -1989,7 +2085,6 @@
       busy: false,
       openModules: /* @__PURE__ */ new Set()
     };
-    host.append(rosterElement(doc, "h2", "User Roster & Access"));
     renderRosterToolbar(state);
     state.status = rosterElement(doc, "p", "Loading roster\u2026");
     state.status.setAttribute("role", "status");
@@ -2004,10 +2099,24 @@
     host.append(state.status, body);
     paintRosterWorkspace(state);
     void refreshRosterWorkspace(state);
-    return { destroy: () => {
-      doc.defaultView?.GncCardWindow?.destroy(state.list);
-      host.remove();
-    } };
+    const controls = () => state.selected != null || state.mode === "roles";
+    return {
+      controls,
+      onRender: (sync) => {
+        state.sync = sync;
+      },
+      query: () => controls() ? state.controlQuery : state.filters.search.value,
+      search: (value) => {
+        if (controls()) state.controlQuery = value;
+        else state.filters.search.value = value;
+        if (state.selected != null) globalThis.filterRosterInspector(state.detail, value);
+        else paintRosterList(state);
+      },
+      destroy: () => {
+        doc.defaultView?.GncCardWindow?.destroy(state.list);
+        host.remove();
+      }
+    };
   }
 
   // src/ui/home-module-catalog.js
