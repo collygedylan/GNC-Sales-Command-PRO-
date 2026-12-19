@@ -237,7 +237,7 @@ function mountHistoricalArchiveSubview(root) {
     const completed = tabs?.querySelector('[data-archive-tab="requests"]');
     if (completed && completed.textContent !== 'Completed Requests') completed.textContent = 'Completed Requests';
     mountModuleButtonSubview(tabs, 'button',
-        button => button.textContent.trim(), buttons => buttons.find(button => button.getAttribute('aria-pressed') === 'true')?.textContent.trim());
+        button => button.textContent.trim(), buttons => buttons.findLast(button => button.getAttribute('aria-pressed') === 'true')?.textContent.trim());
     if (root?.closest('#app-wrapper')) syncGlobalHeaderChrome({reason:'historical-module-search',force:true});
 }
 

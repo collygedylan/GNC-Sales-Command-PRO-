@@ -1,9 +1,11 @@
 let activeAvPhotoViewer = null;
 
+/** @returns {boolean} Whether the gallery owns an open dialog. */
 function isAvPhotoViewerOpen() {
     return activeAvPhotoViewer?.dialog.open === true;
 }
 
+/** @param {object} options Focus restoration policy. @returns {boolean} Whether a viewer closed. */
 function closeAvPhotoViewer({ restoreFocus = true } = {}) {
     const viewer = activeAvPhotoViewer;
     if (!viewer) return false;
@@ -18,8 +20,10 @@ function closeAvPhotoViewer({ restoreFocus = true } = {}) {
     return true;
 }
 
+/** @param {Array|string} photoUrls Ordered originals or captures. @param {string} caption Title. @param {number} startIndex Initial photo. @param {HTMLElement} trigger Return focus. @returns {boolean} Cancel default action. */
 function openAvPhotoViewer(photoUrls, caption, startIndex = 0, trigger = document.activeElement) {
-    const urls = getPhotoUrlList(photoUrls);
+    const gallery = Array.isArray(photoUrls) && photoUrls[0]?.sources ? photoUrls : null;
+    const urls = gallery ? gallery.map(photo => photo.url) : getPhotoUrlList(photoUrls);
     if (!urls.length) return false;
     closeAvPhotoViewer({ restoreFocus: false });
 
@@ -28,7 +32,7 @@ function openAvPhotoViewer(photoUrls, caption, startIndex = 0, trigger = documen
     const status = document.createElement('span');
     const number = Math.trunc(Number(startIndex)) || 0;
     const viewer = {
-        dialog, image, status, trigger, urls, caption: caption || 'Inventory photos',
+        dialog, image, status, trigger, urls, gallery, caption: caption || 'Inventory photos',
         abort: new AbortController(),
         index: Math.max(0, Math.min(number, urls.length - 1)),
         pointers: new Map(), drag: null, pinch: null, lastTap: null,
@@ -87,7 +91,8 @@ function bindAvPhotoViewer(viewer) {
     image.addEventListener('load', () => fitAvPhoto(viewer));
     image.addEventListener('error', () => {
         const original = viewer.urls[viewer.index];
-        if (image.getAttribute('src') !== original) {
+        if (viewer.gallery && globalThis.AgMetricLineGallery.retryGalleryPhoto(image,viewer.gallery[viewer.index])) return;
+        if (!viewer.gallery && image.getAttribute('src') !== original) {
             image.src = original;
             return;
         }
@@ -100,7 +105,7 @@ function bindAvPhotoViewer(viewer) {
 function showAvPhoto(viewer) {
     const { image, status, index, urls, caption } = viewer;
     const original = urls[index];
-    const expanded = findPendingPhotoPreviewByUrl(original)?.url || original;
+    const expanded = viewer.gallery ? original : findPendingPhotoPreviewByUrl(original)?.url || original;
     const label = caption + ', photo ' + (index + 1) + ' of ' + urls.length;
     viewer.lastTap = null;
     resetAvPhotoTransform(viewer);
@@ -109,7 +114,8 @@ function showAvPhoto(viewer) {
     viewer.imageHeight = 0;
     image.style.removeProperty('width');
     image.style.removeProperty('height');
-    status.textContent = label;
+    status.textContent = viewer.gallery ? caption+' · '+(index+1)+' / '+urls.length : label;
+    if (viewer.gallery) image.referrerPolicy = 'no-referrer';
     image.alt = label;
     image.hidden = false;
     image.src = expanded;
@@ -127,6 +133,7 @@ function fitAvPhoto(viewer) {
     applyAvPhotoTransform(viewer, viewer.scale, viewer.x, viewer.y);
 }
 
+/** @param {object} viewer Current gallery. @param {number} scale Zoom. @param {number} x Horizontal offset. @param {number} y Vertical offset. @returns {void} Applies bounded pan. */
 function applyAvPhotoTransform(viewer, scale, x, y) {
     const limitX = Math.max(0, (viewer.imageWidth * scale - viewer.dialog.clientWidth) / 2);
     const limitY = Math.max(0, (viewer.imageHeight * scale - viewer.dialog.clientHeight) / 2);
@@ -136,10 +143,12 @@ function applyAvPhotoTransform(viewer, scale, x, y) {
     viewer.image.style.transform = 'translate(-50%, -50%) translate(' + viewer.x + 'px, ' + viewer.y + 'px) scale(' + scale + ')';
 }
 
+/** @param {object} viewer Current gallery. @returns {void} Restores natural fit. */
 function resetAvPhotoTransform(viewer) {
     applyAvPhotoTransform(viewer, 1, 0, 0);
 }
 
+/** @param {object} viewer Current gallery. @param {number} direction Index delta. @returns {void} Selects a capture. */
 function stepAvPhotoViewer(viewer, direction) {
     const next = Math.max(0, Math.min(viewer.index + direction, viewer.urls.length - 1));
     if (next === viewer.index) return;

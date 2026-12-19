@@ -2119,6 +2119,303 @@
     };
   }
 
+  // src/core/rep-dock-snapshots.js
+  function nurseryDay(now = /* @__PURE__ */ new Date()) {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Chicago" }).format(now);
+  }
+  function dockIdentity(history) {
+    return {
+      owner: getSupabaseReadIdentityScope(),
+      farm: getBloomscapesFarm(),
+      user: effectiveSalesRepUsername(),
+      preview: Boolean(borrowedHelpPreview()),
+      history,
+      day: nurseryDay(),
+      navigation: navTransitionSeq
+    };
+  }
+  function dockCurrent(scope) {
+    const view = getCurrentVisibleViewId();
+    return (scope.history ? ["historical-requests", "request-history"].includes(view) : view === "docks") && isBloomscapesDriveTour() && JSON.stringify(scope) === JSON.stringify(dockIdentity(scope.history));
+  }
+  function dockLines(scope, receipt) {
+    if (receipt?.username !== scope.user || receipt.farm_code !== scope.farm || receipt.historical !== scope.history || receipt.today !== scope.day || typeof receipt.hasMore !== "boolean" || !Array.isArray(receipt.rows) || receipt.rows.length > 100 || receipt.hasMore && receipt.rows.length !== 100) throw Error("Dock selection changed.");
+    const lines = /* @__PURE__ */ new Map();
+    for (const row of receipt.rows) {
+      if (!row.line_key || row.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row.planstart) || !scope.history && (row.planstart < scope.day || row.shipped)) throw Error("Invalid Dock snapshot.");
+      const first = lines.get(row.line_key);
+      if (!first) lines.set(row.line_key, { ...row });
+      else {
+        first.photo_urls = [...first.photo_urls, ...row.photo_urls];
+        first.archive_photo_urls = { ...first.archive_photo_urls, ...row.archive_photo_urls };
+      }
+    }
+    return [...lines.values()];
+  }
+  async function readDockSnapshots({ scope, offset, search, signal }) {
+    const { client, owner } = await requireBloomscapesSession();
+    if (!scope.user || !dockCurrent(scope) || signal.aborted) throw Error("Dock identity changed.");
+    const result = await client.rpc("prod_rep_dock_snapshots_v226", {
+      p_farm: scope.farm,
+      p_preview_username: scope.preview ? scope.user : null,
+      p_history: scope.history,
+      p_search: search,
+      p_offset: offset
+    }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
+    await requireBloomscapesOwner(owner);
+    if (!dockCurrent(scope) || signal.aborted) throw Error("Dock identity changed.");
+    if (result.error) throw result.error;
+    return { rows: dockLines(scope, result.data), more: result.data.hasMore, count: result.data.rows.length };
+  }
+
+  // src/core/line-gallery.js
+  function driveCandidates(id) {
+    if (!/^[\w-]{10,200}$/.test(id || "")) return [];
+    return [
+      "https://lh3.googleusercontent.com/d/" + id + "=s2048",
+      "https://drive.google.com/thumbnail?id=" + id + "&sz=w2048",
+      "https://drive.google.com/uc?export=view&id=" + id
+    ];
+  }
+  function galleryPhoto(raw, copies, digest) {
+    const url = raw.trim();
+    if (url.includes("/storage/v1/") && !url.includes("/storage/v1/object/")) return null;
+    if (!/^https:\/\/[^\s]+$/i.test(url)) return null;
+    const drive = url.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/|[^#]*[?&]id=)([\w-]+)/)?.[1];
+    const file = drive || copies[url];
+    const thumbnail = globalThis.getSupabaseStaticV2ThumbnailUrl;
+    const sizes = thumbnail && !drive ? [thumbnail(url, 320), thumbnail(url, 144)].filter(Boolean) : [];
+    const sources = drive ? driveCandidates(file) : [url, ...driveCandidates(file), ...sizes];
+    if (!sources.length) return null;
+    const hash = typeof digest === "string" && digest || url.match(/\/([a-f0-9]{64})\./i)?.[1];
+    const key = hash?.toLowerCase() || file || url.split(/[?#]/)[0];
+    return { key, sources, url: sources[0] };
+  }
+  function photoValues(value) {
+    if (Array.isArray(value)) return value.flatMap(photoValues);
+    if (typeof value === "string" && value.trim().startsWith("[")) {
+      try {
+        return photoValues(JSON.parse(value));
+      } catch {
+        return [];
+      }
+    }
+    const urls = String(value?.url || value?.photo_url || value?.publicUrl || value || "");
+    return urls.split(/[,\s]+(?=https:\/\/)|,\s+/).map((url) => ({ url, digest: value?.sha256 }));
+  }
+  function galleryEntries(values, copies = {}) {
+    const entries = /* @__PURE__ */ new Map();
+    const seen = /* @__PURE__ */ new Map();
+    for (const { url, digest } of photoValues(values)) {
+      const photo = galleryPhoto(url, copies, digest);
+      if (!photo) continue;
+      const prior = seen.get(photo.key) || photo.sources.map((src) => seen.get(src)).find(Boolean);
+      const entry = prior || photo;
+      if (prior) entry.sources = [.../* @__PURE__ */ new Set([...prior.sources, ...photo.sources])];
+      else entries.set(photo.key, photo);
+      seen.set(photo.key, entry);
+      for (const src of entry.sources) seen.set(src, entry);
+    }
+    return [...entries.values()];
+  }
+  function retryGalleryPhoto(image, photo) {
+    const index = photo?.sources.indexOf(image.getAttribute("src"));
+    if (!(index >= 0) || !photo.sources[index + 1]) return false;
+    image.referrerPolicy = "no-referrer";
+    image.src = photo.sources[index + 1];
+    return true;
+  }
+  function lineField(row, name) {
+    return String(row[name] ?? row[name.toUpperCase()] ?? "").trim().toUpperCase();
+  }
+  function requestLineKey(row) {
+    const id = lineField(row, "request_id") || lineField(row, "unique_id");
+    if (!id) return row;
+    return JSON.stringify([id, ...["itemcode", "locationcode", "lotcode"].map((name) => lineField(row, name))]);
+  }
+  function requestLines(rows) {
+    const lines = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const key = requestLineKey(row);
+      const current = lines.get(key);
+      const photos = [row.PHOTOS, row.photos, row.REQ_PHOTO_LINK, row.req_photo_link, row.PHOTO_LINK, row.photo_link, row.photo_url];
+      const gallery = galleryEntries([current?.gallery, photos], row.archive_photo_urls);
+      if (!current) lines.set(key, { ...row, gallery });
+      else current.gallery = gallery;
+    }
+    return [...lines.values()];
+  }
+
+  // src/views/rep-order-list.js
+  var activeDockList;
+  function orderCover(card, photos) {
+    const cover = document.createElement("span");
+    cover.className = "order-photo-cover";
+    card.append(cover);
+    if (!photos.length) {
+      cover.textContent = "No photo";
+      return;
+    }
+    const image = document.createElement("img");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.loading = "lazy";
+    image.onerror = () => {
+      if (!retryGalleryPhoto(image, photos[0])) image.hidden = true;
+    };
+    image.src = photos[0].url;
+    cover.append(image);
+    cover.appendChild(document.createElement("small")).textContent = "1/" + photos.length;
+  }
+  function orderButton(row) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "rep-order-line";
+    card.dataset.orderLine = row.line_key;
+    card.dataset.fastPressIgnore = "";
+    const photos = galleryEntries(row.photo_urls, row.archive_photo_urls);
+    orderCover(card, photos);
+    const title = [row.commonname, row.contsize].filter(Boolean).join(" ");
+    const fields = [
+      title,
+      [row.itemcode, row.locationcode, row.lotcode, "Qty " + row.quantityordered].filter(Boolean).join(" \xB7 "),
+      [...new Set([row.customername, row.consigneename].filter(Boolean))].join(" / "),
+      ["Dock " + String(row.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row.stopnumber || "\u2014"), "Trip " + (row.tripnumber || "\u2014"), row.planstart].join(" \xB7 "),
+      [row.spec, row.av_note].filter(Boolean).join(" \xB7 ")
+    ];
+    for (const field of fields.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field;
+    if (photos.length) card.onclick = () => openAvPhotoViewer(photos, title, 0, card);
+    else card.setAttribute("aria-disabled", "true");
+    return card;
+  }
+  function paintOrders(list) {
+    const { host, rows, error, pending, more, scope } = list;
+    const nodes = Array.from(rows.values(), orderButton);
+    if (!scope.user || !nodes.length || pending || error) {
+      const message = document.createElement("p");
+      message.setAttribute("role", "status");
+      message.textContent = error || (pending ? "Loading orders\u2026" : "No matching orders.");
+      nodes.push(message);
+    }
+    if (!pending && more && scope.user) {
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "rep-order-more";
+      next.textContent = error ? "Retry" : "Load more";
+      next.onclick = () => void loadOrders(list);
+      nodes.push(next);
+    }
+    host.replaceChildren(...nodes);
+  }
+  async function loadOrders(list) {
+    const current = () => !list.signal.aborted && list.host.isConnected && dockCurrent(list.scope);
+    if (!current() || list.pending || !list.scope.user || !list.more) return;
+    list.pending = true;
+    list.error = "";
+    paintOrders(list);
+    try {
+      const page = await readDockSnapshots(list);
+      if (!current()) return;
+      for (const row of page.rows) list.rows.set(row.line_key, row);
+      list.offset += page.count;
+      list.more = page.more;
+    } catch (error) {
+      if (current()) list.error = error.message || "Orders could not refresh.";
+    } finally {
+      list.pending = false;
+      if (current()) paintOrders(list);
+    }
+  }
+  function mountOrders(host, scope, search) {
+    const controller = new AbortController();
+    const list = { scope, host, search, rows: /* @__PURE__ */ new Map(), offset: 0, pending: false, error: "", more: true, signal: controller.signal };
+    host.classList.add("rep-order-list");
+    if (scope.user) void loadOrders(list);
+    else paintOrders(list);
+    return { scope, list, dispose: () => {
+      controller.abort();
+      host.classList.remove("rep-order-list");
+      host.replaceChildren();
+    } };
+  }
+  function showLiveSearch(active, input) {
+    const { list } = active;
+    const term = input.value.trim();
+    if (list.search === term && !active.filtered) return;
+    const filtered = new Map([...list.rows].filter(([, row]) => matchesBloomscapesModuleSearch(
+      term,
+      [row.commonname, row.customername, row.consigneename, row.itemcode, "Dock", row.dock, "Trip", row.tripnumber, row.locationcode]
+    )));
+    if (!list.more && !list.search && !list.pending) {
+      active.filtered = Boolean(term);
+      paintOrders({ ...list, rows: filtered });
+      return;
+    }
+    active.dispose();
+    activeDockList = { ...mountOrders(list.host, list.scope, term), restore: active.restore };
+  }
+  function liveOrders(host, crumb) {
+    const input = document.getElementById("docks-search");
+    if (activeDockList && dockCurrent(activeDockList.scope) && activeDockList.list.host === host) {
+      showLiveSearch(activeDockList, input);
+      return;
+    }
+    clearLiveOrders();
+    cancelChunkRenderWorkForView("docks");
+    const panel = crumb.parentElement;
+    panel.setAttribute("data-rep-docks", "");
+    const previous = input.oninput;
+    const clear = document.getElementById("docks-search-clear");
+    const reset = clear?.onclick;
+    if (clear) clear.onclick = () => {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    input.oninput = () => {
+      document.getElementById("docks-search-clear")?.classList.toggle("hidden", !input.value);
+      liveOrders(host, crumb);
+    };
+    activeDockList = mountOrders(host, dockIdentity(false), input.value.trim());
+    activeDockList.restore = () => {
+      input.oninput = previous;
+      if (clear) clear.onclick = reset;
+      panel.removeAttribute("data-rep-docks");
+    };
+  }
+  function clearLiveOrders() {
+    activeDockList?.restore();
+    activeDockList?.dispose();
+    activeDockList = null;
+  }
+  function historicalOrders(host, search) {
+    return mountOrders(host, dockIdentity(true), search).dispose;
+  }
+
+  // src/ui/request-line-gallery.js
+  function requestGalleryMarkup(row, evidence, detail) {
+    const photos = row.gallery?.length ? row.gallery : galleryEntries([
+      row.PHOTOS,
+      row.REQ_PHOTO_LINK,
+      row.PHOTO_LINK,
+      evidence?.PHOTO_LINK,
+      evidence?.photo_link
+    ]);
+    if (!photos.length) return null;
+    const urls = escapeHtml(JSON.stringify(photos.map((photo) => photo.url)));
+    const handler = "return AgMetricLineGallery.activateRequestGallery(event,this)";
+    const activation = 'role="button" tabindex="0" aria-label="View request photos" data-fast-press-ignore data-request-gallery="' + urls + '" onclick="' + handler + '" onkeydown="' + handler + '"';
+    const cover = '<span class="app-drive-card-photo order-photo-cover"><img referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async" src="' + escapeHtml(photos[0].url) + '"><small>1/' + photos.length + "</small></span>";
+    return { activation, cover, edit: '<button type="button" class="request-open-detail" ' + detail + ">Item Details</button>" };
+  }
+  function activateRequestGallery(event, card) {
+    if (event.type === "keydown" && (event.repeat || !["Enter", " "].includes(event.key))) return true;
+    if (shouldIgnoreFastPressTarget(event)) return true;
+    event.preventDefault();
+    event.stopPropagation();
+    const photos = galleryEntries(JSON.parse(card.dataset.requestGallery));
+    return openAvPhotoViewer(photos, card.querySelector(".app-drive-card-title")?.textContent.trim(), 0, card);
+  }
+
   // src/ui/home-module-catalog.js
   var sections = [
     ["sales", "Sales & Eval", "Sales & Inventory Evaluation"],
@@ -2140,11 +2437,14 @@
     heading.append(title, count);
     return { heading, count };
   }
-  function sectionEntries(section, tiles) {
+  function visibleModule(tile) {
+    return !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true";
+  }
+  function sectionEntries(section, tiles, compact) {
     const group = section.routes.map((route) => tiles.get(route)).filter(Boolean);
-    const total = group.filter((tile) => !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true").length;
+    const total = group.filter(visibleModule).length;
     if (section.count.textContent !== String(total)) section.count.textContent = String(total);
-    section.heading.toggleAttribute("hidden", !total);
+    section.heading.toggleAttribute("hidden", compact || !total);
     return [section.heading, ...group];
   }
   function arrangeGrid(grid, entries) {
@@ -2181,7 +2481,11 @@
     return () => {
       const nodes = grid.querySelectorAll(":scope > .home-module-tile[data-home-module-view]");
       const tiles = new Map(Array.from(nodes, (tile) => [tile.dataset.homeModuleView, tile]));
-      arrangeGrid(grid, sections2.flatMap((section) => sectionEntries(section, tiles)));
+      const count = [...tiles.values()].filter(visibleModule).length;
+      const compact = count > 0 && count <= 6;
+      if (compact) grid.dataset.compactHome = String(count);
+      else delete grid.dataset.compactHome;
+      arrangeGrid(grid, sections2.flatMap((section) => sectionEntries(section, tiles, compact)));
     };
   }
 
@@ -3905,6 +4209,8 @@
     schedule();
   }
   if (typeof document !== "undefined") {
+    globalThis.AgMetricRepDocks = Object.freeze({ liveOrders, clearLiveOrders, historicalOrders });
+    globalThis.AgMetricLineGallery = Object.freeze({ galleryEntries, retryGalleryPhoto, requestLines, requestGalleryMarkup, activateRequestGallery });
     globalThis.GncUserRosterAccess = Object.freeze({
       mountUserRosterAccessView,
       filterRosterFarms,

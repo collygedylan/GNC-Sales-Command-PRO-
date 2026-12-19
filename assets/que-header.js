@@ -138,7 +138,8 @@ function buildRequestPagedRenderPlan(mode, crumbText, items) {
 /** @param {object[]} items @returns {object} Filtered pending-request render plan. */
 function buildPendingRequestRenderPlan(items) {
     const crumbText = 'All Request Que';
-    const eligible = items.filter(isRequestPendingVisible).filter(isRegularRequestQueueItem);
+    const visible = items.filter(isRequestPendingVisible).filter(isRegularRequestQueueItem);
+    const eligible = globalThis.AgMetricLineGallery?.requestLines(visible) ?? visible;
     prepareBloomscapesJobFacets(eligible);
     const candidates = eligible.filter(matchesQueHeaderSearch).filter(matchesBloomscapesJobBoardFilters);
     const pendingItems = typeof applyInventoryExcelFilters === 'function' ? applyInventoryExcelFilters('request',candidates) : candidates;

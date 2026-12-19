@@ -121,6 +121,7 @@ function salesRepDockBrowseScope() {
 
 /** @param {HTMLElement} container Docks body. @param {HTMLElement} crumb Docks heading. @returns {void} Renders the read-only order drill. */
 function renderSalesRepDockBrowse(container,crumb) {
+    if (globalThis.AgMetricRepDocks) return globalThis.AgMetricRepDocks.liveOrders(container,crumb);
     const scope = salesRepDockBrowseScope();
     const key = JSON.stringify(scope);
     if (salesRepDockBrowse?.key !== key) {
@@ -135,6 +136,7 @@ function renderSalesRepDockBrowse(container,crumb) {
 
 /** @param {HTMLElement} container Docks body. @param {HTMLElement} crumb Docks heading. @returns {void} Restores staff chrome after a lens transition. */
 function clearSalesRepDockBrowse(container,crumb) {
+    if (globalThis.AgMetricRepDocks) return globalThis.AgMetricRepDocks.clearLiveOrders();
     if (!salesRepDockBrowse) return;
     salesRepDockBrowse = null;
     setSalesRepDockControls(crumb,false);
