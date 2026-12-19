@@ -321,6 +321,15 @@ function renderBloomscapesDocksBrowse() {
     renderBloomscapesSelectedDock(container,crumb,items);
 }
 
+/** @param {Array} items Visible dock rows. @returns {object} Ordered groups and trip lookup used by display and audit. */
+function orderedDockBrowseCards(items) {
+    const cards = Array.from(collectBloomscapesDocks(items),([dock,rows]) => summarizeBloomscapesDockCard(dock,rows));
+    const tripIndex = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip => [pullTripIdentity(trip.dock,trip.trip),trip]));
+    const priorities = new Map(cards.map(card => [card,getDockBrowseUrgency(card,tripIndex)]));
+    cards.sort((a,b) => priorities.get(a)-priorities.get(b) || sortBloomscapesDockLabels(a.dockNum,b.dockNum));
+    return {cards,tripIndex};
+}
+
 /** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {string} term Search. @returns {void} Paints exceptions. */
 function renderBloomscapesLegacyDockExceptions(container, crumb, term) {
     document.querySelector('[data-dock-filter-status]')?.classList.add('hidden');
@@ -360,10 +369,7 @@ function getBloomscapesDockBrowseRows(term) {
 /** @param {HTMLElement} container Results. @param {HTMLElement} crumb Trail. @param {object[]} items Orders. @returns {void} Paints the current level. */
 function renderBloomscapesDockList(container, crumb, items) {
     rememberOperationalExport('docks',items.slice(),(a,b)=>sortBloomscapesDockLabels(a.DOCK_NUM,b.DOCK_NUM) || sortBloomscapesDockRows(a,b));
-    const cards = Array.from(collectBloomscapesDocks(items),([dock,rows]) => summarizeBloomscapesDockCard(dock,rows));
-    const tripIndex = new Map((currentBloomscapesDockBoard()?.trips || []).map(trip => [pullTripIdentity(trip.dock,trip.trip),trip]));
-    const priorities = new Map(cards.map(card => [card,getDockBrowseUrgency(card,tripIndex)]));
-    cards.sort((a,b) => priorities.get(a)-priorities.get(b) || sortBloomscapesDockLabels(a.dockNum,b.dockNum));
+    const {cards,tripIndex} = orderedDockBrowseCards(items);
     const canEdit = canEditDockWorkflow();
     renderBloomscapesDockPage('docks-main',container,crumb,cards,'Select a Dock',
         card => renderBloomscapesCompactDockCard(card,canEdit,tripIndex),{

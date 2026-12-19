@@ -18,7 +18,7 @@ function queuePublishedPestScans(source,row,photos,previous,scope) {
         if (publishedPestFlights.has(key) || publishedPestFlights.size >= 24) continue;
         publishedPestFlights.add(key);
         void sendPestScan({source,uid,farm,url},scope).catch(() => {
-            if (scope === getSupabaseReadIdentityScope()) {
+            if (scope === getSupabaseReadIdentityScope() && farm === getBloomscapesFarm()) {
                 globalThis.reportHandledRuntimeIssue?.('published-pest-scan','PEST_SCAN_UNAVAILABLE');
             }
         }).finally(() => publishedPestFlights.delete(key));
@@ -28,18 +28,18 @@ function queuePublishedPestScans(source,row,photos,previous,scope) {
 async function sendPestScan(body,scope) {
     const client = getSupabaseBrowserClient();
     if (!client || scope !== getSupabaseReadIdentityScope() || body.farm !== getBloomscapesFarm()) return;
-    const {error} = await client.functions.invoke('prod-app-api/pest_control/scan_published_photo',{body});
-    if (error) throw error;
+    const current = () => scope === getSupabaseReadIdentityScope() && body.farm === getBloomscapesFarm();
+    await retryOperationalRpc(async () => {
+        const {error} = await client.functions.invoke('prod-app-api/pest_control/scan_published_photo',{body});
+        if (error) throw error;
+        return {ok:true};
+    },{safe:true,current,isTransient:error=>error.context?.status===503});
 }
 
 /** @param {string} view Detail origin. @returns {string|null} A workflow eligible for inventory scanning. */
 function inventoryPestSource(view) {
-    switch (view) {
-        case 'drive': return 'drive_mode';
-        case 'av': return 'av';
-        case 'qc': return 'qc';
-        default: return null;
-    }
+    if (view==='drive') return 'drive_mode';
+    return view==='av' || view==='qc' ? view : null;
 }
 
 /** @returns {void} Aborts and clears the previous owner’s photo jobs. */

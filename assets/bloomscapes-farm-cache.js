@@ -520,7 +520,7 @@ function prewarmBloomscapesFarms() {
 
 function isObsoleteBloomscapesPreparation(cache,error) {
     return error.name==='AbortError' || error.code==='REQUEST_ABORTED'
-        || ['FARM_PREPARATION_PAUSED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code)
+        || ['FARM_PREPARATION_PAUSED','REQUEST_SCOPE_CHANGED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code)
         || cache.owner!==bloomscapesFarmCacheOwner();
 }
 

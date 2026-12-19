@@ -166,6 +166,10 @@ function connectDriveCardChunks(state) {
     state.observer.observe(state.sentinel);
 }
 
+/** @param {HTMLElement} container List host. @param {Array} rows Authorized rows.
+ * @param {Function} renderRow Card renderer. @param {object} options Header and footer markup.
+ * @param {string} signature Projection key. @param {string} scope Read identity.
+ * @returns {boolean} Whether the chunked list mounted. */
 function mountDriveCardChunks(container,rows,renderRow,options,signature,scope) {
     if (typeof IntersectionObserver !== 'function' || !rows.length) return false;
     const sentinel = container.ownerDocument.createElement('span');
@@ -182,7 +186,7 @@ function mountDriveCardChunks(container,rows,renderRow,options,signature,scope) 
             delete container.dataset.driveChunkCount;
             if (container.__gncCardWindow === state) delete container.__gncCardWindow;
         }};
-    container.__gncCardWindow?.dispose();
+    window.GncCardWindow?.destroy(container);
     container.__gncCardWindow = state;
     appendDriveCardChunk(state,true);
     connectDriveCardChunks(state);

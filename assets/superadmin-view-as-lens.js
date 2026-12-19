@@ -345,7 +345,9 @@ function paintSuperAdminChoices(host,state) {
     if (input.value !== (state.searchText || '')) input.value = state.searchText || '';
     const roster = state.roster?.users || [];
     const people = globalThis.GncUserRosterAccess?.rosterPreviewPeople(roster) ?? roster;
-    const users = [...people].sort((left,right)=>left.label.localeCompare(right.label));
+    const users = people.map(person=>({
+        ...person,label:String(person.label || person.username || person.id || '')
+    })).sort((left,right)=>left.label.localeCompare(right.label));
     const self = {id:'self',label:'Myself — dylan_collyge (Super-Admin)'};
     host.querySelector('[data-lens-self]').replaceChildren(superAdminChoiceButton(host,state,self));
     const profiles = isBloomscapesDriveTour() ? [] : [...superAdminPreviewRoles(state.roster),...users];

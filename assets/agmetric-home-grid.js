@@ -2289,11 +2289,11 @@
       if (!owner.getState().reloading && env.GncLiveUpdateNetwork?.pendingWrites && await waitForNetwork(env)) {
         await owner.scheduleApply();
       }
-      if (!owner.getState().reloading) view.notify("Update pending. Finish active work and try again.");
+      if (!owner.getState().reloading) view.notify("Update pending. Finish active work, then select Check for Update.");
       return;
     }
     if (received === running) view.notify("Up to date \xB7 v" + running);
-    else if (!received) view.notify("Couldn\u2019t check for updates. Try again when online.");
+    else if (!received) view.notify("Couldn\u2019t check for updates. Check again when online.");
   }
   function connectUpdateControls(env, view) {
     const owner = env.GncLiveAppUpdate;

@@ -859,7 +859,9 @@ function getActiveBloomscapesDockBrowseRows() {
 }
 
 function expectedDockPageGroups() {
-    const rows=applyDockStructuredFilters(getActiveBloomscapesDockBrowseRows(),true);
+    const source=getActiveBloomscapesDockBrowseRows();
+    const scoped=usesScopedProductionSoc();
+    const rows=applyDockStructuredFilters(scoped ? visibleDockWork(source) : source,true);
     const root=dockViewLevel===0;
     const selected=normalizeDockViewDockKey(selectedDockNum);
     const groups=root ? rows.map(row=>normalizeDockViewDockKey(row.DOCK_NUM))
@@ -868,8 +870,9 @@ function expectedDockPageGroups() {
     const key=root ? 'docks-main' : 'docks-stops';
     const limit=dockBrowsePageLimit(key);
     if (ids.size<=limit) return ids;
-    const label=root ? 'Select a Dock' : formatDockViewDockLabel(selectedDockNum);
-    const sorted=[...ids].sort((a,b)=>root ? sortBloomscapesDockLabels(a,b) : sortBloomscapesDockLabels(b,a));
+    const label=root ? 'Select a Dock' : formatDockViewDockLabel(selectedDockNum)+' › Select a Drop';
+    const sorted=root && scoped ? orderedDockBrowseCards(rows).cards.map(card=>card.dockNum)
+        : [...ids].sort((a,b)=>root ? sortBloomscapesDockLabels(a,b) : sortBloomscapesDockLabels(b,a));
     return new Set(getClientBrowsePage('docks',dockBrowsePageKey(key,label,''),sorted,limit).rows);
 }
 /** Compare the visible Suspend cards with their source and hierarchy totals. @returns {object} */

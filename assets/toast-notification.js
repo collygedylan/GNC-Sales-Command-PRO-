@@ -104,6 +104,11 @@ function normalizeToastTitle(value) {
     return title === 'Requests saved' ? '✓ Request Created' : title;
 }
 
+function isEditorPrompt(title,message) {
+    if (title==='Select REP') return message==='Choose an active sales rep from the list.';
+    return title==='Nothing To Add' && message==='Spec and caliper are blank for this row.';
+}
+
 function observeRenderedToast(toast, title, message, isError, options) {
     const observed = isError && !options.requestInputGuidance
         && window.GncRuntimeWatchdog?.observeError?.(title,message,true,'UI_ERROR_BANNER_SHOWN',options.driveCommand);
@@ -122,6 +127,13 @@ function renderToastContents(toast, title, message) {
 
 /** @param {string} title Toast label. @param {string|Error} message Body or terminal error. @param {boolean} isAlert Error state. @param {object} options Display options. @returns {boolean|undefined} Whether displayed. */
 function showToast(title, message = '', isAlert = false, options = {}) {
+    if (isAlert && !options.driveCommand && isEditorPrompt(title,message)) {
+        return presentToast(title,message,false,{...options,requestInputGuidance:true});
+    }
+    return presentToast(title,message,isAlert,options);
+}
+
+function presentToast(title,message,isAlert,options) {
     if (window.__gncOpsPilot && typeof window.__gncOpsPilot.observeToast === 'function') {
         window.__gncOpsPilot.observeToast(title, message, isAlert);
     }

@@ -167,7 +167,7 @@ async function hydrateAtomicFarmSwitch(state,farm,sequence,retry) {
         if (!current()) return false;
         return await publishAtomicFarmFrame(state,farm,sequence,snapshot,current);
     } catch (error) {
-        const obsolete = error.name === 'AbortError' || ['REQUEST_ABORTED','FARM_SNAPSHOT_SCOPE_CHANGED',
+        const obsolete = error.name === 'AbortError' || ['REQUEST_ABORTED','REQUEST_SCOPE_CHANGED','FARM_SNAPSHOT_SCOPE_CHANGED',
             'DATASET_READ_SCOPE_CHANGED','FARM_SNAPSHOT_REVISION_CHANGED'].includes(error.code);
         if (!current() || document.hidden || obsolete || globalThis.navigator?.onLine === false) return false;
         if (error.code === 'SUPABASE_READ_COOLDOWN' || isRetryableFarmReadTransport(error)) {
@@ -309,7 +309,7 @@ async function hydrateBloomscapesChosenFarm(state,farm,previous,visit,token = st
             persistBloomscapesSessionFarm(state);
             if (farm!==previous) renderBloomscapesFarmNavigation();
         }
-        if (error.name==='AbortError' || ['REQUEST_ABORTED','FARM_SNAPSHOT_SCOPE_CHANGED','DATASET_READ_SCOPE_CHANGED'].includes(error.code)) return false;
+        if (error.name==='AbortError' || ['REQUEST_ABORTED','REQUEST_SCOPE_CHANGED','FARM_SNAPSHOT_SCOPE_CHANGED','DATASET_READ_SCOPE_CHANGED'].includes(error.code)) return false;
         if (globalThis.navigator?.onLine === false) return false;
         if (previous===farm && error.code==='FARM_SNAPSHOT_REVISION_CHANGED') return farm;
         throw error;
