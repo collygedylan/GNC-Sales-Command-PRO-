@@ -99,13 +99,10 @@ async function supabaseRpc(functionName, body = {}, requestOptions = {}) {
             const timeoutMs = Math.max(1000, Number(requestOptions.timeoutMs) || SUPABASE_WRITE_TIMEOUT_MS);
             if (rpcName === 'save_request_work') {
                 const patch = nativeRequestEvaluationPatch(requestCompletionPhotoPatch(body));
-                const result = await postAppFunctionJson(APP_API_FUNCTION_URL, { action: 'request_work',
-                    operation: rpcName === 'get_request_capabilities' ? 'capabilities' : 'save',
-                    requestId: body.request_id, expectedVersion: body.expected_version, patch, complete: body.complete === true
-                }, { timeoutMs, signal: requestOptions.signal, label: 'Request work' });
-                if (!result?.ok || !result.data) throw new Error(result?.code || 'REQUEST_SAVE_UNCONFIRMED');
-                acknowledgeRequestPhotoIntentReceipt(patch,result.data);
-                return result.data;
+                const saved = await persistFarmRequestWork(body, patch, timeoutMs, requestOptions.signal);
+                if (!inScope()) throw staleSupabaseReadScopeError();
+                acknowledgeRequestPhotoIntentReceipt(patch,saved);
+                return saved;
             }
             const request = {
                 method: 'POST', ...(['set_itemcode_default_owners_v1','save_drive_evidence_v3'].includes(rpcName) ? { priority: 'high', keepalive: requestBody.length * 3 < 60000 } : {}),

@@ -67,22 +67,32 @@ function getDockStopOrDropValue(source = null) {
     );
 }
 
+/** @param {object} source Raw order or saved issue. @returns {string[]} Physical item and bay. */
+function dockReceiptCoordinates(source) {
+    const item = firstDockNonEmpty(source.ITEMCODE,source.itemcode,source.sourceItemCode,source.source_itemcode,'');
+    const bay = firstDockNonEmpty(source.LOCATIONCODE,source.locationcode,source.sourceLocationCode,source.source_locationcode,'');
+    return [String(item).trim().replace(/^(\d{6}\.\d{3})\.$/,'$1.1'),
+        String(bay).trim().replace(/[.\s]*BAY\s*0+$/i,'.000')];
+}
+
 /**
  * @param {object} [source]
  * @returns {string} Physical Dock source comparison key.
  */
 function buildDockIssueSourceMatchKey(source = null) {
     if (!source || typeof source !== 'object') return '';
+    const [item,location] = dockReceiptCoordinates(source);
     const parts = [
-        firstDockNonEmpty(source.DOCK_NUM, source.dockNum, source.dock_num, source.DOCK, source.dock, ''),
+        String(firstDockNonEmpty(source.DOCK_NUM, source.dockNum, source.dock_num, source.DOCK, source.dock, ''))
+            .replace(/\s*\(blank\)\s*$/i,'').replace(/^dock[\s-]*/i,''),
         getDockStopOrDropValue(source),
         firstDockNonEmpty(source.CUSTOMERNAME, source.sourceCustomerName, source.source_customername, source.CUSTOMER, ''),
         firstDockNonEmpty(source.CONSIGNEENAME, source.sourceConsigneeName, source.source_consigneename, source.CONSIGNEE, ''),
         firstDockNonEmpty(source.SALESREPNAME, source.sourceSalesRep, source.source_salesrep, source.SALESREP, source.SALES_REP, ''),
-        firstDockNonEmpty(source.ITEMCODE, source.sourceItemCode, source.source_itemcode, ''),
+        item,
         firstDockNonEmpty(source.CONTSIZE, source.sourceContSize, source.source_contsize, ''),
-        firstDockNonEmpty(source.LOCATIONCODE, source.sourceLocationCode, source.source_locationcode, ''),
-        firstDockNonEmpty(source.LOTCODE, source.sourceLotCode, source.source_lotcode, '')
+        location,
+        String(firstDockNonEmpty(source.LOTCODE, source.sourceLotCode, source.source_lotcode, '')).replace(/^27\.(?=[a-z]\d+$)/i,'')
     ].map((value) => normalizeDockIssueMatchValue(value));
     return parts.some(Boolean) ? parts.join('||') : '';
 }
@@ -183,3 +193,20 @@ function getDockOrderedQtyRaw(item = null) {
     return '';
 }
 
+/** @param {string} uid Physical SOC line. @returns {string} Formatting aliases retaining transaction and order line. */
+function dockReceiptAlias(uid) {
+    return uid.toUpperCase().replace(/^(DOCK_\d+)(?:_+BLANK_*)?-/,'$1-')
+        .replace(/-(\d{6}_\d{3})_-/,'-$1_1-')
+        .replace(/-([A-Z]+_\d{1,2})_(?:BAY_*)?0{1,3}-/,'-$1_000-')
+        .replace(/-27_([A-Z]\d+)-/,'-$1-');
+}
+
+/** @param {object} row Order. @param {string} farm Active farm. @param {string} uid Physical line. @returns {string} Receipt key. */
+function dockReceiptIdentity(row,farm,uid) {
+    const trip = String(row.TRIPNUMBER || row.tripnumber || row.trip_number || '').trim().toUpperCase();
+    const drop = normalizeDockViewStopKey(getDockStopOrDropValue(row));
+    const [item,location] = dockReceiptCoordinates(row);
+    if (!trip || drop==='Unassigned' || !item || !location) return '';
+    return JSON.stringify([farm,trip,drop,AgMetricQueueInventory.normalizeItem(item),
+        AgMetricQueueInventory.normalizeLocation(location),dockReceiptAlias(uid)]);
+}

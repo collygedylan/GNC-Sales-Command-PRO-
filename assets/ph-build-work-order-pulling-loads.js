@@ -121,7 +121,7 @@ function phQueuedAssignment(load,teams) {
 /** @param {object} snapshot Current dispatch receipt. @param {HTMLElement} control Queued card button. @returns {object} Exact team and tag identities. */
 function phQueuedDispatchInput(snapshot,control) {
     const card = control.closest('[data-ph-queued-load]');
-    const slot = snapshot.queued_loads.find(load => String(load.queue_position) === card?.dataset.phQueuedLoad);
+    const slot = phQueuedBatches(snapshot.queued_loads).find(load => String(load.queue_position) === card?.dataset.phQueuedLoad);
     const chosen = card?.querySelector('[data-ph-queue-team]')?.value;
     const team = snapshot.teams.find(entry => entry.team_id === chosen && entry.active && !entry.batch_open);
     if (!team || !slot?.load_manifest.length) throw Error('Choose an available team for this queued load.');
@@ -130,7 +130,7 @@ function phQueuedDispatchInput(snapshot,control) {
 
 function phWorkLoadCard(load,teams) {
     const manifest = load.load_manifest;
-    const estimate = phEstimateShippingTrips(manifest,{origin:load.load_origin,hasPartner:load.has_partner ?? true});
+    const estimate = phEstimateShippingTrips(manifest,{assigned:Boolean(load.team_id),origin:load.load_origin,hasPartner:load.has_partner ?? true});
     const wdu = manifest.reduce((sum,row) => sum+phPullTagWdu(row),0)/1e12;
     const identity = load.team_id
         ? 'data-ph-assigned-load="'+esc(load.buggy_id)+'"'
@@ -142,7 +142,7 @@ function phWorkLoadCard(load,teams) {
     return '<article class="min-w-0 rounded-lg border border-emerald-700 p-3 space-y-2" '+identity+'>'
         +'<strong>'+phWorkLoadTitle(load)+'</strong>'
         +(urgent ? '<div><b class="ph-live-driver">🚨 URGENT · LIVE DRIVER</b></div>' : '')
-        +'<p>'+manifest.length+' Tags · '+esc(String(wdu))+' / '+PH_PULL_CAP+' WDU</p>'
+        +'<p>'+manifest.length+' Tags · '+esc(phLoadMeter(wdu))+'</p>'
         +(phSignedInTripTelemetry() ? phBuggyMetricPills(estimate,2) || '<p>Estimate unavailable for this route.</p>' : '')
         +'<p class="break-words">Stops: '+phWorkLoadStops(estimate?.rows ?? phSortPullStops(manifest))+'</p>'
         +controls+phQueuedAssignment(load,teams)+'</article>';
@@ -163,7 +163,7 @@ function paintPhWorkLoadPanel(state) {
     const panel = root.querySelector('[data-ph-load-panel]');
     if (!Array.isArray(snapshot.assigned_loads)) return;
     const assigned = snapshot.assigned_loads;
-    const queued = snapshot.queued_loads;
+    const queued = phQueuedBatches(snapshot.queued_loads);
     const toggle = root.querySelector('[data-ph-action="toggle-auto"]');
     const enabled = snapshot.auto_assign;
     toggle.hidden = false;

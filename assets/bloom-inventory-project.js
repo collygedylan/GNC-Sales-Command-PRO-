@@ -57,9 +57,11 @@ function resolveProjectDispatchReceipt(receipt, projectId, rowId) {
     cacheInventoryProjects();
 }
 
+/** @returns {string} Routing controls for the project creator. */
 function renderBloomProjectRouting() {
     if (!isProductionProjectQueue()) return renderBloomProjectPicker('assignedTo', 'Assigned User', 'QC Team');
-    return '<label>Supervisor<select name="project-supervisor"></select></label>'
+    return '<label>Department<select name="project-department"><option value="">All departments</option></select></label>'
+        + '<label>Supervisor<select name="project-supervisor"></select></label>'
         + '<label>Foreman<select name="project-foreman"></select></label>';
 }
 
@@ -67,6 +69,11 @@ function renderBloomProjectRouting() {
 function fillBloomProjectRouting(form) {
     if (!isProductionProjectQueue() || !form) return;
     const directory = getProjectDispatchDirectory();
+    const department = form.elements.namedItem('project-department');
+    if (department && directory.roster.length && !department.dataset.loading) {
+        department.dataset.loading = 'true';
+        void loadProjectDepartments(form,department,directory);
+    }
     for (const key of ['supervisor','foreman']) {
         const select = form.elements.namedItem('project-' + key);
         if (!select) continue;
@@ -78,6 +85,34 @@ function fillBloomProjectRouting(form) {
     }
 }
 
+async function loadProjectDepartments(form,select,directory) {
+    const scope=getSupabaseReadIdentityScope();
+    try {
+        const groups=await readProjectDepartments();
+        if (!form.isConnected || scope!==getSupabaseReadIdentityScope()) return;
+        const roster=directory.roster.filter(person=>person.available);
+        const choices=new Set(roster.map(person=>groups[person.username]).filter(Boolean));
+        for (const name of [...choices].sort()) select.add(new Option(name,name));
+        select.onchange=()=>chooseDepartmentLeads(form,roster,groups,select.value);
+    } catch (error) {
+        select.options[0].textContent='Departments unavailable';
+        delete select.dataset.loading;
+        globalThis.reportHandledRuntimeIssue?.('project_departments',error.message);
+    }
+}
+
+function chooseDepartmentLeads(form,roster,groups,name) {
+    const members=roster.filter(person=>!name || groups[person.username]===name);
+    for (const key of ['supervisor','foreman']) {
+        const reports=new Set(members.map(person=>person[key]).filter(Boolean));
+        const candidates=roster.filter(person=>members.includes(person) || reports.has(person.username));
+        const field=form.elements.namedItem('project-'+key);
+        const previous=field.value;
+        field.replaceChildren(new Option('Choose '+key,''),...candidates.map(person=>new Option(person.name,person.username)));
+        field.value=candidates.some(person=>person.username===previous) ? previous : '';
+    }
+}
+
 function projectCrewRoster(project) {
     const route = project.project_meta?.dispatch || {};
     const leads = new Set([route.supervisor, route.foreman, getProjectDispatchUser()].filter(Boolean));
@@ -86,21 +121,23 @@ function projectCrewRoster(project) {
     return { crew: available.filter(belongs), directory: available.filter(person => !belongs(person)) };
 }
 
-function projectWorkerChoice(person, assigned) {
-    return `<label class="project-check"><input type="checkbox" name="worker" value="${esc(person.username)}"
-        ${assigned.includes(person.username) ? 'checked' : ''}>${esc(person.name)}</label>`;
-}
-
+/** @param {object} project Dispatched project. @returns {string} Crew assignment form. */
 function renderProjectDispatchForm(project) {
     const { crew, directory } = projectCrewRoster(project);
     const assigned = project.assigned_users || [];
-    const list = people => people.map(person => projectWorkerChoice(person, assigned)).join('');
+    const list = people => people.map(person => {
+        const checked = assigned.includes(person.username) ? 'checked' : '';
+        return '<label class="project-check"><input type="checkbox" name="worker" value="'
+            +esc(person.username)+'" '+checked+'>'+esc(person.name)+'</label>';
+    }).join('');
+    const crewList = list(crew);
+    const others = list(directory);
     return `<details><summary>Assign / Send to Worker</summary>
         <form data-project-action="assign" data-project-id="${esc(project.id)}">
-            <div class="project-work-field"><strong>Crew</strong>${list(crew) || '<p>No crew matches the directory reporting lines.</p>'}</div>
+            <div class="project-work-field"><strong>Crew</strong>${crewList || '<p>No crew matches the directory reporting lines.</p>'}</div>
             <details><summary>Add from Company Directory</summary>
                 <label class="project-work-field">Search directory<input name="directoryQuery" autocomplete="off"></label>
-                <div data-project-directory>${list(directory)}</div>
+                <div data-project-directory>${others}</div>
             </details>
             <label class="project-work-field">Foreman notes<textarea name="notes" maxlength="2000">${esc(project.project_meta?.dispatch?.notes || '')}</textarea></label>
             <p data-project-command-status role="status"></p><button type="submit">Send to Worker</button>

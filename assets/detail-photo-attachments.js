@@ -112,10 +112,10 @@ globalThis.persistDrivePhotoAttachment = persistDrivePhotoAttachment;
 
 /** @param {object} item Optional exact row. @returns {boolean} Whether a retry started. */
 function retryFailedSeasonDrivePhotoAttachments(item = null) {
-    if (navigator.onLine === false) return false;
+    if (navigator.onLine === false || document.hidden) return false;
     let retried = false;
     drivePhotoAttachments.forEach((job) => {
-        if (job.status !== 'Save failed' || job.running || !isCurrentDrivePhotoAttachment(job)) return;
+        if (!['Save failed','Queued'].includes(job.status) || job.running || !isCurrentDrivePhotoAttachment(job)) return;
         if (item && String(job.identity.UNIQUE_ID) !== String(item.UNIQUE_ID || item.unique_id || '')) return;
         retried = true;
         retryDrivePhotoAttachment(job.id);
@@ -141,7 +141,7 @@ function retainDetailPhotoBlob(job, blob) {
     return putRequestBlobRecord({
         blobId:job.blobId, requestId:job.identity.UNIQUE_ID, fileName:job.fileName,
         contentType:blob.type, blob, createdAt:job.preview.createdAt, acknowledged:false,
-        detailPhoto:{prefix:job.prefix,identity:job.identity,sourceView:job.sourceView}
+        detailPhoto:describePhotoCapture(job)
     }).catch(error => {
         globalThis.GncRuntimeWatchdog?.capture?.(error, 'retainDetailPhotoBlob');
         return false;
@@ -149,6 +149,7 @@ function retainDetailPhotoBlob(job, blob) {
 }
 
 function stageDetailPhotoCapture(job) {
+    job.farm = getBloomscapesFarm();
     job.blobId = 'detail:' + job.identity.UNIQUE_ID + ':' + job.id;
     job.blobBackup = retainDetailPhotoBlob(job, job.file);
 }

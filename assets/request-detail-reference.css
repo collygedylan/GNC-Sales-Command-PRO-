@@ -43,3 +43,19 @@ body.current-view-detail #main-scroll-area:has(#view-detail.detail-request-refer
 #view-detail.detail-av-readonly :is(#global-inputs-container, #detail-shared-panels, #task-detail-camera-quick,
   #det-location-content, #det-season-content, #det-notes-content, #det-request-content, #det-inventory-edit-content,
   #det-alt-loc-content, #det-this-location-content, #det-item-inquiry-content, #det-request-desired-panel) { display: none !important; }
+
+#view-detail [data-item-role-notes] button[aria-pressed] {
+  padding: 7px; border: 1px solid #84ad91; border-radius: 8px; background: #103220;
+}
+#view-detail [data-item-role-notes] button[aria-pressed=true] { background: #047857; color: white; }
+@media (max-width: 480px) {
+  #view-detail :is(.request-av-option-full-card,.request-av-option-card-shell,.suspend-av-option-evidence) {
+    padding: 2px !important; margin-inline: 0 !important; min-width: 0; width: 100%; box-sizing: border-box;
+  }
+  #view-detail :is(.request-av-option-full-card,.request-av-option-card-shell,.suspend-av-option-evidence)
+    :is(.truncate,.whitespace-nowrap,.request-compact-value,[class*="plant-name"]) {
+    white-space: normal !important; overflow-wrap: anywhere; overflow: visible; min-width: 0;
+  }
+  #view-detail .detail-av-option-values { grid-template-columns: repeat(3,minmax(0,1fr)); min-width: 0; }
+  #view-detail .detail-av-option-values span:first-child { grid-column: span 2; }
+}

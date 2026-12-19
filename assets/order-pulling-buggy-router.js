@@ -158,7 +158,7 @@ function phDockReturn(last,zones) {
     return best;
 }
 
-const PH_PULL_CAP = 650;
+const PH_PULL_CAP = 450;
 const PH_PULL_SUPERVISORS = new Set(['super-admin','admin','shipping-supervisor','supervisor','manager']);
 
 /**
@@ -220,7 +220,7 @@ function phPullToggleTag(rows, selected, id) {
     const row = rows.find(candidate => candidate.pull_tag_id === id);
     const wdu = row && phPullTagWdu(row);
     if (!(wdu>0) || row.shuttle_ready === false || row.warehouse && row.warehouse !== '10-PH') return false;
-    const heavy = selected.size === 0 && Number(row.pull_qty) === 1;
+    const heavy = selected.size === 0 && wdu > PH_PULL_CAP*1e12;
     if (!heavy && phPullSelectedWdu(rows,selected)+wdu>PH_PULL_CAP*1e12) return false;
     const batch = rows.filter(candidate=>candidate===row || selected.has(candidate.pull_tag_id));
     if (!phShuttleSelectionFits(batch)) return false;
@@ -271,12 +271,41 @@ function phPullGroupBatch(rows) {
     for (const row of [...rows].sort((a,b) => phPullQueueRank(a)-phPullQueueRank(b))) {
         if (phPullQueueRank(row) >= 5 || chosen.has(row.pull_tag_id)) continue;
         const wdu = phPullTagWdu(row);
+        if (!chosen.size && wdu > available) return new Set([row.pull_tag_id]);
         if (!(wdu>0) || wdu>available) continue;
         chosen.add(row.pull_tag_id);
         available -= wdu;
         if (!available) break;
     }
     return chosen;
+}
+
+/** @param {object[]} loads Current server queue. @returns {object[]} Physical dispatch batches in corridor order. */
+function phQueuedBatches(loads) {
+    const batches = [];
+    for (const load of loads) {
+        if (load.team_id || load.buggy_id) {
+            batches.push(load);
+            continue;
+        }
+        let batch,weight = 0;
+        for (const row of load.load_manifest) {
+            const wdu = phPullTagWdu(row);
+            if (!batch || weight+wdu>PH_PULL_CAP*1e12) {
+                batch = {...load,sourcePosition:load.queue_position,queue_position:batches.length+1,load_manifest:[]};
+                batches.push(batch);
+                weight = 0;
+            }
+            batch.load_manifest.push(row);
+            weight += wdu;
+        }
+    }
+    return batches;
+}
+
+/** @param {number} weight Manifest WDU. @returns {string} Planning limit and active load warning. */
+function phLoadMeter(weight) {
+    return weight+' / '+PH_PULL_CAP+' WDU'+(weight>PH_PULL_CAP ? ' · OVER CAP' : '');
 }
 
 /**

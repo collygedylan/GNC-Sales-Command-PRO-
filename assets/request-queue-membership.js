@@ -48,6 +48,19 @@ function renderPendingRequestReceiptSnapshot(rows) {
     scheduleDeferredCardPhotoHydration(container);
 }
 
+/** @param {string} tab Current board. @returns {string} Initial board selection. */
+function initialJobOwner(tab) {
+    if (tab!=='suspend-tag') return 'all';
+    return queueAccessScope(tab).initial==='ALL' ? 'all' : 'mine';
+}
+
+/** @param {string} tab Current board. @param {string} rawOwner Directory user or SOC alias. @returns {string} Board owner key. */
+function jobBoardOwnerKey(tab,rawOwner) {
+    if (tab==='suspend-tag') return normalizeSuspendQueueOwner(rawOwner).toLowerCase();
+    const user = typeof normalizeEvalAssignableUser==='function' ? normalizeEvalAssignableUser(rawOwner) : rawOwner;
+    return String(user || '').trim().toLowerCase();
+}
+
 /** @param {string} [tab] @returns {object} */
 function queueAccessScope(tab = 'suspend-tag') {
     if (tab === 'pending' && isBloomscapesDriveTour() && !globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(currentUser)) {
@@ -152,13 +165,12 @@ function normalizeSuspendQueueOwner(value) {
     if (owner === 'ms') return 'megan_kelly';
     return owner === 'unassigned' ? 'Unassigned' : owner;
 }
-
 function useAllSuspendOwnersIfPersonalEmpty(activeRows) {
     const scope = queueAccessScope('suspend-tag');
     if (!scope.all || getQueueScopeFilter('suspend-tag') !== scope.user || !activeRows.length) return;
-    const choice = getManagerAssignedColumnState().queueScopeFilters['suspend-tag'];
     if (activePlanStartRows(activeRows,new Date(),getDockSuspendDcRequestPlanstartValue).some(createQueueOwnerVisibilityPredicate('suspend-tag'))) return;
-    choice.value = 'ALL';
+    if (typeof getBloomscapesJobBoardFilters==='function') getBloomscapesJobBoardFilters('suspend-tag').assigned='all';
+    else getManagerAssignedColumnState().queueScopeFilters['suspend-tag'].value='ALL';
     requestScopedItemsCacheKey = '';
 }
 

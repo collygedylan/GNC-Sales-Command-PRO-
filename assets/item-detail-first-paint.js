@@ -24,8 +24,20 @@ function renderDetailShellView() {
     if (editPrefix) runDetailPanelRender(() => applyProtectedEditState(editPrefix));
     globalThis.GncDriveGrower?.detail(detailSourceView,activeItem);
     mountDetailRoleNotes(activeItem,targetDetailTab);
+    positionDetailPhotos(editPrefix);
     recordInternalPerfDuration('detailShellDurations', detailShellStartedAt, detailSourceView || 'detail');
     return targetDetailTab;
+}
+
+function positionDetailPhotos(prefix) {
+    const scroll=document.getElementById('main-scroll-area');
+    if (scroll) scroll.scrollTop=0;
+    const camera=document.getElementById('camera-btn-'+String(prefix).replace(/-$/,''));
+    const rail=prefix==='req-' ? document.getElementById('request-photo-section') : camera?.parentElement;
+    const photos=document.getElementById(prefix==='lsn-'?'item-detail-photos':prefix+'photo-preview');
+    if (!rail || !photos || !['req-','lsn-','flyer-','ssn-'].includes(prefix)) return;
+    if (prefix==='req-' || prefix==='flyer-') rail.parentElement.prepend(rail);
+    if (!rail.contains(photos) && rail.nextElementSibling!==photos) rail.after(photos);
 }
 
 function firstDetailSummary(source) {

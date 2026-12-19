@@ -1,5 +1,5 @@
 const driveReportAllRows = ['', 'All Rows (None)'];
-const driveReportAllAssigned = ['', 'All Assigned (All Rows)'];
+const driveReportAllAssigned = ['', 'All Users'];
 
 function driveSavedReportChoices(state,evaluator,scope) {
     if (scope === 'hidden') return [];
@@ -36,12 +36,19 @@ function chooseDriveSavedReport(state,evaluator,key) {
     refreshDriveReportSelection();
 }
 
+function driveFarmAssignees(evaluator) {
+    const receipt = evaluator.receipt;
+    if (!receipt || receipt.farm_code !== evaluator.farm) return [];
+    const assigned = receipt.evaluators.filter(user => evaluator.scope === 'own' || user.row_ids.length > 0);
+    return [...assigned, ...(evaluator.additionalOwners || [])];
+}
+
 function mountDriveAssignedUsers(evaluator) {
     const host = document.querySelector('[data-drive-assigned-users]');
     if (!host) return;
     host.hidden = !evaluator || activeDriveMode !== 'ok';
     if (host.hidden) return;
-    const users = [...(evaluator.receipt?.evaluators || []),...(evaluator.additionalOwners || [])].map(({username,display_name})=>
+    const users = driveFarmAssignees(evaluator).map(({username,display_name})=>
         [username,(display_name || username)+' (@'+username+')']);
     const choices = evaluator.scope === 'own'
         ? users.length ? users : [[evaluator.evaluator,'@'+evaluator.evaluator]]

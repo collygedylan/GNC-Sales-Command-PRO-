@@ -136,9 +136,9 @@ async function readWingdingDetails(scope,keys,signal) {
 function phDispatchSlots(snapshot,visible) {
     const byId = new Map(visible.filter(row=>row.shuttle_ready!==false && phPullQueueRank(row)<5).map(row=>[row.pull_tag_id,row]));
     const slots = [];
-    for (const queue of snapshot.queued_loads) {
+    for (const queue of phQueuedBatches(snapshot.queued_loads)) {
         const rows = queue.load_manifest.map(row=>byId.get(row.pull_tag_id));
-        if (!rows.length || rows.some(row=>!row || row.dispatch_slot!==queue.queue_position)) continue;
+        if (!rows.length || rows.some(row=>!row || row.dispatch_slot!==queue.sourcePosition)) continue;
         slots.push({rows,slot:queue.queue_position,owner:rows.find(row=>row.shuttle_team_id)?.shuttle_team_id,
             rank:Math.min(...rows.map(phPullQueueRank))});
     }
@@ -165,7 +165,7 @@ function phSlotReadyTeams(snapshot) {
  * @returns {object[]} Complete native trips paired with available crews.
  */
 function phScheduledDispatchPlans(snapshot,visible,chosen=null,preview=false) {
-    if (snapshot.warehouse!=='10-PH') return [];
+    if (snapshot.warehouse!=='10-PH' || ['HIDDEN','VIEW_ONLY'].includes(snapshot.view_shipping)) return [];
     const slots = phDispatchSlots(snapshot,visible);
     const occupied = new Set(snapshot.rows.filter(row=>row.shuttle_team_id).map(row=>row.shuttle_team_id));
     const available = new Set(slots);

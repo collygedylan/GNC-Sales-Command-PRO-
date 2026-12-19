@@ -57,7 +57,16 @@ function reconcileDriveSeasonSelection(nameItems,selectedSizeIsAll,changed) {
     return changed;
 }
 
+/** @param {string} fallback Default empty state. @returns {string} Block-specific search controls. */
+function driveBlockSearchEmptyMarkup(fallback) {
+    if (activeDriveTab !== 'loc' || !selectedDriveBlock || driveViewLevel < 1 || !getDriveSearchTerm()) return fallback;
+    return '<section class="app-empty-state" style="background:#103220;color:#f0fdf4;padding:16px;border-radius:12px">'
+        + '<strong>No matching items in Block ' + esc(getDriveBlockAlphaLabel(selectedDriveBlock)) + '</strong>'
+        + '<button type="button" class="mt-3 rounded-lg bg-emerald-700 p-3 text-white" onclick="clearDriveSearch()">Clear Search</button></section>';
+}
+
 function reconcileDriveLocationSelection(visibleItems) {
+    if (driveViewLevel > 0 && selectedDriveBlock && getDriveSearchTerm()) return false;
     let changed=false;
     const hasSelectedBlock = !!(selectedDriveBlock && visibleItems.some((item) => getDriveBlockAlphaValue(item) === selectedDriveBlock));
     if (!hasSelectedBlock) {

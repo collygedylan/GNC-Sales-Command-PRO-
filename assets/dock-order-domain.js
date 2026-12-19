@@ -3,7 +3,7 @@
  * @returns {string} Unpadded dock number or Unassigned.
  */
 function normalizeDockViewDockKey(dockNum = '') {
-    return normalizeDockKey(dockNum) || 'Unassigned';
+    return normalizeDockKey(String(dockNum).replace(/\s*\(blank\)\s*$/i,'')) || 'Unassigned';
 }
 
 /**

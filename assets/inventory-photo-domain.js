@@ -88,7 +88,10 @@ async function retainPreparedRowPhoto(job, optimized) {
     if (!isCurrentDrivePhotoAttachment(job)) return;
     job.optimizedPhoto = optimized;
     job.blobBackup = retainDetailPhotoBlob(job, optimized.blob);
-    await job.blobBackup;
+    if (!await job.blobBackup) {
+        job.optimizedPhoto = null;
+        throw new Error('Phone storage is full or unavailable. Free space and retry the photo.');
+    }
 }
 
 /** @param {object} job Queued exact-row photo and owner metadata. @returns {Promise<void>} Binary receipt and publication-ready state. */
@@ -96,11 +99,14 @@ async function uploadRowPhotoAttachment(job) {
     job.uploadController = new AbortController();
     const detailPhoto = isQueuedDetailPhoto(job.prefix);
     if ((detailPhoto || (job.prefix === 'dock-' && globalThis.GncMlPhotoGuard)) && !job.optimizedPhoto) {
-        const optimized = await optimizePhotoBlobForUpload(job.file, job.fileName, {mainOnly:false});
+        const optimized = await optimizePhotoBlobForUpload(job.file, job.fileName, {mainOnly:false,detail:detailPhoto});
         if (detailPhoto) await retainPreparedRowPhoto(job, optimized);
         else job.optimizedPhoto = optimized;
     }
     if (!isCurrentDrivePhotoAttachment(job)) return;
+    if (detailPhoto && (document.hidden || navigator.onLine === false)) {
+        throw Object.assign(new Error('Photo queued for reconnect.'),{code:'PHOTO_PAUSED'});
+    }
     if (job.status !== 'Uploading') setDrivePhotoAttachmentStatus(job,'Uploading');
     const master = await prepareQueuedRowPhoto(job);
     if (globalThis.GncMlPhotoGuard && !await allowQueuedMlPhoto(job, master)) return;
@@ -165,7 +171,7 @@ function prepareRowPhotoRetry(job) {
         Object.assign(job, {upload:null, commandRow:null, payload:null});
     }
     const prepare = isQueuedDetailPhoto(job.prefix) && !job.optimizedPhoto;
-    setDrivePhotoAttachmentStatus(job,resumeSave ? 'Saving' : prepare ? 'Optimizing' : 'Uploading');
+    setDrivePhotoAttachmentStatus(job,resumeSave ? 'Saving' : prepare ? 'Queued' : 'Uploading');
 }
 
 /** @param {object} job Current owner’s photo attachment. @param {string} status Photo transfer or publication state. @returns {void} */
@@ -175,7 +181,7 @@ function setDrivePhotoAttachmentStatus(job, status) {
     getPendingPhotoPreviewEntries(job.item, job.prefix).forEach(entry => {
         if (entry.id === job.preview.id) Object.assign(entry, { status, uploadId:job.id, scope:job.scope, storageUrl:job.upload?.publicUrl });
     });
-    refreshPendingPhotoUiForItem(job.item, job.prefix, status === 'Optimizing');
+    refreshPendingPhotoUiForItem(job.item, job.prefix, status === 'Queued');
 }
 
 /** @param {object} job Scoped photo and override. @param {function} persist Canonical publication. @returns {Promise<void>} Confirmed row save and feedback attempt. */
@@ -184,6 +190,16 @@ async function persistReviewedRowPhoto(job, persist) {
     if (!job.mlReview?.id || drivePhotoAttachments.has(job.id)) return;
     await globalThis.GncMlPhotoGuard?.published(job.mlReview,job.upload.publicUrl,
         () => job.scope === getSupabaseReadIdentityScope());
+}
+
+/** @param {object} job Pending attachment. @returns {object} Replay metadata without credentials or draft mutations. */
+function describePhotoCapture(job) {
+    const {id,farm,prefix,identity,sourceView,formFields,optimizedPhoto} = job;
+    const master = canonicalInventoryLinkedUid(job.item);
+    const suspend = prefix==='req-' && isDockSuspendDcRequestMirrorRow(job.item);
+    const source = suspend ? getDockSuspendDcRequestSourceUid(job.item) : '';
+    return {id,farm,prefix,identity,sourceView,formFields,master,source,
+        prepared:optimizedPhoto ? {...optimizedPhoto,blob:undefined} : null};
 }
 
 /** @param {string} [value] Stored CSV photo evidence. @returns {string[]} Photo URLs with data URL delimiters preserved. */
@@ -366,8 +382,8 @@ function retryDrivePhotoAttachment(id) {
     if (isQueuedDetailPhoto(job.prefix)) globalThis.protectCameraPhotoUpload?.(run);
     run.catch(error => {
         if (!isCurrentDrivePhotoAttachment(job)) return;
-        setDrivePhotoAttachmentStatus(job,'Save failed');
-        showToast('Photo not saved',formatPhotoUploadErrorMessage(error),true);
+        setDrivePhotoAttachmentStatus(job,error?.code==='PHOTO_PAUSED' ? 'Queued' : 'Save failed');
+        if (error?.code!=='PHOTO_PAUSED') showToast('Photo not saved',formatPhotoUploadErrorMessage(error),true);
     }).finally(() => { job.running = false; });
     return false;
 }

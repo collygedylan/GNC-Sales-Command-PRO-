@@ -293,13 +293,17 @@ function dockStageAdmin() {
 
 /** @param {object} row Current SOC order. @returns {boolean} Whether the order is awaiting release. */
 function dockStageSuspended(row) {
-    if (row.__dockChoosingLocation) return true;
-    if (typeof suspendTagInventory!=='undefined' && suspendTagInventory?.length) {
-        const tag = getDockSuspendDcSourceRowLookup(suspendTagInventory).get(dockStageUid(row));
-        if (tag && !isPhysicalSuspendTagClosed(tag) && isDockSuspendDcRequestSource(tag)) return true;
-    }
+    if (row.suspend_completed===true || row.SUSPEND_COMPLETED===true || row.completed_for_pulling===true) return false;
     const state = String(row.SUSPEND_CANDIDATE_STATE || row.suspend_candidate_state || '').toLowerCase();
     if (['approved','fulfilled'].includes(state)) return false;
+    if (typeof suspendTagInventory!=='undefined' && Array.isArray(suspendTagInventory)) {
+        if (typeof suspendTagInventoryScope!=='undefined' && suspendTagInventoryScope!==getSupabaseReadIdentityScope()) return false;
+        const uid = dockStageUid(row);
+        const lookup = getDockSuspendDcSourceRowLookup(suspendTagInventory);
+        const tag = lookup.get(uid) || lookup.get('dock_suspend_dc_'+uid);
+        return !!tag && !isPhysicalSuspendTagClosed(tag) && bloomscapesFarmRowIsVisible(tag);
+    }
+    if (row.__dockChoosingLocation) return true;
     if (/^suspend(ed)?$/i.test(String(row.SUSPEND || row.suspend || '').trim())) return true;
     return String(row.LOCATIONCODE || row.locationcode || '').trim()==='0.00.111'
         && !(row.DATE_COMPLETED || row.date_completed);
@@ -372,9 +376,10 @@ function dockStageBlock(row,stage,visibilityOnly) {
     if (!usesScopedProductionSoc()) return canCurrentUserMarkDockStage(row,stage) ? '' : 'You cannot edit this stage.';
     if (!bloomscapesFarmRowIsVisible(row)) return 'This order is outside the active farm.';
     const state = currentDockPipelineState();
-    if (state.work) return state.work[id] === stage ? '' : 'This stage is outside your current Dock assignment.';
-    if (dockStageAdmin() || stage === 'checker' && matrix?.edit_any_row === 'Y') return '';
+    if (dockStageAdmin() || matrix?.edit_any_row === 'Y') return '';
     const team = getDockTeamInfo(row.TRIPNUMBER || row.tripnumber);
+    if (stage==='checker' && team.checker && isAssignedToCurrentUser(team.checker)) return '';
+    if (state.work) return state.work[id] === stage ? '' : 'This stage is outside your current Dock assignment.';
     if (stage==='checker' && team.inspector && isAssignedToCurrentUser(team.inspector)) return '';
     const owner = team[stage] || (stage === 'checker' && (row.ASSIGNEDTO || row.assignedto || row.assigned_to));
     return owner && isAssignedToCurrentUser(owner) ? '' : 'You are not assigned as '+stage+' for this order.';

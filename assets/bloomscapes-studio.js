@@ -330,7 +330,7 @@ function phWorkMarkup() {
         +'<button type="button" data-ph-action="refresh" class="'+phWorkButtonClass+'">Refresh</button></div>'
         +'<p data-ph-status role="status"></p><output class="ph-water-override" data-ph-wet-paused hidden></output><section data-ph-teams></section>'
         +'<section data-ph-pool class="space-y-3"><div class="flex flex-wrap gap-2 items-end">'
-        +'<button type="button" data-ph-action="auto" class="'+phWorkButtonClass+'">Auto-Group Full Buggy (≤ 650 WDU)</button>'
+        +'<button type="button" data-ph-action="auto" class="'+phWorkButtonClass+'">Auto-Group Full Buggy (≤ '+PH_PULL_CAP+' WDU)</button>'
         +'<button type="button" data-ph-action="auto-dispatch" class="'+phWorkButtonClass+'">⚡ Auto-Assign Ready Teams</button>'
         +'<output data-ph-total aria-live="polite"></output><label>Assign Batch to Team (Unit #)'
         +'<select data-ph-dispatch-team class="'+phWorkSelectClass+'"></select></label>'
@@ -408,7 +408,7 @@ function paintPhWorkRows(state,rows) {
 function paintPhWorkSelection(state) {
     const {root,selected,snapshot,pending} = state;
     const total = phPullSelectedWdu(snapshot.rows,selected)/1e12;
-    root.querySelector('[data-ph-total]').textContent = 'Selected: '+total+' / '+PH_PULL_CAP+' WDU';
+    root.querySelector('[data-ph-total]').textContent = 'Selected: '+phLoadMeter(total);
     paintPhSelectedMetrics(state);
     const team = root.querySelector('[data-ph-dispatch-team]');
     root.querySelector('[data-ph-action="dispatch"]').disabled = Boolean(pending || !selected.size || !team.value);

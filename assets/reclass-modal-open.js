@@ -92,7 +92,8 @@ function renderMoveRecovery(shell = document.getElementById('app-wrapper')) {
     if (!shell) return;
     const existing = document.getElementById('reclass-move-recovery');
     const identity = getArgosReclassLiveEditIdentityKey();
-    const entries = nativeAuthSessionActive && nativeAuthProfile?.id && currentUser ? moveRecoveryEntries(identity) : [];
+    const uid = typeof argosInventoryTransactionState !== 'undefined' && argosInventoryTransactionState?.snapshot?.uniqueId;
+    const entries = nativeAuthSessionActive && nativeAuthProfile?.id && currentUser ? moveRecoveryEntries(identity, uid || '') : [];
     if (!entries.length) {
         existing?.remove();
         return;
@@ -105,7 +106,8 @@ function renderMoveRecovery(shell = document.getElementById('app-wrapper')) {
     tray.style.maxHeight = '35dvh';
     tray.style.overflowY = 'auto';
     tray.replaceChildren(...entries.map(entry => moveRecoveryCard(entry, identity)));
-    if (!existing) shell.append(tray);
+    const host = uid && document.getElementById('argos-inventory-transaction-modal') || shell;
+    if (tray.parentElement !== host) host.append(tray);
 }
 
 function resolveArgosReclassOpenContext(uid, sourceView, options) {
@@ -270,6 +272,8 @@ function openArgosInventoryTransactionModal(uid = '', action = 'reclass', source
     if (inquiryEl?.parentElement) mountReclassTaListAction(inquiryEl.parentElement, context.item, globalThis.GncTaList);
     resetArgosReclassOpenInputs(context.item, opened.snapshot);
     showArgosReclassOpenModal(opened.modal, action);
+    renderMoveRecovery();
+    if (navigator.onLine !== false) void checkFailedRowMoves(getArgosReclassLiveEditIdentityKey(), opened.snapshot.uniqueId);
     refreshArgosReclassOpenInquiry(context.item, opened.modal, inquiryEl);
     return false;
 }

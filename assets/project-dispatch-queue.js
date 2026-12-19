@@ -11,12 +11,37 @@ function attachProjectDispatchEvents(panel) {
 
 function handleProjectDispatchClick(event) {
     if (activeReqTab !== 'projects') return;
+    const button=event.target.closest('button');
+    if (button?.dataset.projectOpen) return selectProjectLevel(button.dataset.projectOpen);
+    if (button?.dataset.projectRow && projectDrill) return selectProjectLevel(projectDrill.id,button.dataset.projectRow);
+    if (button?.hasAttribute('data-project-finish')) return void completeProjectLocations(button);
     const filter = event.target.closest('[data-project-filter]');
     if (filter) {
+        projectDrill=null;
         projectQueueFilter = filter.dataset.projectFilter;
         renderCurrentInventoryProjectQueue(true);
     }
     if (event.target.closest('[data-project-refresh]')) ensureQueueInventoryProjectsData(true);
+}
+
+async function completeProjectLocations(button) {
+    const root=button.closest('.project-queue-card');
+    const forms=[...root.querySelectorAll('form[data-project-action="complete"]')];
+    if (button.disabled || !forms.length || !forms.every(form=>form.reportValidity())) return;
+    const scope=getSupabaseReadIdentityScope();
+    button.disabled=true;
+    try {
+        for (const form of forms) {
+            if (!form.isConnected || scope!==getSupabaseReadIdentityScope()) return;
+            if (!await submitProjectDispatchForm(form,true)) return;
+            const saved=inventoryProjectRows.find(row=>row.project_id===form.dataset.projectId && row.id===form.dataset.projectRowId);
+            if (saved?.status!=='done' || !saved.completed_at) return;
+            form.replaceWith(document.createTextNode('Completed by '+saved.completed_by+' · '+saved.completed_at));
+        }
+        selectProjectLevel('');
+    } finally {
+        button.disabled=false;
+    }
 }
 
 function handleProjectDispatchInput(event) {
@@ -34,7 +59,7 @@ function handleProjectDispatchSubmit(event) {
     void submitProjectDispatchForm(form);
 }
 
-async function submitProjectDispatchForm(form) {
+async function submitProjectDispatchForm(form,batch=false) {
     if (form.dataset.saving === 'true') return;
     const project = inventoryProjects.find(row => row.id === form.dataset.projectId);
     if (!project || !form.reportValidity()) return;
@@ -52,7 +77,9 @@ async function submitProjectDispatchForm(form) {
         if (scope !== getSupabaseReadIdentityScope()) return;
         resolveProjectDispatchReceipt(receipt, project.id, rowId);
         syncRequestTabButtons();
+        if (batch) return true;
         if (form.isConnected && activeReqTab === 'projects') {
+            projectDrill=null;
             // Keep the worker's next assignment in view after a row receipt.
             renderCurrentInventoryProjectQueue(true);
         }
@@ -208,6 +235,7 @@ function buildBloomProjectPayload(draft, form) {
     const assigned = production ? '' : resolveBloomProjectLegacyAssignee(value('assignedTo'));
     if (!production && !assigned) throw new Error('Choose a team or an active Greenleaf user.');
     if (production) {
+        project_meta.department = value('project-department');
         project_meta.dispatch = Object.fromEntries(['supervisor','foreman'].map(key =>
             [key, value('project-' + key)]).filter(([,username]) => username));
         parameters.photo_required = parameters.photo && value('completionPhoto') === 'required';
@@ -282,7 +310,7 @@ function renderProjectDispatchRow(project, row, state) {
         ${row.status === 'done' ? renderProjectCompletedRow(project, row) : canComplete ? `<form data-project-action="complete"
             data-project-id="${esc(project.id)}" data-project-row-id="${esc(row.id)}">
             ${renderProjectCompletionWorker(project)}${renderProjectCompletionQuestions(project,row)}
-            <p data-project-command-status role="status"></p><button type="submit">Complete Work</button></form>` : ''}
+            <p data-project-command-status role="status"></p><button type="submit">Mark Done</button></form>` : ''}
     </article>`;
 }
 
@@ -296,20 +324,62 @@ function renderProjectCompletedRow(project, row) {
     }).join('');
     const photo=String(saved.photo_url || '');
     const image = /^https:\/\//.test(photo) ? `<a href="${esc(photo)}" target="_blank" rel="noopener">View photo proof</a>` : '';
-    return `<p>Completed by ${esc(saved.performed_by || row.completed_by || '')}</p>${answers}${image}`;
+    const time=row.completed_at ? new Date(row.completed_at).toLocaleString() : '';
+    return `<p>Completed by ${esc(saved.performed_by || row.completed_by || '')} · ${esc(time)}</p>${answers}${image}`;
 }
 
-function renderProjectDispatchCard({ project, rows, status }) {
-    const dispatch = project.project_meta?.dispatch || {};
-    const instruction = project.instructions || project.project_meta?.target_notes;
-    const canAssign = status !== 'completed' && !rows.some(row => row.status === 'done') && projectDispatchIsLead(project);
-    return `<section class="project-queue-card">${renderInventoryProjectHeader(project)}
-        ${instruction ? '<p>' + esc(instruction) + '</p>' : ''}
-        ${dispatch.notes ? '<p>Foreman notes · ' + esc(dispatch.notes) + '</p>' : ''}
-        ${project.assigned_users.length ? '<p>Assigned to · ' + esc(project.assigned_users.join(', ')) + '</p>' : ''}
-        ${canAssign ? renderProjectDispatchForm(project) : ''}
-        ${rows.map(row => renderProjectDispatchRow(project,row,status)).join('')}
-    </section>`;
+let projectDrill = null;
+
+function selectProjectLevel(id,row='') {
+    projectDrill = id ? {id,row,scope:getSupabaseReadIdentityScope()} : null;
+    renderCurrentInventoryProjectQueue(true);
+}
+
+/** @returns {boolean} Whether one level was closed. */
+function backProjectLevel() {
+    if (!projectDrill || projectDrill.scope!==getSupabaseReadIdentityScope()) return false;
+    selectProjectLevel(projectDrill.row ? projectDrill.id : '');
+    return true;
+}
+
+/** @param {object} entry Current project and location rows. @returns {string} Visible drill level. */
+function renderProjectDispatchCard({project,rows,status}) {
+    if (projectDrill?.scope!==getSupabaseReadIdentityScope()) projectDrill=null;
+    const meta=project.project_meta || {};
+    const dispatch=meta.dispatch || {};
+    const progress=rows.filter(row=>row.status==='done').length+' / '+rows.length;
+    const due=project.finish_by_date || meta.finish_by_date || '';
+    const info=[meta.department,dispatch.supervisor,progress,status,due].filter(Boolean).join(' · ');
+    if (!projectDrill) {
+        return '<section class="project-queue-card"><h2><button class="w-full text-left" type="button" data-project-open="'
+            +esc(project.id)+'">'+esc(project.project_name)+'</button></h2><small>'+esc(info)+'</small></section>';
+    }
+    if (projectDrill.id!==project.id) return '';
+    const heading='<h2>'+esc(project.project_name)+'</h2><small>'+esc(info)+'</small>';
+    const body=projectDrill.row ? projectInstructions(project,rows,status) : projectLocationList(project,rows,status);
+    return '<section class="project-queue-card">'+heading+body+'</section>';
+}
+
+function projectLocationList(project,rows,status) {
+    const canAssign=status!=='completed' && !rows.some(row=>row.status==='done') && projectDispatchIsLead(project);
+    const canFinish=status==='assigned' && (project.assigned_users.includes(getProjectDispatchUser()) || projectDispatchIsLead(project));
+    const crew=project.assigned_users.length ? '<p>Assigned to · '+esc(project.assigned_users.join(', '))+'</p>' : '';
+    const items=rows.map(row=>{
+        const title=[row.locationcode,row.lotcode,row.commonname || row.itemcode,row.status].filter(Boolean).join(' · ');
+        return '<button class="project-row-card w-full text-left p-2" type="button" data-project-row="'+esc(row.id)+'">'+esc(title)+'</button>';
+    });
+    const finish=canFinish ? '<button type="button" data-project-row="all">Review all remaining locations</button>' : '';
+    return crew+(canAssign ? renderProjectDispatchForm(project) : '')+items.join('')+finish;
+}
+
+function projectInstructions(project,rows,status) {
+    const meta=project.project_meta || {};
+    const notes=[project.instructions || meta.target_notes,meta.dispatch?.notes].filter(Boolean);
+    const all=projectDrill.row==='all';
+    const selected=rows.filter(row=>all ? row.status!=='done' : row.id===projectDrill.row);
+    const work=selected.map(row=>renderProjectDispatchRow(project,row,status)).join('');
+    const finish=all && selected.length ? '<button type="button" data-project-finish>Mark Project Done</button>' : '';
+    return notes.map(note=>'<p>'+esc(note)+'</p>').join('')+work+finish;
 }
 
 /** @returns {object[]} Project cards for the current queue search and account. */

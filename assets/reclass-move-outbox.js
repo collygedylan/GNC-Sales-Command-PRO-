@@ -186,7 +186,8 @@ function pendingStockForRows(uids) {
 }
 
 function savedInquiryMatches(body, result, rows) {
-    if (!result || result.idempotencyToken !== body.idempotencyToken || !result.requestId) return false;
+    if (!result || !body.idempotencyToken || result.idempotencyToken !== body.idempotencyToken || !rows.length) return false;
+    if (!result.requestId && result.absorbed_by_erp !== true) return false;
     if (result.status === 'missing' || result.status === 'conflict' || !Array.isArray(result.liveEdits)) return false;
     const confirmed = new Set(result.liveEdits.map(edit => edit.unique_id));
     return rows.every(uid => confirmed.has(uid));

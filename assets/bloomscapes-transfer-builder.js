@@ -1,8 +1,81 @@
+function mountReceivingPdf(drawer,id) {
+    if (!/^[A-Za-z0-9_-]{15,120}$/.test(id || '')) return;
+    const links=document.createElement('p');
+    for (const [text,path] of [['Open PO PDF','file/d/'+id+'/view'],['Download PDF','uc?export=download&id='+id]]) {
+        const link=document.createElement('a');
+        link.textContent=text;
+        link.href='https://drive.google.com/'+path;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        link.referrerPolicy='no-referrer';
+        link.className='inline-flex p-2 underline';
+        links.append(link);
+    }
+    drawer.prepend(links);
+}
+
+function receivingOption(po,target) {
+    const zone=isCentralPlantBankTarget(target) ? 'CPB · ' : '';
+    const space=bloomscapesTransferProjection(po,target).space;
+    const room=space===null ? 'Unmeasured' : space+' open slots';
+    return new Option(zone+target.locationcode+' · '+target.lotcode+' · '+room,target.row_id);
+}
+
+/**
+ * @param {object} entry PO card and targets.
+ * @param {object} state Current receiving workspace.
+ * @returns {void} Attach location choices and order controls.
+ */
+function mountBloomscapesTransferDrawer(entry,state) {
+    const {card,po}=entry;
+    if (entry.select) return;
+    const drawer=card.querySelector('.bloomscapes-transfer-drawer');
+    drawer.innerHTML='<label>Target Block / Location <select data-transfer-target></select></label>'
+        +'<dl data-transfer-facts></dl><progress max="100" value="0" aria-label="Block fullness"></progress>'
+        +'<form novalidate><label>Transfer Qty <input name="quantity" type="number" min="1" step="1" required></label>'
+        +'<button type="button" data-action="add-transfer-line"></button><p data-transfer-message role="status"></p></form>';
+    const select=entry.select=drawer.querySelector('select');
+    mountReceivingPdf(drawer,po.source_file_id);
+    const options=po.targets.map(target=>receivingOption(po,target));
+    select.replaceChildren(...options);
+    if (!options.length) select.add(new Option('No matching receiving locations',''));
+    select.disabled=!options.length;
+    const draft=entry.drawerDraft;
+    if (draft && entry.targetById.has(draft.target)) entry.targetId=draft.target;
+    if (entry.targetId) select.value=entry.targetId;
+    bindBloomscapesTransferDrawer(entry,state,drawer);
+    updateBloomscapesTransferCard(entry);
+    if (draft) drawer.querySelector('[name=quantity]').value=draft.quantity;
+}
+
+function bindBloomscapesTransferDrawer(entry,state,drawer) {
+    const {card,po,select,targetById}=entry;
+    select.addEventListener('change',()=>updateBloomscapesTransferCard(entry,true));
+    const remove=drawer.querySelector('form').appendChild(document.createElement('button'));
+    remove.type='button';remove.dataset.removeTransfer='';remove.textContent='Remove staged line';
+    remove.onclick=()=>{
+        const target=targetById.get(select.value);
+        const line=getBloomscapesTransferState().lines.find(row=>row.poId===po.po_id && row.targetId===target?.row_id);
+        if (line && removeBloomscapesTransferLine(line.id)) refreshBloomscapesTransferProjection(state,line);
+    };
+    card.querySelector('[data-action="add-transfer-line"]').addEventListener('click',event=>{
+        event.preventDefault();
+        if (state.owner!==bloomscapesTransferOwner() || !state.root.isConnected) return;
+        try {
+            const target=targetById.get(select.value);
+            addBloomscapesTransferLine(po,target,card.querySelector('form').elements.quantity.value);
+            refreshBloomscapesTransferProjection(state,{blockKey:bloomscapesTransferBlockKey(target),poId:po.po_id,
+                origin:po.origin_farm,itemcode:po.itemcode,lotcode:target.lotcode});
+            card.querySelector('[data-transfer-message]').textContent='Added to transfer order.';
+        } catch(error) {card.querySelector('[data-transfer-message]').textContent=error.message;}
+    });
+}
 
 const bloomscapesTransferMounts = new WeakMap();
 
 const BLOOMSCAPES_PO_PAGE_SIZE=12;
 
+/** @param {Element} host Panel. @param {Set} selection Target IDs. @returns {Promise<void>} Mounted panel. */
 async function mountBloomscapesTransferBuilder(host,selection) {
     const root=host.querySelector('[data-bloomscapes-workflow="bloomscapes-replenishment"]');
     if (!root) return;
@@ -25,6 +98,7 @@ function reopenBloomscapesTransferCards(state) {
     if (state.ready && (!state.painted || !state.cards.length || state.cards.some(entry=>!entry.card.isConnected))) paintBloomscapesTransferCards(state);
 }
 
+/**  @returns {void} Refresh visible orders. */
 function refreshBloomscapesTransferRevision() {
     for (const root of document.querySelectorAll('[data-bloomscapes-workflow="bloomscapes-replenishment"]')) {
         const state = bloomscapesTransferMounts.get(root);
@@ -74,50 +148,6 @@ function toggleBloomscapesTransferDrawer(state,card) {
     entry.factNodes=null;
 }
 
-function mountBloomscapesTransferDrawer(entry,state) {
-    const {card,po}=entry;
-    if (entry.select) return;
-    const drawer=card.querySelector('.bloomscapes-transfer-drawer');
-    drawer.innerHTML='<label>Target Block / Location <select data-transfer-target></select></label>'
-        +'<dl data-transfer-facts></dl><progress max="100" value="0" aria-label="Block fullness"></progress>'
-        +'<form novalidate><label>Transfer Qty <input name="quantity" type="number" min="1" step="1" required></label>'
-        +'<button type="button" data-action="add-transfer-line"></button><p data-transfer-message role="status"></p></form>';
-    const select=entry.select=drawer.querySelector('select');
-    const options=po.targets.map(target=>new Option(`${target.locationcode} · ${target.lotcode}`,target.row_id));
-    select.replaceChildren(...options);
-    if (!options.length) select.add(new Option('No matching receiving locations',''));
-    select.disabled=!options.length;
-    const draft=entry.drawerDraft;
-    if (draft && entry.targetById.has(draft.target)) entry.targetId=draft.target;
-    if (entry.targetId) select.value=entry.targetId;
-    bindBloomscapesTransferDrawer(entry,state,drawer);
-    updateBloomscapesTransferCard(entry);
-    if (draft) drawer.querySelector('[name=quantity]').value=draft.quantity;
-}
-
-function bindBloomscapesTransferDrawer(entry,state,drawer) {
-    const {card,po,select,targetById}=entry;
-    select.addEventListener('change',()=>updateBloomscapesTransferCard(entry,true));
-    const remove=drawer.querySelector('form').appendChild(document.createElement('button'));
-    remove.type='button';remove.dataset.removeTransfer='';remove.textContent='Remove staged line';
-    remove.onclick=()=>{
-        const target=targetById.get(select.value);
-        const line=getBloomscapesTransferState().lines.find(row=>row.poId===po.po_id && row.targetId===target?.row_id);
-        if (line && removeBloomscapesTransferLine(line.id)) refreshBloomscapesTransferProjection(state,line);
-    };
-    card.querySelector('[data-action="add-transfer-line"]').addEventListener('click',event=>{
-        event.preventDefault();
-        if (state.owner!==bloomscapesTransferOwner() || !state.root.isConnected) return;
-        try {
-            const target=targetById.get(select.value);
-            addBloomscapesTransferLine(po,target,card.querySelector('form').elements.quantity.value);
-            refreshBloomscapesTransferProjection(state,{blockKey:bloomscapesTransferBlockKey(target),poId:po.po_id,
-                origin:po.origin_farm,itemcode:po.itemcode,lotcode:target.lotcode});
-            card.querySelector('[data-transfer-message]').textContent='Added to transfer order.';
-        } catch(error) {card.querySelector('[data-transfer-message]').textContent=error.message;}
-    });
-}
-
 function filterBloomscapesTransferCards(state) {
     if (!bloomscapesTransferVisible(state)) return;
     const {origin,season,query,facet}=state.filters;
@@ -165,6 +195,7 @@ function bindBloomscapesTransferFilters(state) {
     });
 }
 
+/** @param {Element} root Workspace. @returns {Element} Search control. */
 function getBloomscapesPoHeaderSearch(root) {
     let container=document.getElementById('po-workspace-search');
     if (!container) {
@@ -182,6 +213,7 @@ function getBloomscapesPoHeaderSearch(root) {
     return container.id;
 }
 
+/** @param {object} state Workspace. @param {object} affected Changed line. @returns {void} Update linked cards. */
 function refreshBloomscapesTransferProjection(state,affected) {
     state.cards.filter(entry=>!affected || bloomscapesTransferCardIsAffected(entry,affected)).forEach(entry=>updateBloomscapesTransferCard(entry));
     renderBloomscapesTransferCarts(state,dispatchBloomscapesTransferCart);
@@ -207,6 +239,7 @@ async function dispatchBloomscapesTransferCart(state,origin,ids) {
     } finally {renderBloomscapesTransferCarts(state,dispatchBloomscapesTransferCart);}
 }
 
+/**  @returns {void} Reapply filters. */
 function refreshBloomscapesTransferFilters() {
     const root=document.querySelector('[data-bloomscapes-workflow="bloomscapes-replenishment"]');
     const state=bloomscapesTransferMounts.get(root);

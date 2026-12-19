@@ -1,6 +1,6 @@
 /** @param {object} bitmap Decoded photo. @param {number} width Target width.
- * @param {number} height Target height. @param {string} type Encoder. @returns {Promise<Blob>} Compressed frame. */
-async function encodeWorkerFrame(bitmap,width,height,type) {
+ * @param {number} height Target height. @param {string} type Encoder. @param {number} quality JPEG quality. @returns {Promise<Blob>} Compressed frame. */
+async function encodeWorkerFrame(bitmap,width,height,type,quality) {
     const canvas = new OffscreenCanvas(width, height);
     try {
         const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
@@ -10,7 +10,7 @@ async function encodeWorkerFrame(bitmap,width,height,type) {
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, width, height);
         context.drawImage(bitmap, 0, 0, width, height);
-        return await encodePhotoJpeg(canvas, type);
+        return await encodePhotoJpeg(canvas, type,quality);
     } finally {
         canvas.width = 0;
         canvas.height = 0;
@@ -38,19 +38,19 @@ function fitDimensions(width, height, maxEdge) {
   };
 }
 
-async function encodePhotoJpeg(canvas, type) {
-  const blob = await canvas.convertToBlob({ type, quality: 0.80 });
+async function encodePhotoJpeg(canvas, type,quality) {
+  const blob = await canvas.convertToBlob({ type, quality });
   if (!(blob instanceof Blob) || !blob.size || !(await blobHasEncoding(blob, type))) {
     throw new Error('IMAGE_ENCODER_UNAVAILABLE');
   }
   return blob;
 }
 
-async function encodeBounded(bitmap, target, type, maxBytes) {
+async function encodeBounded(bitmap, target, type, maxBytes,quality=0.80) {
   let width = target.width;
   let height = target.height;
   for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
-    const blob = await encodeWorkerFrame(bitmap,width,height,type);
+    const blob = await encodeWorkerFrame(bitmap,width,height,type,quality);
     if (blob.size <= maxBytes) return { blob, width, height };
     const shrink = Math.max(0.62, Math.min(0.88, Math.sqrt(maxBytes / blob.size) * 0.94));
     width = Math.max(1, Math.round(width * shrink));
@@ -59,9 +59,9 @@ async function encodeBounded(bitmap, target, type, maxBytes) {
   throw new Error('PHOTO_COMPRESSION_LIMIT');
 }
 
-async function encodePhotoSet(bitmap, type, mainOnly = false) {
-  const displayTarget = fitDimensions(bitmap.width, bitmap.height, DISPLAY_MAX_EDGE);
-  const display = await encodeBounded(bitmap, displayTarget, type, DISPLAY_MAX_BYTES);
+async function encodePhotoSet(bitmap, type, mainOnly,detail) {
+  const displayTarget = fitDimensions(bitmap.width, bitmap.height, detail ? 1920 : DISPLAY_MAX_EDGE);
+  const display = await encodeBounded(bitmap, displayTarget, type, detail ? 2097152 : DISPLAY_MAX_BYTES,detail ? 0.90 : 0.80);
   if (mainOnly) return {display,thumbnail144:null,thumbnail320:null};
   const thumbnail144 = await encodeBounded(bitmap, fitDimensions(bitmap.width, bitmap.height, 144), type, THUMBNAIL_LIMITS[144]);
   const thumbnail320 = await encodeBounded(bitmap, fitDimensions(bitmap.width, bitmap.height, 320), type, THUMBNAIL_LIMITS[320]);
@@ -74,9 +74,9 @@ self.onmessage = async (event) => {
   let bitmap = null;
   try {
     if (!(input instanceof Blob)) throw new Error('Missing image blob.');
-    bitmap = await decodeResizedPhotoBitmap(input, DISPLAY_MAX_EDGE);
+    bitmap = await decodeResizedPhotoBitmap(input, event.data.detail ? 1920 : DISPLAY_MAX_EDGE);
     const type = 'image/jpeg';
-    const encoded = await encodePhotoSet(bitmap, type, event.data?.mainOnly === true);
+    const encoded = await encodePhotoSet(bitmap, type, event.data?.mainOnly === true,event.data.detail);
     const digest = await crypto.subtle.digest('SHA-256', await encoded.display.blob.arrayBuffer());
     const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     self.postMessage({

@@ -59,3 +59,33 @@ async function uploadNativeRequestPhoto(formData, options) {
         publicUrl:SUPABASE_URL+'/storage/v1/object/public/'+prepared.bucketName+'/'+prepared.filePath,
         thumbnailUploads:Promise.allSettled(prepared.parts.slice(0,-1).filter(([,blob])=>blob).map(send))};
 }
+
+/**
+ * @param {object} body Physical request ID and completion intent.
+ * @param {object} patch Authorized evaluation fields.
+ * @param {number} timeoutMs Existing command budget.
+ * @param {AbortSignal} signal Request lifetime.
+ * @returns {Promise<object>} Canonical save receipt.
+ */
+async function persistFarmRequestWork(body,patch,timeoutMs,signal) {
+    const farm = getBloomscapesFarm();
+    if (farm === '60-HL') {
+        const {client,owner} = await requireBloomscapesSession();
+        if (farm !== getBloomscapesFarm()) throw staleSupabaseReadScopeError();
+        const deadline = AbortSignal.timeout(timeoutMs);
+        const result = await client.rpc('prod_save_hl_request_v220',{
+            p_request_id:body.request_id,p_patch:patch,p_complete:body.complete===true
+        }).abortSignal(signal ? AbortSignal.any([signal,deadline]) : deadline);
+        await requireBloomscapesOwner(owner);
+        const saved = bloomscapesData(result);
+        if (saved?.ok !== true || saved.row?.unique_id !== body.request_id || saved.row?.warehouse_id !== farm) {
+            throw Error('REQUEST_SAVE_UNCONFIRMED');
+        }
+        return saved;
+    }
+    const result = await postAppFunctionJson(APP_API_FUNCTION_URL, {action:'request_work',operation:'save',
+        requestId:body.request_id,expectedVersion:body.expected_version,patch,complete:body.complete===true
+    }, {timeoutMs,signal,label:'Request work'});
+    if (!result?.ok || !result.data) throw Error(result?.code || 'REQUEST_SAVE_UNCONFIRMED');
+    return result.data;
+}

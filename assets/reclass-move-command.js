@@ -25,7 +25,7 @@ async function checkStockReceipt(service, command, failure) {
     } catch (error) {
         throw Object.assign(new Error(error.message, { cause: error }), { moveUnknown: true });
     }
-    if (confirmedStockStatus(status)) return status.receipt;
+    if (confirmedStockStatus(status) && status.receipt.commandId === command.commandId) return status.receipt;
     if (status.status === 'conflict') throw new Error('Inventory changed before the move was saved.');
     if (status.status !== 'missing') throw Object.assign(new Error('Server confirmation pending.'), { moveUnknown: true });
     if (failure) throw failure;
@@ -77,18 +77,75 @@ function inquiryMoveLabels(payload) {
     });
 }
 
-/** @param {string} identity Active account. @returns {object[]} Actionable failures. */
-function moveRecoveryEntries(identity) {
+/** @param {string} identity Active account. @param {string} uid Optional physical source. @returns {object[]} Actionable failures. */
+function moveRecoveryEntries(identity, uid = '') {
     const actor = getCurrentReclassDeliveryActor();
     const inquiries = readReclassDeliveryJobs().filter(job => job.actorUsername === actor && job.pendingCreate
         && job.payload && ['move_failed','move_unknown','failed','conflict'].includes(job.status));
     const stocks = unresolvedStockMoves(identity).filter(record => record.failure);
-    return [
+    const entries = [
         ...inquiries.map(job => ({ job, token: job.token, labels: job.moveLabels || inquiryMoveLabels(job.payload),
             message: job.message, unknown: job.status === 'move_unknown' })),
         ...stocks.map(stock => ({ stock, token: stock.command.commandId, ...stock.failure,
             labels: stock.labels || stockMoveLabels(stock.command) }))
     ];
+    if (!uid) return entries;
+    return entries.filter(entry => moveTouchesRow(entry, uid));
+}
+
+function moveTouchesRow(entry, uid) {
+    if (entry.stock) return entry.stock.command.moves.some(move => move.source.uniqueId === uid);
+    return reclassInquiryWriteRows(entry.job.payload).includes(uid);
+}
+
+const checkingMoveReceipts = new Set();
+
+function sameFailedMove(entry, identity) {
+    if (getArgosReclassLiveEditIdentityKey() !== identity || recoveringMoveTokens.has(entry.token)) return false;
+    const latest = moveRecoveryEntries(identity).find(candidate => entry.token === candidate.token);
+    return latest && JSON.stringify(latest.stock?.command || latest.job.payload)
+        === JSON.stringify(entry.stock?.command || entry.job.payload);
+}
+
+async function confirmFailedMove(entry, identity) {
+    if (entry.stock) {
+        const pending = createRecoveredArgosMoveState(entry.stock).pendingReclassMove;
+        const receipt = await requestArgosReclassMoveReceipt(pending, true);
+        if (!receipt || !sameFailedMove(entry, identity)) return;
+        await reconcileArgosReclassMoveReceipt(identity, pending, receipt);
+        if (sameFailedMove(entry, identity)) discardFailedMove(entry, identity);
+        return;
+    }
+    const job = entry.job;
+    const rows = reclassInquiryWriteRows(job.payload);
+    const receipt = await driveReclassApi('status', {idempotencyToken:entry.token});
+    if (!sameFailedMove(entry, identity) || !savedInquiryMatches(job.payload, receipt, rows)) return;
+    upsertReclassDeliveryJob({...job, pendingCreate:false, status:receipt.status || 'queued',
+        jobId:receipt.jobId, requestId:receipt.requestId, message:receipt.message || ''});
+}
+
+/**
+ * @param {string} identity Authorized session.
+ * @param {string} uid Optional source row.
+ * @returns {Promise<void>} Settle confirmed commands without replay.
+ */
+async function checkFailedRowMoves(identity, uid = '') {
+    const entries = moveRecoveryEntries(identity, uid).slice(0, 8);
+    for (const entry of entries) {
+        if (document.hidden || identity !== getArgosReclassLiveEditIdentityKey()) return;
+        if (recoveringMoveTokens.has(entry.token) || checkingMoveReceipts.has(entry.token)) continue;
+        checkingMoveReceipts.add(entry.token);
+        try {
+            await confirmFailedMove(entry, identity);
+        } catch (error) {
+            if (sameFailedMove(entry, identity)) {
+                window.GncRuntimeWatchdog?.capture?.(error, 'reclass_receipt_check');
+            }
+        } finally {
+            checkingMoveReceipts.delete(entry.token);
+        }
+    }
+    if (entries.length && identity === getArgosReclassLiveEditIdentityKey()) renderMoveRecovery();
 }
 
 const recoveringMoveTokens = new Set();
@@ -289,13 +346,14 @@ async function transportReclassDestinationMove(request, options, command) {
     return response;
 }
 
-async function requestArgosReclassMoveReceipt(pending) {
+async function requestArgosReclassMoveReceipt(pending, lookupOnly = false) {
     const command = pending.command;
     const destination = command.commandId.startsWith('reclass-destination-v8-');
     const service = destination
         ? getInventoryReclassMovesService((request, options) => transportReclassDestinationMove(request, options, command))
         : getInventoryReclassMovesService();
     const base = destination ? stripReclassDestinationFields(command) : command;
+    if (lookupOnly) return checkStockReceipt(service, base);
     return resolveStockReceipt(service, base, pending);
 }
 
@@ -347,6 +405,9 @@ function canRecoverArgosReclassMove() {
 /** @param {string} identityKey Owner. @param {object|null} state Active worksheet. @returns {void} */
 function queueArgosReclassMoveRecovery(identityKey = getArgosReclassLiveEditIdentityKey(), state = null) {
     if (typeof renderMoveRecovery === 'function') renderMoveRecovery();
+    if (canRecoverArgosReclassMove() && typeof nativeAuthSessionActive !== 'undefined' && nativeAuthSessionActive) {
+        void checkFailedRowMoves(identityKey);
+    }
     const recovery = reclassMoveRecovery;
     if (identityKey !== recovery.identityKey) {
         clearTimeout(recovery.timer);

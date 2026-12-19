@@ -195,3 +195,11 @@ async function readBloomscapesWorkJobCodes(farm) {
     await requireBloomscapesOwner(owner);
     return bloomscapesData(result);
 }
+
+/** @returns {Promise<object>} Active project directory departments by username. */
+async function readProjectDepartments() {
+    const {client,owner}=await requireBloomscapesSession();
+    const result=await client.rpc('prod_project_departments_v220',{}).abortSignal(AbortSignal.timeout(5000));
+    await requireBloomscapesOwner(owner);
+    return bloomscapesData(result);
+}

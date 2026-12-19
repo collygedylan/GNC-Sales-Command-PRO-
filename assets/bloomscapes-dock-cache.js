@@ -769,6 +769,42 @@ function bloomscapesDockProgressKey(uniqueId,farm=getBloomscapesFarm()) {
     return uid ? farm+':'+uid : '';
 }
 
+let dockReceiptIndex;
+
+function indexDockReceipts(rows) {
+    const farm = getBloomscapesFarm();
+    const revision = JSON.stringify([getSupabaseReadIdentityScope(),farm,getDatasetLoadSignature('soc'),dockWorkflowStateEpoch]);
+    if (dockReceiptIndex?.revision===revision && dockReceiptIndex.map===dockItemProgressByUid) return;
+    const previous = new Map(), identities = new Map(), aliases = new Map();
+    for (const [key,value] of dockItemProgressByUid) {
+        if (!key.startsWith(farm+':') || !value.checker) continue;
+        const alias = dockReceiptAlias(key.slice(farm.length+1));
+        previous.set(alias,previous.has(alias) ? null : key);
+    }
+    for (const row of rows) {
+        const uid = dockStageUid(row);
+        if (!uid || bloomscapesRowFarm(row,farm)!==farm) continue;
+        const identity = dockReceiptIdentity(row,farm,uid);
+        if (!identity) continue;
+        const alias = dockReceiptAlias(uid);
+        aliases.set(alias,aliases.has(alias) ? null : uid);
+        identities.set(uid,identity);
+    }
+    for (const [alias,uid] of aliases) {
+        const saved = previous.get(alias);
+        if (!uid || !saved || !/^DOCK_\d+-\d+-\d+-\d+-/.test(alias)) continue;
+        const key = bloomscapesDockProgressKey(uid,farm);
+        if (!dockItemProgressByUid.has(key)) dockItemProgressByUid.set(key,dockItemProgressByUid.get(saved));
+    }
+    dockReceiptIndex = {revision,map:dockItemProgressByUid,identities,farm};
+}
+
+function dockReceiptStorageKey(uid,exact) {
+    const index = dockReceiptIndex;
+    if (!index || index.map!==dockItemProgressByUid || index.farm!==getBloomscapesFarm()) return exact;
+    return index.identities.get(uid) || exact;
+}
+
 let dockSuspendAuditCache;
 
 function readDockSuspendAuditTotals() {
@@ -812,8 +848,9 @@ function getBloomscapesDockBrowseSource() {
         cacheKey:`dock-fast:${getDatasetLoadSignature('soc')}:${dockWorkflowStateEpoch}`
     };
     const rows = getScopedDocksItems(snapshot.rows,`dock-display:${snapshot.cacheKey}`);
+    if (usesScopedProductionSoc()) indexDockReceipts(rows);
     return usesScopedProductionSoc() && getBloomscapesFarm() === '10-PH'
-        ? rows.map(projectUnchosenDockSuspendOrder) : rows;
+        ? rows.map(row=>dockStageSuspended(row) ? projectUnchosenDockSuspendOrder(row) : row) : rows;
 }
 
 /** @returns {Array} Current and undated rows from the authorized Docks browse snapshot. */
@@ -856,7 +893,10 @@ function readLegacyDockItemProgress(uniqueId = '') {
     const normalizedUid = bloomscapesDockProgressKey(uniqueId);
     if (!normalizedUid) return getDefaultDockItemProgress();
     try {
-        return normalizeDockItemProgress(JSON.parse(localStorage.getItem('gnc_dock_item_' + normalizedUid) || '{}'));
+        const key = dockReceiptStorageKey(uniqueId,normalizedUid);
+        const saved = localStorage.getItem('gnc_dock_item_' + key);
+        const legacy = !saved && key!==normalizedUid ? localStorage.getItem('gnc_dock_item_' + normalizedUid) : null;
+        return normalizeDockItemProgress(JSON.parse(saved || legacy || '{}'));
     } catch {
         return getDefaultDockItemProgress();
     }
@@ -872,7 +912,7 @@ function cacheDockItemProgress(uniqueId = '', progress = null) {
     const normalized = normalizeDockItemProgress(progress);
     dockItemProgressByUid.set(normalizedUid, normalized);
     try {
-        const key = 'gnc_dock_item_' + normalizedUid;
+        const key = 'gnc_dock_item_' + dockReceiptStorageKey(uniqueId,normalizedUid);
         if (globalThis.AgMetricAuthStorage) globalThis.AgMetricAuthStorage.setJSON(key,normalized);
         else localStorage.setItem(key,JSON.stringify(normalized));
     } catch (error) {

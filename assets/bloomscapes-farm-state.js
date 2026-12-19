@@ -452,7 +452,7 @@ const bloomscapesJobBoardFilters = new Map();
 /** @param {string} [tab] Job Board tab. @returns {object} Its current filters. */
 function getBloomscapesJobBoardFilters(tab=activeReqTab) {
     const key = getSupabaseReadIdentityScope()+':'+tab;
-    if (!bloomscapesJobBoardFilters.has(key)) bloomscapesJobBoardFilters.set(key,{assigned:'all',block:'',search:''});
+    if (!bloomscapesJobBoardFilters.has(key)) bloomscapesJobBoardFilters.set(key,{assigned:initialJobOwner(tab),block:'',search:''});
     return bloomscapesJobBoardFilters.get(key);
 }
 /** @param {string} key Filter field. @param {string} value Selected value. @returns {void} */
@@ -469,7 +469,7 @@ function matchesBloomscapesJobBoardFilters(row) {
     if (filter.priorityStatus && !bloomscapesJobPriorityStatus(row).includes(filter.priorityStatus)) return false;
     const rawOwner = row.work_view ? row.assigned_to : typeof getAssignedQueueOwner==='function'
         ? getAssignedQueueOwner(row) : row.ASSIGNEDTO || row.assignedto || row.EVAL_USER || row.eval_user || '';
-    const owner = String(typeof normalizeEvalAssignableUser==='function' ? normalizeEvalAssignableUser(rawOwner) : rawOwner || '').trim().toLowerCase();
+    const owner = jobBoardOwnerKey(activeReqTab,rawOwner);
     const selected = filter.assigned==='mine' ? String(currentUser).toLowerCase() : filter.assigned;
     if (selected==='unassigned' && owner && !['unassigned','none','null','n_a'].includes(owner)) return false;
     if (!['all','unassigned'].includes(selected) && owner!==selected) return false;

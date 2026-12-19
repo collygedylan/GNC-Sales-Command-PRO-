@@ -140,8 +140,12 @@ function prepareMasterDriveReportFacts(context,item) {
     context.driveReportFacts.set(item,{...crop,cleanCommonName,sizeKey});
 }
 
+const inventoryDisplayTextFields = ['COMMONNAME','DESCRIPTION','SPEC','CALIPER','AV_NOTE','COMMENTS','PICK_NOTE',
+    'PIC_NOTE','SALES_NOTE','LOCATIONNOTE','LOCATION_NOTE','REQ_SPEC','REQ_CALIPER','REQ_COMMENTS','REQ_PIC_NOTE',
+    'DOCK_SPEC','DOCK_CALIPER','DOCK_COMMENTS','FLYER_SPEC','FLYER_CALIPER'].flatMap(field => [field,field.toLowerCase()]);
+
 function normalizePreparedInventoryText(item) {
-    for (const field of ['COMMONNAME','DESCRIPTION','SPEC','AV_NOTE']) {
+    for (const field of inventoryDisplayTextFields) {
         const text = item[field];
         if (typeof text === 'string' && text.includes('\\')) item[field] = normalizeEscapedDisplayText(text);
     }

@@ -158,7 +158,7 @@ function renderSelectedDriveLocationCards(container, crumb, blockEntry, reportCa
     const crumbText = `${resolvedDriveModeLabel} > ${selectedBlockLabel} > ${selectedBlockNumberLabel} (${finalItems.length} physical rows)`;
     const renderKey = buildDriveRenderKey('drive:loc:cards', crumbText, finalItems);
     if (!finalItems.length) {
-        applyDriveRenderMarkup(container, crumb, crumbText, `<div class="p-8 text-center text-gray-400">No physical rows match the selected Block Alpha and Block Number.</div>`, 'drive:loc:cards-empty');
+        applyDriveRenderMarkup(container, crumb, crumbText, driveBlockSearchEmptyMarkup(`<div class="p-8 text-center text-gray-400">No physical rows match the selected Block Alpha and Block Number.</div>`), 'drive:loc:cards-empty');
         return;
     }
     renderDriveRecordResults('drive-loc-card', container, crumb, finalItems, crumbText, renderKey, {
@@ -182,7 +182,7 @@ function renderDriveLocationDrill(container, crumb, driveModeLabel = '', viewSta
     const { visibleItems, reportCards, reportSort } = driveViewState;
     const forceTopLevelSearchResults = shouldLockDriveSearchToTopLevel();
     if (!visibleItems.length) {
-        applyDriveRenderMarkup(container, crumb, `${resolvedDriveModeLabel} > Location`, `<div class="p-8 text-center text-gray-400">No rows match the current Drive filters.</div>`, 'drive:loc:empty');
+        applyDriveRenderMarkup(container, crumb, `${resolvedDriveModeLabel} > Location`, driveBlockSearchEmptyMarkup(`<div class="p-8 text-center text-gray-400">No rows match the current Drive filters.</div>`), 'drive:loc:empty');
         return;
     }
     if (driveViewLevel <= 0 || !selectedDriveBlock || forceTopLevelSearchResults) {
@@ -197,7 +197,7 @@ function renderDriveLocationDrill(container, crumb, driveModeLabel = '', viewSta
     const selectedBlockItems = blockEntry?.rows || [];
     const selectedBlockLabel = getDriveBlockAlphaLabel(selectedDriveBlock);
     if (!selectedBlockItems.length) {
-        applyDriveRenderMarkup(container, crumb, `${resolvedDriveModeLabel} > ${selectedBlockLabel}`, `<div class="p-8 text-center text-gray-400">No rows match the current Drive filters for ${esc(selectedBlockLabel)}.</div>`, 'drive:loc:block-empty');
+        applyDriveRenderMarkup(container, crumb, `${resolvedDriveModeLabel} > ${selectedBlockLabel}`, driveBlockSearchEmptyMarkup(`<div class="p-8 text-center text-gray-400">No rows match the current Drive filters for ${esc(selectedBlockLabel)}.</div>`), 'drive:loc:block-empty');
         return;
     }
     if (driveViewLevel <= 1 || !selectedDriveLoc) {

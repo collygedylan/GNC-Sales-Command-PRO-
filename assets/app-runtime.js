@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.219';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.220';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21766,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.219';
+        const APP_VERSION = '3.1.220';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -107145,7 +107145,7 @@ ${folderNote ? `Folder Note: ${folderNote}
             scheduleDriveTopControlsRender(baseItems, drivePlantFilterState);
             preserveDriveSearchCaret(() => {
                 if (!finalItems.length) {
-                    applyDriveRenderMarkup(container, crumb, crumbText, '<div class="app-empty-state"><i class="ph ph-magnifying-glass"></i><strong>No matching inventory</strong><span>Try a plant, location, item, size, lot, or design value.</span></div>', `drive:universal:empty:${cacheKey}`);
+                    applyDriveRenderMarkup(container, crumb, crumbText, driveBlockSearchEmptyMarkup('<div class="app-empty-state"><i class="ph ph-magnifying-glass"></i><strong>No matching inventory</strong><span>Try a plant, location, item, size, lot, or design value.</span></div>'), `drive:universal:empty:${cacheKey}`);
                     return;
                 }
                 renderDriveRecordResults('drive-universal-search', container, crumb, finalItems, crumbText, renderSignature, {
@@ -107239,8 +107239,7 @@ ${folderNote ? `Folder Note: ${folderNote}
             if (clearButton) clearButton.classList.add('hidden');
             setDriveSearchManualSelectionLock(false);
             restoreDriveStateAfterUniversalSearch();
-            // Clearing text exits the selected common name immediately in
-            // every Drive/AV mode, rather than restoring a hidden drill filter.
+            if (activeDriveTab === 'loc' && selectedDriveBlock && driveViewLevel > 0) return handleDriveSearch();
             resetDriveDrillSelectionState();
             activeDriveTab = 'name';
             selectedDriveCommonNames = new Set();

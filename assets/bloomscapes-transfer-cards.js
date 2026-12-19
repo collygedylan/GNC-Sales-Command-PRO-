@@ -93,13 +93,13 @@ function updateBloomscapesTransferCard(entry,reset=false) {
     button.textContent=staged ? `✓ Added ${staged.quantity} Cans (${(staged.quantity/staged.cpb).toFixed(2)} Beds) — Update Qty` : `+ Add to ${po.origin_farm} Transfer Order`;
     button.disabled=!limit?.suggested;
     if (!p) {card.querySelector('[data-transfer-facts]').textContent='Receiving allocation required.';return;}
-    const facts={'Suggested Transfer Qty':p.suggested,'7-Day SOC Demand':target.demand_7_days,'Block Total Beds':p.total,
+    const facts={'Suggested Transfer Qty':p.suggested,'14-Day PLANSTART · PH Item Demand':po.demand_14_days,'Block Total Beds':p.total,
         'Currently Occupied Beds':p.occupied,'Queued Beds':p.queued,'Draft Order Staged Beds':p.staged,
         'Live Remaining Open Beds':p.open,'CPB · cans / bed':p.cpb,'Live Open Can Space':p.space};
     renderBloomscapesTransferFacts(entry,facts);
     card.querySelector('progress').value=p.total>0 ? Math.min(100,100*(p.occupied+p.queued+p.staged)/p.total) : 0;
     if (reset || document.activeElement!==form.elements.quantity) form.elements.quantity.value=staged?.quantity || limit.suggested || '';
-    form.elements.quantity.max=Math.max(0,Math.min(limit.remaining,limit.available,Math.max(limit.space,limit.demand)));
+    form.elements.quantity.max=Math.max(0,Math.min(limit.remaining,limit.available,limit.space));
 }
 
 function setBloomscapesTransferText(node,text) {

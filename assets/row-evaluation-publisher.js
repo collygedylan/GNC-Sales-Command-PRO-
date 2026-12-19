@@ -32,6 +32,10 @@ async function publishRowEvaluationToMasterAndNotes(item, patch, options = null)
     }
     if (!item) throw new Error('Exact inventory row is required.');
     if (!canPublishRowEvidenceCommand(item,options)) throw new Error('ROW_EVALUATION_FORBIDDEN');
+    if (patch && typeof patch === 'object') {
+        patch = {...patch};
+        normalizePreparedInventoryText(patch);
+    }
     if (options?.seasonSalesOffice === true) return publishSeasonSalesOfficeEvaluation(item, patch, options);
     if (options?.requestWork) return publishRequestEvidence(item,patch,options);
     if (!options || options.suspendCompletionScope) {

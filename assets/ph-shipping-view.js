@@ -38,10 +38,10 @@ function phTripQuantity(row) {
 }
 
 function phShippingTripBadge(row) {
-    if (!(row.trip_total > 1 || row.wingdingunits > 650 && row.pull_qty === 1)) return '';
+    if (!(row.trip_total > 1 || row.wingdingunits > PH_PULL_CAP)) return '';
     const title = row.trip_total > 1 ? '🔁 TRIP '+row.trip_index+' OF '+row.trip_total : 'HEAVY HAUL';
     return '<strong class="ph-pull-stop" data-ph-shuttle-trip>'+esc(title+' · PULL QTY '+row.pull_qty
-        +' (OF '+phShippingOrderedQty(row)+') · '+Number(row.wingdingunits).toFixed(2)+' / 650 WDU')+'</strong>';
+        +' (OF '+phShippingOrderedQty(row)+') · '+phLoadMeter(Number(row.wingdingunits)))+'</strong>';
 }
 
 /**
@@ -88,7 +88,7 @@ function phShippingLoadWdu(load) {
 function phShippingHomeCard(receipt) {
     const route = receipt?.load_routes?.[receipt.buggy?.buggy_id];
     const manifest = route?.load_manifest || receipt?.rows || [];
-    const summary = route ? ' (Unit '+route.unit_number+' · '+manifest.length+' Stops · '+phShippingLoadWdu({manifest})+' / 650 WDU)' : '';
+    const summary = route ? ' (Unit '+route.unit_number+' · '+manifest.length+' Stops · '+phLoadMeter(phShippingLoadWdu({manifest}))+')' : '';
     return `<button type="button" class="home-dashboard-tile" onclick="return switchView('shipping')">${escapeHtml('🚚 Open My WingDing Load'+summary)}</button>`;
 }
 
@@ -112,7 +112,7 @@ function phShippingSummary(load,drill = true) {
         ? load.rows.reduce((sum,row)=>sum+Number(phTripQuantity(row)),0) : '—';
     const start = drill ? '<button type="button" data-shipping-load="'+esc(load.id)+'"' : '<header data-ph-load-header="'+esc(load.id)+'"';
     return start+' class="ph-shipping-summary"><span><b>'+esc(heading)+'</b> '+esc(crew)
-        +'</span><strong class="ph-shipping-wdu">'+weight+' / 650 WDU</strong><small>'+load.manifest.length+' Stops · Total Qty '+total+'</small>'
+        +'</span><strong class="ph-shipping-wdu">'+phLoadMeter(weight)+'</strong><small>'+load.manifest.length+' Stops · Total Qty '+total+'</small>'
         +(phSignedInTripTelemetry() ? (phBuggyMetricPills(load.estimate,2) || '<small>Route estimate unavailable</small>')
             +phShippingSeriesSummary(load.series) : '')
         +(drill ? '<i aria-hidden="true">›</i></button>' : '</header>');

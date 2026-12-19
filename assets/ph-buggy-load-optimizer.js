@@ -24,38 +24,29 @@ function phRouteLegs(rows,origin) {
     return {d_out_m,d_ret_m:meters,uniqueBlocks:blocks.size,uniqueDockStops:dockStops.size,dockZones:order};
 }
 
-function phEstimateBuggyLoad(tags,{hasPartner = false,origin} = {}) {
+// Fuel calibration uses the physical buggy rating, independent of dispatch policy.
+const phRatedBuggyWdu = 650;
+
+/** @param {object[]} tags Manifest. @param {object} [options] Crew, origin and assigned load state.
+ * @returns {object|null} Route telemetry for a valid load. */
+function phEstimateBuggyLoad(tags,{hasPartner = false,origin,assigned = false} = {}) {
     if (!tags.length || tags.some(row => row.warehouse && row.warehouse !== '10-PH')) return null;
     if (tags.some(row => !(phPullTagWdu(row) > 0))) return null;
     const rows = phSortPullStops(tags);
     const totalWdu = rows.reduce((sum,row) => sum+phPullTagWdu(row),0)/1e12;
     const route = phRouteLegs(rows,origin);
-    if (!route || totalWdu > PH_PULL_CAP) return null;
+    if (!route || !Number.isFinite(totalWdu)) return null;
+    if (totalWdu > PH_PULL_CAP && tags.length>1 && !assigned) return null;
     const {d_out_m,d_ret_m,uniqueBlocks,uniqueDockStops,dockZones} = route;
     const crewFactor = hasPartner ? 1 : 1.65;
     const handLoadMin = (0.65*rows.length+0.028*totalWdu)*crewFactor;
     const getLoadMin = phRoundMetric(d_out_m/230+d_ret_m/195+0.35*uniqueBlocks+handLoadMin,1);
     const unloadMin = phRoundMetric((1.5+0.85*uniqueDockStops+0.020*totalWdu+1.5*(dockZones.length-1))*crewFactor,1);
     const fuelGal = phRoundMetric(d_out_m/1609.344*0.085+d_ret_m/1609.344
-        *(0.085+0.045*Math.min(1,totalWdu/PH_PULL_CAP))+0.004*uniqueBlocks+0.0042*(handLoadMin+unloadMin),3);
+        *(0.085+0.045*Math.min(1,totalWdu/phRatedBuggyWdu))+0.004*uniqueBlocks+0.0042*(handLoadMin+unloadMin),3);
     const dockLabel = dockZones.map(zone => phRouteNode(zone).label.replace(/^Shipping /,'')).join(' → ');
     return {...route,rows,totalWdu,handLoadMin,crewFactor,getLoadMin,unloadMin,fuelGal,dockLabel,
         finalDockZone:dockZones.at(-1),miles:(d_out_m+d_ret_m)/1609.344,totalCycleMin:phRoundMetric(getLoadMin+unloadMin,1)};
-}
-
-function phHeavyTripEstimate(row,options) {
-    const totalWdu = Number(row.wingdingunits);
-    if (!Number.isFinite(totalWdu) || Number(row.pull_qty ?? row.trip_qty) !== 1) return null;
-    const route = phEstimateBuggyLoad([{...row,wingdingunits:PH_PULL_CAP}],options);
-    if (!route) return null;
-    const extra = totalWdu-PH_PULL_CAP;
-    const handLoadMin = route.handLoadMin+extra*0.028*route.crewFactor;
-    const unloadMin = Number(((2.35+0.020*totalWdu)*route.crewFactor).toFixed(1));
-    const getLoadMin = Number((route.d_out_m/230+route.d_ret_m/195+0.35+handLoadMin).toFixed(1));
-    const fuelGal = Number((route.d_out_m/1609.344*0.085+route.d_ret_m/1609.344*0.130
-        +0.004+0.0042*(handLoadMin+unloadMin)).toFixed(3));
-    return {...route,rows:[row],totalWdu,handLoadMin,unloadMin,getLoadMin,fuelGal,
-        totalCycleMin:Number((getLoadMin+unloadMin).toFixed(1))};
 }
 
 /**
@@ -64,9 +55,6 @@ function phHeavyTripEstimate(row,options) {
  * @returns {object|null} Route and handling estimate for one actual round trip.
  */
 function phEstimateShippingTrips(rows,options = {}) {
-    if (rows.length === 1 && phPullTagWdu(rows[0]) > PH_PULL_CAP*1e12) {
-        return phHeavyTripEstimate(rows[0],options);
-    }
     if (!options.origin) return phEstimateBuggyLoad(rows,options);
     const originals = new Map(rows.map(row=>[{...row,load_origin:options.origin},row]));
     const route = phEstimateBuggyLoad([...originals.keys()],options);
@@ -81,7 +69,7 @@ function phCandidateTags(rows) {
         if (urgency >= 5 || row.manual_hold || row.buggy_id) continue;
         const node = phRouteNode(row.locationcode);
         const wdu = phPullTagWdu(row);
-        if (!node || !row.pull_tag_id || !(wdu > 0 && wdu <= PH_PULL_CAP*1e12)) continue;
+        if (!node || !row.pull_tag_id || !Number.isFinite(wdu) || wdu <= 0) continue;
         candidates.set(row.pull_tag_id,{row,node,wdu,zone:phDockZone(row.dock),rank:urgency});
     }
     return [...candidates.values()];
@@ -119,7 +107,7 @@ function phSeedLoad(seed,pool) {
     const batch = [seed.row];
     let remaining = PH_PULL_CAP*1e12-seed.wdu;
     for (const item of pool.ordered.get(key)) {
-        if (!remaining) break;
+        if (remaining<=0) break;
         if (item === seed || item.wdu > remaining || !pool.active.has(item)) continue;
         batch.push(item.row);
         remaining -= item.wdu;
@@ -153,7 +141,7 @@ function phPackCandidatePool(pool,options) {
         const key = JSON.stringify(batch.map(row => row.pull_tag_id).sort());
         if (seenBatches.has(key)) continue;
         seenBatches.add(key);
-        const load = phEstimateBuggyLoad(batch,options);
+        const load = phEstimateShippingTrips(batch,{...options,assigned:false});
         if (load && phPreferLoad(load,best)) best = load;
     }
     return best;
@@ -162,7 +150,7 @@ function phPackCandidatePool(pool,options) {
 /**
  * @param {Array<object>} rows Available pull tags.
  * @param {object} [options] Crew and route origin used for estimates.
- * @returns {object|null} Highest ranked eligible load within 650 WDU.
+ * @returns {object|null} Highest ranked eligible batch or one dedicated oversized tag.
  */
 function phPackBuggyLoad(rows,options = {}) {
     return phPackCandidatePool(phLoadCandidatePool(rows),options);
@@ -185,7 +173,7 @@ function phTeamWorkload(team) {
     let minutes = 0;
     let wdu = 0;
     for (const completed of team.completed_loads || []) {
-        const load = phEstimateBuggyLoad(completed.rows,completed);
+        const load = phEstimateBuggyLoad(completed.rows,{...completed,assigned:true});
         if (!load) continue;
         minutes += load.totalCycleMin;
         wdu += load.totalWdu;
@@ -217,7 +205,7 @@ function phNextTeamPlan(crews,pool) {
  * @returns {Array<object>} Ordered team assignments and estimated loads.
  */
 function phPlanReadyTeams(snapshot) {
-    if (snapshot.warehouse !== '10-PH') return [];
+    if (snapshot.warehouse !== '10-PH' || ['VIEW_ONLY','HIDDEN'].includes(snapshot.view_shipping)) return [];
     const crews = new Set(phReadyCrews(snapshot).map(phTeamWorkload));
     const plan = [];
     const pool = phLoadCandidatePool(snapshot.rows);

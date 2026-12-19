@@ -34,7 +34,7 @@ function changePhWorkInput(state,control) {
     if (control.dataset.phTag) {
         if (!phPullToggleTag(state.snapshot.rows,state.selected,control.dataset.phTag)) {
             control.checked = false;
-            state.status.textContent = 'The batch cannot exceed 650 WingDingUnits.';
+            state.status.textContent = 'Keep loads within '+PH_PULL_CAP+' WDU or select one oversized tag.';
         } else state.status.textContent = '';
     }
     if (control.dataset.phField) {
