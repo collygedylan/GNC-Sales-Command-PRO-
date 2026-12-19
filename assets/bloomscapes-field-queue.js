@@ -1,5 +1,6 @@
 const TREE_STAGE_LABELS=Object.freeze({GRADING:'Grading',HAULING:'Hauling',PLANTING:'Planting'});
 
+/** @returns {boolean} Whether the current farm and user allow grading. */
 function canCreateBloomscapesTreeGrading() {
     if (borrowedHelpPreview() || !['10-PH','60-HL'].includes(getBloomscapesFarm())) return false;
     const profile=bloomscapesAreaProfile() || nativeAuthProfile;
@@ -8,37 +9,16 @@ function canCreateBloomscapesTreeGrading() {
         : ['grower','data-entry','data-entry-supervisor','admin','super-admin'].includes(profile.role)));
 }
 
-function mountBloomscapesTreeGrading(host,source=null) {
+/** @param {HTMLElement} host Studio workspace. @returns {void} */
+function mountBloomscapesTreeGrading(host) {
     if (!canCreateBloomscapesTreeGrading()) return;
     const editor=document.createElement('section');
-    if (source) {
-        host.replaceChildren(editor);
-        openTreeGradingForm(editor,source);
-        return;
-    }
     const browser=document.createElement('section');
     browser.dataset.workBrowser='true';
     host.replaceChildren(browser,editor);
     mountBloomscapesWorkBrowser(browser,row=>openTreeGradingForm(editor,row),{
         locationDrill:true,onPathChange:()=>editor.replaceChildren()
     });
-}
-
-function mountDriveTreeGradingAction(container,row) {
-    const origin=activeDetailSourceView || lastView;
-    const group=String(row?.PLANTGROUPCODE ?? row?.plantgroupcode ?? '').trim().toUpperCase();
-    if (origin!=='drive' || group!=='330_TREES' || !canCreateBloomscapesTreeGrading()) return;
-    const button=container.appendChild(document.createElement('button'));
-    button.type='button';
-    button.textContent='Grading';
-    button.className='rounded-xl bg-[#113221] text-white px-4 py-3 font-bold';
-    button.onclick=()=>{
-        if (activeItem!==row || !container.isConnected) return;
-        const host=document.createElement('section');
-        container.after(host);
-        mountBloomscapesTreeGrading(host,row);
-        button.disabled=true;
-    };
 }
 
 function openTreeGradingForm(editor,row) {
@@ -79,6 +59,7 @@ async function populateTreeCrew(form,select) {
     }
 }
 
+/** @param {HTMLElement} host Queue workspace. @param {string} [notify] Completion notice. @returns {Promise<void>} */
 async function mountBloomscapesTreeStageQueue(host,notify='') {
     if (borrowedHelpPreview() || !['10-PH','60-HL'].includes(getBloomscapesFarm())) return;
     const owner=getSupabaseReadIdentityScope();

@@ -86,7 +86,7 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.220';
+        const APP_SHELL_VERSION = String(window.__APP_SHELL_VERSION__ || '').trim() || 'AgData v3.1.221';
         const APP_SHELL_BUILD = String(window.__APP_SHELL_BUILD__ || APP_SHELL_VERSION || '').trim() || APP_SHELL_VERSION;
         const APP_SHELL_BUILD_STORAGE_KEY = 'gnc_app_shell_build_v1';
         const APP_SHELL_QUERY_PARAM = 'shellv';
@@ -21766,7 +21766,7 @@ let dockViewLevel=0; let selectedDockNum=null; let selectedDockStop=null; let pe
         let avBlanksPhotoBypassRemoteLoading = false;
         let avBlanksPhotoBypassDraftUsers = null;
         let avBlanksPhotoBypassAccessCache = null;
-        const APP_VERSION = '3.1.220';
+        const APP_VERSION = '3.1.221';
         const OUTDOOR_MODE_STORAGE_KEY = 'gnc_outdoor_mode_v1';
         let outdoorModeEnabled = false;
 
@@ -79870,6 +79870,8 @@ function syncDriveReturnedSelectionToolbar() {
                 detTabsContainer.classList.remove('hidden');
                 detTabsContainer.querySelectorAll('.detail-tab').forEach(el => el.classList.add('hidden'));
             }
+            syncInlineItemDetailShare(document.getElementById('view-detail'), safeSourceView);
+            if (safeSourceView === 'drive') return configureDriveEvaluationBody(item, detTabsContainer);
             const customerTab = document.getElementById('dtab-customer');
             if (customerTab) customerTab.innerText = 'Customer';
             const ncrTab = document.getElementById('dtab-ncr');
@@ -79878,11 +79880,10 @@ function syncDriveReturnedSelectionToolbar() {
             if (altLocTab) altLocTab.innerText = 'ALT LOC';
             const itemInquiryTab = document.getElementById('dtab-item-inquiry');
 
-            const assignment = String(firstNonEmptyValue(item && item.APP_TAB_ASSIGNMENT, item && item.app_tab_assignment, '')).toLowerCase();
             const inventoryEditTab = document.getElementById('dtab-inventory-edit');
             const inventoryEditRecord = findInventoryEditMockRecordForItem(item, { ignoreAccess: true });
             const canShowInventoryEditTab = !!(inventoryEditTab && (canUseInventoryEditMock(item) || canCurrentUserEditInventoryEditMockRecord(inventoryEditRecord)));
-            revealSourceDetailTabs(safeSourceView, item, { assignment, customerTab, ncrTab, inventoryEditTab, canShowInventoryEditTab });
+            revealSourceDetailTabs(safeSourceView, item, { customerTab, ncrTab, inventoryEditTab, canShowInventoryEditTab });
 
             if (itemInquiryTab && canShowBloomscapesDetailItemInquiry(item,safeSourceView)) {
                 itemInquiryTab.classList.remove('hidden');
@@ -79905,7 +79906,6 @@ function syncDriveReturnedSelectionToolbar() {
             return primaryDetailTab;
         }
         function revealSourceDetailTabs(source, item, tabs) {
-            if (source === 'drive') return revealDriveDetailTabs(item, tabs.assignment, tabs.customerTab);
             if (source === 'av') return revealAvailabilityDetailTabs(tabs.customerTab);
             if (source === 'tasks') return revealTaskDetailTabs(item, tabs.ncrTab);
             if (source === 'low-stock') return revealNamedDetailTabs('overview', 'season', 'location', 'request', 'notes', 'gallery');
@@ -79925,15 +79925,6 @@ function syncDriveReturnedSelectionToolbar() {
 
         function revealNamedDetailTabs(...tabs) {
             for (const tab of tabs) document.getElementById('dtab-' + tab)?.classList.remove('hidden');
-        }
-
-        function revealDriveDetailTabs(item, assignment, customerTab) {
-            revealNamedDetailTabs('overview', 'location');
-            if (customerTab && canViewDriveCustomerConsigneeRows()) {
-                customerTab.innerText = 'Reserves';
-                revealNamedDetailTabs('open-orders', 'customer');
-            }
-            if (assignment === 'season' && isCurrentSeasonSalesNotesRow(item)) revealNamedDetailTabs('season');
         }
 
         function revealAvailabilityDetailTabs(customerTab) {
@@ -82807,7 +82798,6 @@ function syncDriveReturnedSelectionToolbar() {
             const renderOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : {};
             const detailSourceView = String(activeDetailSourceView || lastView || '').trim();
             const detailRoot = document.getElementById('view-detail');
-            syncInlineItemDetailShare(detailRoot);
             const requestId = String(firstNonEmptyValue(activeItem.UNIQUE_ID, activeItem.unique_id, '') || '').trim();
             const requestDraft = detailSourceView.toLowerCase() === 'request' && requestId && typeof getRequestWorkDraftEntry === 'function'
                 ? getRequestWorkDraftEntry(requestId) : null;

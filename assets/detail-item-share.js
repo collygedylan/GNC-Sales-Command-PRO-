@@ -1,23 +1,42 @@
 
-/** @param {HTMLElement} root Detail toolbar. @returns {void} */
-function syncInlineItemDetailShare(root) {
-            if (!root) return;
-            if (root.querySelector('[data-inline-detail-share]')) return;
-            const button = document.createElement('button');
-            button.type = 'button'; button.dataset.inlineDetailShare = 'true';
-            button.className = 'rounded-xl bg-[#113221] text-white px-4 py-3 font-bold';
-            button.textContent = '📋 Share / Copy';
-            button.onclick = async () => {
-                if (!activeItem) return;
-                const request = isRequestOwnedPhotoRow(activeItem);
-                await copyTextWithFallback(request ? formatRequestItemsText([activeItem]) : formatInventoryItemsText([activeItem]), request ? formatRequestItemsHtml([activeItem]) : formatInventoryItemsHtml([activeItem]));
-                showToast('Copied', 'Card and all photos copied.');
-            };
-            const row = document.createElement('div');
-            row.className = 'bloomscapes-detail-action-row';row.appendChild(button);root.prepend(row);
-            if (typeof mountDriveTreeGradingAction==='function') mountDriveTreeGradingAction(row,activeItem);
-            renderBloomscapesDetailDispatch(activeItem,activeDetailSourceView || lastView);
-        }
+/** @param {object} item Active row. @param {HTMLElement} tabs Shared tab bar. @returns {string} Evaluation body. */
+function configureDriveEvaluationBody(item, tabs) {
+    const primary = getPrimaryDetailTabForItemContext(item, 'drive');
+    // The resolver reads individual tab flags, while the mobile selector reads the bar.
+    tabs?.classList.add('hidden');
+    document.getElementById('dtab-' + primary)?.classList.remove('hidden');
+    globalThis.applyAvDetailReadOnlyState('drive');
+    syncMobileDetailTabSelector(primary);
+    return primary;
+}
+
+/** @param {HTMLElement} root Detail toolbar. @param {string} [source] Opening view. @returns {void} */
+function syncInlineItemDetailShare(root, source = activeDetailSourceView || lastView) {
+    if (!root) return;
+    const existing = root.querySelector('.bloomscapes-detail-action-row');
+    if (source === 'drive') {
+        existing?.remove();
+        return;
+    }
+    if (existing) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.inlineDetailShare = 'true';
+    button.className = 'rounded-xl bg-[#113221] text-white px-4 py-3 font-bold';
+    button.textContent = '📋 Share / Copy';
+    button.onclick = async () => {
+        if (!activeItem) return;
+        const request = isRequestOwnedPhotoRow(activeItem);
+        await copyTextWithFallback(request ? formatRequestItemsText([activeItem]) : formatInventoryItemsText([activeItem]),
+            request ? formatRequestItemsHtml([activeItem]) : formatInventoryItemsHtml([activeItem]));
+        showToast('Copied', 'Card and all photos copied.');
+    };
+    const row = document.createElement('div');
+    row.className = 'bloomscapes-detail-action-row';
+    row.appendChild(button);
+    root.prepend(row);
+    renderBloomscapesDetailDispatch(activeItem,source);
+}
 
 /** @param {Set} urls Destination. @returns {Function} Nested attachment reader. */
 function detailPhotoReader(urls) {
