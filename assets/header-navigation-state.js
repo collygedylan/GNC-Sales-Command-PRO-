@@ -212,6 +212,7 @@ const GLOBAL_HEADER_SEARCH_CONFIG = {
     'smart-moves':'smart-moves-shared-search', 'sales-office':'sales-office-shared-search',
     sales:'sales-shared-search', qc:'qc-shared-search', production:'production-shared-search',
     'sales-inventory':'sales-inventory-shared-search',
+    detail:'item-column-search',
     av: 'av-search-container', 'hl-order':'hl-order-search-container',
     reserves: 'reserves-search-container',
     docks: 'docks-search-container',

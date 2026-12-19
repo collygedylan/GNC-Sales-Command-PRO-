@@ -39,7 +39,7 @@ function renderDriveRecordResults(tokenKey, container, crumb, rows, crumbText, r
     const safeRows = tokenKey === 'drive-loc-card' ? sortDriveLocationCards(input) : input;
     const nextOptions = options && typeof options === 'object' ? options : {};
     const browsePage = getClientBrowsePage('drive', renderKey || `${tokenKey}:${crumbText}`, safeRows);
-    if (!nextOptions.reportCards && renderDriveDailyUpdateGrid(container,safeRows,{
+    if (renderDriveDailyUpdateGrid(container,safeRows,{
         tokenKey,crumb,crumbText,renderKey,prefix:nextOptions.prefixHtml
     })) return true;
     const useSpreadsheet = !usesScopedProductionSoc() && !nextOptions.reportCards && isDriveSpreadsheetGridMode();
@@ -171,15 +171,6 @@ function renderDriveOrdinaryTab(container,crumb,driveModeLabel) {
     hideDrivePlantFilters();
     const driveViewState = {...buildDriveVisibleItemsState(),reportCards:Boolean(getDriveEvaluatorReportState()?.report)};
     const syncControls = () => scheduleDriveTopControlsRender(driveViewState.baseSearchFilteredItems, driveViewState.drivePlantFilterState);
-    if (!driveViewState.reportCards && syncDailyUpdateMode(container,'drive',renderDrive)
-        && (activeDriveTab === 'name' || activeDriveTab === 'loc') && !driveViewLevel) {
-        const rows = driveViewState.visibleItems;
-        const label = driveModeLabel + ' (' + rows.length.toLocaleString() + ' items)';
-        renderDriveQuickRequestBar(rows);
-        renderDriveRecordResults('drive-main-card',container,crumb,rows,label,driveViewState.resolvedStateKey);
-        syncControls();
-        return;
-    }
     if (activeDriveTab === 'name') {
         renderDriveQuickRequestBar([]);
         syncDriveNameCatalogCompleteness(container);

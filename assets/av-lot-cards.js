@@ -96,7 +96,6 @@ const dailyUpdateRowHeight = 46;
 const dailyUpdateOverscan = 7;
 const dailyUpdateSortOrder = new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 const dailyUpdateMaxRows = 86;
-const dailyUpdateLayouts = new WeakMap();
 const dailyUpdateWindows = new WeakMap();
 let dailyUpdateStyleMounted = false;
 
@@ -130,37 +129,23 @@ const dailyUpdateStyle = `
     .daily-update-table .daily-update-spacer td { padding:0; border:0; }
 `;
 
-/** @param {HTMLElement} host Result container. @param {string} view Inventory view. @param {Function} render Existing renderer. @returns {object} Mounted view. */
-function mountDailyUpdateMode(host, view, render) {
+/** @param {HTMLElement} host Result container. @param {string} view Drive or AV. @param {Function} render Existing view renderer. @returns {boolean} Whether the grid is selected. */
+function syncDailyUpdateMode(host,view,render) {
+    if (!host || !usesScopedProductionSoc()) return false;
     if (!dailyUpdateStyleMounted) {
         const style = document.createElement('style');
         style.textContent = dailyUpdateStyle;
         document.head.append(style);
         dailyUpdateStyleMounted = true;
     }
-    const mounted = { mode:'', render, owner:'' };
-    bindInventoryLayout(host,{
-        mode:() => mounted.mode,
-        select:choice => {
-            dailyUpdateLayout(window,mounted.owner,view,choice);
-            mounted.render();
-        },
-        resize:() => {
-            if (dailyUpdateLayout(window,mounted.owner,view).mode !== mounted.mode) mounted.render();
-        }
+    bindInventoryLayout(host,() => {
+        delete host.dataset.driveRenderKey;
+        clearContainerRenderSignature(host);
+        if (view === 'drive') render({useVerifiedSnapshot:true,keepToolbar:true});
+        else render();
     });
-    dailyUpdateLayouts.set(host,mounted);
-    return mounted;
-}
-
-/** @param {HTMLElement} host Result container. @param {string} view Drive or AV. @param {Function} render Existing view renderer. @returns {boolean} Whether the grid is selected. */
-function syncDailyUpdateMode(host,view,render) {
-    if (!host || !usesScopedProductionSoc()) return false;
-    const mounted = dailyUpdateLayouts.get(host) || mountDailyUpdateMode(host,view,render);
-    mounted.owner = getSupabaseReadIdentityScope();
-    mounted.render = render;
-    mounted.mode = dailyUpdateLayout(window,mounted.owner,view).mode;
-    return mounted.mode === 'grid';
+    host.dataset.dailyUpdateLayout = dailyUpdateLayout();
+    return dailyUpdateLayout() === 'grid';
 }
 
 function dailyUpdateHead(columns) {
@@ -195,7 +180,8 @@ function dailyUpdateCell(column,row,grid) {
 
 function dailyUpdateRowNode(grid,raw,index) {
     const template = grid.template;
-    const row = resolveCanonicalInventoryRow(raw) || raw;
+    const canonical = resolveCanonicalInventoryRow(raw) || raw;
+    const row = raw.DOM_ID && canonical.DOM_ID !== raw.DOM_ID ? {...canonical,DOM_ID:raw.DOM_ID} : canonical;
     const uid = raw.UNIQUE_ID ?? raw.unique_id ?? '';
     const cells = grid.columns.map(column => `<td data-du-col="${column.id}">${dailyUpdateCell(column,row,grid)}</td>`);
     template.innerHTML = `<tr tabindex="0" data-du-row="${index}" data-row-uid="${esc(uid)}" aria-rowindex="${index+2}">${cells.join('')}</tr>`;

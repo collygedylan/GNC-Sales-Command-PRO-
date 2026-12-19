@@ -1,5 +1,137 @@
 "use strict";
 (() => {
+  // src/views/grower/grower-elements.js
+  function el(tag, text2, attrs = {}) {
+    const node = document.createElement(tag);
+    if (text2 !== void 0 && text2 !== null) node.textContent = text2;
+    for (const [key, value2] of Object.entries(attrs)) node.setAttribute(key, value2);
+    return node;
+  }
+  function button(text2, action2) {
+    const node = el("button", text2, { type: "button" });
+    node.onclick = action2;
+    return node;
+  }
+  function metrics(item) {
+    const list = el("dl", null, { class: "metrics" });
+    for (const [key, label] of Object.entries({
+      aggregated_on_hand: "Total On Hand",
+      aggregated_available: "Total Available",
+      aggregated_open_stock: "Open Stock",
+      lot_count: "Lot count"
+    })) {
+      const pair = el("div");
+      const value2 = item?.[key];
+      pair.append(el("dt", label), el("dd", value2 == null ? "\u2014" : Number(value2).toLocaleString()));
+      list.append(pair);
+    }
+    return list;
+  }
+  function dateLabel(date) {
+    return new Date(date).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  // src/views/drive/item-columns.js
+  function displayValue(value2) {
+    if (value2 == null || value2 === "") return "\u2014";
+    if (typeof value2 !== "object") return String(value2);
+    return JSON.stringify(value2, (key, part) => key.startsWith("__") ? void 0 : part);
+  }
+  function itemColumns(rows, headers, lookup) {
+    const keys = new Set(headers);
+    for (const row of rows) {
+      for (const key of Object.keys(row)) {
+        if (!key.startsWith("__")) keys.add(key);
+      }
+    }
+    return Array.from(keys, (key) => {
+      const values = rows.map((row) => displayValue(Object.hasOwn(row, key) ? row[key] : lookup(row, key)));
+      return { key, values, search: [key, ...values].join("\n").toLowerCase() };
+    });
+  }
+  function itemLots(selected) {
+    const exact = resolveCanonicalInventoryRow(selected) || selected;
+    const key = getInventoryCardItemLocationKey(exact);
+    const lots = key && masterInventoryByNormalizedItemLocation.get(key);
+    const farm = getBloomscapesFarm();
+    const rows = [{ ...exact, ...selected }];
+    const seen = /* @__PURE__ */ new Set([String(exact.LOTCODE ?? exact.lotcode ?? "")]);
+    for (const row of lots || []) {
+      if (bloomscapesRowFarm(row, farm) !== farm || getInventoryCardItemLocationKey(row) !== key) continue;
+      const lot = String(row.LOTCODE ?? row.lotcode ?? "");
+      if (seen.has(lot)) continue;
+      seen.add(lot);
+      rows.push(row);
+    }
+    return rows;
+  }
+  function grid(columns2, count) {
+    const wrap = el("div", null, { class: "lot-grid", tabindex: "0" });
+    const table = el("table", null, { "aria-label": "Item Details" });
+    const head = table.createTHead().insertRow();
+    const body = table.createTBody();
+    const rows = Array.from({ length: count }, () => body.insertRow());
+    for (const column of columns2) {
+      head.append(el("th", column.key, { scope: "col" }));
+      column.values.forEach((value2, index) => rows[index].append(el("td", value2)));
+    }
+    wrap.append(table);
+    return wrap;
+  }
+  function cards(columns2, lots) {
+    const list = el("div", null, { class: "lot-cards" });
+    for (const { key, values } of columns2) {
+      const card = el("article");
+      card.append(el("strong", key));
+      values.forEach((value2, i) => {
+        if (lots.length > 1) card.append(el("small", "Lot " + (lots[i].LOTCODE ?? lots[i].lotcode ?? "\u2014")));
+        card.append(el("p", value2));
+      });
+      list.append(card);
+    }
+    return list;
+  }
+  var style = `
+.lot-grid{max-width:100%;overflow:auto;max-height:60dvh;border:1px solid #437559}
+.lot-grid table{border-spacing:0;color:#f0faf3;font-size:14px}
+.lot-grid :is(td,th){min-width:10rem;max-width:22rem;padding:9px;text-align:left;white-space:pre-wrap;border:1px solid #325940}
+.lot-grid th{position:sticky;top:0;background:#20573b;color:#caffdd}
+.lot-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:8px}
+.lot-cards article{margin:0;min-width:0;background:#103322}
+.lot-cards strong,.lot-cards small{display:block;color:#b4ebce;font-size:13px}
+.lot-cards small{margin-top:8px}
+`;
+  function showItemColumns(area, item) {
+    const lots = itemLots(item);
+    const columns2 = itemColumns(lots, DRIVE_DETAIL_ITEM_FIELD_ORDER, getDriveDetailFieldRawValue);
+    const host = el("div", null, { id: "item-column-search", class: "sticky-search" });
+    const input = el("input", null, {
+      type: "search",
+      class: "input-field w-full",
+      id: "item-column-query",
+      placeholder: "Search row column headers or values...",
+      "aria-label": "Search row column headers or values"
+    });
+    function paint() {
+      const term = input.value.trim().toLowerCase();
+      const visible = term ? columns2.filter((column) => column.search.includes(term)) : columns2;
+      const content = document.documentElement.dataset.viewLayout === "grid" ? grid(visible, lots.length) : cards(visible, lots);
+      area.replaceChildren(el("style", style), visible.length ? content : el("p", "No matching columns."));
+    }
+    host.append(input);
+    document.getElementById("view-detail").append(host);
+    input.oninput = paint;
+    window.addEventListener("agmetric:layout", paint);
+    syncGlobalHeaderChrome({ force: true });
+    paint();
+    return () => {
+      window.removeEventListener("agmetric:layout", paint);
+      host.remove();
+      document.querySelector('[data-header-search-placeholder="item-column-search"]')?.remove();
+      syncGlobalHeaderChrome({ force: true });
+    };
+  }
+
   // src/core/grower-detail-access.js
   var growerRoles = /* @__PURE__ */ new Set(["super-admin", "admin", "manager", "grower", "grower-admin", "qc-supervisor"]);
   function growerDetailAllowed(role, controls, permission) {
@@ -157,37 +289,6 @@
       return data(await client.storage.from("grower-inspections").createSignedUrls(paths, seconds));
     }
     return { save, upload, photos };
-  }
-
-  // src/views/grower/grower-elements.js
-  function el(tag, text2, attrs = {}) {
-    const node = document.createElement(tag);
-    if (text2 !== void 0 && text2 !== null) node.textContent = text2;
-    for (const [key, value2] of Object.entries(attrs)) node.setAttribute(key, value2);
-    return node;
-  }
-  function button(text2, action2) {
-    const node = el("button", text2, { type: "button" });
-    node.onclick = action2;
-    return node;
-  }
-  function metrics(item) {
-    const list = el("dl", null, { class: "metrics" });
-    for (const [key, label] of Object.entries({
-      aggregated_on_hand: "Total On Hand",
-      aggregated_available: "Total Available",
-      aggregated_open_stock: "Open Stock",
-      lot_count: "Lot count"
-    })) {
-      const pair = el("div");
-      const value2 = item?.[key];
-      pair.append(el("dt", label), el("dd", value2 == null ? "\u2014" : Number(value2).toLocaleString()));
-      list.append(pair);
-    }
-    return list;
-  }
-  function dateLabel(date) {
-    return new Date(date).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
   }
 
   // src/views/grower/grower-cards.js
@@ -462,7 +563,7 @@
 :host{display:block;color:#f0faf3;font:500 15px/1.45 system-ui;min-width:0}
 [hidden]{display:none!important}*{box-sizing:border-box}
 nav,section,form{background:linear-gradient(135deg,#103220,#081c12);border-radius:10px;padding:10px;margin:0 0 10px;overflow-wrap:anywhere}
-:host{width:100%;max-width:100%;box-sizing:border-box}nav{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}nav button{flex:1 1 7em;min-width:0}button{border:1px solid #84ad91;border-radius:7px;background:#163a27;color:#effbf2;padding:7px 12px;min-height:38px;font:inherit;cursor:pointer}
+:host{width:100%;max-width:100%;box-sizing:border-box}nav{display:flex;gap:4px;padding:5px;max-width:100%}nav button{flex:1 1 0;min-width:0;min-height:44px;padding:6px 1px;font-size:clamp(12px,3.6vw,15px);white-space:nowrap}nav button:last-child{flex-grow:1.35}button{border:1px solid #84ad91;border-radius:7px;background:#163a27;color:#effbf2;padding:7px 12px;min-height:38px;font:inherit;cursor:pointer}
 button[aria-pressed=true],button[type=submit]{background:#c3ebcd;color:#103220}button:disabled{opacity:.7}
 h2,h3,h4,p,dl,figure{margin:4px 0}article{margin:8px 0;padding:10px;border:1px solid #5f856b;border-radius:9px}
 article p{white-space:pre-wrap}.badge{display:inline-block;margin:3px 6px 3px 0;background:#29583c;color:#f1fff4;border-radius:5px;padding:2px 6px}
@@ -488,20 +589,32 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
   function tabPanel(ctx, openGrower) {
     const nav = el("nav", null, { "aria-label": "Drive item detail" }), area = el("section");
-    const details = button("Details", () => select2(false)), grower = button("Grower", () => select2(true));
+    const details = button("Details", () => select2("details"));
+    const grower = button("Grower", () => select2("grower"));
+    const fields = button("Item Details", () => select2("columns"));
+    grower.disabled = !ctx.crop;
     let revision = 0;
-    function select2(open) {
-      if (!ctx.active()) return;
+    function select2(tab) {
+      if (!ctx.active() || tab === "grower" && grower.disabled) return;
       ++revision;
-      ctx.root.toggleAttribute("data-drive-grower-open", open);
-      details.setAttribute("aria-pressed", String(!open));
-      grower.setAttribute("aria-pressed", String(open));
-      area.hidden = !open;
+      ctx.closeColumns?.();
+      ctx.closeColumns = null;
+      ctx.root.toggleAttribute("data-drive-grower-open", tab !== "details");
+      details.setAttribute("aria-pressed", String(tab === "details"));
+      grower.setAttribute("aria-pressed", String(tab === "grower"));
+      fields.setAttribute("aria-pressed", String(tab === "columns"));
+      area.hidden = tab === "details";
       area.replaceChildren();
-      if (open) void show(revision);
+      document.getElementById("main-scroll-area")?.scrollTo(0, 0);
+      if (tab === "grower") void show(revision);
+      if (tab === "columns") ctx.closeColumns = showItemColumns(area, activeItem);
     }
+    ctx.revoke = () => {
+      grower.disabled = true;
+      if (grower.getAttribute("aria-pressed") === "true") select2("details");
+    };
     function reopen() {
-      select2(true);
+      select2("grower");
     }
     async function show(epoch) {
       const valid = () => ctx.active() && revision === epoch;
@@ -516,22 +629,24 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
         if (valid()) showRecordError(area, reopen);
       }
     }
-    nav.append(details, grower);
-    select2(openGrower);
+    nav.append(details, grower, fields);
+    select2(openGrower ? "grower" : "details");
     return [nav, area];
   }
   function identity(row) {
     return row && JSON.stringify([row.warehouse_id, row.itemcode, row.blockalpha, row.blocknumber, row.locationcode, row.lotcode]);
   }
   function createMount(root, crop, store, source, permission) {
+    const row = activeItem;
     const key = identity(crop);
     const top = surface("data-drive-grower-top");
     const ctx = { root, crop, store, active };
     function active() {
-      return mounted === mount2 && store.current() && String(activeDetailSourceView || lastView || "").trim() === source && identity(driveCrop(activeItem, store.farm)) === key;
+      return mounted === mount2 && (!store || store.current()) && String(activeDetailSourceView || lastView || "").trim() === source && (crop ? identity(driveCrop(activeItem, store.farm)) === key : activeItem === row);
     }
     function dispose() {
       observer.disconnect();
+      ctx.closeColumns?.();
       top.host.remove();
       if (mounted === mount2) {
         root.removeAttribute("data-drive-grower-open");
@@ -543,11 +658,12 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     });
     const mount2 = { key, store, dispose, ready, active };
     function ready(openGrower) {
-      top.host.append(el("style", "#view-detail[data-drive-grower-open] > :not([data-drive-grower-top]){display:none!important}"));
+      top.host.append(el("style", "#view-detail #dtab-overview{display:none!important}#view-detail[data-drive-grower-open] > :not([data-drive-grower-top]){display:none!important}"));
       root.prepend(top.host);
       top.shadow.append(...tabPanel(ctx, openGrower));
+      if (!crop) return;
       void store.permissions().then((flags) => {
-        if (active() && flags?.[permission] !== "Y") dispose();
+        if (active() && flags?.[permission] !== "Y") ctx.revoke();
       }).catch((error) => globalThis.GncRuntimeWatchdog?.capture?.(error, "grower-detail-permissions"));
     }
     observer.observe(root, { attributes: true, attributeFilter: ["class", "hidden"] });
@@ -560,10 +676,10 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
     if (crop && mounted?.store === store && mounted.key === identity(crop) && mounted.active()) return;
     mounted?.dispose();
     const root = document.getElementById("view-detail");
-    if (!crop || !root) return;
+    if (!row || !root) return;
     const mount2 = createMount(root, crop, store, source, permission);
     mounted = mount2;
-    const openGrower = source === "drive" && badgeRequest?.store === store && badgeRequest.key === identity(crop) && performance.now() < badgeRequest.until;
+    const openGrower = crop && source === "drive" && badgeRequest?.store === store && badgeRequest.key === identity(crop) && performance.now() < badgeRequest.until;
     badgeRequest = null;
     mount2.ready(openGrower);
   }
@@ -1403,14 +1519,14 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
   function columnPicker(ctx, selected) {
     const fieldset = element("fieldset");
-    const grid = element("div");
-    grid.className = "drive-custom-columns";
+    const grid2 = element("div");
+    grid2.className = "drive-custom-columns";
     const entries = ctx.fieldOptions.map(([key, text2]) => {
       const checkbox = element("input");
       checkbox.type = "checkbox";
       checkbox.value = key;
       checkbox.checked = selected.includes(key);
-      grid.append(labelControl(text2, checkbox));
+      grid2.append(labelControl(text2, checkbox));
       return checkbox;
     });
     const apply = (predicate) => {
@@ -1423,7 +1539,7 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       element("legend", "Data / Columns to Show"),
       button2("Select All", () => apply(() => true)),
       button2("Core Columns", () => apply((key) => driveReportCoreColumns.includes(key))),
-      grid
+      grid2
     );
     return { fieldset, read: () => entries.filter((input) => input.checked).map((input) => input.value) };
   }

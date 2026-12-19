@@ -365,8 +365,8 @@ function projectLocationList(project,rows,status) {
     const canFinish=status==='assigned' && (project.assigned_users.includes(getProjectDispatchUser()) || projectDispatchIsLead(project));
     const crew=project.assigned_users.length ? '<p>Assigned to · '+esc(project.assigned_users.join(', '))+'</p>' : '';
     const items=rows.map(row=>{
-        const title=[row.locationcode,row.lotcode,row.commonname || row.itemcode,row.status].filter(Boolean).join(' · ');
-        return '<button class="project-row-card w-full text-left p-2" type="button" data-project-row="'+esc(row.id)+'">'+esc(title)+'</button>';
+        const title=[row.locationcode,row.lotcode,row.commonname || row.itemcode,row.status].map(value=>'<span>'+esc(value || '—')+'</span>').join('');
+        return '<button class="project-row-card w-full text-left p-2" type="button" data-project-row="'+esc(row.id)+'">'+title+'</button>';
     });
     const finish=canFinish ? '<button type="button" data-project-row="all">Review all remaining locations</button>' : '';
     return crew+(canAssign ? renderProjectDispatchForm(project) : '')+items.join('')+finish;

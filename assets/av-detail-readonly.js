@@ -30,31 +30,10 @@ function paintAvDetailExtraInfo(item, sourceView, isRequestDetail) {
     panel.innerHTML = (isRequestDetail ? '' : renderAvDetailMetrics(item)) + noteHtml;
 }
 
-/** @param {boolean} hasPhotos @returns {string} */
-function buildAvCardPhotoActivationAttrs(hasPhotos) {
-    if (!hasPhotos) return '';
-    return 'role="button" tabindex="0" aria-label="Open card photos" onclick="return activateAvCardPhotos(event)" onkeydown="return activateAvCardPhotos(event)"';
-}
-
-/** @param {object} item @param {string} sourceView @param {boolean} hasPhotos @returns {string} */
-function buildAuthorizedAvCardActivationAttrs(item, sourceView, hasPhotos) {
-    if (isAvDetailSource(sourceView)) {
-        return buildAvCardPhotoActivationAttrs(hasPhotos);
-    }
-    return buildExactInventoryCardActivationAttrs(item,sourceView === 'reserves_drill' ? 'av' : sourceView,'Open Item Detail');
-}
-
-/** @param {Event} event @returns {boolean} */
-function activateAvCardPhotos(event) {
-    if (event.type === 'keydown' && (event.repeat || !['Enter', ' '].includes(event.key))) return true;
-    const photoSurface = event.type === 'click'
-        && event.target.matches('.app-av-photo-carousel, .app-av-photo-track, .app-av-photo-count');
-    if (!photoSurface && shouldIgnoreFastPressTarget(event)) return true;
-    const preview = event.currentTarget.querySelector('button[data-av-photo-open]');
-    if (!preview) return true;
-    event.preventDefault();
-    preview.click();
-    return false;
+/** @param {object} item Physical inventory row. @param {string} sourceView Source route. @returns {string} Exact-row activation. */
+function buildAuthorizedAvCardActivationAttrs(item, sourceView) {
+    const source = sourceView === 'reserves_drill' || isAvDetailSource(sourceView) ? 'av' : sourceView;
+    return buildExactInventoryCardActivationAttrs(item,source,'Open Item Detail');
 }
 
 /** @param {object} item @param {object} [options] @returns {boolean} */

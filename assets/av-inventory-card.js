@@ -83,12 +83,13 @@ function renderAvCardHeading(context, commonNameText) {
     const locationCodeText = firstNonEmptyValue(item.LOCATIONCODE, item.locationcode, item.LOCATION_CODE, item.location_code, '—');
     const contSizeText = String(firstNonEmptyValue(item.CONTSIZE, '-') || '-').trim() || '-';
     const lotText = firstNonEmptyValue(item.LOTCODE, item.lotcode, item.SEASON, item.season, '—');
-    const designation = String(firstNonEmptyValue(item.DESIGITEM,item.desigitem,'')).trim()==='#' ? ' · #' : '';
+    const designation = firstNonEmptyValue(item.DESIGLOC,item.DESIGITEM,item.desigitem,'—');
+    const source = firstNonEmptyValue(item.SOURCE,item.SRC,item.source,'—');
     const priceHtml = !isEvalSensitiveDataRestricted() && activePriceText && activePriceText !== '-'
         ? `<div class="app-av-catalog-price"><span class="app-av-catalog-price-label">${escapeHtml(priceLabel)}</span><span class="app-av-catalog-price-value">${escapeHtml(activePriceText)}</span></div>`
         : '';
     const priorityHtml = `<span class="app-av-priority-badge">PRI ${escapeHtml(firstNonEmptyValue(item.PRIORITY, item.priority, '—'))}</span>`;
-    const metaHtml = `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)}${designation} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
+    const metaHtml = `<div class="app-av-catalog-meta"><span>Location ${escapeHtml(locationCodeText)} · ${escapeHtml(lotText)} · Desig ${escapeHtml(designation)} · Src ${escapeHtml(source)} <span class="app-av-internal-priority">· ${priorityHtml}</span></span></div>`;
     return `<div class="app-av-catalog-heading"><div class="app-av-catalog-identity"><div class="app-av-catalog-title-row"><h3 class="app-av-catalog-title">${escapeHtml(commonNameText)}<span class="app-av-catalog-size">${escapeHtml(contSizeText)}</span></h3>${priceHtml}</div><div class="app-av-catalog-code">${escapeHtml(itemCodeText)}</div>${metaHtml}</div></div>`;
 }
 
@@ -117,7 +118,7 @@ function renderAvCardHold(context) {
 function renderAvInventoryCardMarkup(context) {
     const { item, sourceView, liveEvidenceRow, avNoteText, pickNoteText, hasValidAvPhotos, holdBorderClass, heroHtml, photoDateHtml } = context;
     const commonNameText = String(firstNonEmptyValue(item.COMMONNAME, 'Unknown') || 'Unknown').trim() || 'Unknown';
-    const cardActivationAttrs = buildAuthorizedAvCardActivationAttrs(item, sourceView, hasValidAvPhotos);
+    const cardActivationAttrs = buildAuthorizedAvCardActivationAttrs(item, sourceView);
     const contextMenu = `oncontextmenu="return handleCardContextMenu(event, '${escJsAttrValue(item.DOM_ID)}')"`;
     const specText = getMeasuredSpecInputValue(liveEvidenceRow) || getMeasuredSpecInputValue(item);
     const caliperText = String(firstNonEmptyValue(item.CALIPER, item.caliper, item.AV_CALIPER, '') || '').trim();

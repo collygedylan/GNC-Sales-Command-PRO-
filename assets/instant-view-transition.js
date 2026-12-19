@@ -1,98 +1,79 @@
-const dailyUpdateLayoutChoices = new Map();
+const inventoryLayoutTargets = new WeakMap();
+const viewLayoutState = {viewLayout: 'card'};
+const viewLayoutStorageKey = 'agmetric.viewLayout';
 
-/** @param {Window} viewport Current viewport. @returns {string} Handset, tablet or desktop tier. */
-function dailyUpdateDeviceTier(viewport) {
-    const { innerWidth: width, innerHeight: height } = viewport;
-    const coarse = viewport.matchMedia('(pointer: coarse)').matches;
-    if (width < 740 || (coarse && Math.min(width, height) < 600)) return 'handset';
-    return width < 1024 ? 'tablet' : 'desktop';
-}
-
-/** @param {string} owner Account. @param {string} tier Device class. @param {string} view Workspace. @returns {string} Layout storage key. */
-function dailyUpdateLayoutKey(owner, tier, view) {
-    return ['agmetric.inventory.layout', owner, tier, view].map(encodeURIComponent).join(':');
-}
-
-/** @param {Window} viewport Current viewport. @param {string} owner Account identity. @param {string} view Inventory view. @param {string} choice Optional choice. @returns {object} Supported layout preference. */
-function dailyUpdateLayout(viewport, owner, view, choice) {
-    const tier = dailyUpdateDeviceTier(viewport);
-    if (tier !== 'desktop') return { tier, mode: 'card' };
-    const key = dailyUpdateLayoutKey(owner, tier, view);
-    let stored = dailyUpdateLayoutChoices.get(key);
+function viewLayoutApply(mode, persist) {
+    const state = viewLayoutState;
+    state.viewLayout = mode;
+    document.documentElement.dataset.viewLayout = state.viewLayout;
+    if (!persist) return;
     try {
-        if (!stored && owner) stored = viewport.localStorage.getItem(key);
-        if (choice && owner) viewport.localStorage.setItem(key, choice);
+        window.localStorage.setItem(viewLayoutStorageKey, mode);
     } catch (error) {
         if (!(error instanceof DOMException)) throw error;
     }
-    if (choice) dailyUpdateLayoutChoices.set(key, choice);
-    const requested = choice || stored;
-    const mode = ['grid', 'card'].includes(requested) ? requested : 'grid';
-    return { tier, mode };
 }
 
-const inventoryLayoutTargets = new WeakMap();
-let inventoryLayoutTier;
+function viewLayoutRestore() {
+    let mode;
+    try {
+        mode = window.localStorage.getItem(viewLayoutStorageKey);
+    } catch (error) {
+        if (!(error instanceof DOMException)) throw error;
+    }
+    if (!['card','grid'].includes(mode)) mode = window.innerWidth >= 1024 ? 'grid' : 'card';
+    viewLayoutApply(mode,false);
+}
 
-/** @returns {object|undefined} The mounted layout command for the visible inventory or review list. */
-function activeInventoryLayout() {
+function viewLayoutReflect() {
+    const buttons = document.querySelectorAll('.daily-update-layout button[data-mode]');
+    for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.mode === viewLayoutState.viewLayout));
+}
+
+function viewLayoutSelect(mode) {
+    if (!['card','grid'].includes(mode) || mode === viewLayoutState.viewLayout) return;
+    viewLayoutApply(mode,true);
+    viewLayoutReflect();
     const view = getCurrentVisibleViewId();
-    if (view === 'drive' || view === 'av') return inventoryLayoutTargets.get(document.getElementById(view+'-content'));
-    if (view !== 'grower-inspections') return;
-    const review = document.querySelector('#view-grower-inspections .review-list');
-    if (review?.getClientRects().length) return inventoryLayoutTargets.get(review);
+    const root = document.getElementById('view-'+view);
+    const list = root?.querySelector('#drive-content,#av-content,.review-list');
+    requestAnimationFrame(() => {
+        if (mode !== viewLayoutState.viewLayout) return;
+        if (view === getCurrentVisibleViewId()) inventoryLayoutTargets.get(list)?.();
+        window.dispatchEvent(new CustomEvent('agmetric:layout',{detail:mode}));
+    });
 }
 
-/** @param {HTMLElement} drawer Mounted application drawer. @returns {void} Present only the current desktop layout. */
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    viewLayoutRestore();
+    window.addEventListener('agmetric:select-layout',event => viewLayoutSelect(event.detail));
+}
+
+/** @returns {string} Current layout on every viewport. */
+function dailyUpdateLayout() {
+    return viewLayoutState.viewLayout;
+}
+
+/** @param {Element} host List owner. @param {Function} render Current renderer. @returns {void} */
+function bindInventoryLayout(host,render) {
+    inventoryLayoutTargets.set(host,render);
+}
+
+/** @param {HTMLElement} drawer Mounted application drawer. @returns {void} */
 function syncInventoryLayoutDrawer(drawer) {
     const area = drawer.querySelector('#drawer-scroll-area');
     if (!area) return;
-    area.querySelector('.daily-update-layout')?.remove();
-    if (dailyUpdateDeviceTier(window) !== 'desktop') return;
-    const target = activeInventoryLayout();
-    if (!target) return;
-    const group = document.createElement('div');
-    group.className = 'daily-update-layout';
-    group.setAttribute('role','group');
-    group.setAttribute('aria-label','View Layout');
-    group.innerHTML = '<span>View Layout</span><button type="button" data-mode="grid">Grid</button>'+
-        '<button type="button" data-mode="card">Card</button>';
-    const reflect = () => {
-        for (const button of group.querySelectorAll('button')) {
-            button.setAttribute('aria-pressed',String(button.dataset.mode === target.mode()));
-        }
-    };
-    group.addEventListener('click',event => {
-        const choice = event.target.closest('button')?.dataset.mode;
-        if (!choice || choice === target.mode() || dailyUpdateDeviceTier(window) !== 'desktop') return;
-        if (target !== activeInventoryLayout()) return;
-        target.select(choice);
-        reflect();
-    });
-    reflect();
-    area.prepend(group);
-}
-
-/** @returns {void} Refresh the visible list only when the desktop breakpoint changes. */
-function resizeInventoryLayout() {
-    const tier = dailyUpdateDeviceTier(window);
-    if (tier === inventoryLayoutTier) return;
-    const changed = tier === 'desktop' || inventoryLayoutTier === 'desktop';
-    inventoryLayoutTier = tier;
-    if (!changed) return;
-    activeInventoryLayout()?.resize();
-    const drawer = document.querySelector('#side-drawer.open');
-    if (drawer) syncInventoryLayoutDrawer(drawer);
-}
-
-/** @param {HTMLElement} host Retained list owner. @param {object} target Layout reader and commands.
- * @returns {void} Keep one resize delegate and allow detached workspaces to be collected. */
-function bindInventoryLayout(host,target) {
-    if (!inventoryLayoutTier) {
-        inventoryLayoutTier = dailyUpdateDeviceTier(window);
-        window.addEventListener('resize',resizeInventoryLayout,{passive:true});
+    if (!area.querySelector('.daily-update-layout')) {
+        const group = document.createElement('div');
+        group.className = 'daily-update-layout';
+        group.setAttribute('role','group');
+        group.setAttribute('aria-label','View Layout');
+        group.innerHTML = '<span>View Layout</span><button type="button" data-mode="grid">Grid</button>'+
+            '<button type="button" data-mode="card">Card</button>';
+        group.addEventListener('click',event => viewLayoutSelect(event.target.closest('button')?.dataset.mode));
+        area.prepend(group);
     }
-    inventoryLayoutTargets.set(host,target);
+    viewLayoutReflect();
 }
 
 /**
@@ -231,12 +212,13 @@ function mountDriveLocationWindow(container, entries, modeKey, renderEntry, repo
  * @returns {void} Paints Drive groups using the active card or grid presentation.
  */
 function renderDriveDrillEntries(container, crumb, crumbText, entries, modeKey, renderEntry, options = {}) {
+    const grid = dailyUpdateLayout() === 'grid';
     const safeEntries = Array.isArray(entries) ? entries : [];
     if (container && container.dataset) {
         delete container.dataset.driveDetailedRecords;
-        container.dataset.driveDisplay = isDriveSpreadsheetGridMode() ? 'grid' : 'cards';
+        container.dataset.driveDisplay = grid ? 'grid' : 'cards';
     }
-    if(modeKey==='drive:loc:blocknumbers' && !isDriveSpreadsheetGridMode()) {
+    if(modeKey==='drive:loc:blocknumbers' && !grid) {
         syncDriveCrumb(crumb,crumbText);
         mountDriveLocationWindow(container,safeEntries,modeKey,renderEntry,options.reportSort);
         return;
@@ -248,7 +230,7 @@ function renderDriveDrillEntries(container, crumb, crumbText, entries, modeKey, 
         return;
     }
     const renderKey = buildDriveRenderKey(modeKey, crumbText, safeEntries);
-    if (options.reportCards && safeEntries.length <= 24 && !isDriveSpreadsheetGridMode()) {
+    if (options.reportCards && safeEntries.length <= 24 && !grid) {
         applyDriveRenderMarkup(container, crumb, crumbText, safeEntries.map(renderEntry).join(''), renderKey + ':report');
         if (modeKey === 'drive:name:list') {
             container.dataset.driveCommonnameState = 'complete';
@@ -256,12 +238,15 @@ function renderDriveDrillEntries(container, crumb, crumbText, entries, modeKey, 
         }
         return;
     }
-    if (modeKey === 'drive:name:list' && !isDriveSpreadsheetGridMode()) {
+    if (modeKey === 'drive:name:list' && !grid) {
         renderDriveCompleteCommonNames(container, crumb, crumbText, safeEntries, renderEntry, renderKey);
         return;
     }
-    if (isDriveSpreadsheetGridMode()) {
-        applyDriveRenderMarkup(container, crumb, crumbText, buildDriveGroupSpreadsheetTableHtml(safeEntries, modeKey), `${renderKey}::spreadsheet-v2`);
+    if (grid) {
+        const sheet = modeKey === 'drive:loc:blocks' || modeKey === 'drive:loc:blocknumbers'
+            ? driveBlockSheet : buildDriveGroupSpreadsheetTableHtml;
+        window.GncCardWindow?.destroy(container);
+        applyDriveRenderMarkup(container, crumb, crumbText, sheet(safeEntries, modeKey), `${renderKey}::spreadsheet-v2`);
         if (modeKey === 'drive:name:list') { container.dataset.driveCommonnameState = 'complete'; container.dataset.driveCommonnameCount = String(safeEntries.length); }
         return;
     }
@@ -292,6 +277,23 @@ function renderDriveDrillRemainder(container, crumb, crumbText, safeEntries, mod
  */
 function renderDriveCommonNameGroupCard(group) {
     return `<div class="drive-card bg-white border border-green-200 rounded-xl shadow-sm mb-3 p-4 flex items-center justify-between gap-3 cursor-pointer active:scale-95 transition-transform" ${buildFastInvokeAttrs('selectDriveName', [group.name], `Open ${normalizeEscapedDisplayText(group.name)}`)}><div class="min-w-0"><div class="text-lg font-black text-[#007a4d] leading-tight truncate">${esc(normalizeEscapedDisplayText(group.name))}</div><div class="mt-1 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">${group.rowCount} Rows &bull; ${group.sizeCount} Sizes</div></div><i class="ph-bold ph-caret-right text-lg text-emerald-500"></i></div>`;
+}
+
+function driveBlockSheet(entries,modeKey) {
+    const blocks = modeKey === 'drive:loc:blocks';
+    const headers = blocks ? ['Block','Rows','Block Numbers'] : ['Location','Rows'];
+    const head = headers.map(label => '<th scope="col">'+label+'</th>').join('');
+    const rows = entries.map(entry => {
+        const label = blocks ? getDriveBlockAlphaLabel(entry.block) : getDriveBlockNumberLabel(entry.location);
+        const action = blocks ? 'selectDriveBlock' : 'selectDriveLoc';
+        const key = blocks ? entry.block : entry.location;
+        const attrs = buildFastInvokeAttrs(action,[key],'Open '+label);
+        const extra = blocks ? '<td>'+Number(entry.blockNumberCount || 0)+'</td>' : '';
+        return '<tr class="drive-grid-row drive-grid-summary-row" '+attrs+'><th scope="row">'+esc(label)+'</th>'+
+            '<td>'+Number(entry.rowCount)+'</td>'+extra+'</tr>';
+    });
+    return '<div class="drive-grid-sheet"><table class="drive-grid-table drive-grid-summary-table"><thead><tr>'+
+        head+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 }
 
 function openQuickAccessTab(nested) {
