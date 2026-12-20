@@ -336,6 +336,7 @@
       "view-demand": "View Geo Demand"
     }],
     sales: ["sales", "Sales & Marketing Studio", {
+      "view-pricing-intel": "View Pricing Intel",
       "create-project": "Create Project",
       "can-manage-flyers": "Manage Flyers",
       "sales-office": "Sales Office",
@@ -405,7 +406,7 @@
       "view-nursery-command-tables": "View Nursery Command Tables",
       roster: "User Roster & Access",
       "assigned-items": "Table Management \u2192 Assigned Items",
-      "inquiry-coverage": "Table Management \u2192 Inquiry Coverage",
+      "inquiry-coverage": "Manage Inquiry Coverage",
       "customer-assignments": "Table Management \u2192 Customer Assignments",
       watchdog: "Watchdog Monitor",
       "run-script": "Run Script (5-Stage ERP Sync)"
@@ -1185,13 +1186,17 @@
     details.append(rosterElement(doc, "summary", "Views and actions \xB7 " + module.label));
     for (const [feature, label] of Object.entries(module.features)) {
       const subkey = key + "." + feature;
-      details.append(rosterToggle(
+      const chief = !roleMode && context.values.username === "dylan_collyge" && ["sales.view-pricing-intel", "managers.inquiry-coverage"].includes(subkey);
+      const enabled = chief || inspectorGrant(fields.features, subkey);
+      const control = rosterToggle(
         doc,
         label,
-        inspectorGrant(fields.features, subkey),
-        inspectorMode(fields.features, subkey),
+        enabled,
+        chief ? "Super-Admin" : inspectorMode(fields.features, subkey),
         (value) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value)
-      ));
+      );
+      control.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
+      details.append(control);
     }
     return details;
   }
@@ -1321,6 +1326,10 @@
         state.list.scrollTop = 0;
         globalThis.updateGlobalBackButton?.();
       });
+      if (mode !== "tree") {
+        tab.setAttribute("aria-label", label);
+        tab.textContent = mode === "users" ? "Change By User" : "Change By Role";
+      }
       tabs.append(tab);
       return [mode, tab];
     });

@@ -6,7 +6,7 @@ import {__export,__toESM,require_react,__name,require_jsx_runtime,useRevisionedS
         <div class="app-av-catalog-frame">
             ${renderAvCardHeading(context,commonNameText)}
             <div class="app-av-catalog-media app-inline-thumb-column"><div class="app-av-catalog-photo-wrap">${heroHtml}</div>${photoDateHtml}</div>
-            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote("Spec",specText)}${renderAvCardNote("Caliper",caliperText)}${renderAvCardNote("AV Note",avNoteDisplay)}${renderAvCardNote("Pick note",pickNoteText)}${buildAvCardActions(context)}${buildArgosInventoryTransactionRailHtml(item,"av")}${renderAvCardHold(context)}</div>
+            <div class="app-av-catalog-info">${renderAvCardQuantities(context)}${renderAvCardNote("Spec",specText)}${renderAvCardNote("Caliper",caliperText)}${renderAvCardNote("AV Note",avNoteDisplay)}${renderAvCardNote("Pick note",pickNoteText)}${pricingBadge(item)}${buildAvCardActions(context)}${buildArgosInventoryTransactionRailHtml(item,"av")}${renderAvCardHold(context)}</div>
         </div>
     </div>`}__name(renderAvInventoryCardMarkup,"renderAvInventoryCardMarkup");function renderPrivateAvCard({item,canonicalCardPhotoUrls}){let name=escapeHtml(item.COMMONNAME||"AV Item"),size=escapeHtml(item.CONTSIZE||""),source=canonicalCardPhotoUrls?.[0],image=source?`<img ${avThumbnailAttributes(source,"card-thumb")} alt="${name}" referrerpolicy="no-referrer"><span hidden>Photo unavailable</span>`:"",evidence=getLiveDriveNoteRow(item)||item,note=firstNonEmptyValue(evidence.AV_NOTE,evidence.av_note,item.AV_NOTE,item.av_note,item.AVNOTE,item.AV_NOTES);return `<article class="app-av-catalog-card app-inventory-card-overhaul">
         <div class="app-av-catalog-frame">
