@@ -1,3 +1,4 @@
+import {verifyPagesBlobs} from './verify-pages-blobs.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -89,6 +90,7 @@ async function verifyPromotion(ref,live) {
     files.set(name,execFileSync('git',['show',ref+':'+name],{windowsHide:true}));
   }
   checkDescriptors(release,files);
+  verifyPagesBlobs(ref,JSON.parse(files.get('release-manifest.json')));
   if (live) {
     for (const [name,bytes] of files) {
       const url = 'https://'+release.host+'/'+name+'?rev='+ref;
