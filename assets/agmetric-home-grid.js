@@ -120,6 +120,23 @@
     }
   }
 
+  // src/ui/vision-preview.js
+  function mountVisionPreview(root, area, review) {
+    const selector = ':scope > [data-brain-action="ai-vision-photo-grading"]';
+    if (!area || !root.contains(area)) {
+      const trigger2 = root.querySelector(selector);
+      trigger2?.closePanel?.();
+      trigger2?.remove();
+      return;
+    }
+    let section = area;
+    while (section && section.parentElement !== root) section = section.parentElement;
+    if (!section) return;
+    mountBrainAction(root, "ai-vision-photo-grading", "AI Vision Assist", review);
+    const trigger = root.querySelector(selector);
+    if (trigger && section.previousElementSibling !== trigger) section.before(trigger);
+  }
+
   // src/ui/pipeline-action.js
   var labels = {
     drive: "Priority <10d Photo Route",
@@ -180,7 +197,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.237");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -225,10 +242,34 @@
       const farm = toolbar.querySelector('[data-plan="farm"]')?.value;
       mountPipelineAction(toolbar, "schedule", { enabled: !farm || farm === "10-PH" });
     }
-    if (root.id === "view-drive") mountPipelineAction(root.querySelector(".drive-controls-sticky"), "drive");
+    if (root.id === "view-drive") {
+      const controls = root.querySelector(".drive-controls-sticky");
+      mountPipelineAction(controls, "drive");
+      mountBrainAction(controls, "ai-vision-photo-grading", "AI Vision Assist", reviewDrivePhotos);
+      mountBrainAction(controls, "ingest-lidar-counts", "LiDAR / drone counts", reviewCounts);
+    }
+    if (root.id === "view-detail") mountDetailActions(root);
+  }
+  async function reviewDrivePhotos(scope) {
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    await showDriveImages(scope);
+  }
+  async function reviewCounts(scope) {
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    showScans(scope);
+  }
+  async function reviewCanopy(scope) {
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    await showVision(scope);
+  }
+  function mountDetailActions(root) {
+    const panels = ["item-detail-photos", "ssn-photo-preview", "na-photo-preview"];
+    const allowed = activeDetailSourceView === "drive" && activeItem;
+    const area = allowed && panels.map((id) => root.querySelector("#" + id)).find(active);
+    mountVisionPreview(root, area, reviewCanopy);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.237");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
     showQuote(scope);
   }
   function renderAura() {
@@ -241,19 +282,20 @@
   function renderActive() {
     reconcilePipelineAccess();
     reconcileBrainActions();
-    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule");
+    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule,#view-detail");
     for (const root of views) {
       if (active(root)) renderRoute(root);
     }
     renderAura();
   }
-  var targets = ".ps-toolbar,.drive-controls-sticky,.aura-panel";
+  var targets = ".ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
   function containsHost(node) {
     return node.nodeType === 1 && (node.matches(targets) || node.querySelector(targets));
   }
   function surfaceChanged(entry) {
-    if (entry.type === "attributes") return entry.target.matches('[id^="view-"],.aura-panel');
-    if (!entry.addedNodes.length || entry.target.closest?.(".gnc-forecast")) return false;
+    if (entry.type === "attributes") return entry.target.matches('[id^="view-"],.aura-panel,#view-detail [id^="det-"]');
+    if (entry.target.matches?.("#item-detail-photos,#ssn-photo-preview,#na-photo-preview")) return true;
+    if (!entry.addedNodes.length || entry.target.closest?.(".gnc-forecast,.gnc-workspace")) return false;
     if (entry.target.closest?.("#drive-content,[data-plan-rows]")) return false;
     return [...entry.addedNodes].some(containsHost);
   }
@@ -557,6 +599,8 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "ai-vision-photo-grading": "AI Vision Photo Grading",
+    "ingest-lidar-counts": "Ingest LiDAR Counts",
     "aura-action-order-drafter": "AURA Quote and Order Drafter",
     "view-pipeline-intel": "View Pipeline Intel",
     "approve-brain-feedback": "Approve Brain Feedback"
