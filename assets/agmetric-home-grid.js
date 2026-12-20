@@ -40,19 +40,19 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", title);
     panel.dataset.fastPressIgnore = "";
-    const header = document.createElement("header");
+    const header2 = document.createElement("header");
     const heading = document.createElement("h2");
     heading.textContent = title;
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Close";
     close.onclick = () => panel.close();
-    header.append(heading, close);
+    header2.append(heading, close);
     const body = document.createElement("section");
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     status.textContent = "Opening\u2026";
-    panel.append(header, body, status);
+    panel.append(header2, body, status);
     panel.addEventListener("click", (event) => event.stopPropagation());
     panel.addEventListener("submit", (event) => event.preventDefault());
     return { panel, body, status };
@@ -114,8 +114,8 @@
     };
     host.insertBefore(trigger, before);
   }
-  function reconcileBrainActions() {
-    for (const trigger of document.querySelectorAll("[data-brain-action]")) {
+  function reconcileBrainActions(root = document) {
+    for (const trigger of root.querySelectorAll("[data-brain-action]")) {
       if (trigger.canOpen?.()) continue;
       trigger.closePanel?.();
       trigger.remove();
@@ -133,12 +133,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.248");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.249");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.248");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.249");
     if (scope.current()) await showFinance(scope);
   }
   function mountEnterpriseActions(host) {
@@ -161,7 +161,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.248");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.249");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -170,19 +170,21 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.248");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.249");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.248");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.249");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
     const shipping = root.id === "view-shipping";
-    const host = shipping ? root : root.querySelector(".freeze-panel");
+    const home = root.id === "home-dashboard-grid";
+    const host = shipping || home ? root : root.querySelector(".freeze-panel");
     const anchor = shipping ? root.querySelector("[data-shipping-scroll]") : null;
-    if (!host || shipping && !anchor || !canAccessView(shipping ? "shipping" : "docks")) return;
-    if (shipping) mountBrainAction(host, "wave-pulling-dispatch", "Corridor Wave Mode", supplyPlan, "show", anchor);
+    const wave = (shipping || home) && canAccessView("shipping");
+    if (!host || shipping && !anchor || !(wave || !shipping && canAccessView("docks"))) return;
+    if (wave) mountBrainAction(host, "wave-pulling-dispatch", "Corridor Wave Mode", supplyPlan, "show", anchor);
     mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard, "show", anchor);
   }
 
@@ -263,7 +265,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -311,9 +313,7 @@
     }
     if (root.id === "view-drive") {
       const controls = root.querySelector(".drive-controls-sticky");
-      mountPipelineAction(controls, "drive");
-      mountBrainAction(controls, "ai-vision-photo-grading", "AI Vision Assist", reviewDrivePhotos);
-      mountBrainAction(controls, "ingest-lidar-counts", "LiDAR / drone counts", reviewCounts);
+      mountDriveCommands(controls);
     }
     if (root.id === "view-detail") mountDetailActions(root);
     if (root.id === "view-docks" || root.id === "view-shipping") mountYardScan(root);
@@ -321,15 +321,15 @@
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -340,11 +340,11 @@
     mountLotCost(root);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.248");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -352,10 +352,7 @@
     if (content) mountPipelineAction(content, "aura", { enabled: Boolean(active(content)) });
     if (active(content) && isAuraWidgetAuthorized()) {
       mountBrainAction(content, "manage-autonomous-healer", "Flag Issue", (scope) => openRepair(scope, true), "flag");
-      mountBrainAction(content, "manage-autonomous-healer", "Autonomous Healer", openRepair);
-    }
-    if (active(content) && isAuraWidgetAuthorized() && canAccessView("bloom")) {
-      mountBrainAction(content, "aura-action-order-drafter", "Quote & order draft", draftOrder);
+      mountAuraCommands(content);
     }
   }
   function renderActive() {
@@ -378,7 +375,11 @@
     if (entry.target.closest?.("#drive-content,[data-plan-rows]")) return false;
     return [...entry.addedNodes].some(containsHost);
   }
-  function subscribeBrainSurfaces() {
+  function auraHostChanged(entry) {
+    if (entry.target !== document.body || entry.type !== "childList") return false;
+    return [...entry.addedNodes, ...entry.removedNodes].some((node) => node.id === "aura-react-root");
+  }
+  function subscribeBrainSurfaces(refreshHome) {
     let frame = 0;
     function schedule() {
       if (frame) return;
@@ -388,6 +389,7 @@
       });
     }
     const observer = new MutationObserver((entries) => {
+      if (entries.some(auraHostChanged)) refreshHome();
       if (!frame && entries.some(surfaceChanged)) schedule();
     });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
@@ -397,6 +399,41 @@
     window.addEventListener("agmetric-roster-policy", schedule);
     window.addEventListener("bloomscapes-farm-ready", schedule);
     schedule();
+  }
+  function mountDriveCommands(host) {
+    mountPipelineAction(host, "drive");
+    mountBrainAction(host, "ai-vision-photo-grading", "AI Vision Assist", reviewDrivePhotos);
+    mountBrainAction(host, "ingest-lidar-counts", "LiDAR / drone counts", reviewCounts);
+  }
+  function mountAuraCommands(host) {
+    mountBrainAction(host, "manage-autonomous-healer", "Autonomous Healer", openRepair);
+    if (canAccessView("bloom")) mountBrainAction(host, "aura-action-order-drafter", "Quote & order draft", draftOrder);
+  }
+  function clearShortcuts(host) {
+    for (const node of host.querySelectorAll(":scope > [data-brain-action],:scope > [data-pipeline-mode]")) {
+      node.closePanel?.();
+      node.closeForecast?.();
+      node.remove();
+    }
+  }
+  var homeParents = /* @__PURE__ */ new WeakMap();
+  function mountHomeShortcuts(grid, grants) {
+    const ready = active(grid) && typeof canAccessView === "function" && typeof getSupabaseReadIdentityScope === "function";
+    const aura = ready && typeof isAuraWidgetAuthorized === "function" && isAuraWidgetAuthorized();
+    const key = ready ? [getSupabaseReadIdentityScope(), ...[...grants].sort(), aura, canAccessView("bloom")].join("|") : "";
+    if (homeParents.get(grid) !== key) clearShortcuts(grid);
+    else reconcileBrainActions(grid);
+    homeParents.set(grid, key);
+    if (!ready) return;
+    if (grants.has("drive")) mountDriveCommands(grid);
+    if (grants.has("production-schedule")) mountPipelineAction(grid, "schedule");
+    if (grants.has("av")) mountBuyerPortal(grid);
+    if (grants.has("managers")) mountEnterpriseActions(grid);
+    if (grants.has("shipping") || grants.has("docks")) mountYardScan(grid);
+    if (aura) {
+      mountPipelineAction(grid, "aura");
+      mountAuraCommands(grid);
+    }
   }
 
   // src/ui/granted-controls.js
@@ -887,12 +924,12 @@
   }
   function newRosterRole(role, farm) {
     const grants = Object.hasOwn(orgRoleGrants, role) ? orgRoleGrants[role] : [];
-    const active2 = new Set(grants.map((key) => key.split(".")[0]));
+    const active3 = new Set(grants.map((key) => key.split(".")[0]));
     return {
       role,
       revision: null,
       farm_toggles: { [farm]: true },
-      module_toggles: Object.fromEntries(Object.keys(ROSTER_MODULES).map((key) => [key, active2.has(key)])),
+      module_toggles: Object.fromEntries(Object.keys(ROSTER_MODULES).map((key) => [key, active3.has(key)])),
       sub_feature_toggles: Object.fromEntries(grants.map((key) => [key, true]))
     };
   }
@@ -1286,10 +1323,10 @@
   }
   async function runRosterCommand(command, inputs) {
     const { client, owner } = await requireBloomscapesSession();
-    const receipt = await client.rpc(command, inputs);
+    const receipt2 = await client.rpc(command, inputs);
     await requireBloomscapesOwner(owner);
-    if (receipt.error) throw receipt.error;
-    return receipt.data;
+    if (receipt2.error) throw receipt2.error;
+    return receipt2.data;
   }
   async function saveUserRosterAccess(user, draft, patch = {}) {
     const scoped = Object.hasOwn(patch, "request_rep_policy");
@@ -1325,14 +1362,14 @@
     if (!checkRosterRole(saved) || saved.role !== rosterRoleKey(role.role)) throw new Error("Role save could not be confirmed.");
     return saved;
   }
-  async function setUserRosterAccountStatus(user, active2) {
+  async function setUserRosterAccountStatus(user, active3) {
     rosterCommandContext(ownRosterPolicyState(), user);
     const saved = await runRosterCommand("prod_set_roster_account_status_v1", {
       p_id: user.roster_id,
       p_revision: user.revision,
-      p_active: active2
+      p_active: active3
     });
-    if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active2) {
+    if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active3) {
       throw new Error("Account status could not be confirmed.");
     }
     return publishRosterUserPolicy(rosterPerson(saved));
@@ -1350,12 +1387,12 @@
     const { scope } = rosterCommandContext(ownRosterPolicyState(), user);
     if (!user.is_active || !(scope.chief || scope.actor?.role === "admin")) throw Error("Administrator access required.");
     const target = { p_target_username: user.username };
-    const receipt = password === void 0 ? await runRosterCommand("admin_roster_passkeys_v1", { ...target, p_clear_version: clearVersion }) : await runRosterCommand("admin_direct_reset_user_password_v1", { ...target, p_custom_password: password, p_use_company_default: false });
-    const verified = password === void 0 ? Number.isSafeInteger(receipt?.passkeys) && receipt.passkeys >= 0 && (clearVersion === null || receipt.cleared > 0 && receipt.passkeys === 0) : receipt?.reset === true && Number.isSafeInteger(receipt.revision);
-    if (!verified || receipt.username !== user.username || receipt.roster_id !== user.roster_id) {
+    const receipt2 = password === void 0 ? await runRosterCommand("admin_roster_passkeys_v1", { ...target, p_clear_version: clearVersion }) : await runRosterCommand("admin_direct_reset_user_password_v1", { ...target, p_custom_password: password, p_use_company_default: false });
+    const verified2 = password === void 0 ? Number.isSafeInteger(receipt2?.passkeys) && receipt2.passkeys >= 0 && (clearVersion === null || receipt2.cleared > 0 && receipt2.passkeys === 0) : receipt2?.reset === true && Number.isSafeInteger(receipt2.revision);
+    if (!verified2 || receipt2.username !== user.username || receipt2.roster_id !== user.roster_id) {
       throw Error("The account change could not be confirmed. Refresh the roster.");
     }
-    return receipt;
+    return receipt2;
   }
   var rosterPolicyColumns = "record_type,roster_id,username,role,is_active,tier_level,reports_to,manage_roster,effective_farms,effective_modules,effective_sub_features,request_rep_policy,request_rep_default_view_all";
   var signedRosterPolicy;
@@ -1364,10 +1401,10 @@
     return { scope: JSON.stringify([nativeAuthProfile.id, nativeAuthRecoveryEpoch, currentRole]), username: currentUser };
   }
   function ownRosterPolicyState() {
-    const identity = rosterSessionIdentity();
-    if (!identity) return null;
-    if (signedRosterPolicy?.scope !== identity.scope || signedRosterPolicy?.username !== identity.username) {
-      signedRosterPolicy = { ...identity, users: /* @__PURE__ */ new Map(), roles: /* @__PURE__ */ new Map(), self: null, previewReady: false };
+    const identity2 = rosterSessionIdentity();
+    if (!identity2) return null;
+    if (signedRosterPolicy?.scope !== identity2.scope || signedRosterPolicy?.username !== identity2.username) {
+      signedRosterPolicy = { ...identity2, users: /* @__PURE__ */ new Map(), roles: /* @__PURE__ */ new Map(), self: null, previewReady: false };
     }
     return signedRosterPolicy;
   }
@@ -1504,20 +1541,20 @@
     return button;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
-    const control = rosterElement(doc, "label");
-    control.className = "roster-switch";
+    const control2 = rosterElement(doc, "label");
+    control2.className = "roster-switch";
     const input = rosterElement(doc, "input");
     input.type = "checkbox";
     input.setAttribute("role", "switch");
     input.setAttribute("aria-label", label);
     input.checked = checked;
     input.addEventListener("change", () => onChange(input.checked));
-    const track = rosterElement(doc, "span");
-    track.className = "roster-switch-track";
-    track.setAttribute("aria-hidden", "true");
-    control.append(input, track, rosterElement(doc, "span", label));
-    if (mode) control.append(rosterElement(doc, "small", mode));
-    return control;
+    const track2 = rosterElement(doc, "span");
+    track2.className = "roster-switch-track";
+    track2.setAttribute("aria-hidden", "true");
+    control2.append(input, track2, rosterElement(doc, "span", label));
+    if (mode) control2.append(rosterElement(doc, "small", mode));
+    return control2;
   }
   function inspectorGrant(fields, key) {
     const local = fields.overrides;
@@ -1594,9 +1631,9 @@
       const explicit = key === "request.view-all-requests" && !roleMode ? values.request_rep_policy?.view_all : void 0;
       const enabled = forced || (explicit ?? inspectorGrant(field, key));
       const change = (value) => changeRosterFlag(context, patch, key, value);
-      const control = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field, key), change);
-      control.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
-      group.append(control);
+      const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field, key), change);
+      control2.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
+      group.append(control2);
     }
     return group;
   }
@@ -1620,15 +1657,15 @@
       const chief = !roleMode && context.values.username === "dylan_collyge" && ["sales.view-pricing-intel", "managers.inquiry-coverage"].includes(subkey);
       const defaultOn = !roleMode && context.values.username === "dylan_collyge" && isOwnerDefaultAction(subkey) && !Object.hasOwn(fields.features.overrides, subkey) && !Object.hasOwn(fields.features.baseline, subkey);
       const enabled = chief || defaultOn || inspectorGrant(fields.features, subkey);
-      const control = rosterToggle(
+      const control2 = rosterToggle(
         doc,
         label,
         enabled,
         chief ? "Super-Admin" : inspectorMode(fields.features, subkey),
         (value) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value)
       );
-      control.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
-      details.append(control);
+      control2.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
+      details.append(control2);
     }
     return details;
   }
@@ -1666,10 +1703,10 @@
   }
 
   // src/ui/account-enrollment-handoff.js
-  function emailEnrollmentLink(view, receipt, url, title) {
-    const address = typeof receipt.email === "string" ? receipt.email.trim() : "";
+  function emailEnrollmentLink(view, receipt2, url, title) {
+    const address = typeof receipt2.email === "string" ? receipt2.email.trim() : "";
     const recipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? encodeURIComponent(address) : "";
-    const body = "Open this link to choose a password for @" + receipt.username + ". It expires in 72 hours.\n\n" + url;
+    const body = "Open this link to choose a password for @" + receipt2.username + ". It expires in 72 hours.\n\n" + url;
     view.location.href = "mailto:" + recipient + "?subject=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
   }
   async function shareEnrollmentLink(navigator2, title, url, status) {
@@ -1679,7 +1716,7 @@
       if (error.name !== "AbortError") status.textContent = "Sharing unavailable. Copy or email the link.";
     }
   }
-  function enrollmentLinkActions(doc, receipt, url, title, status) {
+  function enrollmentLinkActions(doc, receipt2, url, title, status) {
     const view = doc.defaultView;
     const actions = rosterElement(doc, "div");
     actions.className = "roster-actions";
@@ -1691,22 +1728,22 @@
         status.textContent = "Select the link and copy it.";
       }
     });
-    actions.append(copy, rosterButton(doc, "Email Link", () => emailEnrollmentLink(view, receipt, url, title)));
+    actions.append(copy, rosterButton(doc, "Email Link", () => emailEnrollmentLink(view, receipt2, url, title)));
     if (typeof view.navigator.share === "function") {
       actions.append(rosterButton(doc, "Share", () => shareEnrollmentLink(view.navigator, title, url, status)));
     }
     return actions;
   }
-  function openEnrollmentHandoff(root, receipt, reset) {
+  function openEnrollmentHandoff(root, receipt2, reset) {
     const doc = root.ownerDocument;
     const location = doc.defaultView.location;
     const url = new URL("/", location.origin);
-    url.hash = "enroll=" + receipt.token;
+    url.hash = "enroll=" + receipt2.token;
     const title = reset ? "Password reset link" : "Welcome link";
     const dialog = rosterElement(doc, "dialog");
     dialog.className = "roster-profile-dialog";
     dialog.setAttribute("aria-label", title);
-    const label = rosterElement(doc, "label", "Link for @" + receipt.username);
+    const label = rosterElement(doc, "label", "Link for @" + receipt2.username);
     const field = rosterElement(doc, "input");
     field.type = "text";
     field.readOnly = true;
@@ -1714,7 +1751,7 @@
     label.append(field);
     const status = rosterElement(doc, "p");
     status.setAttribute("role", "status");
-    const actions = enrollmentLinkActions(doc, receipt, url.href, title, status);
+    const actions = enrollmentLinkActions(doc, receipt2, url.href, title, status);
     actions.append(rosterButton(doc, "Done", () => dialog.close()));
     dialog.append(
       rosterElement(doc, "h2", title),
@@ -1897,13 +1934,13 @@
     input.checked = entry.is_active;
     input.setAttribute("role", "switch");
     input.setAttribute("aria-label", "Account Active");
-    const track = rosterElement(doc, "span");
-    track.className = "roster-switch-track";
-    track.setAttribute("aria-hidden", "true");
+    const track2 = rosterElement(doc, "span");
+    track2.className = "roster-switch-track";
+    track2.setAttribute("aria-hidden", "true");
     input.addEventListener("change", async () => {
       if (!await changeStatus(input.checked)) input.checked = entry.is_active;
     });
-    label.append(input, track, rosterElement(doc, "span", "Account Active"));
+    label.append(input, track2, rosterElement(doc, "span", "Account Active"));
     return label;
   }
   function rosterRoleDraft(user, role) {
@@ -2090,14 +2127,14 @@
     const leader = rosterFormOptionField(doc, "reports_to", "Reports To", leaders);
     leader.lastChild.required = false;
     leader.lastChild.firstChild.textContent = "Unassigned";
-    const active2 = rosterFormOptionField(doc, "active", "Account Active", ["Yes", "No"], "Yes");
+    const active3 = rosterFormOptionField(doc, "active", "Account Active", ["Yes", "No"], "Yes");
     const defaults = () => {
       tier.lastChild.value = rosterRoleTier(role.value);
-      active2.lastChild.value = role.value === "crew" ? "No" : "Yes";
+      active3.lastChild.value = role.value === "crew" ? "No" : "Yes";
     };
     role.addEventListener("change", defaults);
     defaults();
-    form.append(tier, leader, active2);
+    form.append(tier, leader, active3);
     for (const key of ["job_title", "work_phone", "extension", "cell_phone", "department_number", "salesrepid"]) {
       form.append(rosterFormField(doc, key, contactFields[key], ""));
     }
@@ -2283,8 +2320,8 @@
     badge.className = "roster-badge " + className;
     return badge;
   }
-  function accountBadge(doc, active2) {
-    return rosterBadge(doc, active2 ? "Active" : "Deactivated", active2 ? "roster-active" : "roster-inactive");
+  function accountBadge(doc, active3) {
+    return rosterBadge(doc, active3 ? "Active" : "Deactivated", active3 ? "roster-active" : "roster-inactive");
   }
   function rosterMetric(doc, title, values) {
     const tile = rosterElement(doc, "span");
@@ -2351,12 +2388,12 @@
   function renderRosterRoleCard(doc, role, count, pick) {
     const { item, tiles } = rosterCard(doc, role.role, rosterRoleLabel(role.role), pick);
     const enabled = Object.values(ROSTER_MODULES).length;
-    const active2 = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
+    const active3 = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
     const farms = Object.keys(role.farm_toggles).filter((key) => role.farm_toggles[key] === true);
     tiles.append(
       rosterMetric(doc, "Users", [rosterElement(doc, "span", String(count))]),
       rosterMetric(doc, "Farms", farms.map((farm) => rosterBadge(doc, farm))),
-      rosterMetric(doc, "Access", [rosterElement(doc, "span", active2 + "/" + enabled + " Modules ON")])
+      rosterMetric(doc, "Access", [rosterElement(doc, "span", active3 + "/" + enabled + " Modules ON")])
     );
     return item;
   }
@@ -2397,8 +2434,8 @@
   function renderRosterCardDetail(doc, model) {
     const { entry, roleMode, activeTab } = model;
     const frame = rosterElement(doc, "section");
-    const header = rosterElement(doc, "header");
-    header.className = "roster-detail-header";
+    const header2 = rosterElement(doc, "header");
+    header2.className = "roster-detail-header";
     const back = rosterBackButton(doc, roleMode ? "\u2039 Back to Roles" : "\u2039 Back to User Roster", model.back);
     const title = rosterElement(doc, "h2", roleMode ? rosterRoleLabel(entry.role) : entry.username.toLowerCase());
     title.tabIndex = -1;
@@ -2408,15 +2445,15 @@
     if (!roleMode && entry.is_active && model.scope?.canEdit(entry) && (model.scope.chief || model.scope.actor?.role === "admin")) {
       actions.append(credentialControls(doc, entry));
     }
-    header.append(actions, title);
+    header2.append(actions, title);
     if (!roleMode) {
       const meta = rosterElement(doc, "div");
       meta.className = "roster-detail-meta";
       if (entry.display_name !== entry.username) meta.append(rosterElement(doc, "span", entry.display_name));
       meta.append(rosterBadge(doc, rosterRoleLabel(entry.role)), rosterBadge(doc, rosterTierTitle(entry)), accountBadge(doc, entry.is_active));
-      header.append(meta, rosterDetailTabs(doc, model));
+      header2.append(meta, rosterDetailTabs(doc, model));
     }
-    frame.append(header);
+    frame.append(header2);
     if (!roleMode && entry.assigned_item_count > 0) frame.append(assignedItemsNotice(doc, model));
     frame.append(roleMode || activeTab === "controls" ? renderRosterControls(doc, model) : renderRosterProfileEditor(doc, model));
     return frame;
@@ -2483,10 +2520,10 @@
     status.textContent = clearVersion ? "Revoking passkeys\u2026" : "Resetting password\u2026";
     try {
       const command = clearVersion ? { clearVersion } : { password: chosen };
-      const receipt = await administerRosterCredential(entry, command);
+      const receipt2 = await administerRosterCredential(entry, command);
       if (!dialog.open || !fields.isConnected) return;
-      status.textContent = clearVersion ? receipt.cleared + " passkeys revoked. Sessions ended." : "Password reset for " + entry.username + " \u2014 ready to log in now.";
-      entry.revision = receipt.revision ?? entry.revision;
+      status.textContent = clearVersion ? receipt2.cleared + " passkeys revoked. Sessions ended." : "Password reset for " + entry.username + " \u2014 ready to log in now.";
+      entry.revision = receipt2.revision ?? entry.revision;
       fields.replaceChildren();
       if (generated) {
         const label = rosterElement(dialog.ownerDocument, "label", "Share privately. Shown only once.");
@@ -2509,14 +2546,14 @@
     return state.mode !== "roles" ? state.users.find((row) => row.roster_id === state.selected) : state.roles.find((row) => row.role === state.selected);
   }
   function rosterFilterSelect(doc, label, values) {
-    const control = rosterElement(doc, "select");
-    control.setAttribute("aria-label", label);
+    const control2 = rosterElement(doc, "select");
+    control2.setAttribute("aria-label", label);
     for (const [value, title] of values) {
       const option = rosterElement(doc, "option", title);
       option.value = value;
-      control.append(option);
+      control2.append(option);
     }
-    return control;
+    return control2;
   }
   function renderRosterToolbar(state) {
     const { doc, host } = state;
@@ -2527,9 +2564,9 @@
     const farms = rosterFilterSelect(doc, "Filter farm", [["", "All farms"], ...Object.keys(ROSTER_FARMS).map((key) => [key, key])]);
     const statuses = rosterFilterSelect(doc, "Filter status", [["", "All statuses"], ["active", "Active"], ["inactive", "Deactivated"]]);
     state.filters = { search: { value: "" }, roles, farms, statuses };
-    for (const control of [roles, farms, statuses]) {
-      control.addEventListener("change", () => paintRosterList(state));
-      tools.append(control);
+    for (const control2 of [roles, farms, statuses]) {
+      control2.addEventListener("change", () => paintRosterList(state));
+      tools.append(control2);
     }
     state.add = rosterButton(doc, "Add user", () => rosterAddAction(state));
     state.add.hidden = true;
@@ -2585,8 +2622,8 @@
     if (!entries.length && state.templates.hidden) list.append(rosterElement(state.doc, "li", "No matches"));
   }
   function issueRosterLink(state, user, fields) {
-    return runRosterPanelCommand(state, () => issueRosterEnrollmentLink(user, fields), (receipt) => {
-      if (receipt.is_active !== false) openEnrollmentHandoff(state.host, receipt, Boolean(user));
+    return runRosterPanelCommand(state, () => issueRosterEnrollmentLink(user, fields), (receipt2) => {
+      if (receipt2.is_active !== false) openEnrollmentHandoff(state.host, receipt2, Boolean(user));
       void refreshRosterWorkspace(state);
     });
   }
@@ -2595,7 +2632,7 @@
       changeRole: (role) => submitRosterUser(state, user, rosterRoleDraft(user, role)),
       reset: () => submitRosterUser(state, user, rosterRoleDraft(user, baseline)),
       issue: state.scope.chief && state.scope.canEdit(user) && user.is_active ? () => issueRosterLink(state, user, null) : null,
-      changeStatus: (active2) => rosterChangeAccountStatus(state, user, active2),
+      changeStatus: (active3) => rosterChangeAccountStatus(state, user, active3),
       assignedItems: () => openManagerTableManagement("assigned-items"),
       saveProfile: (contact) => submitRosterUser(state, user, { contact }, false)
     };
@@ -2666,10 +2703,10 @@
       void refreshRosterWorkspace(state);
     });
   }
-  function rosterChangeAccountStatus(state, user, active2) {
+  function rosterChangeAccountStatus(state, user, active3) {
     return runRosterPanelCommand(
       state,
-      () => setUserRosterAccountStatus(user, active2),
+      () => setUserRosterAccountStatus(user, active3),
       (saved) => applyRosterUser(state, saved)
     );
   }
@@ -2779,10 +2816,10 @@
     const view = getCurrentVisibleViewId();
     return (scope.history ? ["historical-requests", "request-history"].includes(view) : view === "docks") && isBloomscapesDriveTour() && JSON.stringify(scope) === JSON.stringify(dockIdentity(scope.history));
   }
-  function dockLines(scope, receipt) {
-    if (receipt?.username !== scope.user || receipt.farm_code !== scope.farm || receipt.historical !== scope.history || receipt.today !== scope.day || typeof receipt.hasMore !== "boolean" || !Array.isArray(receipt.rows) || receipt.rows.length > 100 || receipt.hasMore && receipt.rows.length !== 100) throw Error("Dock selection changed.");
+  function dockLines(scope, receipt2) {
+    if (receipt2?.username !== scope.user || receipt2.farm_code !== scope.farm || receipt2.historical !== scope.history || receipt2.today !== scope.day || typeof receipt2.hasMore !== "boolean" || !Array.isArray(receipt2.rows) || receipt2.rows.length > 100 || receipt2.hasMore && receipt2.rows.length !== 100) throw Error("Dock selection changed.");
     const lines = /* @__PURE__ */ new Map();
-    for (const row of receipt.rows) {
+    for (const row of receipt2.rows) {
       if (!row.line_key || row.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row.planstart) || !scope.history && (row.planstart < scope.day || row.shipped)) throw Error("Invalid Dock snapshot.");
       const first = lines.get(row.line_key);
       if (!first) lines.set(row.line_key, { ...row });
@@ -2979,21 +3016,21 @@
       host.replaceChildren();
     } };
   }
-  function showLiveSearch(active2, input) {
-    const { list } = active2;
+  function showLiveSearch(active3, input) {
+    const { list } = active3;
     const term = input.value.trim();
-    if (list.search === term && !active2.filtered) return;
+    if (list.search === term && !active3.filtered) return;
     const filtered = new Map([...list.rows].filter(([, row]) => matchesBloomscapesModuleSearch(
       term,
       [row.commonname, row.customername, row.consigneename, row.itemcode, "Dock", row.dock, "Trip", row.tripnumber, row.locationcode]
     )));
     if (!list.more && !list.search && !list.pending) {
-      active2.filtered = Boolean(term);
+      active3.filtered = Boolean(term);
       paintOrders({ ...list, rows: filtered });
       return;
     }
-    active2.dispose();
-    activeDockList = { ...mountOrders(list.host, list.scope, term), restore: active2.restore };
+    active3.dispose();
+    activeDockList = { ...mountOrders(list.host, list.scope, term), restore: active3.restore };
   }
   function liveOrders(host, crumb) {
     const input = document.getElementById("docks-search");
@@ -3057,6 +3094,431 @@
     return openAvPhotoViewer(photos, card.querySelector(".app-drive-card-title")?.textContent.trim(), 0, card);
   }
 
+  // src/ui/home-grid-layout.js
+  function homeTileColumns(width, height) {
+    return width >= 768 && width > height ? 5 : 2;
+  }
+
+  // src/ui/launcher-gestures.js
+  function edgeDirection(x, width) {
+    if (x >= 24 && x <= 64) return -1;
+    if (width - x >= 24 && width - x <= 64) return 1;
+    return 0;
+  }
+  function point(event) {
+    return { x: event.clientX, y: event.clientY };
+  }
+  function stopDwell(press) {
+    clearTimeout(press.dwell);
+    press.edge = 0;
+  }
+  function dragBadge(press, grid) {
+    const badge = grid.ownerDocument.createElement("div");
+    badge.dataset.dragBadge = "";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = press.tile.getAttribute("aria-label")?.replace(/^Open /, "") || press.tile.textContent;
+    grid.ownerDocument.body.append(badge);
+    return badge;
+  }
+  function markSlot(grid, api, press) {
+    const { x, y } = press;
+    const bounds = grid.getBoundingClientRect();
+    const valid = y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right;
+    const cols = api.columns();
+    const col = Math.floor((x - bounds.left) * cols / bounds.width);
+    const row = Math.floor((y - bounds.top) * (10 / cols) / bounds.height);
+    press.target?.removeAttribute("data-move-target");
+    press.target = valid ? api.slot(Math.min(9, row * cols + col)) : null;
+    press.target?.setAttribute("data-move-target", "");
+    return valid;
+  }
+  function aim(grid, api, press) {
+    const valid = markSlot(grid, api, press);
+    const edge = valid ? edgeDirection(press.x, grid.ownerDocument.defaultView.innerWidth) : 0;
+    if (edge === press.edge) return;
+    stopDwell(press);
+    if (!edge) return;
+    press.edge = edge;
+    press.dwell = setTimeout(() => {
+      if (press.edge !== edge || !press.tile.isConnected) return;
+      api.page(edge);
+      markSlot(grid, api, press);
+    }, 420);
+  }
+  function capture(grid, press) {
+    if (!grid.hasPointerCapture(press.id)) grid.setPointerCapture(press.id);
+  }
+  function startHold(grid, api, press) {
+    if (api.editing()) lift(grid, api, press);
+    else if (api.canEdit()) press.hold = setTimeout(() => lift(grid, api, press), 400);
+  }
+  function lift(grid, api, press) {
+    if (!press.tile.isConnected || !grid.getClientRects().length || !grid.contains(press.tile)) return;
+    capture(grid, press);
+    api.edit(true);
+    press.tile.dataset.moving = "";
+    press.badge = dragBadge(press, grid);
+    drag(grid, api, press);
+  }
+  function drag(grid, api, press) {
+    press.badge.style.transform = "translate3d(" + press.x + "px," + press.y + "px,0) translate(-50%,-110%)";
+    aim(grid, api, press);
+  }
+  function track(grid, api, press, event) {
+    Object.assign(press, point(event));
+    if (press.badge) return drag(grid, api, press);
+    const dx = press.start.x - press.x;
+    const dy = press.start.y - press.y;
+    if (!press.moved && Math.hypot(dx, dy) < 9) return;
+    clearTimeout(press.hold);
+    if (!press.moved) {
+      press.moved = true;
+      press.swipe = Math.abs(dx) > Math.abs(dy);
+      capture(grid, press);
+    }
+    if (!press.swipe) return;
+    grid.dataset.swiping = "";
+    const width = grid.clientWidth;
+    grid.scrollLeft = press.left + Math.min(width, Math.max(-width, dx));
+  }
+  function finishLauncherGesture(grid, api, press, commit) {
+    clearTimeout(press.hold);
+    stopDwell(press);
+    press.badge?.remove();
+    delete press.tile.dataset.moving;
+    delete grid.dataset.swiping;
+    press.target?.removeAttribute("data-move-target");
+    if (grid.hasPointerCapture(press.id)) grid.releasePointerCapture(press.id);
+    if (commit && press.target && press.badge) api.drop(press.tile, press.target);
+    if (!press.swipe) return;
+    const distance = press.start.x - press.x;
+    const step = commit && Math.abs(distance) >= Math.min(48, grid.clientWidth * 0.13) ? Math.sign(distance) : 0;
+    api.go(press.page + step, true);
+  }
+  function bindLauncherGestures(grid, api) {
+    let press = null;
+    let blockClick = false;
+    const end = (event, commit = false) => {
+      if (!press || event && event.pointerId !== press.id) return;
+      const active3 = press;
+      press = null;
+      blockClick = !!active3.badge || active3.moved;
+      finishLauncherGesture(grid, api, active3, commit);
+    };
+    const start = (event) => {
+      if (event.isPrimary === false) return end();
+      if (event.button !== 0) return;
+      blockClick = false;
+      const tile = event.target.closest("[data-launcher-app]");
+      if (!tile || event.clientX < 20 || event.clientX > innerWidth - 20) return;
+      event.stopPropagation();
+      end();
+      press = { tile, id: event.pointerId, start: point(event), ...point(event), left: grid.scrollLeft, page: api.index() };
+      startHold(grid, api, press);
+    };
+    grid.addEventListener("pointerdown", start, true);
+    grid.addEventListener("pointerleave", (event) => {
+      if (press && !grid.hasPointerCapture(event.pointerId)) end(event);
+    });
+    grid.addEventListener("pointermove", (event) => {
+      if (press?.id === event.pointerId) track(grid, api, press, event);
+    }, true);
+    grid.addEventListener("pointerup", (event) => end(event, true), true);
+    grid.addEventListener("pointercancel", (event) => end(event));
+    grid.addEventListener("lostpointercapture", (event) => {
+      if (event.target === grid) end(event);
+    });
+    suppressActivation(grid, api, () => blockClick);
+    const cancel = () => end();
+    window.addEventListener("blur", cancel);
+    window.addEventListener("pagehide", cancel);
+    return cancel;
+  }
+  function suppressActivation(grid, api, blocked) {
+    grid.addEventListener("contextmenu", (event) => {
+      if (event.target.closest("[data-launcher-app]")) event.preventDefault();
+    });
+    grid.addEventListener("touchstart", (event) => {
+      if (event.target.closest("[data-launcher-app]")) event.stopPropagation();
+    }, { capture: true, passive: true });
+    grid.addEventListener("click", (event) => {
+      if (!api.editing() && !(event.detail && blocked())) return;
+      if (!event.target.closest("[data-launcher-app]")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+
+  // src/ui/launcher-bar.js
+  function layoutStatus(entry, stored, error) {
+    if (entry.pending) return stored ? "Sync pending" : "In this tab";
+    if (error) return "Layout offline";
+    return stored ? "" : "Device storage full";
+  }
+  function control(doc, text, label = text) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.setAttribute("aria-label", label);
+    return button;
+  }
+  function borrowPanel(node, panel) {
+    const doc = panel.ownerDocument;
+    const anchor = doc.createComment("Menu control");
+    const holder = doc.createElement("div");
+    const expanded = node.open;
+    node.replaceWith(anchor);
+    holder.append(node);
+    panel.append(holder);
+    if (node.tagName === "DETAILS") node.open = true;
+    return () => {
+      if (node.tagName === "DETAILS") node.open = expanded;
+      anchor.replaceWith(...holder.childNodes);
+      holder.remove();
+    };
+  }
+  function widgetPanel(bar, trigger) {
+    const doc = bar.ownerDocument;
+    const drawer = doc.getElementById("side-drawer");
+    const panel = doc.createElement("div");
+    panel.id = "launcher-utilities";
+    panel.hidden = true;
+    bar.append(panel);
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("aria-expanded", "false");
+    let restore = [];
+    function close() {
+      if (panel.hidden) return;
+      for (const putBack of restore.splice(0)) putBack();
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+    }
+    function show() {
+      if (!panel.hidden) return close();
+      if (typeof mountBloomscapesStaticBody === "function") mountBloomscapesStaticBody("side-drawer");
+      if (typeof syncGoogleScriptButton === "function") syncGoogleScriptButton();
+      const ids = ["drawer-manual-sync", "dashboard-print-btn", "dashboard-sync-accordion"];
+      const nodes = ids.map((id) => doc.getElementById(id)).filter(Boolean);
+      restore = nodes.map((node) => borrowPanel(node, panel));
+      panel.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+    }
+    trigger.addEventListener("click", show);
+    doc.addEventListener("pointerdown", (event) => {
+      if (!panel.hidden && !bar.contains(event.target)) close();
+    }, { capture: true, passive: true });
+    if (drawer) new MutationObserver(close).observe(drawer, { attributes: true, attributeFilter: ["class"] });
+    return close;
+  }
+  function header(grid) {
+    const doc = grid.ownerDocument;
+    const bar = doc.createElement("div");
+    bar.className = "launcher-tools";
+    const toggle = control(doc, "Sync & print \u25BE", "Sync and print");
+    const edit = control(doc, "Edit", "Edit app order");
+    const done = control(doc, "Done");
+    const reset = control(doc, "Reset", "Reset app order");
+    const status = doc.createElement("span");
+    status.setAttribute("role", "status");
+    bar.append(toggle, status, edit, reset, done);
+    grid.before(bar);
+    const close = widgetPanel(bar, toggle);
+    return { edit, reset, done, status, close };
+  }
+  function indicators(grid, go) {
+    const doc = grid.ownerDocument;
+    const nav = doc.createElement("div");
+    nav.className = "launcher-pages";
+    nav.setAttribute("role", "group");
+    nav.setAttribute("aria-label", "App pages");
+    const prev = control(doc, "\u2039", "Previous app page");
+    const next = control(doc, "\u203A", "Next app page");
+    const dots = doc.createElement("div");
+    nav.append(prev, dots, next);
+    grid.after(nav);
+    let current = 0;
+    prev.onclick = () => go(current - 1, true);
+    next.onclick = () => go(current + 1, true);
+    return (index, pages2) => {
+      current = index;
+      if (dots.childElementCount !== pages2) rebuildDots(dots, pages2, go);
+      for (const [i, dot] of [...dots.children].entries()) {
+        dot.setAttribute("aria-current", i === index ? "page" : "false");
+      }
+      prev.disabled = index === 0;
+      next.disabled = index === pages2 - 1;
+      nav.hidden = pages2 === 1;
+    };
+  }
+  function rebuildDots(dots, pages2, go) {
+    dots.replaceChildren();
+    for (let i = 0; i < pages2; i++) {
+      const dot = control(dots.ownerDocument, "", "App page " + (i + 1) + " of " + pages2);
+      dot.onclick = () => go(i, true);
+      dots.append(dot);
+    }
+  }
+  function launcherBar(grid, actions) {
+    const { edit, done, reset, status, close } = header(grid);
+    edit.onclick = () => actions.edit(true);
+    done.onclick = () => actions.edit(false);
+    reset.onclick = actions.reset;
+    const update = indicators(grid, actions.go);
+    function mode(editing, allowed) {
+      close();
+      grid.toggleAttribute("data-editing", editing);
+      edit.hidden = !allowed || editing;
+      done.hidden = reset.hidden = !editing;
+      if (!allowed) status.textContent = "";
+    }
+    function notice(entry, stored, error) {
+      status.textContent = layoutStatus(entry, stored, error);
+    }
+    return { update, mode, notice };
+  }
+
+  // src/services/workspace-rpc.js
+  async function signedWorkspaceRpc(scope, name, args) {
+    if (!scope.current()) throw Error("Workspace session changed.");
+    const { client, owner } = await requireBloomscapesSession();
+    if (!scope.current()) throw Error("Workspace session changed.");
+    const timeout = AbortSignal.timeout(12e3);
+    const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
+    const { data, error } = await client.rpc(name, args).abortSignal(signal);
+    await requireBloomscapesOwner(owner);
+    if (!scope.current()) throw Error("Workspace session changed.");
+    if (error) throw error;
+    return data;
+  }
+
+  // src/core/home-preferences.js
+  var validId = /^[a-z][a-z0-9-]{0,62}$/;
+  function validOrder(order) {
+    return Array.isArray(order) && order.length <= 96 && new Set(order).size === order.length && order.every((id) => typeof id === "string" && validId.test(id));
+  }
+  function orderedApps(ids, preferred) {
+    const allowed = new Set(ids);
+    const selected = validOrder(preferred) ? preferred.filter((id) => allowed.delete(id)) : [];
+    return [...selected, ...allowed];
+  }
+  function moveHomeApp(ids, id, index) {
+    if (!ids.includes(id) || !Number.isInteger(index)) return ids;
+    const rest = ids.filter((item) => item !== id);
+    rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
+    return rest;
+  }
+  function verified(value) {
+    return validOrder(value?.order) && Number.isSafeInteger(value.revision) && value.revision >= 0;
+  }
+  function revive(key, env) {
+    try {
+      const cached = JSON.parse(env.localStorage.getItem(key));
+      if (verified(cached)) return { ...cached, pending: cached.pending === true };
+    } catch {
+      return { order: [], revision: 0, pending: false, unavailable: true };
+    }
+    return { order: [], revision: 0, pending: false };
+  }
+  function record(key, env, entry) {
+    try {
+      env.localStorage.setItem(key, JSON.stringify(entry));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function receipt(sent, value) {
+    if (!verified(value) || sent.pending && JSON.stringify(value.order) !== JSON.stringify(sent.order)) {
+      throw Error("Home order could not be confirmed.");
+    }
+    if (!sent.pending && value.revision < sent.revision) return sent;
+    return { order: value.order, revision: value.revision, pending: false };
+  }
+  async function synchronize({ get, exchange, current, save, notify }) {
+    let sent;
+    do {
+      sent = get();
+      try {
+        const result = await exchange(sent.pending ? sent.order : null);
+        if (current() && sent === get()) save(receipt(sent, result));
+      } catch {
+        if (current() && sent === get()) notify(get(), !get().unavailable, true);
+      }
+    } while (current() && sent !== get() && get().pending);
+  }
+  function homePreferences(context) {
+    const { profile, env, current, notify } = context;
+    const exchange = context.exchange ?? ((order) => signedWorkspaceRpc(context, "gnc_home_layout_v1", {
+      p_profile: profile,
+      p_order: order,
+      p_preview: order === null
+    }));
+    const key = "agmetric.home.v1." + profile;
+    let entry = revive(key, env);
+    let running = null;
+    function save(next) {
+      entry = next;
+      const stored = record(key, env, entry);
+      if (!stored) entry.unavailable = true;
+      notify(entry, stored);
+    }
+    function refresh() {
+      if (!running && current() && env.navigator.onLine !== false) {
+        const get = () => entry;
+        running = synchronize({ get, exchange, current, save, notify }).finally(() => {
+          running = null;
+        });
+      }
+      return running;
+    }
+    function change(order) {
+      if (!current() || !validOrder(order)) return null;
+      const next = order.length ? orderedApps([...order, ...entry.order], order).slice(0, 96) : [];
+      save({ order: next, revision: entry.revision, pending: true });
+      return refresh();
+    }
+    return { change, refresh, order: () => entry.order };
+  }
+
+  // src/ui/launcher-session.js
+  function signedProfile(grid) {
+    if (!grid.isConnected || typeof nativeAuthProfile === "undefined" || !nativeAuthProfile?.id) return "";
+    if (typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || nativeAuthSessionUserId !== nativeAuthProfile.id) return "";
+    if (typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) return "";
+    const key = nativeAuthProfile.id + ":" + getBloomscapesFarm();
+    return grid.dataset.agmetricHomeReady === key ? nativeAuthProfile.id : "";
+  }
+  function identity(grid) {
+    const profile = signedProfile(grid);
+    if (!profile) return "";
+    return [profile, getBloomscapesFarm(), productionLiveSyncReadAuthEpoch].join(":");
+  }
+  function launcherSession(grid, notify) {
+    const env = grid.ownerDocument.defaultView;
+    let owner = "";
+    let controller;
+    let preferences;
+    function bind() {
+      const next = identity(grid);
+      if (owner === next) return false;
+      controller?.abort();
+      owner = next;
+      preferences = null;
+      if (!owner) return true;
+      controller = new AbortController();
+      const { signal } = controller;
+      const profile = signedProfile(grid);
+      const current = () => !signal.aborted && identity(grid) === next;
+      preferences = homePreferences({ profile, env, signal, current, notify });
+      env.addEventListener("online", preferences.refresh, { signal });
+      env.requestAnimationFrame(() => {
+        if (current()) void preferences.refresh();
+      });
+      return true;
+    }
+    return { bind, allowed: () => !!preferences, order: () => preferences?.order() ?? [], change: (ids) => preferences?.change(ids) };
+  }
+
   // src/ui/home-module-catalog.js
   var sections = [
     ["sales", "Sales & Eval", "Sales & Inventory Evaluation"],
@@ -3070,59 +3532,84 @@
   }
   var HOME_SECTIONS = Object.freeze(sections.map(([id, filter, title]) => Object.freeze({ id, filter, title, routes: Object.freeze(routesInHomeSection(id)) })));
 
-  // src/ui/home-organized-layout.js
-  var pillarRoutes = [
-    ["Field & Yard", [
-      "studio",
-      "field-work-consolidation",
-      "block-walks",
-      "department-field-tagging",
-      "production-schedule",
-      "disease-pest",
-      "grower-inspections",
-      "shipping",
-      "traffic",
-      "docks",
-      "tagging",
-      "borrowed-work"
-    ]],
-    ["Inventory & Sales", ["drive", "av", "inventory", "request", "sales", "historical-requests"]],
-    ["AI & System Health", ["smart-moves", "managers", "messages", "walkie"]],
-    ["Finance & ERP", ["hl-order", "time-cards"]]
-  ];
-  function homePillars(doc) {
-    const assigned = new Set(pillarRoutes.flatMap(([, routes]) => routes));
-    const remaining = HOME_SECTIONS.flatMap((section) => section.routes).filter((route) => !assigned.has(route));
-    return pillarRoutes.map(([title, routes], index) => ({
-      routes: index === 2 ? routes.concat(remaining) : routes,
-      ...sectionHeading(doc, title)
-    }));
+  // src/ui/launcher-apps.js
+  var icons = {
+    "pipeline-schedule": "calendar-check",
+    "pipeline-drive": "map-pin-line",
+    "pipeline-aura": "bell-ringing",
+    "ai-vision-photo-grading": "plant",
+    "ingest-lidar-counts": "database",
+    "manage-autonomous-healer": "hammer",
+    "aura-action-order-drafter": "envelope",
+    "consignee-buyer-portal-mode": "handbag",
+    "manage-contract-releases": "handshake",
+    "dock-barcode-cart-scan": "clipboard-text",
+    "wave-pulling-dispatch": "truck",
+    "fin-general-ledger": "notebook",
+    "fin-crop-wip-costing": "chart-bar",
+    "fin-ar-invoicing": "list-checks",
+    "fin-ap-vouchers": "shield-check",
+    "fin-bank-recon": "buildings",
+    "edi-wholesale-asn-810": "storefront",
+    "edi-pay-by-scan-852": "arrows-clockwise",
+    "hr-ag-h2a-payroll": "users-three"
+  };
+  var catalog = [...HOME_SECTIONS.flatMap((section) => section.routes), ...Object.keys(icons)];
+  function decorate(button, id) {
+    if (!button.dataset.homeModuleView && !button.dataset.launcherApp) {
+      const caption = button.ownerDocument.createElement("span");
+      const icon = button.ownerDocument.createElement("i");
+      caption.textContent = button.textContent;
+      icon.className = "ph ph-" + icons[id];
+      icon.setAttribute("aria-hidden", "true");
+      button.replaceChildren(icon, caption);
+    }
+    button.dataset.launcherApp = id;
   }
-  function sectionHeading(doc, title) {
-    const heading = doc.createElement("h2");
-    heading.className = "home-workspace-heading";
-    const count = doc.createElement("span");
-    heading.append(title, count);
-    return { heading, count };
+  function visibleButtons(grid, filter) {
+    const nodes = grid.querySelectorAll(filter);
+    return [...nodes].filter((node) => !node.matches('[hidden],.hidden,[aria-hidden="true"]'));
   }
-  function visibleModule(tile) {
-    return !tile.hidden && !tile.classList.contains("hidden") && tile.getAttribute("aria-hidden") !== "true";
+  function launcherApps(grid, order) {
+    const base = visibleButtons(grid, ":scope > button[data-home-module-view]");
+    for (const button of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
+      if (!base.includes(button)) delete button.dataset.launcherApp;
+    }
+    const apps = new Map(base.map((button) => [button.dataset.homeModuleView, button]));
+    mountHomeShortcuts(grid, new Set(apps.keys()));
+    const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-pipeline-mode]");
+    for (const node of commands) apps.set(node.dataset.brainAction || "pipeline-" + node.dataset.pipelineMode, node);
+    const ids = orderedApps(orderedApps([...apps.keys()], catalog), order);
+    return ids.map((id) => {
+      const tile = apps.get(id);
+      decorate(tile, id);
+      return tile;
+    });
   }
-  function sectionEntries(section, tiles, compact) {
-    const group = section.routes.map((route) => tiles.get(route)).filter(Boolean);
-    const total = group.filter(visibleModule).length;
-    if (section.count.textContent !== String(total)) section.count.textContent = String(total);
-    section.heading.toggleAttribute("hidden", compact || !total);
-    return [section.heading, ...group];
-  }
-  function arrangeGrid(grid, entries) {
+  function arrange(grid, buttons) {
     let cursor = grid.firstElementChild;
-    for (const entry of entries) {
+    for (const entry of buttons) {
       if (entry === cursor) cursor = cursor.nextElementSibling;
       else if (grid.moveBefore && entry.parentElement === grid) grid.moveBefore(entry, cursor);
       else grid.insertBefore(entry, cursor);
     }
   }
+  function positionApps(grid, buttons, columns) {
+    arrange(grid, buttons);
+    grid.dataset.launcherColumns = String(columns);
+    grid.style.setProperty("--launcher-cols", String(columns));
+    grid.style.setProperty("--launcher-rows", String(10 / columns));
+    grid.style.setProperty("--launcher-tracks", String(Math.max(1, Math.ceil(buttons.length / 10)) * columns));
+    for (const [i, tile] of buttons.entries()) {
+      const page = Math.floor(i / 10);
+      tile.dataset.launcherPage = String(page);
+      tile.toggleAttribute("data-page-start", i % 10 === 0);
+      tile.style.setProperty("--app-column", String(1 + page * columns + i % columns));
+      tile.style.setProperty("--app-row", String(1 + Math.floor(i % 10 / columns)));
+    }
+  }
+
+  // src/ui/home-organized-layout.js
   function bindCollapsedMenuExit(grid) {
     const doc = grid.ownerDocument;
     const env = doc.defaultView;
@@ -3138,20 +3625,129 @@
       env.detachBloomscapesStaticBody?.("side-drawer");
     });
   }
+  function active2(grid) {
+    return !grid.closest('.hidden,[hidden],[aria-hidden="true"]');
+  }
+  function readyForKeys(grid, event) {
+    const target = event.target;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !active2(grid)) return false;
+    if (target.closest?.('input,textarea,select,[contenteditable="true"]')) return false;
+    return !grid.ownerDocument.querySelector('dialog[open],#side-drawer.open,[aria-modal="true"]:not(.hidden,[hidden])');
+  }
+  function bindKeyboard(grid, api) {
+    grid.ownerDocument.addEventListener("keydown", (event) => {
+      if (!readyForKeys(grid, event)) return;
+      if (event.key === "Escape") return api.edit(false);
+      const app = event.target.closest?.("[data-launcher-app]");
+      if (api.editing() && app && ["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return api.edit(false);
+      }
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -api.columns(), ArrowDown: api.columns() }[event.key];
+      if (!offset) return;
+      const move = api.editing() && app;
+      if (!move && Math.abs(offset) !== 1) return;
+      event.preventDefault();
+      if (move) api.shift(app, offset);
+      else api.page(offset, true);
+    }, true);
+  }
+  function pages(grid, state) {
+    const update = () => state.bar.update(state.index, state.pages);
+    function go(number, smooth = false) {
+      state.index = Math.min(Math.max(0, number), state.pages - 1);
+      const animate = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      grid.scrollTo({ left: grid.clientWidth * state.index, behavior: animate ? "smooth" : "instant" });
+      update();
+    }
+    let frame = 0;
+    grid.addEventListener("scroll", () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!grid.clientWidth || grid.hasAttribute("data-swiping")) return;
+        const index = Math.min(state.pages - 1, Math.max(0, Math.round(grid.scrollLeft / grid.clientWidth)));
+        if (index === state.index) return;
+        state.index = index;
+        update();
+      });
+    }, { passive: true });
+    return { go, page: (step, smooth) => go(state.index + step, smooth), index: () => state.index };
+  }
+  function movements(state, api) {
+    function drop(tile, target) {
+      const index = state.tiles.indexOf(target);
+      if (index < 0 || tile === target || !state.tiles.includes(tile)) return;
+      const ids = state.tiles.map((node) => node.dataset.launcherApp);
+      void state.session.change(moveHomeApp(ids, tile.dataset.launcherApp, index));
+      state.refresh();
+      api.go(Math.floor(index / 10));
+    }
+    function shift(app, amount) {
+      const target = state.tiles[state.tiles.indexOf(app) + amount];
+      if (!target) return;
+      drop(app, target);
+      app.focus({ preventScroll: true });
+    }
+    function edit(enable) {
+      if (!enable) state.cancel();
+      state.editing = !!enable && state.session.allowed();
+      state.bar.mode(state.editing, state.session.allowed());
+      if (!enable) state.refresh();
+    }
+    function reset() {
+      state.cancel();
+      void state.session.change([]);
+      state.refresh();
+      api.go(0);
+    }
+    const slot = (i) => state.tiles[Math.min(state.tiles.length - 1, state.index * 10 + i)];
+    const canEdit = () => state.session.allowed();
+    return { shift, drop, edit, reset, slot, canEdit, editing: () => state.editing, columns: () => state.columns };
+  }
+  function refreshGrid(grid, state, api) {
+    if (state.session.bind()) {
+      state.cancel();
+      state.editing = false;
+      state.index = 0;
+      state.bar.mode(false, state.session.allowed());
+    }
+    if (!active2(grid)) {
+      state.cancel();
+      state.editing = false;
+      state.bar.mode(false, state.session.allowed());
+      return;
+    }
+    const next = launcherApps(grid, state.session.order());
+    const columns = homeTileColumns(innerWidth, innerHeight);
+    const width = grid.clientWidth;
+    if (state.width === width && state.columns === columns && next.length === state.tiles.length && next.every((tile, i) => tile === state.tiles[i])) return;
+    state.cancel();
+    state.tiles = next;
+    state.columns = columns;
+    state.width = width;
+    state.pages = Math.max(1, Math.ceil(next.length / 10));
+    positionApps(grid, next, columns);
+    api.go(state.index);
+  }
   function mountHomeOrganizedLayout(grid) {
     bindCollapsedMenuExit(grid);
     installCardIntent(grid.ownerDocument);
-    const sections2 = homePillars(grid.ownerDocument);
+    const state = { tiles: [], index: 0, editing: false, pages: 1, columns: 2 };
+    const paging = pages(grid, state);
+    const api = { ...paging, ...movements(state, paging) };
+    state.refresh = () => refreshGrid(grid, state, api);
+    state.session = launcherSession(grid, (...args) => {
+      state.bar.notice(...args);
+      if (!state.editing) state.refresh();
+    });
+    state.bar = launcherBar(grid, api);
+    state.bar.mode(false, false);
+    state.cancel = bindLauncherGestures(grid, api);
+    bindKeyboard(grid, api);
     grid.dataset.homeOrganized = "";
-    return () => {
-      const nodes = grid.querySelectorAll(":scope > .home-module-tile[data-home-module-view]");
-      const tiles = new Map(Array.from(nodes, (tile) => [tile.dataset.homeModuleView, tile]));
-      const count = [...tiles.values()].filter(visibleModule).length;
-      const compact = count > 0 && count <= 6;
-      if (compact) grid.dataset.compactHome = String(count);
-      else delete grid.dataset.compactHome;
-      arrangeGrid(grid, sections2.flatMap((section) => sectionEntries(section, tiles, compact)));
-    };
+    return state.refresh;
   }
 
   // src/core/pwa-update.js
@@ -3171,15 +3767,15 @@
       const field = event.target.closest?.(fieldSelector);
       if (field?.isContentEditable && !edits.has(field)) edits.set(field, field.textContent);
     }, true);
-    function record(event) {
+    function record2(event) {
       const field = event.target.closest?.(fieldSelector);
       for (const node of edits.keys()) {
         if (!node.isConnected) edits.delete(node);
       }
       if (field && !edits.has(field)) edits.set(field, null);
     }
-    doc.addEventListener("input", record, true);
-    doc.addEventListener("change", record, true);
+    doc.addEventListener("input", record2, true);
+    doc.addEventListener("change", record2, true);
     return () => {
       if (env.state?.cameraCaptureInFlight || doc.activeElement?.closest(fieldSelector)) return true;
       if ([...doc.querySelectorAll(modalSelector)].some((node) => node.getClientRects().length)) return true;
@@ -3218,14 +3814,14 @@
     return JSON.stringify([owner, view, runtime?.revision, env.getAppUpdateInteractionKey?.()]);
   }
   function boundedSnapshot(env, work, remaining) {
-    const identity = homeIdentity(env);
+    const identity2 = homeIdentity(env);
     const previous = env.__agdataUpdateWorkRuntime?.receipt;
     let timer;
     const timeout = new Promise((resolve) => {
       timer = env.setTimeout(() => {
-        const receipt = env.__agdataUpdateWorkRuntime?.receipt;
-        if (receipt && receipt !== previous) return resolve(receipt);
-        resolve(identity && { idleTimeout: () => identity === homeIdentity(env) });
+        const receipt2 = env.__agdataUpdateWorkRuntime?.receipt;
+        if (receipt2 && receipt2 !== previous) return resolve(receipt2);
+        resolve(identity2 && { idleTimeout: () => identity2 === homeIdentity(env) });
       }, remaining);
     });
     return Promise.race([work, timeout]).finally(() => env.clearTimeout(timer));
@@ -3336,11 +3932,11 @@
   }
   function positionBanner(doc, banner) {
     const nav = doc.getElementById("bottom-nav")?.getBoundingClientRect();
-    const header = doc.getElementById("app-top-chrome")?.getBoundingClientRect();
+    const header2 = doc.getElementById("app-top-chrome")?.getBoundingClientRect();
     const height = doc.documentElement.clientHeight;
     const bottom = nav?.height ? Math.min(height, nav.top) : height;
     banner.style.bottom = Math.max(12, height - bottom + 10) + "px";
-    banner.style.visibility = bottom - (header?.bottom || 0) < 66 ? "hidden" : "visible";
+    banner.style.visibility = bottom - (header2?.bottom || 0) < 66 ? "hidden" : "visible";
   }
   function mountUpdateMenu(doc, utilities) {
     const env = doc.defaultView;
@@ -3679,8 +4275,8 @@
       const task = { id, key: scope.key };
       this.resuming = task;
       try {
-        const receipt = await this.openCall(id);
-        if (!receipt || !this.current(scope) || this.resuming !== task || this.pendingCall !== id || this.env.isCameraCaptureProtected?.()) return;
+        const receipt2 = await this.openCall(id);
+        if (!receipt2 || !this.current(scope) || this.resuming !== task || this.pendingCall !== id || this.env.isCameraCaptureProtected?.()) return;
         this.pendingCall = "";
         const url = new URL(this.env.location.href);
         if (url.searchParams.get("dispatchCall") === id) {
@@ -4245,8 +4841,8 @@
     };
   }
   function updateSnapshotWindow(store, change, accepted) {
-    const { actor, scope, farm, current, record, expected } = change;
-    if (!record) {
+    const { actor, scope, farm, current, record: record2, expected } = change;
+    if (!record2) {
       pruneSnapshotKeys(store, actor, null, current);
       return accepted();
     }
@@ -4255,7 +4851,7 @@
     read.onsuccess = () => {
       if (!current() || (read.result?.stamp ?? null) !== expected) return;
       pruneSnapshotKeys(store, actor, scope, current);
-      store.put(record, key);
+      store.put(record2, key);
       accepted();
     };
   }
@@ -4308,10 +4904,10 @@
     const rows = source.rows.slice(0, 36).map(compactRow).filter(([id]) => id);
     return { count: source.rows.length, revision: marker(source.revision), epoch: marker(source.epoch), rows };
   }
-  function displayIndex(record) {
+  function displayIndex(record2) {
     const index = {};
     for (const name of datasets) {
-      const saved = record?.windows?.[name];
+      const saved = record2?.windows?.[name];
       if (!Number.isSafeInteger(saved?.count) || saved.count < 0 || !Array.isArray(saved.rows)) continue;
       if (saved.rows.length > Math.min(36, saved.count)) continue;
       index[name] = {
@@ -4323,11 +4919,11 @@
     }
     return index;
   }
-  function currentWindow(record, session) {
-    if (record?.scope !== session.scope || record.farm !== session.farm) return null;
-    const age = Date.now() - record.savedAt;
+  function currentWindow(record2, session) {
+    if (record2?.scope !== session.scope || record2.farm !== session.farm) return null;
+    const age = Date.now() - record2.savedAt;
     if (!(age >= 0 && age < windowLifetime)) return null;
-    return { windows: displayIndex(record), watermark: marker(record.watermark), stamp: record.stamp };
+    return { windows: displayIndex(record2), watermark: marker(record2.watermark), stamp: record2.stamp };
   }
   function yieldForPaint() {
     if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
@@ -4358,8 +4954,8 @@
         entry.loading = null;
       });
     }
-    const record = await entry.loading;
-    if (session.current() && !entry.memory) entry.memory = record;
+    const record2 = await entry.loading;
+    if (session.current() && !entry.memory) entry.memory = record2;
     return entry.memory;
   }
   function nextWindows(previous, sources, changed) {
@@ -4424,22 +5020,22 @@
     const failed = (error) => reportWindowFailure(env, error);
     function prime(session, warm) {
       if (!session.current()) return false;
-      const active2 = openWindowSession(state, session);
+      const active3 = openWindowSession(state, session);
       const apply = (saved) => {
-        const index = currentWindow(saved, active2);
-        if (!index || !active2.current()) return false;
-        warm(active2, index.windows);
+        const index = currentWindow(saved, active3);
+        if (!index || !active3.current()) return false;
+        warm(active3, index.windows);
         return true;
       };
-      if (active2.entry.memory) return apply(active2.entry.memory);
-      return readWindow(active2, env).then(apply).catch(failed);
+      if (active3.entry.memory) return apply(active3.entry.memory);
+      return readWindow(active3, env).then(apply).catch(failed);
     }
     function checkpoint(session, pulse, collect) {
       if (!session.current() || pulse && pulse.farm_code !== session.farm) return false;
-      const active2 = openWindowSession(state, session);
-      const write = () => persistWindow(active2, env, pulse, collect);
-      active2.entry.tail = active2.entry.tail.then(write).catch(failed);
-      return active2.entry.tail;
+      const active3 = openWindowSession(state, session);
+      const write = () => persistWindow(active3, env, pulse, collect);
+      active3.entry.tail = active3.entry.tail.then(write).catch(failed);
+      return active3.entry.tail;
     }
     function roster(session, rows) {
       return checkpoint(session, null, () => ({ v_user_roster_access: { rows } }));
@@ -4512,11 +5108,11 @@
     if (refreshed !== false && state.revision === revision) state.applied = key;
     return refreshed;
   }
-  function quotaReadKey(request, url, identity, revision) {
+  function quotaReadKey(request, url, identity2, revision) {
     const table = url.pathname.match(/^\/rest\/v1\/(?:prod_)?([a-z_0-9]+)$/)?.[1];
-    if (request.method !== "GET" || !quotaRelations.has(table) || !identity) return "";
+    if (request.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
     const headers = ["range", "range-unit", "prefer", "accept", "accept-profile", "if-none-match", "if-modified-since"];
-    return JSON.stringify([identity, revision, url.href, request.cache, ...headers.map((name) => request.headers.get(name))]);
+    return JSON.stringify([identity2, revision, url.href, request.cache, ...headers.map((name) => request.headers.get(name))]);
   }
   function quotaMutation(method, path) {
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
@@ -4536,9 +5132,9 @@
     url.search = photo.search;
   }
   function quotaTransport(state, context, send, invalidate) {
-    const { request, url, identity, normalize, current } = context;
+    const { request, url, identity: identity2, normalize, current } = context;
     if (request.method === "GET") normalizeQuotaObject(url, normalize);
-    const key = quotaReadKey(request, url, identity, state.revision);
+    const key = quotaReadKey(request, url, identity2, state.revision);
     if (key) return async (...args) => {
       const response = await shareQuotaRequest(state.flights, key, () => send(...args), request.signal);
       checkQuotaSignal(request.signal);
@@ -4760,12 +5356,12 @@
     return '<button type="button" data-weather-expand aria-label="Nursery forecast details" aria-haspopup="dialog" style="box-sizing:border-box;min-inline-size:0;padding-inline:8px">' + primaryBand(report) + '<span class="home-weather-days">' + report.days.map(miniDay).join("") + '</span></button><dialog data-home-weather-detail aria-label="Nursery forecast details">' + detailMarkup(report) + "</dialog>";
   }
   function showForecast(host, farm, report) {
-    const receipt = farm + "|" + (report ? String(report.fetchedAt) + "|" + String(report.hold) : "unavailable");
-    if (host.dataset.weatherReceipt === receipt) return;
+    const receipt2 = farm + "|" + (report ? String(report.fetchedAt) + "|" + String(report.hold) : "unavailable");
+    if (host.dataset.weatherReceipt === receipt2) return;
     const zip = homeWeatherZip(farm);
     host.querySelector("dialog[open]")?.close();
     host.hidden = !report && !zip;
-    host.dataset.weatherReceipt = receipt;
+    host.dataset.weatherReceipt = receipt2;
     host.innerHTML = report ? renderHomeForecast(report) : zip ? '<p class="home-weather-unavailable">' + farm + " \xB7 " + zip + " \xB7 Forecast unavailable</p>" : "";
   }
   function mountForecastControls(host) {
@@ -4787,13 +5383,13 @@
     host.setAttribute("aria-label", "Farm weather");
     host.hidden = true;
     const forecast = createHomeForecastReader({ storage: localForecastStorage() });
-    let active2;
+    let active3;
     mountForecastControls(host);
     function clearSessionWeather() {
       forecast.cancel("user_logout");
       host.hidden = true;
       delete host.dataset.weatherReceipt;
-      active2 = void 0;
+      active3 = void 0;
     }
     window.addEventListener("agmetric:logout", clearSessionWeather);
     function refresh() {
@@ -4805,28 +5401,18 @@
       const owner = nativeAuthProfile.id;
       const farm = getBloomscapesFarm();
       const key = owner + "|" + farm;
-      if (active2?.key !== key) {
+      if (active3?.key !== key) {
         forecast.cancel("superseded_poll");
-        active2 = { key };
+        active3 = { key };
         showForecast(host, farm, forecast.cached(owner, farm));
       }
       if (host.closest("#view-home").classList.contains("hidden") || navigator.onLine === false || document.hidden) return;
-      const scope = active2;
+      const scope = active3;
       forecast.refresh(owner, farm).then((report) => {
-        if (active2 === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
+        if (active3 === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
       });
     }
     return { host, refresh };
-  }
-
-  // src/ui/home-grid-layout.js
-  function homeTileColumns(count, width, height) {
-    const mobile = width < 768 || height > width;
-    if (count <= 2) return Math.max(1, count);
-    if (count <= 4) return 2;
-    if (mobile) return count <= 9 ? 2 : 3;
-    if (count <= 9) return 3;
-    return count <= 12 ? 4 : 5;
   }
 
   // src/ui/agmetric-home-grid.js
@@ -4857,9 +5443,9 @@
     const nav = document.getElementById("bottom-nav");
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
-    const header = document.querySelector("#app-top-chrome .nav-header");
+    const header2 = document.querySelector("#app-top-chrome .nav-header");
     const controls = document.getElementById("global-header-search-row");
-    if (header && controls) header.append(controls);
+    if (header2 && controls) header2.append(controls);
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;
@@ -4884,7 +5470,7 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("bloomscapes-farm-ready", schedule);
     window.addEventListener("agmetric-roster-policy", schedule);
-    subscribeBrainSurfaces();
+    subscribeBrainSurfaces(organize);
     window.addEventListener("online", schedule);
     document.addEventListener("visibilitychange", schedule);
     schedule();
