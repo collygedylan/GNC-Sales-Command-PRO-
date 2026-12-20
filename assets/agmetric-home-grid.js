@@ -122,9 +122,28 @@
     }
   }
 
+  // src/ui/enterprise-actions.js
+  function prepareWorkspace(scope) {
+    scope.panel.dataset.enterprise = scope.feature;
+    const close = scope.panel.querySelector("header button");
+    close.dataset.secondaryBack = "";
+    close.setAttribute("aria-label", "Close");
+    scope.signal.addEventListener("abort", () => queueMicrotask(updateGlobalBackButton), { once: true });
+    updateGlobalBackButton();
+  }
+  async function openFinance(scope) {
+    prepareWorkspace(scope);
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.243");
+    if (scope.current()) await showFinance(scope);
+  }
+  function mountEnterpriseActions(host) {
+    if (!host || !canAccessView("managers")) return;
+    mountBrainAction(host, "fin-general-ledger", "General Ledger", openFinance);
+  }
+
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.242");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.243");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -133,11 +152,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.242");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.243");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.242");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.243");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -226,7 +245,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -266,6 +285,7 @@
     return node && !node.closest('[hidden],.hidden,[aria-hidden="true"]');
   }
   function renderRoute(root) {
+    if (root.id === "view-managers") mountEnterpriseActions(root.querySelector("[data-agmetric-manager-hub],.manager-module-grid"));
     const toolbar = root.querySelector(".ps-toolbar");
     if (toolbar) {
       const farm = toolbar.querySelector('[data-plan="farm"]')?.value;
@@ -283,15 +303,15 @@
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -301,11 +321,11 @@
     mountVisionPreview(root, area, reviewCanopy);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.243");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -328,7 +348,7 @@
     }
     renderAura();
   }
-  var targets = "[data-shipping-scroll],#docks-filter-controls,.av-secondary-controls,[data-bloom-picker-tools],.ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
+  var targets = ".manager-module-grid,[data-shipping-scroll],#docks-filter-controls,.av-secondary-controls,[data-bloom-picker-tools],.ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
   function containsHost(node) {
     return node.nodeType === 1 && (node.matches(targets) || node.querySelector(targets));
   }
@@ -639,6 +659,7 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "fin-general-ledger": "General Ledger",
     "wave-pulling-dispatch": "Corridor Wave Mode",
     "manage-contract-releases": "Master contract releases",
     "dock-barcode-cart-scan": "Scan Tag / Rack",
