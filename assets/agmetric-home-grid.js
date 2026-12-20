@@ -124,15 +124,20 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.241");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.242");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
     if (!host || !canAccessView("av") || !canAccessView("bloom")) return;
+    mountBrainAction(host, "manage-contract-releases", "Contract releases", supplyPlan);
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
+  async function supplyPlan(scope) {
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.242");
+    await openSupplyPlan(scope);
+  }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.241");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.242");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -140,6 +145,7 @@
     const host = shipping ? root : root.querySelector(".freeze-panel");
     const anchor = shipping ? root.querySelector("[data-shipping-scroll]") : null;
     if (!host || shipping && !anchor || !canAccessView(shipping ? "shipping" : "docks")) return;
+    if (shipping) mountBrainAction(host, "wave-pulling-dispatch", "Corridor Wave Mode", supplyPlan, "show", anchor);
     mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard, "show", anchor);
   }
 
@@ -220,7 +226,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -277,15 +283,15 @@
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -295,11 +301,11 @@
     mountVisionPreview(root, area, reviewCanopy);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.242");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -633,6 +639,8 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "wave-pulling-dispatch": "Corridor Wave Mode",
+    "manage-contract-releases": "Master contract releases",
     "dock-barcode-cart-scan": "Scan Tag / Rack",
     "consignee-buyer-portal-mode": "Buyer Portal Preview",
     "manage-autonomous-healer": "Autonomous Healer",
