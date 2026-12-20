@@ -29,6 +29,97 @@
     mod
   ));
 
+  // src/ui/brain-command.js
+  function permits(feature) {
+    const access = globalThis.GncUserRosterAccess?.effectiveCapabilities?.();
+    return Boolean(access?.canPerformAction("sales." + feature) && !borrowedHelpPreview() && getBloomscapesFarm() === "10-PH" && !globalThis.__agdataAvKioskState?.active);
+  }
+  function createPanel(title) {
+    const panel = document.createElement("dialog");
+    panel.className = "gnc-workspace";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", title);
+    panel.dataset.fastPressIgnore = "";
+    const header = document.createElement("header");
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Close";
+    close.onclick = () => panel.close();
+    header.append(heading, close);
+    const body = document.createElement("section");
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = "Opening\u2026";
+    panel.append(header, body, status);
+    panel.addEventListener("click", (event) => event.stopPropagation());
+    panel.addEventListener("submit", (event) => event.preventDefault());
+    return { panel, body, status };
+  }
+  function panelScope(trigger, feature, title) {
+    const { panel, body, status } = createPanel(title);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const actor = nativeAuthProfile.id;
+    const owner = getSupabaseReadIdentityScope();
+    const current = () => panel.open && !signal.aborted && trigger.canOpen() && nativeAuthProfile?.id === actor;
+    const close = () => {
+      controller.abort();
+      if (panel.open) panel.close();
+      panel.remove();
+      delete trigger.closePanel;
+    };
+    const refresh = () => {
+      if (!current()) close();
+    };
+    const watch = new MutationObserver(refresh);
+    watch.observe(document.body, { childList: true, subtree: true });
+    signal.addEventListener("abort", () => watch.disconnect(), { once: true });
+    trigger.closePanel = close;
+    panel.addEventListener("close", close, { signal });
+    window.addEventListener("agmetric-roster-policy", refresh, { signal });
+    window.addEventListener("bloomscapes-farm-ready", refresh, { signal });
+    window.addEventListener("pagehide", close, { signal });
+    document.body.append(panel);
+    panel.showModal();
+    const notify = (text) => {
+      if (current()) status.textContent = text;
+    };
+    return { panel, body, notify, actor, owner, signal, current, close, permits, feature };
+  }
+  async function activate(trigger, feature, title, open) {
+    if (!trigger.canOpen() || trigger.closePanel) return;
+    const scope = panelScope(trigger, feature, title);
+    try {
+      await open(scope);
+    } catch (error) {
+      if (scope.current()) scope.notify(error.message || "Unable to open. Please try again.");
+    }
+  }
+  function mountBrainAction(host, feature, title, open) {
+    if (!host || !permits(feature) || host.querySelector('[data-brain-action="' + feature + '"]')) return;
+    const trigger = document.createElement("button");
+    const owner = getSupabaseReadIdentityScope();
+    trigger.type = "button";
+    trigger.dataset.brainAction = feature;
+    trigger.dataset.fastPressIgnore = "";
+    trigger.textContent = title;
+    trigger.canOpen = () => owner === getSupabaseReadIdentityScope() && permits(feature) && trigger.isConnected && !trigger.closest('[hidden],.hidden,[aria-hidden="true"]');
+    trigger.onclick = (event) => {
+      event.stopPropagation();
+      void activate(trigger, feature, title, open);
+    };
+    host.append(trigger);
+  }
+  function reconcileBrainActions() {
+    for (const trigger of document.querySelectorAll("[data-brain-action]")) {
+      if (trigger.canOpen?.()) continue;
+      trigger.closePanel?.();
+      trigger.remove();
+    }
+  }
+
   // src/ui/pipeline-action.js
   var labels = {
     drive: "Priority <10d Photo Route",
@@ -89,7 +180,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.236");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.237");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -136,12 +227,20 @@
     }
     if (root.id === "view-drive") mountPipelineAction(root.querySelector(".drive-controls-sticky"), "drive");
   }
+  async function draftOrder(scope) {
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.237");
+    showQuote(scope);
+  }
   function renderAura() {
     const content = document.querySelector(".aura-panel .aura-content");
     if (content) mountPipelineAction(content, "aura", { enabled: Boolean(active(content)) });
+    if (active(content) && isAuraWidgetAuthorized() && canAccessView("bloom")) {
+      mountBrainAction(content, "aura-action-order-drafter", "Quote & order draft", draftOrder);
+    }
   }
   function renderActive() {
     reconcilePipelineAccess();
+    reconcileBrainActions();
     const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule");
     for (const root of views) {
       if (active(root)) renderRoute(root);
@@ -458,6 +557,7 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "aura-action-order-drafter": "AURA Quote and Order Drafter",
     "view-pipeline-intel": "View Pipeline Intel",
     "approve-brain-feedback": "Approve Brain Feedback"
   });
