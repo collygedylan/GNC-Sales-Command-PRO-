@@ -133,12 +133,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.246");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.247");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.246");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.247");
     if (scope.current()) await showFinance(scope);
   }
   function mountEnterpriseActions(host) {
@@ -147,6 +147,7 @@
     mountBrainAction(host, "fin-ar-invoicing", "AR invoicing", openFinance);
     mountBrainAction(host, "fin-ap-vouchers", "AP vouchers", openFinance);
     mountBrainAction(host, "fin-bank-recon", "Bank reconciliation", openFinance);
+    mountBrainAction(host, "edi-pay-by-scan-852", "Pay-by-Scan & Shrink", openRetail);
     mountBrainAction(host, "edi-wholesale-asn-810", "Retail EDI", openRetail);
     mountBrainAction(host, "fin-general-ledger", "General Ledger", openFinance);
   }
@@ -159,7 +160,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.246");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.247");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -168,11 +169,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.246");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.247");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.246");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.247");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -261,7 +262,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -319,15 +320,15 @@
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -338,11 +339,11 @@
     mountLotCost(root);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.246");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.247");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -676,6 +677,7 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "edi-pay-by-scan-852": "Pay-by-Scan & Shrink",
     "edi-wholesale-asn-810": "Retail EDI",
     "fin-ar-invoicing": "AR invoicing",
     "fin-ap-vouchers": "AP vouchers",
