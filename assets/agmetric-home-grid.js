@@ -97,7 +97,7 @@
       if (scope.current()) scope.notify(error.message || "Unable to open. Please try again.");
     }
   }
-  function mountBrainAction(host, feature, title, open, intent = "show") {
+  function mountBrainAction(host, feature, title, open, intent = "show", before = null) {
     const selector = '[data-brain-action="' + feature + '"][data-intent="' + intent + '"]';
     if (!host || !permits(feature) || host.querySelector(selector)) return;
     const trigger = document.createElement("button");
@@ -112,7 +112,7 @@
       event.stopPropagation();
       void activate(trigger, feature, title, open);
     };
-    host.append(trigger);
+    host.insertBefore(trigger, before);
   }
   function reconcileBrainActions() {
     for (const trigger of document.querySelectorAll("[data-brain-action]")) {
@@ -124,12 +124,23 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.240");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.241");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
     if (!host || !canAccessView("av") || !canAccessView("bloom")) return;
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
+  }
+  async function scanYard(scope) {
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.241");
+    openScanWorkspace(scope);
+  }
+  function mountYardScan(root) {
+    const shipping = root.id === "view-shipping";
+    const host = shipping ? root : root.querySelector(".freeze-panel");
+    const anchor = shipping ? root.querySelector("[data-shipping-scroll]") : null;
+    if (!host || shipping && !anchor || !canAccessView(shipping ? "shipping" : "docks")) return;
+    mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard, "show", anchor);
   }
 
   // src/ui/vision-preview.js
@@ -209,7 +220,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -261,19 +272,20 @@
       mountBrainAction(controls, "ingest-lidar-counts", "LiDAR / drone counts", reviewCounts);
     }
     if (root.id === "view-detail") mountDetailActions(root);
+    if (root.id === "view-docks" || root.id === "view-shipping") mountYardScan(root);
     if (root.id === "view-av") mountBuyerPortal(root.querySelector(".av-secondary-controls"));
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -283,11 +295,11 @@
     mountVisionPreview(root, area, reviewCanopy);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.240");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.241");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -304,13 +316,13 @@
   function renderActive() {
     reconcilePipelineAccess();
     reconcileBrainActions();
-    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule,#view-detail,#view-av,#global-action-bar");
+    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule,#view-detail,#view-av,#global-action-bar,#view-docks,#view-shipping");
     for (const root of views) {
       if (active(root)) renderRoute(root);
     }
     renderAura();
   }
-  var targets = ".av-secondary-controls,[data-bloom-picker-tools],.ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
+  var targets = "[data-shipping-scroll],#docks-filter-controls,.av-secondary-controls,[data-bloom-picker-tools],.ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
   function containsHost(node) {
     return node.nodeType === 1 && (node.matches(targets) || node.querySelector(targets));
   }
@@ -621,6 +633,7 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "dock-barcode-cart-scan": "Scan Tag / Rack",
     "consignee-buyer-portal-mode": "Buyer Portal Preview",
     "manage-autonomous-healer": "Autonomous Healer",
     "ai-vision-photo-grading": "AI Vision Photo Grading",

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "3f99699d1b749ddf29e7f38e48cbf2ee21060d23",
-  "release": "AgData v3.1.240",
+  "commit": "3daa679772ad4028c4c3a5944b31927f9acff1f8",
+  "release": "AgData v3.1.241",
   "files": [
     {
       "path": ".gitattributes",
@@ -30,8 +30,8 @@
     },
     {
       "path": "assets/agmetric-home-grid.js",
-      "bytes": 226973,
-      "sha256": "39c309636950d0290dd9d0666e27285df7366f14096412d81cad7b7b2c5889f4"
+      "bytes": 227805,
+      "sha256": "81f5b63acdb1ae67dd2ff81309d35b35031e9bf9cb22efda8487abcb0d96ddd9"
     },
     {
       "path": "assets/alpha-command-center.js",
@@ -155,8 +155,8 @@
     },
     {
       "path": "assets/grower-workspace.mjs",
-      "bytes": 105581,
-      "sha256": "dc7a693146af1e0d182f730373a11ec1876c40758ea3c1121440a2fdc0cfbbfa"
+      "bytes": 105763,
+      "sha256": "5f8ca9772c388000c181380542579e13e8f383fb6c876fddc460800f0a1e21ff"
     },
     {
       "path": "assets/historical-requests.js",
@@ -176,7 +176,7 @@
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
       "bytes": 9868737,
-      "sha256": "c0837874d28fc2899ef7c9e0e6cb7f9aead9005aa1926b275e0dc3d5aa0bfa8a"
+      "sha256": "81f1f4745641efa59f53ac3d6815704a71182182c4bd071c591d2aefc7399d1a"
     },
     {
       "path": "assets/live-app-update.js",
@@ -190,13 +190,13 @@
     },
     {
       "path": "assets/portal-yard-scanning.mjs",
-      "bytes": 15115,
-      "sha256": "3e5883694706423bcb7cc2c97551ad520374691a911d07f06f54598aec800862"
+      "bytes": 42884,
+      "sha256": "422dfc0747b7160c2b8375cea4e585c9dd890201686d37d531d60f5946ef1333"
     },
     {
       "path": "assets/prod-shadow-transport.js",
-      "bytes": 175533,
-      "sha256": "6622b5a0e901a12b726ecef6adf3c7c3d221c668c5f6dd9d960769f9e428da6c"
+      "bytes": 175625,
+      "sha256": "ccce0fb8a331318b63f69fc289e775fadbacfc54fe68c7dbf916e4bf09cbde44"
     },
     {
       "path": "assets/request-sales-impact.js",
@@ -291,27 +291,27 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "6b80da09de89992cf007fba58b747d1cd41eacd6f844f3ead23c6c58d7354d22"
+      "sha256": "b8f065de30cef925a8cb06d3821df2a46f277818e09049e4769a5ec8ff62610d"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "6b80da09de89992cf007fba58b747d1cd41eacd6f844f3ead23c6c58d7354d22"
+      "sha256": "b8f065de30cef925a8cb06d3821df2a46f277818e09049e4769a5ec8ff62610d"
     },
     {
-      "path": "deployments/3f99699d1b749ddf29e7f38e48cbf2ee21060d23.json",
+      "path": "deployments/3daa679772ad4028c4c3a5944b31927f9acff1f8.json",
       "bytes": 188,
-      "sha256": "6b80da09de89992cf007fba58b747d1cd41eacd6f844f3ead23c6c58d7354d22"
+      "sha256": "b8f065de30cef925a8cb06d3821df2a46f277818e09049e4769a5ec8ff62610d"
     },
     {
       "path": "index.html",
-      "bytes": 735262,
-      "sha256": "3d64197af4ced2ebe0331f1cc5b45eae6332a1add436f0ec78cd38f75c30c79c"
+      "bytes": 736060,
+      "sha256": "45e35c40e830a2d2e44a43a36502445e1dfe2aee97c6d49aa47d50a051ae65a8"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "ebc699ec9a07b52704ee1e9654435e3ee957399b225253a03d96e90bf330f774"
+      "sha256": "a88d31b0dbc7345010bb69001537826b067bdf07553dc7a3e843d7efbc552848"
     },
     {
       "path": "photo-gallery.html",
@@ -331,12 +331,12 @@
     {
       "path": "sw.js",
       "bytes": 30918,
-      "sha256": "e9cc73c21235c380017d088631615d34d128371063122d8929c6907b741d424f"
+      "sha256": "46b76c25763a7248663d8faf5524e6aa4268d3fb004776433868a2b70927742b"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "7f90b8de60bc298544219b5b1c18899352f4acf40c7ac2a23fdd6d3e9d3a5b26"
+      "sha256": "ef38e0a89109c7bf09244b0fc8977909d6a34e6436c2f30fd199ccd421601c04"
     }
   ],
   "sourceInputs": {
@@ -346,6 +346,6 @@
       "v2": 84,
       "assets": 731
     },
-    "sha256": "a1c63b436a1927a94120b56bddb1b36173a87079d128850d83bc0f6f939f19df"
+    "sha256": "4afe173f678e08093af314c67d072ff8933be3d7cd11c63b61b05a61f9faf6ac"
   }
 }
