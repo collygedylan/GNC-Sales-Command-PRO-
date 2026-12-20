@@ -36,7 +36,7 @@
     ["request-history", "historical-requests.js"],
     ["assigned-items", "assigned-items-table.js"],
     ["assigned-items-export", "assigned-items-table.js"],
-    ["eval-reports-2", "report-pages.js"],
+    ["eval-reports-2", "bundles/shared-A4OA1p7t.js"],
     ["grower-inspections", "grower-workspace.mjs"]
   ]);
   var displayRoutes = /* @__PURE__ */ new Set(["drive", "av", "request", "docks", "inventory", "access-control"]);
@@ -50,7 +50,7 @@
     if (!/^\d+\.\d+\.\d+$/.test(release)) return;
     const url = new URL("./assets/" + file, doc.baseURI);
     if (url.origin !== doc.location.origin) return;
-    url.searchParams.set("v", release);
+    if (file !== "bundles/shared-A4OA1p7t.js") url.searchParams.set("v", release);
     if (file === "grower-workspace.mjs") {
       const owner = doc.querySelector('script[src*="/prod-shadow-transport.js"]');
       if (!owner) return;

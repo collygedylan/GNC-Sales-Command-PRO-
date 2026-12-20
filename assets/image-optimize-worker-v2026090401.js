@@ -17,8 +17,27 @@ async function encodeWorkerFrame(bitmap,width,height,type,quality) {
     }
 }
 
-importScripts('./photo-bitmap-decoder.js' + self.location.search);
-importScripts(new URL('./photo-encoding.js'+self.location.search,self.location.href).href);
+async function decodeResizedPhotoBitmap(blob, maxWidth = 1280) {
+    try {
+        return await createImageBitmap(blob, { imageOrientation: 'from-image',
+            resizeWidth: maxWidth, resizeQuality: 'medium' });
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        return createImageBitmap(blob, { imageOrientation: 'from-image' });
+    }
+}
+
+;
+function detectImageEncoding(bytes = new Uint8Array()) {
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+    if (bytes.length >= 12
+        && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF'
+        && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'image/webp';
+    return '';
+}
+
+
+;
 /* Plant-photo optimizer. Produces one bounded display image and two static thumbnails. */
 const DISPLAY_MAX_EDGE = 1280;
 const DISPLAY_MAX_BYTES = 225_280;
