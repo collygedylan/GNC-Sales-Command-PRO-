@@ -609,11 +609,26 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   function showRecordError(area, retry) {
     area.replaceChildren("Inspections could not be loaded. ", button("Retry", retry));
   }
+  async function showTabRecords(ctx, area, epoch, current, reopen) {
+    const valid = () => ctx.active() && current() === epoch;
+    area.textContent = "Loading grower inspections\u2026";
+    try {
+      const found = await ctx.store.records(ctx.crop);
+      if (!valid()) return;
+      const rows = ctx.store.service.confirmedRecords(found, (row) => cropKey(row) === cropKey(ctx.crop) && Date.parse(row.expires_at) > Date.now());
+      rows.sort((a, b) => Date.parse(b.inspected_at) - Date.parse(a.inspected_at));
+      paintRecords(ctx, area, rows, valid);
+    } catch {
+      if (valid()) showRecordError(area, reopen);
+    }
+  }
   function tabPanel(ctx, openGrower) {
     const nav = el("nav", null, { "aria-label": "Drive item detail" }), area = el("section");
     const details = button("Details", () => select2("details"));
     const grower = button("Grower", () => select2("grower"));
     const fields = button("Item Details", () => select2("columns"));
+    const access = globalThis.GncUserRosterAccess?.effectiveCapabilities?.();
+    const showFields = access?.canPerformAction("drive.item-detail", true) ?? true;
     grower.disabled = !ctx.crop;
     let revision = 0;
     function select2(tab) {
@@ -628,32 +643,23 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
       area.hidden = tab === "details";
       area.replaceChildren();
       document.getElementById("main-scroll-area")?.scrollTo(0, 0);
-      if (tab === "grower") void show(revision);
+      if (tab === "grower") void showTabRecords(ctx, area, revision, () => revision, reopen);
       if (tab === "columns") ctx.closeColumns = showItemColumns(area, activeItem);
     }
     ctx.revoke = () => {
+      grower.remove();
+      if (nav.childElementCount === 1) nav.remove();
       grower.disabled = true;
       if (grower.getAttribute("aria-pressed") === "true") select2("details");
     };
     function reopen() {
       select2("grower");
     }
-    async function show(epoch) {
-      const valid = () => ctx.active() && revision === epoch;
-      area.textContent = "Loading grower inspections\u2026";
-      try {
-        const found = await ctx.store.records(ctx.crop);
-        if (!valid()) return;
-        const rows = ctx.store.service.confirmedRecords(found, (row) => cropKey(row) === cropKey(ctx.crop) && Date.parse(row.expires_at) > Date.now());
-        rows.sort((a, b) => Date.parse(b.inspected_at) - Date.parse(a.inspected_at));
-        paintRecords(ctx, area, rows, valid);
-      } catch {
-        if (valid()) showRecordError(area, reopen);
-      }
-    }
-    nav.append(details, grower, fields);
+    nav.append(details);
+    if (ctx.crop) nav.append(grower);
+    if (showFields) nav.append(fields);
     select2(openGrower ? "grower" : "details");
-    return [nav, area];
+    return nav.childElementCount > 1 ? [nav, area] : [area];
   }
   function identity(row) {
     return row && JSON.stringify([row.warehouse_id, row.itemcode, row.blockalpha, row.blocknumber, row.locationcode, row.lotcode]);
@@ -693,7 +699,9 @@ img{width:88px;height:88px;object-fit:cover}button:focus-visible,input:focus-vis
   }
   function detail(source, row) {
     const permission = source === "drive" ? "view_grower_in_drive" : "view_grower_tab";
-    const store = row && currentGrowerAccess(permission) ? driveStore() : null;
+    const access = globalThis.GncUserRosterAccess?.effectiveCapabilities?.();
+    const visible = access?.canPerformAction("grower-inspections." + (source === "drive" ? "view-grower-in-drive" : "grower"), true);
+    const store = row && visible !== false && currentGrowerAccess(permission) ? driveStore() : null;
     const crop = store && driveCrop(row, store.farm);
     if (crop && mounted?.store === store && mounted.key === identity(crop) && mounted.active()) return;
     mounted?.dispose();

@@ -1,5 +1,86 @@
 "use strict";
 (() => {
+  // src/ui/granted-controls.js
+  function parkControl(node, name, replacement) {
+    if (!node?.parentNode) return;
+    const slot = node.ownerDocument.createElement("template");
+    slot.dataset.permissionSlot = name;
+    node.replaceWith(slot);
+    slot.content.append(node);
+    if (replacement) {
+      slot.after(replacement);
+      slot.summary = replacement;
+    }
+  }
+  function restoreControls(root, name) {
+    for (const slot of root?.querySelectorAll('template[data-permission-slot="' + name + '"]') ?? []) {
+      slot.summary?.remove();
+      slot.replaceWith(slot.content);
+    }
+  }
+  function renderGrantedShell(doc, access, baseline) {
+    restoreControls(doc, "shell");
+    if (!access) return;
+    const bloom = access.canAccessView("bloom", baseline.bloom) ?? baseline.bloom;
+    const sync = access.canPerformAction("managers.run-script", baseline.sync);
+    const reports = access.canPerformAction("drive.reassign-eval", baseline.reports);
+    const choices = [
+      ["footer-cart-btn", bloom],
+      ["drawer-bloom-picker-btn", bloom],
+      ["drawer-manual-sync", sync],
+      ["drawer-force-sync-btn", sync],
+      ["docks-filter-controls", baseline.operator],
+      ["drive-report-filter", reports],
+      ["drive-report-assigned", reports]
+    ];
+    for (const [id, allowed] of choices) {
+      const node = doc.getElementById(id);
+      if (!allowed) parkControl(node, "shell");
+      else if (node && id === "footer-cart-btn") node.classList.remove("hidden");
+    }
+  }
+  var captions = { spec: "Spec", caliper: "Caliper", match: "Loc match", pick: "Pick note", "av-note": "AV note", comments: "Comments" };
+  function fieldSummary(input, field) {
+    const value = input.value.trim();
+    if (!value) return null;
+    const summary = input.ownerDocument.createElement("p");
+    summary.textContent = captions[field] + " \xB7 " + value;
+    summary.style.cssText = "margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap";
+    return summary;
+  }
+  function fieldGroup(input, field) {
+    const group = input.closest('[id$="-wrap"],[id$="-container-caliper"]');
+    if (group && group.querySelectorAll("input,textarea").length === 1) return group;
+    if (field === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
+    return input.parentElement;
+  }
+  function prepareGrantedDetail(root) {
+    restoreControls(root, "detail");
+  }
+  function renderGrantedDetail(root, access, source, prefix, editable) {
+    if (!root || !access) return;
+    for (const bar of root.querySelectorAll(".protected-edit-bar")) {
+      if (!bar.querySelector("button,.completed-row-badge")) bar.remove();
+    }
+    if (!prefix) return;
+    const module = source === "av" ? "av" : prefix === "req-" ? "request" : prefix === "dock-" ? "docks" : "drive";
+    for (const field of Object.keys(captions)) {
+      const input = root.querySelector("#" + prefix + field);
+      if (!input || editable && access.canEditField(module, field, true)) continue;
+      parkControl(fieldGroup(input, field), "detail", fieldSummary(input, field));
+    }
+    const camera = root.querySelector("#camera-btn-" + prefix.slice(0, -1));
+    if (!editable || !access.canPerformAction(module + ".upload-photos", true)) {
+      parkControl(camera?.parentElement?.children.length === 1 ? camera.parentElement : camera, "detail");
+    }
+    const action3 = module === "request" ? "complete-claim" : "mark-done";
+    if (!editable || !access.canPerformAction(module + "." + action3, true)) {
+      parkControl(root.querySelector("#" + prefix + "btn-save-complete"), "detail");
+    }
+    if (!access.canPerformAction(module + ".upload-photos", editable)) parkControl(root.querySelector("#task-detail-camera-quick"), "detail");
+    if (!access.canPerformAction(module + ".edit-evaluation", editable)) parkControl(root.querySelector("#global-inputs-container"), "detail");
+  }
+
   // src/core/request-rep-access-guard.js
   function rosterRequestRepDecision(policy, actor, rep, creation = false) {
     if (!policy || typeof policy !== "object") return void 0;
@@ -492,6 +573,123 @@
     return choices && Object.hasOwn(choices, key) ? choices[key] : key;
   }
 
+  // src/core/effective-capabilities.js
+  var destinations = {
+    "inventory-office": "inventory.inventory-office",
+    "sales-inventory": "inventory",
+    "sales-office": "sales.sales-office",
+    "queue-pending": "request.requests",
+    "queue-suspend": "request.suspend",
+    "suspend-tag": "request.suspend",
+    queue: "request",
+    que: "request",
+    requests: "request.requests",
+    suspend: "request.suspend",
+    "request-history": "historical-requests.archive",
+    "po-management": "hl-order",
+    "production-workflow": "studio",
+    "department-managers": "managers",
+    "table-management": "managers.manage-tables",
+    "assigned-items": "managers.assigned-items",
+    "access-control": "managers.manage-user-access",
+    "user-role-access": "managers.roster",
+    reports: "managers.eval-reports-2",
+    eval_reports_2: "managers.eval-reports-2",
+    "manager-eval-reports": "managers.eval-reports-2",
+    "runtime-watchdog": "managers.watchdog",
+    chat: "messages",
+    tasks: "studio.jobs",
+    "weather-hold": "drive.use-weather-hold-risk-tools",
+    "move-up": "drive.stage-reclass",
+    reclass: "drive.stage-reclass",
+    "av-photo": "av.photo-gallery"
+  };
+  var laneNames = {
+    request: { pending: "requests", "inventory-consolidation": "consolidation" },
+    shipping: { "truck-loading": "loading", "drill-truck-loading": "loading", "shipping-queue": "queue" },
+    managers: { "table-management": "manage-tables", "user-controls": "manage-user-access" },
+    "historical-requests": { requests: "archive" }
+  };
+  var fieldNames = { match: "loc-match", pick: "pick-note" };
+  var requestActions = ["drive.create-request", "av.create-request", "request.make-request", "request.can-make-request"];
+  function on(row, module, feature, baseline) {
+    if (!canAccessModule(row, module)) return false;
+    const flags = row.effective_sub_features ?? {};
+    const key = module + "." + feature;
+    return Object.hasOwn(flags, key) ? flags[key] === true : row.defaults?.[key] ?? baseline;
+  }
+  function visible(row, route, baseline) {
+    if (route === "home" || route === "menu") return true;
+    if (row?.is_active !== true) return false;
+    if (route === "aura") return row?.effective_sub_features?.["managers.aura"] ?? row?.auraEnabled ?? null;
+    if (route === "bloom") return requestActions.some((key) => action(row, key, baseline));
+    const destination = Object.hasOwn(destinations, route) ? destinations[route] : rosterModuleKey(route);
+    const [module, feature] = String(destination ?? "").split(".");
+    if (!Object.hasOwn(ROSTER_MODULES, module)) return null;
+    if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row, module, key, true))) return false;
+    if (module === "docks" && !feature) return on(row, module, "browse", true);
+    return feature ? on(row, module, feature, baseline) : canAccessModule(row, module);
+  }
+  function action(row, key, baseline) {
+    const [module, feature] = key.split(".");
+    return on(row, module, feature, baseline);
+  }
+  function lane(row, view, key, baseline) {
+    const module = rosterModuleKey(view);
+    if (!Object.hasOwn(ROSTER_MODULES, module)) return baseline;
+    const feature = laneNames[module]?.[key] ?? getRosterSubviewFeature(module, key);
+    if (module === "request" && (key === "projects" || key?.startsWith("work-")) && !canAccessModule(row, "studio")) return false;
+    if (module === "historical-requests" && key === "docks" && !canAccessModule(row, "docks")) return false;
+    if (module === "shipping" && key === "docks" && !canAccessModule(row, "docks")) return false;
+    if (module === "request" && key === "moves" && !canAccessModule(row, "studio")) return false;
+    const lanes = { shipping: ["queue", "dock-setup", "order-pulling", "loading", "docks"], request: ["requests", "suspend", "consolidation", "moves"] };
+    const scoped = lanes[module]?.includes(feature) && lanes[module].some((name) => row.effective_sub_features?.[module + "." + name] === true);
+    return on(row, module, feature, !scoped && baseline);
+  }
+  function resolveCapabilities(row, selfAdmin = false) {
+    const unrestricted = selfAdmin && row?.is_active !== false;
+    const sparse = !Object.keys(row?.effective_sub_features ?? {}).length;
+    return {
+      canAccessModule: (module) => unrestricted || canAccessModule(row, module),
+      canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row, route, baseline),
+      canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row, view, key, baseline),
+      canPerformAction: (key, baseline = false) => unrestricted || action(row, key, sparse && baseline),
+      canEditField: (module, field, baseline = false) => {
+        const group = on(row, module, "edit-evaluation", sparse && baseline);
+        return unrestricted || on(row, module, "edit-" + (fieldNames[field] ?? field), group);
+      },
+      getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row, farm))
+    };
+  }
+  var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
+  function signedActionDefaults(row) {
+    const request = row.can_make_request === "Y";
+    const edit = row.can_edit_all_rows === "Y" || row.can_edit_assigned_items === "Y";
+    return {
+      "drive.create-request": request,
+      "av.create-request": request,
+      "request.make-request": request,
+      "request.can-make-request": request,
+      "drive.edit-evaluation": edit,
+      "av.edit-evaluation": edit,
+      "drive.upload-photos": edit,
+      "drive.mark-done": edit,
+      "drive.stage-reclass": row.submit_reclass === "Y",
+      "request.complete-suspend-tag": row.complete_suspend_tag === "Y",
+      "request.approve-suspend-tags": row.approve_suspend_tags === "Y",
+      "docks.can-assign-docks": row.can_assign_docks === "Y",
+      "sales.create-project": row.create_project === "Y",
+      "grower-inspections.edit-inspections": row.edit_grower_inspections === "Y"
+    };
+  }
+  function boundRosterPolicy(effective, username, profile) {
+    const access = globalThis.GncUserAccessControl?.state?.userAccess;
+    const row = access?.find((entry) => entry.username === username && entry.profile_id === profile);
+    if (!effective || !row?.roster_effective_modules || row.__pendingAccessWrite) return effective;
+    if (row.roster_is_active === false) return noRosterAccess;
+    return { ...effective, auraEnabled: row.use_aura_assistant === "Y", defaults: signedActionDefaults(row) };
+  }
+
   // src/core/org-tree-access-ceiling.js
   var titles = ["Super-Admin", "VP", "Manager", "Supervisor", "Foreman", "Crew Lead", "Crew"];
   function rosterTierTitle(user) {
@@ -728,7 +926,6 @@
     return receipt;
   }
   var rosterPolicyColumns = "record_type,roster_id,username,role,is_active,tier_level,reports_to,manage_roster,effective_farms,effective_modules,effective_sub_features,request_rep_policy,request_rep_default_view_all";
-  var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
   var signedRosterPolicy;
   function rosterSessionIdentity() {
     if (typeof nativeAuthRecoveryEpoch === "undefined" || typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id || window.__agdataSessionBoundary === true || typeof currentUser !== "string") return null;
@@ -761,6 +958,8 @@
   function notifyRosterNavigation() {
     if (typeof syncRoleAccessUi === "function") syncRoleAccessUi();
     if (typeof mountSuperAdminViewAs === "function") mountSuperAdminViewAs();
+    if (typeof updateFooterNavState === "function") updateFooterNavState();
+    if (typeof getCurrentVisibleViewId === "function" && rosterModuleDenied(getCurrentVisibleViewId())) switchView("home");
   }
   function rosterPolicyReadyForHome() {
     const policy = ownRosterPolicyState();
@@ -806,7 +1005,7 @@
     const policy = ownRosterPolicyState();
     if (!policy) return null;
     const preview = typeof borrowedHelpPreview === "function" ? borrowedHelpPreview() : null;
-    if (!preview) return policy.self;
+    if (!preview) return boundRosterPolicy(policy.self, policy.username, nativeAuthProfile.id);
     if (preview.username) return policy.users.get(preview.username) ?? null;
     const role = policy.roles.get(rosterRoleKey(preview.role));
     if (!role) return null;
@@ -838,22 +1037,23 @@
       inactive: !row.is_active
     }));
   }
+  function effectiveCapabilities() {
+    const state = ownRosterPolicyState();
+    if (!state) return null;
+    const preview = typeof borrowedHelpPreview === "function" && borrowedHelpPreview();
+    const selfAdmin = !preview && nativeAuthProfile.role === "super-admin" && nativeAuthProfile.username === state.username;
+    const row = effectiveRosterPolicy();
+    return resolveCapabilities(row ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
+  }
   function rosterModuleDenied(route) {
-    const policy = effectiveRosterPolicy();
-    const module = rosterModuleKey(route);
-    return !!policy && Object.hasOwn(ROSTER_MODULES, module) && !canAccessModule(policy, module);
+    return effectiveCapabilities()?.canAccessView(route) === false;
   }
   function filterRosterFarms(farms) {
-    const policy = effectiveRosterPolicy();
-    return policy ? farms.filter((farm) => canAccessFarm(policy, farm)) : [...farms];
-  }
-  function rosterSubFeatureDenied(module, feature) {
-    const policy = effectiveRosterPolicy();
-    const key = module + "." + feature;
-    return !!policy && Object.hasOwn(ROSTER_MODULES[module]?.features || {}, feature) && (!canAccessModule(policy, module) || Object.hasOwn(policy.effective_sub_features || {}, key) && !canAccessSubFeature(policy, module, feature));
+    if (!effectiveRosterPolicy() && !(typeof borrowedHelpPreview === "function" && borrowedHelpPreview())) return [...farms];
+    return effectiveCapabilities()?.getPermittedFarms(farms) ?? [...farms];
   }
   function rosterSubviewDenied(view, key) {
-    return rosterSubFeatureDenied(view, getRosterSubviewFeature(view, key));
+    return effectiveCapabilities()?.canAccessSubview(view, key) === false;
   }
   function rosterRequestRepPolicy(username) {
     return signedRosterRequestPolicy(ownRosterPolicyState()?.self, username);
@@ -865,10 +1065,10 @@
     if (text) element2.textContent = text;
     return element2;
   }
-  function rosterButton(doc, title, action2) {
+  function rosterButton(doc, title, action3) {
     const button = rosterElement(doc, "button", title);
     button.type = "button";
-    button.addEventListener("click", action2);
+    button.addEventListener("click", action3);
     return button;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
@@ -1126,8 +1326,8 @@
     });
     return tabs;
   }
-  function rosterBackButton(doc, label, action2) {
-    const button = rosterButton(doc, label, action2);
+  function rosterBackButton(doc, label, action3) {
+    const button = rosterButton(doc, label, action3);
     button.dataset.secondaryBack = "true";
     button.dataset.rosterBack = "true";
     if (doc.documentElement.hasAttribute("data-agmetric-shadow")) {
@@ -1225,13 +1425,13 @@
     }
     return groups;
   }
-  function rosterTreeRows(state, visible, pick) {
+  function rosterTreeRows(state, visible2, pick) {
     const { users, treePath, scope, doc } = state;
     if (!scope.actor) return [];
     const key = treePath.at(-1)?.key || scope.actor.username;
     const leader = users.find((user) => user.username === key);
     const groups = groupReports(users);
-    const eligible = new Set(visible);
+    const eligible = new Set(visible2);
     const branches = (groups.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     const rows = [treeHeading(state, leader, pick)];
     const missing = (groups.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
@@ -2644,7 +2844,7 @@
   }
 
   // src/ui/pwa-update.js
-  function action(doc, label) {
+  function action2(doc, label) {
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = label;
@@ -2659,8 +2859,8 @@
       "background:#043d31;color:#f2fff8;border:1px solid #40ae86;border-radius:24px",
       "box-shadow:0 4px 16px #032f2540;font:600 14px system-ui;white-space:nowrap"
     ].join(";");
-    const apply = action(doc, "");
-    const dismiss = action(doc, "\xD7");
+    const apply = action2(doc, "");
+    const dismiss = action2(doc, "\xD7");
     dismiss.setAttribute("aria-label", "Dismiss update");
     dismiss.style.borderLeft = "1px solid #478575";
     dismiss.style.fontSize = "20px";
@@ -3436,11 +3636,11 @@
     const modal = createDispatchCallModal();
     const governor = window.BloomscapesBatteryGovernor;
     let suspended = false;
-    const visible = () => !suspended && (governor?.visible() ?? (!document.hidden && navigator.onLine !== false));
+    const visible2 = () => !suspended && (governor?.visible() ?? (!document.hidden && navigator.onLine !== false));
     const service = createAuraDispatchCallService({
       scopeFor: dispatchCallScope,
       read: readDispatchCalls,
-      visible,
+      visible: visible2,
       respond: respondDispatchCall,
       watch: watchDispatchCalls,
       render: (model) => modal.update(model)
@@ -4212,6 +4412,10 @@
     globalThis.AgMetricRepDocks = Object.freeze({ liveOrders, clearLiveOrders, historicalOrders });
     globalThis.AgMetricLineGallery = Object.freeze({ galleryEntries, retryGalleryPhoto, requestLines, requestGalleryMarkup, activateRequestGallery });
     globalThis.GncUserRosterAccess = Object.freeze({
+      renderGrantedShell,
+      prepareGrantedDetail,
+      renderGrantedDetail,
+      effectiveCapabilities,
       mountUserRosterAccessView,
       filterRosterFarms,
       rosterModuleDenied,
