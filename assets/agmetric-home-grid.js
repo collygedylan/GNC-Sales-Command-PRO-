@@ -1,5 +1,184 @@
 "use strict";
 (() => {
+  var __create = Object.create;
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getProtoOf = Object.getPrototypeOf;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+    get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+  }) : x)(function(x) {
+    if (typeof require !== "undefined") return require.apply(this, arguments);
+    throw Error('Dynamic require of "' + x + '" is not supported');
+  });
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+    // If the importer is in node compatibility mode or this is not an ESM
+    // file that has been converted to a CommonJS file using a Babel-
+    // compatible transform (i.e. "__esModule" has not been set), then set
+    // "default" to the CommonJS "module.exports" for node compatibility.
+    isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+    mod
+  ));
+
+  // src/ui/pipeline-action.js
+  var labels = {
+    drive: "Priority <10d Photo Route",
+    schedule: "Pipeline forecast \xB7 T\u221298d to T\u22120d",
+    aura: "Pipeline and hold risk",
+    suspend: "Rank swap locations"
+  };
+  function mayUsePipeline() {
+    const access = globalThis.GncUserRosterAccess?.effectiveCapabilities?.();
+    return access?.canPerformAction("sales.view-pipeline-intel") === true && !borrowedHelpPreview() && getBloomscapesFarm() === "10-PH" && !window.__agdataAvKioskState?.active;
+  }
+  function canDecide() {
+    return mayUsePipeline() && globalThis.GncUserRosterAccess.effectiveCapabilities().canPerformAction("sales.approve-brain-feedback");
+  }
+  function forecastDialog(trigger, mode) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "gnc-forecast";
+    dialog.setAttribute("aria-label", labels[mode]);
+    const head = document.createElement("header");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Close";
+    close.onclick = () => dialog.close();
+    head.append(labels[mode], close);
+    const body = document.createElement("div");
+    dialog.append(head, body);
+    trigger.after(dialog);
+    return { dialog, body };
+  }
+  function startPipelineScope(trigger, mode, options) {
+    const { dialog, body } = forecastDialog(trigger, mode);
+    const cancel = new AbortController();
+    const signal = cancel.signal;
+    const owner = getSupabaseReadIdentityScope();
+    const actor = nativeAuthProfile?.id;
+    const allowed = () => trigger.isConnected && mayUsePipeline() && owner === getSupabaseReadIdentityScope() && actor === nativeAuthProfile?.id;
+    const current = () => !signal.aborted && allowed() && dialog.open;
+    trigger.closeForecast = () => dialog.close();
+    const stop = () => {
+      cancel.abort();
+      delete trigger.closeForecast;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    };
+    dialog.addEventListener("close", stop, { signal });
+    const approval = canDecide();
+    const reconcile = () => {
+      if (!allowed() || approval !== canDecide()) stop();
+    };
+    window.addEventListener("agmetric-roster-policy", reconcile, { signal });
+    window.addEventListener("bloomscapes-farm-ready", reconcile, { signal });
+    dialog.addEventListener("click", (event) => event.stopPropagation());
+    dialog.showModal();
+    body.textContent = "Reading current forecast\u2026";
+    return { item: options.item, order: options.order, mode, body, actor, signal, current, allowed, canDecide, close: stop };
+  }
+  async function requestPipeline(trigger, mode, options) {
+    if (!mayUsePipeline()) return;
+    const scope = startPipelineScope(trigger, mode, options);
+    try {
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.236");
+      if (scope.current()) await showPipeline(scope);
+    } catch {
+      if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
+    }
+  }
+  function mountPipelineAction(host, mode, options = {}) {
+    if (!host || !Object.hasOwn(labels, mode)) return;
+    const previous = host.querySelector('[data-pipeline-mode="' + mode + '"]');
+    if (!mayUsePipeline() || options.enabled === false || typeof HTMLDialogElement === "undefined" || typeof HTMLDialogElement.prototype.showModal !== "function") {
+      previous?.closeForecast?.();
+      previous?.remove();
+      return;
+    }
+    if (previous) return;
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.pipelineMode = mode;
+    const owner = getSupabaseReadIdentityScope();
+    trigger.pipelineIsCurrent = () => owner === getSupabaseReadIdentityScope();
+    trigger.textContent = labels[mode];
+    trigger.onclick = (event) => {
+      event.stopPropagation();
+      if (trigger.pipelineIsCurrent()) void requestPipeline(trigger, mode, options);
+    };
+    host.append(trigger);
+  }
+  function reconcilePipelineAccess() {
+    for (const trigger of document.querySelectorAll("[data-pipeline-mode]")) {
+      if (mayUsePipeline() && trigger.pipelineIsCurrent?.() && !trigger.closest("[hidden],.hidden")) continue;
+      trigger.closeForecast?.();
+      trigger.remove();
+    }
+  }
+
+  // src/ui/brain-surface-host.js
+  function active(node) {
+    return node && !node.closest('[hidden],.hidden,[aria-hidden="true"]');
+  }
+  function renderRoute(root) {
+    const toolbar = root.querySelector(".ps-toolbar");
+    if (toolbar) {
+      const farm = toolbar.querySelector('[data-plan="farm"]')?.value;
+      mountPipelineAction(toolbar, "schedule", { enabled: !farm || farm === "10-PH" });
+    }
+    if (root.id === "view-drive") mountPipelineAction(root.querySelector(".drive-controls-sticky"), "drive");
+  }
+  function renderAura() {
+    const content = document.querySelector(".aura-panel .aura-content");
+    if (content) mountPipelineAction(content, "aura", { enabled: Boolean(active(content)) });
+  }
+  function renderActive() {
+    reconcilePipelineAccess();
+    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule");
+    for (const root of views) {
+      if (active(root)) renderRoute(root);
+    }
+    renderAura();
+  }
+  var targets = ".ps-toolbar,.drive-controls-sticky,.aura-panel";
+  function containsHost(node) {
+    return node.nodeType === 1 && (node.matches(targets) || node.querySelector(targets));
+  }
+  function surfaceChanged(entry) {
+    if (entry.type === "attributes") return entry.target.matches('[id^="view-"],.aura-panel');
+    if (!entry.addedNodes.length || entry.target.closest?.(".gnc-forecast")) return false;
+    if (entry.target.closest?.("#drive-content,[data-plan-rows]")) return false;
+    return [...entry.addedNodes].some(containsHost);
+  }
+  function subscribeBrainSurfaces() {
+    let frame = 0;
+    function schedule() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        renderActive();
+      });
+    }
+    const observer = new MutationObserver((entries) => {
+      if (!frame && entries.some(surfaceChanged)) schedule();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
+    document.addEventListener("change", (event) => {
+      if (event.target.matches('[data-plan="farm"]')) schedule();
+    });
+    window.addEventListener("agmetric-roster-policy", schedule);
+    window.addEventListener("bloomscapes-farm-ready", schedule);
+    schedule();
+  }
+
   // src/ui/granted-controls.js
   function parkControl(node, name, replacement) {
     if (!node?.parentNode) return;
@@ -277,14 +456,12 @@
     });
   }
 
-  // src/ui/module-permission-taxonomy.js
-  var ROSTER_FARMS = Object.freeze({
-    "10-PH": "Park Hill, OK",
-    "20-TX": "El Campo, TX",
-    "40-NC": "Tarboro, NC",
-    "60-HL": "HL, OK (Farm 60)"
+  // src/core/roster-module-catalog.js
+  var commercialActions = Object.freeze({
+    "view-pipeline-intel": "View Pipeline Intel",
+    "approve-brain-feedback": "Approve Brain Feedback"
   });
-  var modules = {
+  var rosterModules = {
     drive: ["sales", "Drive Mode", {
       "item-detail": "Item Detail View",
       "upload-photos": "Upload / Retake Photos",
@@ -337,6 +514,7 @@
     }],
     sales: ["sales", "Sales & Marketing Studio", {
       "view-pricing-intel": "View Pricing Intel",
+      ...commercialActions,
       "create-project": "Create Project",
       "can-manage-flyers": "Manage Flyers",
       "sales-office": "Sales Office",
@@ -416,7 +594,18 @@
     messages: ["management", "Messages", { inbox: "Message Inbox", send: "Send Messages" }],
     walkie: ["management", "Push to Talk", { inbox: "Voice Inbox", transmit: "Transmit Voice Messages" }]
   };
-  var ROSTER_MODULES = Object.freeze(Object.fromEntries(Object.entries(modules).map(([key, [section, label, features]]) => [key, Object.freeze({ section, label, features: Object.freeze(features) })])));
+  function isOwnerDefaultAction(key) {
+    return key.startsWith("sales.") && Object.hasOwn(commercialActions, key.slice(6));
+  }
+
+  // src/ui/module-permission-taxonomy.js
+  var ROSTER_FARMS = Object.freeze({
+    "10-PH": "Park Hill, OK",
+    "20-TX": "El Campo, TX",
+    "40-NC": "Tarboro, NC",
+    "60-HL": "HL, OK (Farm 60)"
+  });
+  var ROSTER_MODULES = Object.freeze(Object.fromEntries(Object.entries(rosterModules).map(([key, [section, label, features]]) => [key, Object.freeze({ section, label, features: Object.freeze(features) })])));
   var repModules = Object.freeze(Object.fromEntries(Object.keys(ROSTER_MODULES).map((key) => [key, ["drive", "av", "historical-requests", "docks"].includes(key)])));
   var repGrants = /* @__PURE__ */ new Set([
     "drive.item-detail",
@@ -462,12 +651,12 @@
   }
   function newRosterRole(role, farm) {
     const grants = Object.hasOwn(orgRoleGrants, role) ? orgRoleGrants[role] : [];
-    const active = new Set(grants.map((key) => key.split(".")[0]));
+    const active2 = new Set(grants.map((key) => key.split(".")[0]));
     return {
       role,
       revision: null,
       farm_toggles: { [farm]: true },
-      module_toggles: Object.fromEntries(Object.keys(ROSTER_MODULES).map((key) => [key, active.has(key)])),
+      module_toggles: Object.fromEntries(Object.keys(ROSTER_MODULES).map((key) => [key, active2.has(key)])),
       sub_feature_toggles: Object.fromEntries(grants.map((key) => [key, true]))
     };
   }
@@ -475,9 +664,9 @@
     return /^(?:rep|sales(?:[-_ ]?rep)?)$/i.test(String(role).trim()) ? "rep" : role;
   }
   function rosterRoleLabel(role) {
-    const labels = { rep: "Sales Rep (rep)", vp: "VP", foreman: "Foreman", "crew-lead": "Crew Lead", crew: "Crew" };
+    const labels2 = { rep: "Sales Rep (rep)", vp: "VP", foreman: "Foreman", "crew-lead": "Crew Lead", crew: "Crew" };
     const key = rosterRoleKey(role);
-    return Object.hasOwn(labels, key) ? labels[key] : role;
+    return Object.hasOwn(labels2, key) ? labels2[key] : role;
   }
   function rosterRoleDefaults(row) {
     if (rosterRoleKey(row.role) !== "rep") return row;
@@ -631,6 +820,12 @@
     if (module === "docks" && !feature) return on(row, module, "browse", true);
     return feature ? on(row, module, feature, baseline) : canAccessModule(row, module);
   }
+  function allowedAction(row, key, unrestricted, baseline) {
+    if (!isOwnerDefaultAction(key)) return unrestricted || action(row, key, baseline);
+    if (!row?.is_active || !unrestricted && !canAccessModule(row, "sales")) return false;
+    const flags = row.effective_sub_features ?? {};
+    return Object.hasOwn(flags, key) ? flags[key] === true : row.username === "dylan_collyge";
+  }
   function action(row, key, baseline) {
     const [module, feature] = key.split(".");
     return on(row, module, feature, baseline);
@@ -654,7 +849,7 @@
       canAccessModule: (module) => unrestricted || canAccessModule(row, module),
       canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row, route, baseline),
       canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row, view, key, baseline),
-      canPerformAction: (key, baseline = false) => unrestricted || action(row, key, sparse && baseline),
+      canPerformAction: (key, baseline = false) => allowedAction(row, key, unrestricted, sparse && baseline),
       canEditField: (module, field, baseline = false) => {
         const group = on(row, module, "edit-evaluation", sparse && baseline);
         return unrestricted || on(row, module, "edit-" + (fieldNames[field] ?? field), group);
@@ -796,13 +991,13 @@
     const farms = Object.fromEntries(user.effective_farms.map((farm) => [farm, true]));
     const effective = { ...base.farm_toggles, ...draft.user_farm_overrides };
     const rep = rosterRoleKey(draft.role) === "rep";
-    const modules2 = rep ? base.module_toggles : { ...base.module_toggles, ...draft.user_module_overrides };
+    const modules = rep ? base.module_toggles : { ...base.module_toggles, ...draft.user_module_overrides };
     const features = rep ? base.sub_feature_toggles : { ...base.sub_feature_toggles, ...draft.user_sub_feature_overrides };
     const before = Object.fromEntries(Object.entries(user.effective_sub_features).filter(([key]) => {
       const [module] = key.split(".");
-      return !modules2[module] || user.effective_modules[module] === true;
+      return !modules[module] || user.effective_modules[module] === true;
     }));
-    if (!Object.hasOwn(ROSTER_FARMS, draft.primary_farm) || !effective[draft.primary_farm] || user.primary_farm !== draft.primary_farm && !scope.canToggle("farm", draft.primary_farm) || enabledAboveCeiling("farm", changed ? {} : farms, effective, scope) || enabledAboveCeiling("module", changed ? {} : user.effective_modules, modules2, scope) || enabledAboveCeiling("feature", changed ? {} : before, features, scope)) {
+    if (!Object.hasOwn(ROSTER_FARMS, draft.primary_farm) || !effective[draft.primary_farm] || user.primary_farm !== draft.primary_farm && !scope.canToggle("farm", draft.primary_farm) || enabledAboveCeiling("farm", changed ? {} : farms, effective, scope) || enabledAboveCeiling("module", changed ? {} : user.effective_modules, modules, scope) || enabledAboveCeiling("feature", changed ? {} : before, features, scope)) {
       throw Error("Choose only farms, modules and subviews you can grant.");
     }
   }
@@ -894,14 +1089,14 @@
     if (!checkRosterRole(saved) || saved.role !== rosterRoleKey(role.role)) throw new Error("Role save could not be confirmed.");
     return saved;
   }
-  async function setUserRosterAccountStatus(user, active) {
+  async function setUserRosterAccountStatus(user, active2) {
     rosterCommandContext(ownRosterPolicyState(), user);
     const saved = await runRosterCommand("prod_set_roster_account_status_v1", {
       p_id: user.roster_id,
       p_revision: user.revision,
-      p_active: active
+      p_active: active2
     });
-    if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active) {
+    if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active2) {
       throw new Error("Account status could not be confirmed.");
     }
     return publishRosterUserPolicy(rosterPerson(saved));
@@ -1187,7 +1382,8 @@
     for (const [feature, label] of Object.entries(module.features)) {
       const subkey = key + "." + feature;
       const chief = !roleMode && context.values.username === "dylan_collyge" && ["sales.view-pricing-intel", "managers.inquiry-coverage"].includes(subkey);
-      const enabled = chief || inspectorGrant(fields.features, subkey);
+      const defaultOn = !roleMode && context.values.username === "dylan_collyge" && isOwnerDefaultAction(subkey) && !Object.hasOwn(fields.features.overrides, subkey) && !Object.hasOwn(fields.features.baseline, subkey);
+      const enabled = chief || defaultOn || inspectorGrant(fields.features, subkey);
       const control = rosterToggle(
         doc,
         label,
@@ -1533,7 +1729,7 @@
   }
   function restrictAccessFields(panel, { scope }) {
     const farms = Object.keys(ROSTER_FARMS);
-    const modules2 = Object.entries(ROSTER_MODULES);
+    const modules = Object.entries(ROSTER_MODULES);
     const farmGroup = panel.querySelector(".roster-farm-toggles");
     farmGroup.querySelectorAll("input").forEach((input, i) => {
       input.disabled = !scope.canToggle("farm", farms[i]);
@@ -1542,7 +1738,7 @@
       option.disabled = !scope.canToggle("farm", option.value);
     }
     panel.querySelectorAll(".roster-module").forEach((row, index) => {
-      const [module, config] = modules2[index];
+      const [module, config] = modules[index];
       const features = Object.keys(config.features);
       if (module !== "walkie") row.querySelector("input").disabled = !scope.canToggle("module", module);
       row.querySelectorAll("details input").forEach((input, i) => {
@@ -1658,14 +1854,14 @@
     const leader = rosterFormOptionField(doc, "reports_to", "Reports To", leaders);
     leader.lastChild.required = false;
     leader.lastChild.firstChild.textContent = "Unassigned";
-    const active = rosterFormOptionField(doc, "active", "Account Active", ["Yes", "No"], "Yes");
+    const active2 = rosterFormOptionField(doc, "active", "Account Active", ["Yes", "No"], "Yes");
     const defaults = () => {
       tier.lastChild.value = rosterRoleTier(role.value);
-      active.lastChild.value = role.value === "crew" ? "No" : "Yes";
+      active2.lastChild.value = role.value === "crew" ? "No" : "Yes";
     };
     role.addEventListener("change", defaults);
     defaults();
-    form.append(tier, leader, active);
+    form.append(tier, leader, active2);
     for (const key of ["job_title", "work_phone", "extension", "cell_phone", "department_number", "salesrepid"]) {
       form.append(rosterFormField(doc, key, contactFields[key], ""));
     }
@@ -1851,8 +2047,8 @@
     badge.className = "roster-badge " + className;
     return badge;
   }
-  function accountBadge(doc, active) {
-    return rosterBadge(doc, active ? "Active" : "Deactivated", active ? "roster-active" : "roster-inactive");
+  function accountBadge(doc, active2) {
+    return rosterBadge(doc, active2 ? "Active" : "Deactivated", active2 ? "roster-active" : "roster-inactive");
   }
   function rosterMetric(doc, title, values) {
     const tile = rosterElement(doc, "span");
@@ -1919,12 +2115,12 @@
   function renderRosterRoleCard(doc, role, count, pick) {
     const { item, tiles } = rosterCard(doc, role.role, rosterRoleLabel(role.role), pick);
     const enabled = Object.values(ROSTER_MODULES).length;
-    const active = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
+    const active2 = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
     const farms = Object.keys(role.farm_toggles).filter((key) => role.farm_toggles[key] === true);
     tiles.append(
       rosterMetric(doc, "Users", [rosterElement(doc, "span", String(count))]),
       rosterMetric(doc, "Farms", farms.map((farm) => rosterBadge(doc, farm))),
-      rosterMetric(doc, "Access", [rosterElement(doc, "span", active + "/" + enabled + " Modules ON")])
+      rosterMetric(doc, "Access", [rosterElement(doc, "span", active2 + "/" + enabled + " Modules ON")])
     );
     return item;
   }
@@ -2163,7 +2359,7 @@
       changeRole: (role) => submitRosterUser(state, user, rosterRoleDraft(user, role)),
       reset: () => submitRosterUser(state, user, rosterRoleDraft(user, baseline)),
       issue: state.scope.chief && state.scope.canEdit(user) && user.is_active ? () => issueRosterLink(state, user, null) : null,
-      changeStatus: (active) => rosterChangeAccountStatus(state, user, active),
+      changeStatus: (active2) => rosterChangeAccountStatus(state, user, active2),
       assignedItems: () => openManagerTableManagement("assigned-items"),
       saveProfile: (contact) => submitRosterUser(state, user, { contact }, false)
     };
@@ -2234,10 +2430,10 @@
       void refreshRosterWorkspace(state);
     });
   }
-  function rosterChangeAccountStatus(state, user, active) {
+  function rosterChangeAccountStatus(state, user, active2) {
     return runRosterPanelCommand(
       state,
-      () => setUserRosterAccountStatus(user, active),
+      () => setUserRosterAccountStatus(user, active2),
       (saved) => applyRosterUser(state, saved)
     );
   }
@@ -2547,21 +2743,21 @@
       host.replaceChildren();
     } };
   }
-  function showLiveSearch(active, input) {
-    const { list } = active;
+  function showLiveSearch(active2, input) {
+    const { list } = active2;
     const term = input.value.trim();
-    if (list.search === term && !active.filtered) return;
+    if (list.search === term && !active2.filtered) return;
     const filtered = new Map([...list.rows].filter(([, row]) => matchesBloomscapesModuleSearch(
       term,
       [row.commonname, row.customername, row.consigneename, row.itemcode, "Dock", row.dock, "Trip", row.tripnumber, row.locationcode]
     )));
     if (!list.more && !list.search && !list.pending) {
-      active.filtered = Boolean(term);
+      active2.filtered = Boolean(term);
       paintOrders({ ...list, rows: filtered });
       return;
     }
-    active.dispose();
-    activeDockList = { ...mountOrders(list.host, list.scope, term), restore: active.restore };
+    active2.dispose();
+    activeDockList = { ...mountOrders(list.host, list.scope, term), restore: active2.restore };
   }
   function liveOrders(host, crumb) {
     const input = document.getElementById("docks-search");
@@ -3992,22 +4188,22 @@
     const failed = (error) => reportWindowFailure(env, error);
     function prime(session, warm) {
       if (!session.current()) return false;
-      const active = openWindowSession(state, session);
+      const active2 = openWindowSession(state, session);
       const apply = (saved) => {
-        const index = currentWindow(saved, active);
-        if (!index || !active.current()) return false;
-        warm(active, index.windows);
+        const index = currentWindow(saved, active2);
+        if (!index || !active2.current()) return false;
+        warm(active2, index.windows);
         return true;
       };
-      if (active.entry.memory) return apply(active.entry.memory);
-      return readWindow(active, env).then(apply).catch(failed);
+      if (active2.entry.memory) return apply(active2.entry.memory);
+      return readWindow(active2, env).then(apply).catch(failed);
     }
     function checkpoint(session, pulse, collect) {
       if (!session.current() || pulse && pulse.farm_code !== session.farm) return false;
-      const active = openWindowSession(state, session);
-      const write = () => persistWindow(active, env, pulse, collect);
-      active.entry.tail = active.entry.tail.then(write).catch(failed);
-      return active.entry.tail;
+      const active2 = openWindowSession(state, session);
+      const write = () => persistWindow(active2, env, pulse, collect);
+      active2.entry.tail = active2.entry.tail.then(write).catch(failed);
+      return active2.entry.tail;
     }
     function roster(session, rows) {
       return checkpoint(session, null, () => ({ v_user_roster_access: { rows } }));
@@ -4355,13 +4551,13 @@
     host.setAttribute("aria-label", "Farm weather");
     host.hidden = true;
     const forecast = createHomeForecastReader({ storage: localForecastStorage() });
-    let active;
+    let active2;
     mountForecastControls(host);
     function clearSessionWeather() {
       forecast.cancel("user_logout");
       host.hidden = true;
       delete host.dataset.weatherReceipt;
-      active = void 0;
+      active2 = void 0;
     }
     window.addEventListener("agmetric:logout", clearSessionWeather);
     function refresh() {
@@ -4373,15 +4569,15 @@
       const owner = nativeAuthProfile.id;
       const farm = getBloomscapesFarm();
       const key = owner + "|" + farm;
-      if (active?.key !== key) {
+      if (active2?.key !== key) {
         forecast.cancel("superseded_poll");
-        active = { key };
+        active2 = { key };
         showForecast(host, farm, forecast.cached(owner, farm));
       }
       if (host.closest("#view-home").classList.contains("hidden") || navigator.onLine === false || document.hidden) return;
-      const scope = active;
+      const scope = active2;
       forecast.refresh(owner, farm).then((report) => {
-        if (active === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
+        if (active2 === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
       });
     }
     return { host, refresh };
@@ -4452,6 +4648,7 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("bloomscapes-farm-ready", schedule);
     window.addEventListener("agmetric-roster-policy", schedule);
+    subscribeBrainSurfaces();
     window.addEventListener("online", schedule);
     document.addEventListener("visibilitychange", schedule);
     schedule();
@@ -4463,6 +4660,7 @@
       renderGrantedShell,
       prepareGrantedDetail,
       renderGrantedDetail,
+      mountPipelineAction,
       effectiveCapabilities,
       mountUserRosterAccessView,
       filterRosterFarms,
