@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "c44347f414f4615b834c6c8061331ccfd43a9113",
-  "release": "AgData v3.1.234",
+  "commit": "0850ba628ed41ab4eaca5e8e053c5f6c5fa76332",
+  "release": "AgData v3.1.235",
   "files": [
     {
       "path": ".gitattributes",
@@ -30,8 +30,8 @@
     },
     {
       "path": "assets/agmetric-home-grid.js",
-      "bytes": 208336,
-      "sha256": "f9839c07429a18ef8fb253a0d4bea94c6c3b53bc3702d526afbedcf36fad86bf"
+      "bytes": 209916,
+      "sha256": "a8476e4a21b5d5cb78d376a829af89105e0f362a403842611fa21144592a98da"
     },
     {
       "path": "assets/alpha-command-center.js",
@@ -40,8 +40,8 @@
     },
     {
       "path": "assets/app-styles.css",
-      "bytes": 1965699,
-      "sha256": "2038bc987b2b5e86a5325dee7d767d1739a502620403fce4c863cf51164ce286"
+      "bytes": 1792397,
+      "sha256": "dde60240f76a810f146f0136c2e30eec92f66c264d17e2d95cb6f68d7d89cbc2"
     },
     {
       "path": "assets/assigned-items-table.js",
@@ -67,6 +67,11 @@
       "path": "assets/boot.js",
       "bytes": 26275,
       "sha256": "e4553b02863d4ba164359f64425c80fd0b7f69c50685eb28bfea2166291e36f0"
+    },
+    {
+      "path": "assets/brain-ai-autonomy.mjs",
+      "bytes": 11272,
+      "sha256": "22647213432d84bc3944717bff9620fccc6435d8f960bb492c523b0985d4043f"
     },
     {
       "path": "assets/branding/ag-data-solutions-icon-v2026080925-180.png",
@@ -130,8 +135,8 @@
     },
     {
       "path": "assets/drive-custom-reports.js",
-      "bytes": 110233,
-      "sha256": "382d2a7c7ccbdb990970cdddec86bd7d1ce9eba1cd377d8283785c304eef5eb1"
+      "bytes": 59132,
+      "sha256": "87b21cac28f0bb262c10b8253f4500d56ea4fd3089b0909a334ada93809104c2"
     },
     {
       "path": "assets/eval-reports-engine.js",
@@ -170,8 +175,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 9866408,
-      "sha256": "1bb148cf4f5d92ec5641fdfc673d2653f161f73442902a128c0db14f1cc6cf97"
+      "bytes": 9872228,
+      "sha256": "caf15e64732f08bbaef4985e61a7ef0c2aa700b4c871588537075ef1f2ccebda"
     },
     {
       "path": "assets/live-app-update.js",
@@ -281,27 +286,27 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "7072524abd06960b03b0aa65fadf3b1294ea14e51b30491d88684e538e2a4a25"
+      "sha256": "bb5bf254e9663f60cd4eebb5d09e79ae0f1f79328ce1586cee2ca98a82361c82"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "7072524abd06960b03b0aa65fadf3b1294ea14e51b30491d88684e538e2a4a25"
+      "sha256": "bb5bf254e9663f60cd4eebb5d09e79ae0f1f79328ce1586cee2ca98a82361c82"
     },
     {
-      "path": "deployments/c44347f414f4615b834c6c8061331ccfd43a9113.json",
+      "path": "deployments/0850ba628ed41ab4eaca5e8e053c5f6c5fa76332.json",
       "bytes": 188,
-      "sha256": "7072524abd06960b03b0aa65fadf3b1294ea14e51b30491d88684e538e2a4a25"
+      "sha256": "bb5bf254e9663f60cd4eebb5d09e79ae0f1f79328ce1586cee2ca98a82361c82"
     },
     {
       "path": "index.html",
-      "bytes": 724351,
-      "sha256": "bcbe23186a75141622e64d9c7c4d10858b28d6cc57a966af7f014a5bef901068"
+      "bytes": 729852,
+      "sha256": "0684a49a733a5cd5e8852f755d1d355bd26ecd94c7cb1628bcf9fbb3de30926c"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "efbeffc0b26c9defd25d18154e4731c7079c66cd16f2a4060df2702849edd4ab"
+      "sha256": "4119b0e57335bded9a3f818badf8ed4c9581b09e011e0655790e23366207d955"
     },
     {
       "path": "photo-gallery.html",
@@ -320,13 +325,13 @@
     },
     {
       "path": "sw.js",
-      "bytes": 30843,
-      "sha256": "d57229e9af71d6a051dd680632a5fa5d70c3086213cffb6d1d986415cdc8e6b3"
+      "bytes": 30879,
+      "sha256": "39d8b2856bb343091a41870734b34e511c4b3c6e9dcc8e8b35c7b8a849b3e30d"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "8ade8d3daface58ab95f0046e7463e9c19cd4009ac51d4ee88f5b164c68939c8"
+      "sha256": "18e64f6371379bf8cf036360d35edf757a4374ab1e00cc8efa92805500e1243c"
     }
   ],
   "sourceInputs": {

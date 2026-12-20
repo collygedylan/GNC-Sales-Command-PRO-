@@ -2639,6 +2639,33 @@
   var HOME_SECTIONS = Object.freeze(sections.map(([id, filter, title]) => Object.freeze({ id, filter, title, routes: Object.freeze(routesInHomeSection(id)) })));
 
   // src/ui/home-organized-layout.js
+  var pillarRoutes = [
+    ["Field & Yard", [
+      "studio",
+      "field-work-consolidation",
+      "block-walks",
+      "department-field-tagging",
+      "production-schedule",
+      "disease-pest",
+      "grower-inspections",
+      "shipping",
+      "traffic",
+      "docks",
+      "tagging",
+      "borrowed-work"
+    ]],
+    ["Inventory & Sales", ["drive", "av", "inventory", "request", "sales", "historical-requests"]],
+    ["AI & System Health", ["smart-moves", "managers", "messages", "walkie"]],
+    ["Finance & ERP", ["hl-order", "time-cards"]]
+  ];
+  function homePillars(doc) {
+    const assigned = new Set(pillarRoutes.flatMap(([, routes]) => routes));
+    const remaining = HOME_SECTIONS.flatMap((section) => section.routes).filter((route) => !assigned.has(route));
+    return pillarRoutes.map(([title, routes], index) => ({
+      routes: index === 2 ? routes.concat(remaining) : routes,
+      ...sectionHeading(doc, title)
+    }));
+  }
   function sectionHeading(doc, title) {
     const heading = doc.createElement("h2");
     heading.className = "home-workspace-heading";
@@ -2682,10 +2709,7 @@
   function mountHomeOrganizedLayout(grid) {
     bindCollapsedMenuExit(grid);
     installCardIntent(grid.ownerDocument);
-    const sections2 = HOME_SECTIONS.map(({ title, routes }) => ({
-      routes,
-      ...sectionHeading(grid.ownerDocument, title)
-    }));
+    const sections2 = homePillars(grid.ownerDocument);
     grid.dataset.homeOrganized = "";
     return () => {
       const nodes = grid.querySelectorAll(":scope > .home-module-tile[data-home-module-view]");
@@ -3251,6 +3275,7 @@
 
   // src/ui/menu-drawer-layout.js
   function mountMenuDrawerLayout(doc) {
+    mountDeviceAppearance(doc);
     mountDispatchAlertsToggle(doc);
     const status = doc.getElementById("drawer-device-status");
     const utilities = doc.getElementById("drawer-quick-actions");
@@ -3320,6 +3345,20 @@
     button.onclick = () => {
       void client.toggle();
     };
+  }
+  function mountDeviceAppearance(doc) {
+    const dark = doc.querySelector('#drawer-footer button[data-ops-theme-mode="dark"]');
+    const group = dark?.parentElement;
+    if (!group || group.querySelector('[data-ops-theme-mode="auto"]')) return;
+    const auto = doc.createElement("button");
+    auto.type = "button";
+    auto.dataset.opsThemeMode = "auto";
+    auto.textContent = "Auto";
+    group.insertBefore(dark, group.querySelector("button"));
+    group.append(auto);
+    for (const button of group.querySelectorAll("button[data-ops-theme-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.opsThemeMode === doc.body.dataset.opsThemeMode));
+    }
   }
 
   // src/services/aura-dispatch-call-service.js
