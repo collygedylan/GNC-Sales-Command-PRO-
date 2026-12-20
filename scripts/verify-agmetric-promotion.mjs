@@ -1,3 +1,4 @@
+import {checkPagesBudget,verifyBootReceipt} from './agmetric-pages-budget.mjs';
 import {enforceSignedDeadline} from './signed-deadline.mjs';
 import {nativeChromeEnvironment} from './native-chrome-environment.mjs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
@@ -37,11 +38,13 @@ export function parseProductionRelease(data) {
       (release.qualificationCommit !== undefined && !oid(release.qualificationCommit)) ||
       !/^[a-f0-9]{64}$/.test(release.sealSha256) || !/^3\.\d+\.\d+$/.test(release.version))
     throw Error('Invalid production handoff receipt');
+  checkPagesBudget(release);
   return {...release,engineSourceCommit:source};
 }
 
 export function checkProductionBinding(release,tree,seal,version,cname) {
   const meta=JSON.parse(seal);
+  checkPagesBudget(release,meta);
   if(tree!==release.pagesTree || sha(seal)!==release.sealSha256 || meta.commit!==release.engineSourceCommit ||
     meta.schemaVersion!=='gnc-release-artifact-v1' || !meta.sourceInputs?.sha256 || meta.release!=='AgData v'+release.version ||
     version.commit!==release.engineSourceCommit || version.version!==release.version || cname.trim()!==release.host ||
@@ -128,7 +131,8 @@ const proofMac=(key,identity)=>createHmac('sha256',key).update(identity).digest(
 const proofFile='agmetric-pages-proof.json';
 
 async function pagesProofIdentity(engine,producer,binding,release) {
-  const guard=await readFile(fileURLToPath(import.meta.url));
+  const owners = [import.meta.url,new URL('./agmetric-pages-budget.mjs',import.meta.url),new URL('./measure-pages-boot.mjs',import.meta.url)];
+  const guard = Buffer.concat(await Promise.all(owners.map(url=>readFile(fileURLToPath(url)))));
   return JSON.stringify({engine,producer,release,head:binding.head,gitDir:binding.gitDir,guard:sha(guard)});
 }
 
@@ -180,6 +184,7 @@ async function preparePagesProof(sourceRoot,pages,release) {
   if(!oid(release.rollbackMainCommit)) throw Error('Exact prior public release commit required');
   const rollback=await git(sourceRoot,'show',release.rollbackMainCommit+':'+releasePath);
   browser.env.AGMETRIC_PREVIOUS_ENGINE=parseProductionRelease(rollback).engineSourceCommit;
+  await verifyBootReceipt(engine,browser.env.AGMETRIC_GEOMETRY_SITE,release);
   await runBlockingBrowserGate(browser);
   await verifySealFiles(pages,binding.tree,binding.seal);
   const after=await readStagedBinding(pages,release);
