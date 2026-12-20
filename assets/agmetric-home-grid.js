@@ -97,12 +97,14 @@
       if (scope.current()) scope.notify(error.message || "Unable to open. Please try again.");
     }
   }
-  function mountBrainAction(host, feature, title, open) {
-    if (!host || !permits(feature) || host.querySelector('[data-brain-action="' + feature + '"]')) return;
+  function mountBrainAction(host, feature, title, open, intent = "show") {
+    const selector = '[data-brain-action="' + feature + '"][data-intent="' + intent + '"]';
+    if (!host || !permits(feature) || host.querySelector(selector)) return;
     const trigger = document.createElement("button");
     const owner = getSupabaseReadIdentityScope();
     trigger.type = "button";
     trigger.dataset.brainAction = feature;
+    trigger.dataset.intent = intent;
     trigger.dataset.fastPressIgnore = "";
     trigger.textContent = title;
     trigger.canOpen = () => owner === getSupabaseReadIdentityScope() && permits(feature) && trigger.isConnected && !trigger.closest('[hidden],.hidden,[aria-hidden="true"]');
@@ -197,7 +199,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -251,15 +253,15 @@
     if (root.id === "view-detail") mountDetailActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -269,12 +271,20 @@
     mountVisionPreview(root, area, reviewCanopy);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.238");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
     showQuote(scope);
+  }
+  async function openRepair(scope, flag = false) {
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.239");
+    await showHealer(scope, flag);
   }
   function renderAura() {
     const content = document.querySelector(".aura-panel .aura-content");
     if (content) mountPipelineAction(content, "aura", { enabled: Boolean(active(content)) });
+    if (active(content) && isAuraWidgetAuthorized()) {
+      mountBrainAction(content, "manage-autonomous-healer", "Flag Issue", (scope) => openRepair(scope, true), "flag");
+      mountBrainAction(content, "manage-autonomous-healer", "Autonomous Healer", openRepair);
+    }
     if (active(content) && isAuraWidgetAuthorized() && canAccessView("bloom")) {
       mountBrainAction(content, "aura-action-order-drafter", "Quote & order draft", draftOrder);
     }
@@ -599,6 +609,7 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "manage-autonomous-healer": "Autonomous Healer",
     "ai-vision-photo-grading": "AI Vision Photo Grading",
     "ingest-lidar-counts": "Ingest LiDAR Counts",
     "aura-action-order-drafter": "AURA Quote and Order Drafter",
