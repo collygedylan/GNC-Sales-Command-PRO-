@@ -1,3 +1,0 @@
-function showMobilePushEnablePrompt() {
-    return false;
-}
