@@ -133,12 +133,15 @@
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.244");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.245");
     if (scope.current()) await showFinance(scope);
   }
   function mountEnterpriseActions(host) {
     if (!host || !canAccessView("managers")) return;
     mountBrainAction(host, "fin-crop-wip-costing", "Crop WIP & Lot Costing", openFinance);
+    mountBrainAction(host, "fin-ar-invoicing", "AR invoicing", openFinance);
+    mountBrainAction(host, "fin-ap-vouchers", "AP vouchers", openFinance);
+    mountBrainAction(host, "fin-bank-recon", "Bank reconciliation", openFinance);
     mountBrainAction(host, "fin-general-ledger", "General Ledger", openFinance);
   }
   function mountLotCost(root) {
@@ -150,7 +153,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.244");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.245");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -159,11 +162,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.244");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.245");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.244");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.245");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -252,7 +255,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -310,15 +313,15 @@
     if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
     await showVision(scope);
   }
   function mountDetailActions(root) {
@@ -329,11 +332,11 @@
     mountLotCost(root);
   }
   async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
     showQuote(scope);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.244");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.245");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -667,6 +670,9 @@
 
   // src/core/roster-module-catalog.js
   var commercialActions = Object.freeze({
+    "fin-ar-invoicing": "AR invoicing",
+    "fin-ap-vouchers": "AP vouchers",
+    "fin-bank-recon": "Bank reconciliation",
     "fin-crop-wip-costing": "Crop WIP & Lot Costing",
     "fin-general-ledger": "General Ledger",
     "wave-pulling-dispatch": "Corridor Wave Mode",
