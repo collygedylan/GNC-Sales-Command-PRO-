@@ -418,12 +418,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.250");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.251");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.250");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.251");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -729,7 +729,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.250");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.251");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -738,11 +738,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.250");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.251");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.250");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.251");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -829,7 +829,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -910,15 +910,15 @@
     if (root.id === "global-action-bar") mountBloomActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
     await showVision(scope);
   }
   function detailMetadata(root) {
@@ -966,11 +966,11 @@
     if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
     if (!scope.current()) return;
     if (!isAuraWidgetAuthorized() || !canAccessView("bloom")) throw Error("Quote drafting needs signed AURA and Bloom access.");
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
     if (scope.current()) await showQuote(scope, seed);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.251");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -1526,7 +1526,12 @@
     if (!canAccessModule(row, module)) return false;
     const flags = row.effective_sub_features ?? {};
     const key = module + "." + feature;
-    return Object.hasOwn(flags, key) ? flags[key] === true : row.defaults?.[key] ?? baseline;
+    if (Object.hasOwn(flags, key)) return flags[key] === true;
+    if (module === "request" && flags["request.requests"] === true) {
+      const shared = { "edit-evaluation": "edit-evaluation", "upload-photos": "upload-photos", "complete-claim": "mark-done" };
+      if (Object.hasOwn(shared, feature)) return on(row, "drive", shared[feature], baseline);
+    }
+    return row.defaults?.[key] ?? baseline;
   }
   function visible(row, route, baseline) {
     if (route === "home" || route === "menu") return true;
