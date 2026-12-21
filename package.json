@@ -11,6 +11,7 @@
     "rollup": "$rollup"
   },
   "scripts": {
+    "test": "node tests/inventory-actions-contract.mjs",
     "prepare": "husky",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -22,5 +22,7 @@ jobs:
         run: |
           node scripts/anti-spaghetti-lock.mjs
           node scripts/monolith-growth-lock.mjs
+      - name: Verify role actions on the exact promoted Pages tree
+        run: npm test
       - name: Prove negative cases and safe counterexamples
         run: node --test tests/anti-spaghetti-lock.test.mjs scripts/monolith-growth-lock.test.mjs scripts/engineering-proof.test.mjs scripts/source-git-environment.test.mjs scripts/husky-hook-routing.test.mjs
