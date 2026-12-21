@@ -73,9 +73,7 @@
     const refresh = () => {
       if (!current()) close();
     };
-    const watch = new MutationObserver(refresh);
-    watch.observe(document.body, { childList: true, subtree: true });
-    signal.addEventListener("abort", () => watch.disconnect(), { once: true });
+    window.addEventListener("agmetric-surface-ready", refresh, { signal });
     trigger.closePanel = close;
     panel.addEventListener("close", close, { signal });
     window.addEventListener("agmetric-roster-policy", refresh, { signal });
@@ -99,7 +97,9 @@
   }
   function mountBrainAction(host, feature, title, open, intent = "show", before = null) {
     const selector = '[data-brain-action="' + feature + '"][data-intent="' + intent + '"]';
-    if (!host || !permits(feature) || host.querySelector(selector)) return;
+    if (!host || !permits(feature)) return;
+    const existing = host.querySelector(selector);
+    if (existing) return existing;
     const trigger = document.createElement("button");
     const owner = getSupabaseReadIdentityScope();
     trigger.type = "button";
@@ -108,11 +108,13 @@
     trigger.dataset.fastPressIgnore = "";
     trigger.textContent = title;
     trigger.canOpen = () => owner === getSupabaseReadIdentityScope() && permits(feature) && trigger.isConnected && !trigger.closest('[hidden],.hidden,[aria-hidden="true"]');
+    trigger.openWorkspace = (key) => activate(trigger, feature, title, (scope) => open(scope, key));
     trigger.onclick = (event) => {
       event.stopPropagation();
-      void activate(trigger, feature, title, open);
+      void trigger.openWorkspace();
     };
     host.insertBefore(trigger, before);
+    return trigger;
   }
   function reconcileBrainActions(root = document) {
     for (const trigger of root.querySelectorAll("[data-brain-action]")) {
@@ -122,46 +124,612 @@
     }
   }
 
+  // src/ui/workforce-access.js
+  var workforce = {
+    id: "workforce",
+    title: "HR, Time & Ag Payroll",
+    home: "hr",
+    entries: [
+      { key: "time-cards", title: "Time Cards", route: true },
+      { key: "borrowed-work", title: "Borrowed Help", route: true },
+      { key: "hours", title: "Labor Hours", route: true },
+      { key: "productivity", title: "Productivity", access: "canViewProductivity" },
+      { key: "hr-command", title: "HR & Labor" },
+      { key: "hr-ag-h2a-payroll", title: "Ag & H-2A Payroll" }
+    ]
+  };
+  function canRequestLabor() {
+    return !borrowedHelpPreview() && isAuraRouterProfileCandidate() && isAuthenticatedExecutiveUser("use_aura_assistant");
+  }
+  function workforceAccess(entry, manager) {
+    const { key } = entry;
+    if (entry.route) {
+      if (key === "hours") return canAccessView(key) && canDisplayNavigationView(key);
+      return canShowBloomscapesHomeTile(key) && canAccessView(key);
+    }
+    if (!manager || globalThis.GncUserRosterAccess?.rosterSubviewDenied?.("managers", key)) return false;
+    if (key === "hr-ag-h2a-payroll") return permits(key);
+    if (key === "hr-command") return canRequestLabor();
+    return manager[entry.access] && resolveAllowedHomeTab(key) === key;
+  }
+  async function verifyLabor(open) {
+    const owner = getSupabaseReadIdentityScope();
+    const view = getCurrentVisibleViewId();
+    const visit = navTransitionSeq;
+    const current = () => owner === getSupabaseReadIdentityScope() && visit === navTransitionSeq && getCurrentVisibleViewId() === view && canRequestLabor();
+    if (!current()) return;
+    if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
+    if (!current()) return;
+    if (getManagersToolAccess().canViewHrCommand && resolveAllowedHomeTab("hr-command") === "hr-command") open();
+    else showToast("HR & Labor", "Reopen HR after your access has been verified.", true);
+  }
+
+  // src/core/roster-module-catalog.js
+  var commercialActions = Object.freeze({
+    "hr-ag-h2a-payroll": "Ag & H-2A Payroll",
+    "edi-pay-by-scan-852": "Pay-by-Scan & Shrink",
+    "edi-wholesale-asn-810": "Retail EDI",
+    "fin-ar-invoicing": "AR Invoicing",
+    "fin-ap-vouchers": "AP Vouchers",
+    "fin-bank-recon": "Bank Reconciliation",
+    "fin-crop-wip-costing": "Crop WIP & Lot Costing",
+    "fin-general-ledger": "General Ledger",
+    "wave-pulling-dispatch": "Corridor Wave Mode",
+    "manage-contract-releases": "Master contract releases",
+    "dock-barcode-cart-scan": "Scan Tag / Rack",
+    "consignee-buyer-portal-mode": "Buyer Portal Preview",
+    "manage-autonomous-healer": "Autonomous Healer",
+    "ai-vision-photo-grading": "AI Vision Photo Grading",
+    "ingest-lidar-counts": "Ingest LiDAR Counts",
+    "aura-action-order-drafter": "AURA Quote and Order Drafter",
+    "view-pipeline-intel": "View Pipeline Intel",
+    "approve-brain-feedback": "Approve Brain Feedback"
+  });
+  var rosterModules = {
+    drive: ["sales", "Drive Mode", {
+      "item-detail": "Item Detail View",
+      "upload-photos": "Upload / Retake Photos",
+      "edit-evaluation": "Edit Spec / Caliper / Loc Match % / AV Note",
+      "mark-done": "Mark Done & Lock Row",
+      "unlock-row": "Unlock Completed Row",
+      "reassign-eval": "Reassign EVAL Owner",
+      "create-request": "Create Sales Request (Bloom Picker)",
+      "stage-reclass": "Stage Reclass / Priority Move",
+      "edit-hold-stop": "Edit Hold / Stop",
+      "delete-photos": "Delete Photos",
+      "edit-spec": "Edit SPEC",
+      "edit-caliper": "Edit CALIPER",
+      "edit-loc-match": "Edit LOC MATCH %",
+      "edit-av-note": "Edit AV NOTE",
+      "edit-eval-notes": "Edit Eval Notes",
+      "edit-grower-notes": "Edit Grower Notes",
+      "edit-pul": "Edit Pul",
+      "edit-priority": "Edit Priority",
+      "submit-reclass": "Submit Reclass",
+      "edit-assigned-rows-only": "Edit Assigned Rows Only",
+      "can-edit-assigned-items": "Edit Assigned Items",
+      "use-weather-hold-risk-tools": "Weather Hold Risk Tools"
+    }],
+    av: ["sales", "AV", {
+      "photo-gallery": "Photo Gallery View",
+      "create-request": "Create Sales Request",
+      "flyer-folders": "Flyer Folders",
+      "edit-evaluation": "Edit AV Notes / Spec"
+    }],
+    request: ["sales", "Que", {
+      requests: "Que \u2192 REQUEST View",
+      "complete-claim": "Complete / Claim Request",
+      suspend: "Que \u2192 SUSPEND View",
+      "approve-alt-pull": "Approve Alternate Pull Location",
+      consolidation: "Consolidation Queue View",
+      "complete-suspend-tag": "Complete Tag",
+      "view-all-suspend": "View All Suspend",
+      "approve-suspend-tags": "Approve Suspend Tags",
+      "make-request": "Make Request",
+      "request-all-reps": "Request for All Reps",
+      "can-make-request": "Can Make Request",
+      "own-requests": "Default to Own Requests",
+      "own-suspend": "Default to Own Suspend Tags"
+    }],
+    "smart-moves": ["sales", "Smart Sales & Move Intelligence", {
+      overview: "Sales & Move Overview",
+      "pricing": "Pricing Advisor",
+      "view-demand": "View Geo Demand"
+    }],
+    sales: ["sales", "Sales & Marketing Studio", {
+      "view-pricing-intel": "View Pricing Intel",
+      ...commercialActions,
+      "create-project": "Create Project",
+      "can-manage-flyers": "Manage Flyers",
+      "sales-office": "Sales Office",
+      "view-flyers": "Flyer Folders",
+      "edit-flyers": "Design & Manage Flyers"
+    }],
+    "historical-requests": ["sales", "Historical Requests", {
+      archive: "Request Archive",
+      "request-evidence": "Completed Request Evidence"
+    }],
+    inventory: ["inventory", "Inventory", {
+      browse: "Inventory Browse",
+      "inventory-office": "Inventory Office",
+      "export-inventory": "Export Inventory"
+    }],
+    "field-work-consolidation": ["inventory", "Consolidate Inventory", {
+      carryover: "Carryover Pool View",
+      current: "Current SY Pool View",
+      "accept-queue": "Accept & Send to Queue",
+      "change-destination": "Change Destination Block",
+      "edit-cpb": "Edit CPB Override"
+    }],
+    "block-walks": ["inventory", "Block Walks", {
+      "walk-toggles": "Priority / Regrade / Shotgun Toggles",
+      "house-writing": "House Writing Toggle",
+      "finish-block": "Finish Block & Send Reclass PDF"
+    }],
+    studio: ["inventory", "Field Work Studio", { jobs: "Field Jobs", "edit-work": "Edit Work Cards", "submit-work": "Submit Work" }],
+    "hl-order": ["inventory", "PO Management", { orders: "View Purchase Orders", replenishment: "Replenishment", "edit-po": "Edit Purchase Orders" }],
+    docks: ["shipping", "Docks", {
+      browse: "Dock \u2192 Drop \u2192 Order Rows View",
+      "approve-location": "Rep Location Approval",
+      "private-photos": "Private Dock Inspection Photos",
+      "swap-location": "Swap Invoiced Location",
+      checker: "Docks Checker",
+      inspector: "Docks Inspector",
+      "can-assign-docks": "Assign Docks"
+    }],
+    shipping: ["shipping", "Shipping", {
+      "can-assign-shipping": "Assign Shipping",
+      "dock-setup": "Dock Set Up",
+      "order-pulling": "Order Pulling",
+      loading: "Truck Loading",
+      docks: "Docks",
+      queue: "Shipping Queue"
+    }],
+    traffic: ["shipping", "Traffic", { "dock-status": "Dock Status" }],
+    tagging: ["shipping", "Tagging", { "can-manage-tag-room": "Manage Tag Room", "tag-room": "Tag Room", "dock-tagging": "Dock Tagging" }],
+    "department-field-tagging": ["shipping", "Field Tagging", { browse: "Field Tagging", "mark-tagged": "Mark / Unmark Field Tagged" }],
+    "production-schedule": ["production", "Production Schedule", { schedule: "View Production Schedule", "export-schedule": "Export Schedule" }],
+    "disease-pest": ["production", "QC", {
+      "field-inspections": "Field Ops / QC Inspections",
+      "plant-health": "Plant Health & Lab Sample ID"
+    }],
+    "grower-inspections": ["production", "Grower Inspections", {
+      grower: "Grower View",
+      pest: "Pest Control View",
+      "edit-inspections": "Edit Grower Inspections",
+      "view-grower-in-drive": "View Grower in Drive",
+      "edit-note-for-grower": "Edit Note for Grower",
+      "review-pest-diagnostics": "Review Pest Diagnostics",
+      "edit-scout-reports": "Edit Scout Reports"
+    }],
+    managers: ["management", "Managers", {
+      "manage-tables": "Manage Tables",
+      "manage-user-access": "Manage User Access",
+      "view-nursery-command-tables": "View Nursery Command Tables",
+      roster: "User Roster & Access",
+      "assigned-items": "Table Management \u2192 Assigned Items",
+      "inquiry-coverage": "Manage Inquiry Coverage",
+      "customer-assignments": "Table Management \u2192 Customer Assignments",
+      watchdog: "Watchdog Monitor",
+      "run-script": "Run Script (5-Stage ERP Sync)"
+    }],
+    "time-cards": ["management", "Time Cards", { view: "View Time Cards", edit: "Edit Time Cards", approve: "Approve Time Cards" }],
+    "borrowed-work": ["management", "Borrowed Help", { view: "View Borrowed Help", request: "Request Help", assign: "Assign Help" }],
+    messages: ["management", "Messages", { inbox: "Message Inbox", send: "Send Messages" }],
+    walkie: ["management", "Push to Talk", { inbox: "Voice Inbox", transmit: "Transmit Voice Messages" }]
+  };
+  function isOwnerDefaultAction(key) {
+    return key.startsWith("sales.") && Object.hasOwn(commercialActions, key.slice(6));
+  }
+
+  // src/ui/workspace-controls.js
+  function part(tag, text = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+  function action(label, command) {
+    const trigger = part("button", label);
+    trigger.type = "button";
+    trigger.onclick = command;
+    return trigger;
+  }
+
+  // src/ui/enterprise-tabs.js
+  var labels = rosterModules.sales[2];
+  function tabState(scope, feature) {
+    const body = part("section");
+    body.hidden = true;
+    body.dataset.enterprisePage = feature;
+    const current = () => scope.current() && scope.permits(feature);
+    const notify = (text) => {
+      if (!current()) return;
+      body.dataset.status = text;
+      if (!body.hidden) scope.notify(text);
+    };
+    return { ...scope, body, current, notify, feature };
+  }
+  async function selectTab(group, feature) {
+    const { scope, tabs, open } = group;
+    const tab = tabs.get(feature);
+    if (!tab?.state.current()) return scope.close();
+    for (const [id, entry] of tabs) {
+      entry.state.body.hidden = id !== feature;
+      entry.button.setAttribute("aria-pressed", String(id === feature));
+    }
+    scope.panel.dataset.enterprise = feature;
+    scope.panel.scrollTop = 0;
+    tab.button.scrollIntoView({ inline: "nearest", block: "nearest" });
+    scope.notify(tab.state.body.dataset.status ?? "Opening\u2026");
+    if (tab.started) return;
+    tab.started = true;
+    try {
+      await open(tab.state);
+    } catch (error) {
+      tab.started = false;
+      tab.state.notify(error.message || "Reopen this tab to retry.");
+    }
+  }
+  function renderTabs(scope, features, open, selected) {
+    const tabs = /* @__PURE__ */ new Map();
+    const group = { scope, tabs, open };
+    const strip = part("div");
+    strip.className = "gnc-enterprise-tabs";
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", scope.panel.getAttribute("aria-label"));
+    scope.body.append(strip);
+    for (const feature of features.filter(scope.permits)) {
+      const state = tabState(scope, feature);
+      const button = action(labels[feature], () => selectTab(group, feature));
+      tabs.set(feature, { button, state });
+      strip.append(button);
+      scope.body.append(state.body);
+    }
+    const checkAccess = () => {
+      if (!canAccessView("managers") || [...tabs.keys()].some((key) => !scope.permits(key))) scope.close();
+    };
+    window.addEventListener("agmetric-roster-policy", checkAccess, { signal: scope.signal });
+    scope.panel.selectEnterpriseTab = (feature) => selectTab(group, feature);
+    return selectTab(group, selected ?? scope.feature);
+  }
+  function mountEnterpriseGroup(host, id, title, features, open) {
+    const allowed = features.filter(permits);
+    const previous = host.querySelector('[data-enterprise-group="' + id + '"]');
+    if (previous && previous.dataset.brainAction !== allowed[0]) {
+      previous.closePanel?.();
+      previous.remove();
+    }
+    if (!allowed.length) return;
+    const display = (scope, selected) => renderTabs(scope, features, open, selected);
+    const button = mountBrainAction(host, allowed[0], title, display);
+    if (!button) return;
+    button.dataset.enterpriseGroup = id;
+    button.dataset.searchTerms = allowed.map((key) => labels[key]).join(" ");
+  }
+
   // src/ui/enterprise-actions.js
   function prepareWorkspace(scope) {
     scope.panel.dataset.enterprise = scope.feature;
-    const close = scope.panel.querySelector("header button");
-    close.dataset.secondaryBack = "";
-    close.setAttribute("aria-label", "Close");
+    const close = scope.panel.querySelector("header button:not(#global-header-inline-back)");
+    if (!close) return;
+    close.remove();
     scope.signal.addEventListener("abort", () => queueMicrotask(updateGlobalBackButton), { once: true });
     updateGlobalBackButton();
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.249");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.250");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.249");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.250");
     if (scope.current()) await showFinance(scope);
+  }
+  var groups = [
+    { id: "finance", label: "Finance & Accounting", open: openFinance, features: [
+      "fin-general-ledger",
+      "fin-crop-wip-costing",
+      "fin-ar-invoicing",
+      "fin-ap-vouchers",
+      "fin-bank-recon"
+    ] },
+    { id: "retail", label: "Retail EDI & Pay-by-Scan", open: openRetail, features: [
+      "edi-wholesale-asn-810",
+      "edi-pay-by-scan-852"
+    ] }
+  ];
+  var aliases = /* @__PURE__ */ new Map();
+  for (const group of groups) {
+    aliases.set(group.id, { group });
+    for (const key of group.features) {
+      aliases.set(key, { group, key });
+      aliases.set(key.replace(/^fin-/, ""), { group, key });
+    }
+  }
+  var shortLinks = /* @__PURE__ */ new Map([
+    ["finance-accounting", "finance"],
+    ["bank-reconciliation", "bank-recon"],
+    ["lot-costing", "crop-wip-costing"],
+    ["retail-edi", "edi-wholesale-asn-810"],
+    ["pay-by-scan", "edi-pay-by-scan-852"]
+  ]);
+  function enterpriseDestination(route) {
+    return aliases.get(shortLinks.get(route) || route);
+  }
+  function enterpriseRouteNames() {
+    return [...aliases.keys(), ...shortLinks.keys()];
+  }
+  function enterpriseTrigger(id) {
+    const selector = '[data-enterprise-group="' + id + '"]';
+    return [...document.querySelectorAll(selector)].find((button) => button.canOpen?.());
+  }
+  function openEnterpriseDestination({ group, key }) {
+    if (!canAccessView("managers") || !canShowBloomscapesHomeTile("managers")) return;
+    const feature = key || group.features.find(permits);
+    if (!feature || !permits(feature)) return;
+    const dialog = document.querySelector("dialog[open][data-enterprise]");
+    if (dialog?.selectEnterpriseTab && group.features.includes(dialog.dataset.enterprise)) {
+      dialog.selectEnterpriseTab(feature);
+      return;
+    }
+    if (dialog) dialog.close();
+    if (!enterpriseTrigger(group.id) && getCurrentVisibleViewId() !== "home") switchView("home");
+    enterpriseTrigger(group.id)?.openWorkspace(feature);
   }
   function mountEnterpriseActions(host) {
     if (!host || !canAccessView("managers")) return;
-    mountBrainAction(host, "fin-crop-wip-costing", "Crop WIP & Lot Costing", openFinance);
-    mountBrainAction(host, "fin-ar-invoicing", "AR invoicing", openFinance);
-    mountBrainAction(host, "fin-ap-vouchers", "AP vouchers", openFinance);
-    mountBrainAction(host, "fin-bank-recon", "Bank reconciliation", openFinance);
-    mountBrainAction(host, "hr-ag-h2a-payroll", "Ag & H-2A Payroll", openRetail);
-    mountBrainAction(host, "edi-pay-by-scan-852", "Pay-by-Scan & Shrink", openRetail);
-    mountBrainAction(host, "edi-wholesale-asn-810", "Retail EDI", openRetail);
-    mountBrainAction(host, "fin-general-ledger", "General Ledger", openFinance);
+    for (const group of groups) mountEnterpriseGroup(host, group.id, group.label, group.features, group.open);
+    if (!host.querySelector('[data-workspace-action="workforce"]')) return mountPayrollAction(host);
+    const old = host.querySelector(':scope > [data-brain-action="hr-ag-h2a-payroll"]');
+    old?.closePanel?.();
+    old?.remove();
   }
-  function mountLotCost(root) {
-    const bar = root.querySelector(":scope > .freeze-panel");
-    if (!bar || !activeItem) return;
+  function mountPayrollAction(host) {
+    if (!canAccessView("managers")) return;
+    return mountBrainAction(host, "hr-ag-h2a-payroll", "Ag & H-2A Payroll", openRetail);
+  }
+  function mountLotCost(tools) {
+    if (!activeItem) return;
     const review = (scope) => openFinance({ ...scope, lotDetail: true });
-    mountBrainAction(root, "fin-crop-wip-costing", "Lot Cost", review, "summary", bar.nextElementSibling);
+    mountBrainAction(tools, "fin-crop-wip-costing", "Lot Cost", review, "summary");
+  }
+
+  // src/ui/operations-workspaces.js
+  var analytics = {
+    id: "analytics",
+    title: "Reports & Analytics",
+    home: "reports",
+    entries: [
+      { key: "eval-reports-2", title: "Eval Reports #2", access: "canViewEvalReports2" },
+      { key: "reports", title: "Crop Reports", route: true },
+      { key: "historical-report", title: "Historical Report", access: "canViewHistoricalReport" },
+      { key: "transactions-keyed", title: "Transactions Keyed", access: "canViewTransactionsKeyed" }
+    ]
+  };
+  var groups2 = [analytics, workforce];
+  var destinations = /* @__PURE__ */ new Map([["reports-analytics", analytics], ["hr", workforce], ["hr-labor", workforce]]);
+  var surfaces = /* @__PURE__ */ new Map();
+  for (const group of groups2) {
+    destinations.set(group.id, group);
+    for (const entry of group.entries) {
+      surfaces.set(entry.key, group);
+      if (!entry.route) destinations.set(entry.key, group);
+    }
+  }
+  destinations.set("manager-eval-reports", analytics);
+  var groupOwners = /* @__PURE__ */ Object.create(null);
+  function assignGroupOwner(group, entry) {
+    const route = entry?.route ? entry.key : "managers";
+    for (const [key, owner] of destinations) {
+      if (owner !== group || surfaces.has(key) || key === "manager-eval-reports") continue;
+      groupOwners[key] = route;
+      groupOwners["#view-" + key] = route;
+    }
+  }
+  for (const key of destinations.keys()) {
+    groupOwners[key] = "managers";
+    groupOwners["#view-" + key] = "managers";
+  }
+  for (const group of groups2) assignGroupOwner(group, group.entries[0]);
+  function managerGrants() {
+    if (!canShowBloomscapesHomeTile("managers") || !canAccessView("managers")) return null;
+    return getManagersToolAccess();
+  }
+  function allowedEntries(group) {
+    if (typeof getManagersToolAccess !== "function" || !nativeAuthSessionActive) return [];
+    const access = managerGrants();
+    if (group === workforce) return group.entries.filter((entry) => workforceAccess(entry, access));
+    return group.entries.filter((entry) => {
+      if (entry.route) {
+        return canShowBloomscapesHomeTile(entry.key) && canAccessView(entry.key) && ["all", "own"].includes(getActiveEvalReportsAccess().scope);
+      }
+      if (!access?.[entry.access] || globalThis.GncUserRosterAccess?.rosterSubviewDenied?.("managers", entry.key)) return false;
+      return resolveAllowedHomeTab(entry.key) === entry.key;
+    });
+  }
+  function selectManagerEntry(key) {
+    if (!canAccessView("managers") || globalThis.GncUserRosterAccess?.rosterSubviewDenied?.("managers", key)) return;
+    if (getCurrentVisibleViewId() !== "managers") {
+      switchView("managers", { quickAccessRoute: "managers", quickAccessTab: key, managerSubView: true });
+    }
+    if (getCurrentVisibleViewId() === "managers") setHomeTab(key);
+  }
+  function payrollTrigger() {
+    return [...document.querySelectorAll('[data-brain-action="hr-ag-h2a-payroll"]')].find((button) => button.canOpen?.());
+  }
+  function selectPayroll() {
+    if (!payrollTrigger()) {
+      const first = allowedEntries(workforce).find((entry) => entry.route || entry.key === "productivity");
+      if (first) selectEntry(workforce, first.key);
+      else switchView("home");
+      const root = document.getElementById("view-" + getCurrentVisibleViewId());
+      if (root) renderOperationsTabs(root);
+    }
+    payrollTrigger()?.openWorkspace();
+  }
+  function selectEntry(group, key) {
+    const entry = allowedEntries(group).find((option) => option.key === key);
+    if (!entry) return;
+    if (entry.route) return switchView(key);
+    if (key === "hr-ag-h2a-payroll") return selectPayroll();
+    if (key === "hr-command") return verifyLabor(() => selectManagerEntry(key));
+    return selectManagerEntry(key);
+  }
+  function isOperationsLink(key) {
+    return destinations.has(key);
+  }
+  function openOperationsLink(key) {
+    const group = destinations.get(key);
+    if (!group) return;
+    const target = key === "manager-eval-reports" ? "eval-reports-2" : key;
+    const entry = surfaces.has(target) ? target : allowedEntries(group)[0]?.key;
+    if (entry) selectEntry(group, entry);
+  }
+  function mountGroup(host, group) {
+    const choices = allowedEntries(group);
+    assignGroupOwner(group, choices[0]);
+    const previous = host.querySelector('[data-workspace-action="' + group.id + '"]');
+    if (!choices.some((entry) => entry.key !== "hr-ag-h2a-payroll")) {
+      previous?.remove();
+      return;
+    }
+    const button = previous || action(group.title, () => openOperationsLink(group.id));
+    button.dataset.workspaceAction = group.id;
+    button.dataset.fastPressIgnore = "";
+    button.dataset.searchTerms = choices.map((entry) => entry.title).join(" ");
+    if (host.id === "home-dashboard-grid") button.id = "home-tile-" + group.home;
+    if (!previous) host.append(button);
+  }
+  function mountOperationsActions(host) {
+    if (!host) return;
+    for (const group of groups2) mountGroup(host, group);
+  }
+  function renderOperationsTabs(root) {
+    const view = root.id.slice(5);
+    const key = view === "managers" && typeof activeHomeTab === "string" ? activeHomeTab : view;
+    const group = surfaces.get(key);
+    const id = "operations-tabs-" + view;
+    const previous = document.getElementById(id);
+    if (!group && !previous) return;
+    const choices = group ? allowedEntries(group) : [];
+    if (!choices.some((entry) => entry.key === key)) {
+      previous?.remove();
+      return;
+    }
+    const identity2 = [key, ...choices.map((entry) => entry.key)].join("|");
+    if (previous?.dataset.operationsTabs === identity2) return;
+    const tabs = part("nav");
+    tabs.id = id;
+    tabs.dataset.operationsTabs = identity2;
+    tabs.dataset.fastPressIgnore = "";
+    tabs.setAttribute("aria-label", group.title);
+    for (const entry of choices) {
+      const trigger = entry.key === "hr-ag-h2a-payroll" ? mountPayrollAction(tabs) : action(entry.title, () => selectEntry(group, entry.key));
+      if (!trigger) continue;
+      trigger.dataset.workspaceTab = entry.key;
+      trigger.setAttribute("aria-pressed", String(entry.key === key));
+      tabs.append(trigger);
+    }
+    if (previous) previous.replaceWith(tabs);
+    else root.prepend(tabs);
+    if (choices[0].key !== key) requestAnimationFrame(() => revealWorkspaceTab(tabs));
+  }
+  function revealWorkspaceTab(tabs) {
+    if (!tabs.isConnected) return;
+    const button = tabs.querySelector('[aria-pressed="true"]');
+    if (!button) return;
+    const left = button.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+    const end = left + button.offsetWidth - tabs.clientWidth;
+    if (left < 0 || end > 0) tabs.scrollLeft += left < 0 ? left : end;
+  }
+
+  // src/ui/workspace-links.js
+  var views = /* @__PURE__ */ new Set([
+    "traffic",
+    "shipping",
+    "hl-order",
+    "po-management",
+    "docks",
+    "drive",
+    "av",
+    "request",
+    "studio",
+    "field-work-studio",
+    "field-work-consolidation",
+    "block-walks",
+    "production-schedule",
+    "smart-moves",
+    "messages",
+    "communication",
+    "push-to-talk",
+    "walkie",
+    "reports",
+    "time-cards",
+    "borrowed-work",
+    "hours",
+    "inventory",
+    "tagging",
+    "sales",
+    "historical-requests",
+    "disease-pest"
+  ]);
+  function workspaceTargets() {
+    const routes = groupOwners;
+    for (const key of enterpriseRouteNames()) {
+      routes[key] = "managers";
+      routes["#view-" + key] = "managers";
+    }
+    for (const key of views) routes["#view-" + key] = key;
+    routes.walkie = "push-to-talk";
+    routes["#view-walkie"] = "push-to-talk";
+    routes.studio = "production";
+    routes["#view-studio"] = "production";
+    routes["#view-field-work-studio"] = "production";
+    routes["#view-field-work-consolidation"] = "production";
+    return routes;
+  }
+  function linkConversation(id, key, options) {
+    const text = canDisplayNavigationView("messages") && canAccessView("messages") && canOpenCommunicationView("messages") && !globalThis.GncUserRosterAccess?.rosterModuleDenied?.("messages");
+    const route = text ? "messages" : "push-to-talk";
+    if (id === route) return false;
+    switchView(route, { ...options, voiceChannels: key !== "communication" || !text });
+    return true;
+  }
+  function forwardWorkspace(id, options) {
+    if (typeof id !== "string" || !nativeAuthSessionActive) return false;
+    const key = id.replace(/^#view-/, "");
+    if (["communication", "push-to-talk", "walkie"].includes(key)) return linkConversation(id, key, options);
+    const destination = enterpriseDestination(key);
+    if (isOperationsLink(key)) {
+      openOperationsLink(key);
+      return true;
+    }
+    if (destination) openEnterpriseDestination(destination);
+    else if (key === "studio" || id === "#view-field-work-studio") openBloomscapesFieldWorkStudio();
+    else if (key !== id && views.has(key)) switchView(key, options);
+    else return false;
+    return true;
+  }
+  var separateFragments = /* @__PURE__ */ new Set(["#view-managers", "#department-managers", "#view-grower-inspections"]);
+  function isWorkspaceFragment(hash) {
+    if (separateFragments.has(hash)) return true;
+    if (!hash.startsWith("#view-")) return false;
+    const route = hash.slice(6);
+    return views.has(route) || isOperationsLink(route) || !!enterpriseDestination(route);
+  }
+  function followWorkspaceLink(grid) {
+    if (!grid.dataset.agmetricHomeReady || !nativeAuthSessionActive) return;
+    if (separateFragments.has(location.hash) || !isWorkspaceFragment(location.hash)) return;
+    if (grid.dataset.agmetricHomeReady !== nativeAuthProfile?.id + ":" + getBloomscapesFarm()) return;
+    const route = location.hash.slice(6);
+    history.replaceState(history.state, "", location.pathname + location.search);
+    switchView("#view-" + route, {});
   }
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.249");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.250");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -170,44 +738,40 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.249");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.250");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.249");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.250");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
-    const shipping = root.id === "view-shipping";
-    const home = root.id === "home-dashboard-grid";
-    const host = shipping || home ? root : root.querySelector(".freeze-panel");
-    const anchor = shipping ? root.querySelector("[data-shipping-scroll]") : null;
-    const wave = (shipping || home) && canAccessView("shipping");
-    if (!host || shipping && !anchor || !(wave || !shipping && canAccessView("docks"))) return;
-    if (wave) mountBrainAction(host, "wave-pulling-dispatch", "Corridor Wave Mode", supplyPlan, "show", anchor);
-    mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard, "show", anchor);
+    if (root.id === "view-docks" && canAccessView("docks")) {
+      const header2 = document.getElementById("docks-search-container");
+      return mountBrainAction(header2, "dock-barcode-cart-scan", "\u{1F4F7} Scan", scanYard);
+    }
+    if (root.id !== "view-shipping" || !canAccessView("shipping")) return;
+    const host = root.querySelector("[data-dispatch-tools]");
+    if (!host) return;
+    if (host.dataset.dispatchTools === "pull") mountBrainAction(host, "wave-pulling-dispatch", "Wave Mode", supplyPlan);
+    mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard);
   }
 
   // src/ui/vision-preview.js
-  function mountVisionPreview(root, area, review) {
+  function mountVisionPreview(root, area, review, tools = root) {
     const selector = ':scope > [data-brain-action="ai-vision-photo-grading"]';
     if (!area || !root.contains(area)) {
-      const trigger2 = root.querySelector(selector);
-      trigger2?.closePanel?.();
-      trigger2?.remove();
+      const trigger = tools.querySelector(selector);
+      trigger?.closePanel?.();
+      trigger?.remove();
       return;
     }
-    let section = area;
-    while (section && section.parentElement !== root) section = section.parentElement;
-    if (!section) return;
-    mountBrainAction(root, "ai-vision-photo-grading", "AI Vision Assist", review);
-    const trigger = root.querySelector(selector);
-    if (trigger && section.previousElementSibling !== trigger) section.before(trigger);
+    mountBrainAction(tools, "ai-vision-photo-grading", "AI Vision Assist", review);
   }
 
   // src/ui/pipeline-action.js
-  var labels = {
-    drive: "Priority <10d Photo Route",
+  var labels2 = {
+    drive: "Priority <10d Expiring Photos",
     schedule: "Pipeline forecast \xB7 T\u221298d to T\u22120d",
     aura: "Pipeline and hold risk",
     suspend: "Rank swap locations"
@@ -222,13 +786,13 @@
   function forecastDialog(trigger, mode) {
     const dialog = document.createElement("dialog");
     dialog.className = "gnc-forecast";
-    dialog.setAttribute("aria-label", labels[mode]);
+    dialog.setAttribute("aria-label", labels2[mode]);
     const head = document.createElement("header");
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Close";
     close.onclick = () => dialog.close();
-    head.append(labels[mode], close);
+    head.append(labels2[mode], close);
     const body = document.createElement("div");
     dialog.append(head, body);
     trigger.after(dialog);
@@ -265,14 +829,14 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
     }
   }
   function mountPipelineAction(host, mode, options = {}) {
-    if (!host || !Object.hasOwn(labels, mode)) return;
+    if (!host || !Object.hasOwn(labels2, mode)) return;
     const previous = host.querySelector('[data-pipeline-mode="' + mode + '"]');
     if (!mayUsePipeline() || options.enabled === false || typeof HTMLDialogElement === "undefined" || typeof HTMLDialogElement.prototype.showModal !== "function") {
       previous?.closeForecast?.();
@@ -285,7 +849,8 @@
     trigger.dataset.pipelineMode = mode;
     const owner = getSupabaseReadIdentityScope();
     trigger.pipelineIsCurrent = () => owner === getSupabaseReadIdentityScope();
-    trigger.textContent = labels[mode];
+    trigger.textContent = mode === "schedule" ? "Pipeline Forecast" : labels2[mode];
+    if (mode === "schedule") trigger.title = labels2[mode];
     trigger.onclick = (event) => {
       event.stopPropagation();
       if (trigger.pipelineIsCurrent()) void requestPipeline(trigger, mode, options);
@@ -304,47 +869,108 @@
   function active(node) {
     return node && !node.closest('[hidden],.hidden,[aria-hidden="true"]');
   }
+  function mountFieldTools(root) {
+    if (!canAccessView("drive")) return;
+    const menu = root.querySelector("[data-bloomscapes-studio] [data-studio-modules]");
+    const rail = root.querySelector(".review-list .review-menu");
+    if (active(menu)) mountBrainAction(menu, "ingest-lidar-counts", "LiDAR / Drone Counts", reviewCounts);
+    if (active(rail)) mountBrainAction(rail, "ai-vision-photo-grading", "AI Vision Assist", reviewDrivePhotos);
+  }
+  function onReviewEnter(event) {
+    if (event.target.dataset?.productionPanel === "review") mountFieldTools(event.target);
+  }
+  function styleManagerWorkspaces(host) {
+    if (!host?.hasAttribute("data-agmetric-manager-hub")) return;
+    for (const button of host.querySelectorAll(":scope > [data-workspace-action],:scope > [data-brain-action]")) {
+      const key = button.dataset.workspaceAction || button.dataset.enterpriseGroup || button.dataset.brainAction;
+      const title = button.textContent.trim();
+      if (!button.classList.contains("department-hub-tile")) {
+        const label = document.createElement("span");
+        label.className = "manager-module-title";
+        label.textContent = title;
+        button.replaceChildren(label);
+        button.insertAdjacentHTML("afterbegin", departmentHubIcon(key, "managers"));
+        button.classList.add("department-hub-tile", "manager-module-card");
+      }
+      button.hidden = !managerTextMatchesSearch([title, key, button.dataset.searchTerms || ""]);
+    }
+  }
   function renderRoute(root) {
-    if (root.id === "view-managers") mountEnterpriseActions(root.querySelector("[data-agmetric-manager-hub],.manager-module-grid"));
-    const toolbar = root.querySelector(".ps-toolbar");
-    if (toolbar) {
-      const farm = toolbar.querySelector('[data-plan="farm"]')?.value;
-      mountPipelineAction(toolbar, "schedule", { enabled: !farm || farm === "10-PH" });
+    if (root.id.startsWith("view-")) renderOperationsTabs(root);
+    if (root.id === "view-managers") {
+      const host = root.querySelector("[data-agmetric-manager-hub],.manager-module-grid");
+      mountOperationsActions(host);
+      mountEnterpriseActions(host);
+      styleManagerWorkspaces(host);
     }
-    if (root.id === "view-drive") {
-      const controls = root.querySelector(".drive-controls-sticky");
-      mountDriveCommands(controls);
-    }
+    if (root.id === "view-production" || root.id === "view-grower-inspections") mountFieldTools(root);
     if (root.id === "view-detail") mountDetailActions(root);
     if (root.id === "view-docks" || root.id === "view-shipping") mountYardScan(root);
     if (root.id === "view-av") mountBuyerPortal(root.querySelector(".av-secondary-controls"));
-    if (root.id === "global-action-bar") mountBuyerPortal(root.querySelector("[data-bloom-picker-tools]"));
+    if (root.id === "global-action-bar") mountBloomActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
     await showVision(scope);
   }
+  function detailMetadata(root) {
+    const title = root.querySelector("#det-title-row");
+    if (!title) return null;
+    let tools = title.querySelector("[data-lot-tools]");
+    if (!tools) {
+      tools = document.createElement("div");
+      tools.dataset.lotTools = "";
+      tools.append(document.createElement("span"));
+      title.append(tools);
+    }
+    const row = activeDetailSourceView === "drive" && activeItem ? resolveCanonicalInventoryRow(activeItem) : null;
+    tools.firstElementChild.textContent = row?.ITEMCODE || row?.itemcode || "";
+    return tools;
+  }
   function mountDetailActions(root) {
+    const tools = detailMetadata(root);
+    if (!tools) return;
     const panels = ["item-detail-photos", "ssn-photo-preview", "na-photo-preview"];
     const allowed = activeDetailSourceView === "drive" && activeItem;
     const area = allowed && panels.map((id) => root.querySelector("#" + id)).find(active);
-    mountVisionPreview(root, area, reviewCanopy);
-    mountLotCost(root);
+    mountLotCost(tools);
+    mountVisionPreview(root, area, reviewCanopy, tools);
   }
-  async function draftOrder(scope) {
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
-    showQuote(scope);
+  function mountOrderDraft(host, seed = null) {
+    if (!active(host) || !canAccessView("bloom")) return;
+    if (!isAuraWidgetAuthorized() && !(globalThis.isAuraRouterProfileCandidate?.() && isAuthenticatedExecutiveUser("use_aura_assistant"))) return;
+    const title = seed ? "Load Quote to Bloom" : "Paste / Dictate Order";
+    mountBrainAction(host, "aura-action-order-drafter", title, (scope) => draftOrder(scope, seed));
+  }
+  function mountSalesQuotes({ detail }) {
+    const { host, selections } = detail;
+    if (!host?.isConnected || !active(host) || !host.closest("#view-smart-moves")) return;
+    host.querySelectorAll("[data-sales-quote-target]").forEach((target, index) => {
+      if (selections[index]) mountOrderDraft(target, selections[index]);
+    });
+  }
+  function mountBloomActions(root) {
+    const tools = root.querySelector("[data-bloom-picker-tools]");
+    mountOrderDraft(tools);
+    mountBuyerPortal(tools);
+  }
+  async function draftOrder(scope, seed) {
+    if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
+    if (!scope.current()) return;
+    if (!isAuraWidgetAuthorized() || !canAccessView("bloom")) throw Error("Quote drafting needs signed AURA and Bloom access.");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
+    if (scope.current()) await showQuote(scope, seed);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.249");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.250");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -353,33 +979,23 @@
     if (active(content) && isAuraWidgetAuthorized()) {
       mountBrainAction(content, "manage-autonomous-healer", "Flag Issue", (scope) => openRepair(scope, true), "flag");
       mountAuraCommands(content);
+      mountOrderDraft(content);
     }
   }
   function renderActive() {
+    const view = document.body.dataset.currentView;
+    const root = document.getElementById("view-" + view);
+    const bar = document.getElementById("global-action-bar");
+    if (active(root)) renderRoute(root);
+    if (active(bar)) renderRoute(bar);
+  }
+  function refreshActiveGrants() {
     reconcilePipelineAccess();
     reconcileBrainActions();
-    const views = document.querySelectorAll("#view-managers,#view-drive,#view-production-schedule,#view-detail,#view-av,#global-action-bar,#view-docks,#view-shipping");
-    for (const root of views) {
-      if (active(root)) renderRoute(root);
-    }
+    renderActive();
     renderAura();
   }
-  var targets = ".manager-module-grid,[data-shipping-scroll],#docks-filter-controls,.av-secondary-controls,[data-bloom-picker-tools],.ps-toolbar,.drive-controls-sticky,.aura-panel,#item-detail-photos,#na-photo-preview,#ssn-photo-preview";
-  function containsHost(node) {
-    return node.nodeType === 1 && (node.matches(targets) || node.querySelector(targets));
-  }
-  function surfaceChanged(entry) {
-    if (entry.type === "attributes") return entry.target.matches('[id^="view-"],.aura-panel,#global-action-bar,#view-detail [id^="det-"]');
-    if (entry.target.matches?.("#item-detail-photos,#ssn-photo-preview,#na-photo-preview")) return true;
-    if (!entry.addedNodes.length || entry.target.closest?.(".gnc-forecast,.gnc-workspace")) return false;
-    if (entry.target.closest?.("#drive-content,[data-plan-rows]")) return false;
-    return [...entry.addedNodes].some(containsHost);
-  }
-  function auraHostChanged(entry) {
-    if (entry.target !== document.body || entry.type !== "childList") return false;
-    return [...entry.addedNodes, ...entry.removedNodes].some((node) => node.id === "aura-react-root");
-  }
-  function subscribeBrainSurfaces(refreshHome) {
+  function subscribeBrainSurfaces() {
     let frame = 0;
     function schedule() {
       if (frame) return;
@@ -388,52 +1004,41 @@
         renderActive();
       });
     }
-    const observer = new MutationObserver((entries) => {
-      if (entries.some(auraHostChanged)) refreshHome();
-      if (!frame && entries.some(surfaceChanged)) schedule();
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
+      cancelAnimationFrame(frame);
     });
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
-    document.addEventListener("change", (event) => {
-      if (event.target.matches('[data-plan="farm"]')) schedule();
+    window.addEventListener("agmetric-surface-ready", schedule);
+    document.addEventListener("production-panel-enter", onReviewEnter, true);
+    window.addEventListener("agmetric-aura-panel", renderAura);
+    window.addEventListener("agmetric-sales-quotes", mountSalesQuotes);
+    window.addEventListener("agmetric-bloom-picker", () => {
+      const root = document.getElementById("global-action-bar");
+      if (active(root)) mountBloomActions(root);
     });
-    window.addEventListener("agmetric-roster-policy", schedule);
-    window.addEventListener("bloomscapes-farm-ready", schedule);
+    window.addEventListener("agmetric-roster-policy", refreshActiveGrants);
+    window.addEventListener("bloomscapes-farm-ready", refreshActiveGrants);
     schedule();
-  }
-  function mountDriveCommands(host) {
-    mountPipelineAction(host, "drive");
-    mountBrainAction(host, "ai-vision-photo-grading", "AI Vision Assist", reviewDrivePhotos);
-    mountBrainAction(host, "ingest-lidar-counts", "LiDAR / drone counts", reviewCounts);
   }
   function mountAuraCommands(host) {
     mountBrainAction(host, "manage-autonomous-healer", "Autonomous Healer", openRepair);
-    if (canAccessView("bloom")) mountBrainAction(host, "aura-action-order-drafter", "Quote & order draft", draftOrder);
   }
   function clearShortcuts(host) {
-    for (const node of host.querySelectorAll(":scope > [data-brain-action],:scope > [data-pipeline-mode]")) {
+    for (const node of host.querySelectorAll(":scope > [data-brain-action],:scope > [data-workspace-action]")) {
       node.closePanel?.();
-      node.closeForecast?.();
       node.remove();
     }
   }
   var homeParents = /* @__PURE__ */ new WeakMap();
   function mountHomeShortcuts(grid, grants) {
     const ready = active(grid) && typeof canAccessView === "function" && typeof getSupabaseReadIdentityScope === "function";
-    const aura = ready && typeof isAuraWidgetAuthorized === "function" && isAuraWidgetAuthorized();
-    const key = ready ? [getSupabaseReadIdentityScope(), ...[...grants].sort(), aura, canAccessView("bloom")].join("|") : "";
+    const key = ready ? [getSupabaseReadIdentityScope(), ...[...grants].sort()].join("|") : "";
     if (homeParents.get(grid) !== key) clearShortcuts(grid);
     else reconcileBrainActions(grid);
     homeParents.set(grid, key);
     if (!ready) return;
-    if (grants.has("drive")) mountDriveCommands(grid);
-    if (grants.has("production-schedule")) mountPipelineAction(grid, "schedule");
-    if (grants.has("av")) mountBuyerPortal(grid);
+    mountOperationsActions(grid);
     if (grants.has("managers")) mountEnterpriseActions(grid);
-    if (grants.has("shipping") || grants.has("docks")) mountYardScan(grid);
-    if (aura) {
-      mountPipelineAction(grid, "aura");
-      mountAuraCommands(grid);
-    }
   }
 
   // src/ui/granted-controls.js
@@ -509,8 +1114,8 @@
     if (!editable || !access.canPerformAction(module + ".upload-photos", true)) {
       parkControl(camera?.parentElement?.children.length === 1 ? camera.parentElement : camera, "detail");
     }
-    const action3 = module === "request" ? "complete-claim" : "mark-done";
-    if (!editable || !access.canPerformAction(module + "." + action3, true)) {
+    const action4 = module === "request" ? "complete-claim" : "mark-done";
+    if (!editable || !access.canPerformAction(module + "." + action4, true)) {
       parkControl(root.querySelector("#" + prefix + "btn-save-complete"), "detail");
     }
     if (!access.canPerformAction(module + ".upload-photos", editable)) parkControl(root.querySelector("#task-detail-camera-quick"), "detail");
@@ -713,164 +1318,6 @@
     });
   }
 
-  // src/core/roster-module-catalog.js
-  var commercialActions = Object.freeze({
-    "hr-ag-h2a-payroll": "Ag & H-2A Payroll",
-    "edi-pay-by-scan-852": "Pay-by-Scan & Shrink",
-    "edi-wholesale-asn-810": "Retail EDI",
-    "fin-ar-invoicing": "AR invoicing",
-    "fin-ap-vouchers": "AP vouchers",
-    "fin-bank-recon": "Bank reconciliation",
-    "fin-crop-wip-costing": "Crop WIP & Lot Costing",
-    "fin-general-ledger": "General Ledger",
-    "wave-pulling-dispatch": "Corridor Wave Mode",
-    "manage-contract-releases": "Master contract releases",
-    "dock-barcode-cart-scan": "Scan Tag / Rack",
-    "consignee-buyer-portal-mode": "Buyer Portal Preview",
-    "manage-autonomous-healer": "Autonomous Healer",
-    "ai-vision-photo-grading": "AI Vision Photo Grading",
-    "ingest-lidar-counts": "Ingest LiDAR Counts",
-    "aura-action-order-drafter": "AURA Quote and Order Drafter",
-    "view-pipeline-intel": "View Pipeline Intel",
-    "approve-brain-feedback": "Approve Brain Feedback"
-  });
-  var rosterModules = {
-    drive: ["sales", "Drive Mode", {
-      "item-detail": "Item Detail View",
-      "upload-photos": "Upload / Retake Photos",
-      "edit-evaluation": "Edit Spec / Caliper / Loc Match % / AV Note",
-      "mark-done": "Mark Done & Lock Row",
-      "unlock-row": "Unlock Completed Row",
-      "reassign-eval": "Reassign EVAL Owner",
-      "create-request": "Create Sales Request (Bloom Picker)",
-      "stage-reclass": "Stage Reclass / Priority Move",
-      "edit-hold-stop": "Edit Hold / Stop",
-      "delete-photos": "Delete Photos",
-      "edit-spec": "Edit SPEC",
-      "edit-caliper": "Edit CALIPER",
-      "edit-loc-match": "Edit LOC MATCH %",
-      "edit-av-note": "Edit AV NOTE",
-      "edit-eval-notes": "Edit Eval Notes",
-      "edit-grower-notes": "Edit Grower Notes",
-      "edit-pul": "Edit Pul",
-      "edit-priority": "Edit Priority",
-      "submit-reclass": "Submit Reclass",
-      "edit-assigned-rows-only": "Edit Assigned Rows Only",
-      "can-edit-assigned-items": "Edit Assigned Items",
-      "use-weather-hold-risk-tools": "Weather Hold Risk Tools"
-    }],
-    av: ["sales", "AV", {
-      "photo-gallery": "Photo Gallery View",
-      "create-request": "Create Sales Request",
-      "flyer-folders": "Flyer Folders",
-      "edit-evaluation": "Edit AV Notes / Spec"
-    }],
-    request: ["sales", "Que", {
-      requests: "Que \u2192 REQUEST View",
-      "complete-claim": "Complete / Claim Request",
-      suspend: "Que \u2192 SUSPEND View",
-      "approve-alt-pull": "Approve Alternate Pull Location",
-      consolidation: "Consolidation Queue View",
-      "complete-suspend-tag": "Complete Tag",
-      "view-all-suspend": "View All Suspend",
-      "approve-suspend-tags": "Approve Suspend Tags",
-      "make-request": "Make Request",
-      "request-all-reps": "Request for All Reps",
-      "can-make-request": "Can Make Request",
-      "own-requests": "Default to Own Requests",
-      "own-suspend": "Default to Own Suspend Tags"
-    }],
-    "smart-moves": ["sales", "Smart Sales & Move Intelligence", {
-      overview: "Sales & Move Overview",
-      "pricing": "Pricing Advisor",
-      "view-demand": "View Geo Demand"
-    }],
-    sales: ["sales", "Sales & Marketing Studio", {
-      "view-pricing-intel": "View Pricing Intel",
-      ...commercialActions,
-      "create-project": "Create Project",
-      "can-manage-flyers": "Manage Flyers",
-      "sales-office": "Sales Office",
-      "view-flyers": "Flyer Folders",
-      "edit-flyers": "Design & Manage Flyers"
-    }],
-    "historical-requests": ["sales", "Historical Requests", {
-      archive: "Request Archive",
-      "request-evidence": "Completed Request Evidence"
-    }],
-    inventory: ["inventory", "Inventory", {
-      browse: "Inventory Browse",
-      "inventory-office": "Inventory Office",
-      "export-inventory": "Export Inventory"
-    }],
-    "field-work-consolidation": ["inventory", "Consolidate Inventory", {
-      carryover: "Carryover Pool View",
-      current: "Current SY Pool View",
-      "accept-queue": "Accept & Send to Queue",
-      "change-destination": "Change Destination Block",
-      "edit-cpb": "Edit CPB Override"
-    }],
-    "block-walks": ["inventory", "Block Walks", {
-      "walk-toggles": "Priority / Regrade / Shotgun Toggles",
-      "house-writing": "House Writing Toggle",
-      "finish-block": "Finish Block & Send Reclass PDF"
-    }],
-    studio: ["inventory", "Field Work Studio", { jobs: "Field Jobs", "edit-work": "Edit Work Cards", "submit-work": "Submit Work" }],
-    "hl-order": ["inventory", "PO Management", { orders: "View Purchase Orders", replenishment: "Replenishment", "edit-po": "Edit Purchase Orders" }],
-    docks: ["shipping", "Docks", {
-      browse: "Dock \u2192 Drop \u2192 Order Rows View",
-      "approve-location": "Rep Location Approval",
-      "private-photos": "Private Dock Inspection Photos",
-      "swap-location": "Swap Invoiced Location",
-      checker: "Docks Checker",
-      inspector: "Docks Inspector",
-      "can-assign-docks": "Assign Docks"
-    }],
-    shipping: ["shipping", "Shipping", {
-      "can-assign-shipping": "Assign Shipping",
-      "dock-setup": "Dock Set Up",
-      "order-pulling": "Order Pulling",
-      loading: "Truck Loading",
-      docks: "Docks",
-      queue: "Shipping Queue"
-    }],
-    traffic: ["shipping", "Traffic", { "dock-status": "Dock Status" }],
-    tagging: ["shipping", "Tagging", { "can-manage-tag-room": "Manage Tag Room", "tag-room": "Tag Room", "dock-tagging": "Dock Tagging" }],
-    "department-field-tagging": ["shipping", "Field Tagging", { browse: "Field Tagging", "mark-tagged": "Mark / Unmark Field Tagged" }],
-    "production-schedule": ["production", "Production Schedule", { schedule: "View Production Schedule", "export-schedule": "Export Schedule" }],
-    "disease-pest": ["production", "QC", {
-      "field-inspections": "Field Ops / QC Inspections",
-      "plant-health": "Plant Health & Lab Sample ID"
-    }],
-    "grower-inspections": ["production", "Grower Inspections", {
-      grower: "Grower View",
-      pest: "Pest Control View",
-      "edit-inspections": "Edit Grower Inspections",
-      "view-grower-in-drive": "View Grower in Drive",
-      "edit-note-for-grower": "Edit Note for Grower",
-      "review-pest-diagnostics": "Review Pest Diagnostics",
-      "edit-scout-reports": "Edit Scout Reports"
-    }],
-    managers: ["management", "Managers", {
-      "manage-tables": "Manage Tables",
-      "manage-user-access": "Manage User Access",
-      "view-nursery-command-tables": "View Nursery Command Tables",
-      roster: "User Roster & Access",
-      "assigned-items": "Table Management \u2192 Assigned Items",
-      "inquiry-coverage": "Manage Inquiry Coverage",
-      "customer-assignments": "Table Management \u2192 Customer Assignments",
-      watchdog: "Watchdog Monitor",
-      "run-script": "Run Script (5-Stage ERP Sync)"
-    }],
-    "time-cards": ["management", "Time Cards", { view: "View Time Cards", edit: "Edit Time Cards", approve: "Approve Time Cards" }],
-    "borrowed-work": ["management", "Borrowed Help", { view: "View Borrowed Help", request: "Request Help", assign: "Assign Help" }],
-    messages: ["management", "Messages", { inbox: "Message Inbox", send: "Send Messages" }],
-    walkie: ["management", "Push to Talk", { inbox: "Voice Inbox", transmit: "Transmit Voice Messages" }]
-  };
-  function isOwnerDefaultAction(key) {
-    return key.startsWith("sales.") && Object.hasOwn(commercialActions, key.slice(6));
-  }
-
   // src/ui/module-permission-taxonomy.js
   var ROSTER_FARMS = Object.freeze({
     "10-PH": "Park Hill, OK",
@@ -937,9 +1384,9 @@
     return /^(?:rep|sales(?:[-_ ]?rep)?)$/i.test(String(role).trim()) ? "rep" : role;
   }
   function rosterRoleLabel(role) {
-    const labels2 = { rep: "Sales Rep (rep)", vp: "VP", foreman: "Foreman", "crew-lead": "Crew Lead", crew: "Crew" };
+    const labels3 = { rep: "Sales Rep (rep)", vp: "VP", foreman: "Foreman", "crew-lead": "Crew Lead", crew: "Crew" };
     const key = rosterRoleKey(role);
-    return Object.hasOwn(labels2, key) ? labels2[key] : role;
+    return Object.hasOwn(labels3, key) ? labels3[key] : role;
   }
   function rosterRoleDefaults(row) {
     if (rosterRoleKey(row.role) !== "rep") return row;
@@ -966,7 +1413,7 @@
     return Object.fromEntries(Object.entries(defaults).map(([key, allowed]) => [key, allowed && grants?.[key] === true]));
   }
   function rosterModuleKey(route) {
-    const aliases = {
+    const aliases2 = {
       "push-to-talk": "walkie",
       "communication": "walkie",
       "field-work-studio": "studio",
@@ -975,7 +1422,7 @@
       "queue-pending": "request",
       "queue-suspend": "request"
     };
-    return Object.hasOwn(aliases, route) ? aliases[route] : route;
+    return Object.hasOwn(aliases2, route) ? aliases2[route] : route;
   }
   function pickRosterPolicy(row) {
     const {
@@ -1037,7 +1484,7 @@
   }
 
   // src/core/effective-capabilities.js
-  var destinations = {
+  var destinations2 = {
     "inventory-office": "inventory.inventory-office",
     "sales-inventory": "inventory",
     "sales-office": "sales.sales-office",
@@ -1085,8 +1532,8 @@
     if (route === "home" || route === "menu") return true;
     if (row?.is_active !== true) return false;
     if (route === "aura") return row?.effective_sub_features?.["managers.aura"] ?? row?.auraEnabled ?? null;
-    if (route === "bloom") return requestActions.some((key) => action(row, key, baseline));
-    const destination = Object.hasOwn(destinations, route) ? destinations[route] : rosterModuleKey(route);
+    if (route === "bloom") return requestActions.some((key) => action2(row, key, baseline));
+    const destination = Object.hasOwn(destinations2, route) ? destinations2[route] : rosterModuleKey(route);
     const [module, feature] = String(destination ?? "").split(".");
     if (!Object.hasOwn(ROSTER_MODULES, module)) return null;
     if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row, module, key, true))) return false;
@@ -1094,12 +1541,12 @@
     return feature ? on(row, module, feature, baseline) : canAccessModule(row, module);
   }
   function allowedAction(row, key, unrestricted, baseline) {
-    if (!isOwnerDefaultAction(key)) return unrestricted || action(row, key, baseline);
+    if (!isOwnerDefaultAction(key)) return unrestricted || action2(row, key, baseline);
     if (!row?.is_active || !unrestricted && !canAccessModule(row, "sales")) return false;
     const flags = row.effective_sub_features ?? {};
     return Object.hasOwn(flags, key) ? flags[key] === true : row.username === "dylan_collyge";
   }
-  function action(row, key, baseline) {
+  function action2(row, key, baseline) {
     const [module, feature] = key.split(".");
     return on(row, module, feature, baseline);
   }
@@ -1534,10 +1981,10 @@
     if (text) element2.textContent = text;
     return element2;
   }
-  function rosterButton(doc, title, action3) {
+  function rosterButton(doc, title, action4) {
     const button = rosterElement(doc, "button", title);
     button.type = "button";
-    button.addEventListener("click", action3);
+    button.addEventListener("click", action4);
     return button;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
@@ -1736,8 +2183,8 @@
   }
   function openEnrollmentHandoff(root, receipt2, reset) {
     const doc = root.ownerDocument;
-    const location = doc.defaultView.location;
-    const url = new URL("/", location.origin);
+    const location2 = doc.defaultView.location;
+    const url = new URL("/", location2.origin);
     url.hash = "enroll=" + receipt2.token;
     const title = reset ? "Password reset link" : "Welcome link";
     const dialog = rosterElement(doc, "dialog");
@@ -1804,8 +2251,8 @@
     });
     return tabs;
   }
-  function rosterBackButton(doc, label, action3) {
-    const button = rosterButton(doc, label, action3);
+  function rosterBackButton(doc, label, action4) {
+    const button = rosterButton(doc, label, action4);
     button.dataset.secondaryBack = "true";
     button.dataset.rosterBack = "true";
     if (doc.documentElement.hasAttribute("data-agmetric-shadow")) {
@@ -1895,24 +2342,24 @@
     return item;
   }
   function groupReports(users) {
-    const groups = /* @__PURE__ */ new Map();
+    const groups3 = /* @__PURE__ */ new Map();
     for (const user of users) {
       const key = user.reports_to || unassigned;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(user);
+      if (!groups3.has(key)) groups3.set(key, []);
+      groups3.get(key).push(user);
     }
-    return groups;
+    return groups3;
   }
   function rosterTreeRows(state, visible2, pick) {
     const { users, treePath, scope, doc } = state;
     if (!scope.actor) return [];
     const key = treePath.at(-1)?.key || scope.actor.username;
     const leader = users.find((user) => user.username === key);
-    const groups = groupReports(users);
+    const groups3 = groupReports(users);
     const eligible = new Set(visible2);
-    const branches = (groups.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
+    const branches = (groups3.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     const rows = [treeHeading(state, leader, pick)];
-    const missing = (groups.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
+    const missing = (groups3.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     if (!treePath.length && missing.length) {
       const item = rosterElement(doc, "li");
       item.className = "roster-tree-bucket";
@@ -1920,7 +2367,7 @@
       rows.push(item);
     }
     branches.sort((a, b) => a.tier_level - b.tier_level || a.username.localeCompare(b.username));
-    for (const user of branches) rows.push(orgCard(state, user, pick, groups.get(user.username)?.length || 0));
+    for (const user of branches) rows.push(orgCard(state, user, pick, groups3.get(user.username)?.length || 0));
     if (!branches.length) rows.push(rosterElement(doc, "li", key === unassigned ? "No unassigned matches" : "No matching direct reports"));
     return rows;
   }
@@ -2801,13 +3248,13 @@
   function nurseryDay(now = /* @__PURE__ */ new Date()) {
     return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Chicago" }).format(now);
   }
-  function dockIdentity(history) {
+  function dockIdentity(history2) {
     return {
       owner: getSupabaseReadIdentityScope(),
       farm: getBloomscapesFarm(),
       user: effectiveSalesRepUsername(),
       preview: Boolean(borrowedHelpPreview()),
-      history,
+      history: history2,
       day: nurseryDay(),
       navigation: navTransitionSeq
     };
@@ -3534,17 +3981,8 @@
 
   // src/ui/launcher-apps.js
   var icons = {
-    "pipeline-schedule": "calendar-check",
-    "pipeline-drive": "map-pin-line",
-    "pipeline-aura": "bell-ringing",
-    "ai-vision-photo-grading": "plant",
-    "ingest-lidar-counts": "database",
-    "manage-autonomous-healer": "hammer",
-    "aura-action-order-drafter": "envelope",
-    "consignee-buyer-portal-mode": "handbag",
-    "manage-contract-releases": "handshake",
-    "dock-barcode-cart-scan": "clipboard-text",
-    "wave-pulling-dispatch": "truck",
+    analytics: "chart-bar",
+    workforce: "clock",
     "fin-general-ledger": "notebook",
     "fin-crop-wip-costing": "chart-bar",
     "fin-ar-invoicing": "list-checks",
@@ -3564,7 +4002,7 @@
       icon.setAttribute("aria-hidden", "true");
       button.replaceChildren(icon, caption);
     }
-    button.dataset.launcherApp = id;
+    if (button.dataset.launcherApp !== id) button.dataset.launcherApp = id;
   }
   function visibleButtons(grid, filter) {
     const nodes = grid.querySelectorAll(filter);
@@ -3572,13 +4010,14 @@
   }
   function launcherApps(grid, order) {
     const base = visibleButtons(grid, ":scope > button[data-home-module-view]");
+    const visible2 = new Set(base);
     for (const button of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
-      if (!base.includes(button)) delete button.dataset.launcherApp;
+      if (!visible2.has(button)) delete button.dataset.launcherApp;
     }
     const apps = new Map(base.map((button) => [button.dataset.homeModuleView, button]));
     mountHomeShortcuts(grid, new Set(apps.keys()));
-    const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-pipeline-mode]");
-    for (const node of commands) apps.set(node.dataset.brainAction || "pipeline-" + node.dataset.pipelineMode, node);
+    const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-workspace-action]");
+    for (const node of commands) apps.set(node.dataset.workspaceAction || node.dataset.brainAction, node);
     const ids = orderedApps(orderedApps([...apps.keys()], catalog), order);
     return ids.map((id) => {
       const tile = apps.get(id);
@@ -3905,7 +4344,7 @@
   }
 
   // src/ui/pwa-update.js
-  function action2(doc, label) {
+  function action3(doc, label) {
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = label;
@@ -3920,8 +4359,8 @@
       "background:#043d31;color:#f2fff8;border:1px solid #40ae86;border-radius:24px",
       "box-shadow:0 4px 16px #032f2540;font:600 14px system-ui;white-space:nowrap"
     ].join(";");
-    const apply = action2(doc, "");
-    const dismiss = action2(doc, "\xD7");
+    const apply = action3(doc, "");
+    const dismiss = action3(doc, "\xD7");
     dismiss.setAttribute("aria-label", "Dismiss update");
     dismiss.style.borderLeft = "1px solid #478575";
     dismiss.style.fontSize = "20px";
@@ -4712,8 +5151,10 @@
     const modal = createDispatchCallModal();
     const governor = window.BloomscapesBatteryGovernor;
     let suspended = false;
-    const visible2 = () => !suspended && (governor?.visible() ?? (!document.hidden && navigator.onLine !== false));
-    const service = createAuraDispatchCallService({
+    let service;
+    const open = () => service?.intent || ["shipping", "messages", "push-to-talk", "communication", "docks", "traffic"].includes(document.body.dataset.currentView);
+    const visible2 = () => !suspended && open() && (governor?.visible() ?? (!document.hidden && navigator.onLine !== false));
+    service = createAuraDispatchCallService({
       scopeFor: dispatchCallScope,
       read: readDispatchCalls,
       visible: visible2,
@@ -4723,6 +5164,7 @@
     });
     window.GncAuraDispatch = service;
     const sync = () => service.sync();
+    window.addEventListener("agmetric-surface-ready", () => queueMicrotask(sync));
     for (const event of ["gnc-user-access-change", "bloomscapes-farm-ready", "online", "focus"]) window.addEventListener(event, sync);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("bloomscapes-farm-changing", () => service.pause(true));
@@ -4745,6 +5187,169 @@
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountDispatchCalls, { once: true });
     else mountDispatchCalls();
+  }
+
+  // src/core/route-read-transport.js
+  var landingReads = /* @__PURE__ */ new Set([
+    "read_smart_sales_decisions_v250",
+    "read_schedule_blocks_v250",
+    "read_smart_sales_intelligence_v1",
+    "read_traffic_workspace_v1",
+    "prod_read_dock_handoff_v1",
+    "prod_production_schedule_page_v1",
+    "prod_production_schedule_reconciled_page_v1",
+    "prod_list_block_walk_status_v1",
+    "prod_read_block_walk_v1",
+    "prod_shipping_work_page_v1",
+    "prod_shipping_pull_queue_page_v1",
+    "prod_gnc_hl_replenishment_rows",
+    "prod_gnc_intercompany_replenishment_rows",
+    "prod_av_booked_options_v1",
+    "prod_gnc_read_job_board",
+    "prod_gnc_comm_thread",
+    "prod_gnc_read_messages",
+    "prod_gnc_read_location_note_page_v1"
+  ]);
+  var routeTables = /* @__PURE__ */ new Set([
+    "prod_ph_hl_po_master",
+    "prod_ph_dock_item_status",
+    "prod_gnc_all_soc_master",
+    "prod_ph_reserves",
+    "prod_ph_cav_import",
+    "prod_gnc_10_ph_production_schedule"
+  ]);
+  function scopedRead({ request, url, identity: identity2 }) {
+    if (!identity2 || !url.pathname.startsWith("/rest/v1/")) return false;
+    const path = url.pathname.slice("/rest/v1/".length);
+    if (request.method === "GET") return routeTables.has(path);
+    return request.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request.headers.get("content-type")?.includes("application/json");
+  }
+  function requireOwnedRead(context, signal) {
+    if (!context.current() || context.request.signal.aborted || signal.aborted) {
+      throw new DOMException("View read cancelled.", "AbortError");
+    }
+  }
+  function readSignature(context, revision, body) {
+    const { identity: identity2, request, url } = context;
+    const fields = ["range", "range-unit", "prefer", "accept", "accept-profile", "content-profile", "if-modified-since", "if-none-match"];
+    return JSON.stringify(["visible", revision, identity2, request.method, url.href, body, ...fields.map((h) => request.headers.get(h))]);
+  }
+  function cacheableLanding(url, body) {
+    const name = url.pathname.slice("/rest/v1/rpc/".length);
+    if (name === "read_smart_sales_intelligence_v1") {
+      return body.includes('"overview"') || body.includes('"geo"');
+    }
+    return ["read_smart_sales_decisions_v250", "read_traffic_workspace_v1", "prod_production_schedule_page_v1", "prod_shipping_pull_queue_page_v1"].includes(name);
+  }
+  function rememberRouteSummary(state, key, response, now) {
+    if (!response.ok || response.status !== 200 || !response.body) return;
+    if (state.summaries.size >= 12) state.summaries.delete(state.summaries.keys().next().value);
+    state.summaries.set(key, { response: response.clone(), until: now() + 1800 });
+  }
+  function subscribeRouteRead(entry, signal) {
+    entry.clients++;
+    return new Promise((resolve, reject) => {
+      let live = true;
+      function finish(callback, value) {
+        if (!live) return;
+        live = false;
+        signal.removeEventListener("abort", cancel);
+        entry.clients--;
+        callback(value);
+      }
+      function cancel() {
+        finish(reject, new DOMException("Read released.", "AbortError"));
+        if (!entry.clients) entry.controller.abort("superseded_poll");
+      }
+      signal.addEventListener("abort", cancel, { once: true });
+      entry.promise.then((value) => finish(resolve, value), (error) => finish(reject, error));
+      if (signal.aborted) cancel();
+    });
+  }
+  function sharedRouteResponse(state, key, send, signal, client) {
+    const pending = state.flights.get(key);
+    if (pending && !pending.signal.aborted) return subscribeRouteRead(pending, client);
+    const controller = new AbortController();
+    const entry = { controller, signal: AbortSignal.any([signal, controller.signal]), clients: 0 };
+    entry.promise = send(entry.signal).finally(() => {
+      if (state.flights.get(key) === entry) state.flights.delete(key);
+    });
+    state.flights.set(key, entry);
+    return subscribeRouteRead(entry, client);
+  }
+  async function sendRouteRead(state, context, send, args, now, signal) {
+    const { request } = context;
+    const post = request.method === "POST";
+    const body = post ? await request.clone().text() : "";
+    requireOwnedRead(context, signal);
+    const version = state.revision;
+    const key = readSignature(context, version, body);
+    const cached = state.summaries.get(key);
+    if (cached && cached.until > now() && request.cache !== "reload") return cached.response.clone();
+    state.summaries.delete(key);
+    const dispatch = async (active3) => {
+      const [url, options] = args;
+      const response2 = await send(url, { ...options, signal: active3 });
+      if (!context.current() || active3.aborted) throw new DOMException("View exited.", "AbortError");
+      if (post && version === state.revision && body.length < 4096 && cacheableLanding(context.url, body)) rememberRouteSummary(state, key, response2, now);
+      return response2;
+    };
+    const response = await sharedRouteResponse(state, key, dispatch, signal, request.signal);
+    requireOwnedRead(context, signal);
+    return response.clone();
+  }
+  function routeReadTransport(state, context, send, now) {
+    if (!scopedRead(context)) return null;
+    const { signal } = state.route;
+    return (...args) => sendRouteRead(state, context, send, args, now, signal);
+  }
+
+  // src/core/indexeddb-snapshot-pages.js
+  var INVENTORY_PAGE_ROWS = 48;
+  function inventorySnapshotKey(farm, scope, part2) {
+    return [farm, scope, part2];
+  }
+  function inventoryPageRange(key) {
+    return IDBKeyRange.bound([...key, 0], [...key, Number.MAX_SAFE_INTEGER]);
+  }
+  function readInventoryPages(store, key, header2, reader) {
+    const { inventoryPageSize, inventoryRowCount, revision, ...metadata } = header2;
+    if (key[2] !== "snapshot" || inventoryPageSize !== INVENTORY_PAGE_ROWS || !Number.isSafeInteger(inventoryRowCount) || inventoryRowCount <= inventoryPageSize || header2.farm !== key[0] || header2.cacheScope !== key[1]) return reader.finish(null);
+    const inventory = [];
+    const pages2 = store.openCursor(inventoryPageRange(key));
+    pages2.onerror = () => reader.finish(null);
+    pages2.onsuccess = () => {
+      if (reader.done) return;
+      const cursor = pages2.result;
+      if (!cursor) {
+        const saved = { ...metadata, revision, inventoryRowCount, inventory };
+        return reader.finish(inventory.length === inventoryRowCount ? saved : null);
+      }
+      const { rows, revision: pageRevision } = cursor.value || {};
+      const count = Math.min(inventoryPageSize, inventoryRowCount - inventory.length);
+      if (count <= 0 || cursor.key[3] !== inventory.length || pageRevision !== revision || !Array.isArray(rows) || rows.length !== count) return reader.finish(null);
+      inventory.push(...rows);
+      cursor.continue();
+    };
+  }
+  function readInventorySnapshotEntry(store, key, deadlineMs, accept) {
+    return new Promise((resolve) => {
+      const request = store.get(key);
+      const reader = { done: false, finish(value) {
+        reader.done = true;
+        clearTimeout(deadline);
+        resolve(value);
+      } };
+      const deadline = setTimeout(() => reader.finish(null), deadlineMs);
+      request.onerror = () => reader.finish(null);
+      request.onsuccess = () => {
+        if (reader.done) return;
+        const record2 = request.result;
+        if (accept && !accept(record2)) return reader.finish(null);
+        if (!record2?.inventoryPageSize) return reader.finish(record2 || null);
+        readInventoryPages(store, key, record2, reader);
+      };
+    });
   }
 
   // src/core/indexeddb-snapshot-cache.js
@@ -4778,23 +5383,6 @@
       };
     });
   }
-  function inventorySnapshotKey(farm, scope, part) {
-    return [farm, scope, part];
-  }
-  function readInventorySnapshotEntry(database, key, deadlineMs) {
-    return new Promise((resolve) => {
-      const request = database.transaction(SNAPSHOT_STORE).objectStore(SNAPSHOT_STORE).get(key);
-      const deadline = setTimeout(() => resolve(null), deadlineMs);
-      request.onsuccess = () => {
-        clearTimeout(deadline);
-        resolve(request.result || null);
-      };
-      request.onerror = () => {
-        clearTimeout(deadline);
-        resolve(null);
-      };
-    });
-  }
   async function readIndexedFarmSnapshot(farm, scope, viewport = false, factory) {
     let database;
     try {
@@ -4802,16 +5390,20 @@
       if (!factory || !farm || !scope) return null;
       database = await openInventorySnapshotDatabase(factory);
       if (!database) return null;
+      const store = database.transaction(SNAPSHOT_STORE).objectStore(SNAPSHOT_STORE);
       if (viewport === "window") {
         const key2 = inventorySnapshotKey(farm, scope, "window");
-        return await readInventorySnapshotEntry(database, key2, SNAPSHOT_READ_DEADLINE_MS);
+        return await readInventorySnapshotEntry(store, key2, SNAPSHOT_READ_DEADLINE_MS);
       }
-      const part = viewport === true ? "viewport" : "snapshot";
-      const key = inventorySnapshotKey(farm, scope, part);
-      const saved = await readInventorySnapshotEntry(database, key, part === "viewport" ? SNAPSHOT_READ_DEADLINE_MS : 500);
-      if (viewport === false && saved?.masterOnly) return null;
-      const age = Date.now() - saved?.loadedAt;
-      if (saved?.farm !== farm || saved.cacheScope !== scope || !saved.revision || !saved.lastSyncRevisionAt || !Array.isArray(saved.inventory) || saved.inventory.length !== saved.inventoryRowCount || !(age >= 0 && age < SNAPSHOT_MAX_AGE_MS)) return null;
+      const part2 = viewport === true ? "viewport" : "snapshot";
+      const key = inventorySnapshotKey(farm, scope, part2);
+      const deadline = viewport === true ? SNAPSHOT_READ_DEADLINE_MS : 1200;
+      const accept = (record2) => {
+        const age = Date.now() - record2?.loadedAt;
+        return record2?.farm === farm && record2.cacheScope === scope && record2.revision && record2.lastSyncRevisionAt && (viewport !== false || !record2.masterOnly) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS;
+      };
+      const saved = await readInventorySnapshotEntry(store, key, deadline, accept);
+      if (!Array.isArray(saved?.inventory) || saved.inventory.length !== saved.inventoryRowCount) return null;
       return saved;
     } catch {
       return null;
@@ -5072,8 +5664,8 @@
     "v_user_roster_access",
     "v_role_auto_configs"
   ]);
-  function quotaAbort() {
-    return Object.assign(new DOMException("Background check cancelled.", "AbortError"), { reason: "superseded_poll" });
+  function quotaAbort(reason = "superseded_poll") {
+    return Object.assign(new DOMException("Background check cancelled.", "AbortError"), { reason });
   }
   function checkQuotaSignal(signal) {
     if (signal?.aborted) throw quotaAbort();
@@ -5118,7 +5710,7 @@
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
     if (method !== "POST") return false;
     if (path.startsWith("/rest/v1/rpc/")) {
-      return /^\/rest\/v1\/rpc\/(?:prod_)?(?:gnc_)?(?:admin_direct_reset_user_password|admin_roster_passkeys|apply|save|set|update|upsert|delete|insert|complete|create|remove|publish|submit|commit|record_eval|sync|request_queue_remove)_/.test(path);
+      return /^\/rest\/v1\/rpc\/(?:prod_)?(?:gnc_)?(?:admin_direct_reset_user_password|admin_roster_passkeys|apply|save|set|update|upsert|delete|insert|complete|create|remove|publish|submit|commit|record_eval|assign|handoff|dispatch|release|approve|review|finish|sync|request_queue_remove)_/.test(path);
     }
     return path.startsWith("/rest/v1/") || path.startsWith("/functions/v1/prod-app-api");
   }
@@ -5163,8 +5755,13 @@
     return response;
   }
   function createQuotaEgressGovernor(now = Date.now) {
-    const state = { flights: /* @__PURE__ */ new Map(), revision: 0, applied: null, preferences: /* @__PURE__ */ new Map() };
+    const state = { route: new AbortController(), summaries: /* @__PURE__ */ new Map(), flights: /* @__PURE__ */ new Map(), revision: 0, applied: null, preferences: /* @__PURE__ */ new Map() };
+    function cancelRoute() {
+      state.route.abort(quotaAbort("view_navigation"));
+      state.route = new AbortController();
+    }
     function invalidate() {
+      state.summaries.clear();
       state.revision++;
       state.applied = null;
       state.preferences.clear();
@@ -5179,7 +5776,8 @@
     return Object.freeze({
       check,
       invalidate,
-      transport: (context, send) => quotaTransport(state, context, send, invalidate),
+      cancelRoute,
+      transport: (context, send) => routeReadTransport(state, context, send, now) ?? quotaTransport(state, context, send, invalidate),
       preferences: (key, run) => quotaPreferences(state, key, run, now)
     });
   }
@@ -5362,12 +5960,21 @@
     host.querySelector("dialog[open]")?.close();
     host.hidden = !report && !zip;
     host.dataset.weatherReceipt = receipt2;
-    host.innerHTML = report ? renderHomeForecast(report) : zip ? '<p class="home-weather-unavailable">' + farm + " \xB7 " + zip + " \xB7 Forecast unavailable</p>" : "";
+    host.innerHTML = report ? renderHomeForecast(report) : zip ? '<button type="button" data-weather-expand class="home-weather-unavailable">' + farm + " \xB7 " + zip + " \xB7 View forecast</button>" : "";
   }
-  function mountForecastControls(host) {
+  function mountForecastControls(host, refresh) {
     host.addEventListener("click", (event) => {
-      if (event.target.closest("[data-weather-expand]")) host.querySelector("dialog")?.showModal();
+      if (!event.target.closest("[data-weather-expand]")) return;
+      host.querySelector("dialog")?.showModal();
+      refresh(true);
     });
+  }
+  function updateRequestedForecast(host, farm, report) {
+    const detail = host.querySelector("dialog");
+    const open = !detail || detail.open;
+    showForecast(host, farm, report);
+    if (open && !host.closest(".hidden")) host.querySelector("dialog:not([open])")?.showModal();
+    if (!report) showToast("Forecast unavailable. Try again when online.");
   }
   function localForecastStorage() {
     try {
@@ -5384,7 +5991,7 @@
     host.hidden = true;
     const forecast = createHomeForecastReader({ storage: localForecastStorage() });
     let active3;
-    mountForecastControls(host);
+    mountForecastControls(host, refresh);
     function clearSessionWeather() {
       forecast.cancel("user_logout");
       host.hidden = true;
@@ -5392,7 +5999,7 @@
       active3 = void 0;
     }
     window.addEventListener("agmetric:logout", clearSessionWeather);
-    function refresh() {
+    function refresh(requested = false) {
       const exiting = typeof hasExplicitLogoutMarker === "function" && hasExplicitLogoutMarker();
       if (exiting || typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id) {
         clearSessionWeather();
@@ -5406,10 +6013,12 @@
         active3 = { key };
         showForecast(host, farm, forecast.cached(owner, farm));
       }
+      if (!requested) return;
       if (host.closest("#view-home").classList.contains("hidden") || navigator.onLine === false || document.hidden) return;
       const scope = active3;
       forecast.refresh(owner, farm).then((report) => {
-        if (active3 === scope && nativeAuthProfile?.id === owner && getBloomscapesFarm() === farm) showForecast(host, farm, report);
+        if (active3 !== scope || nativeAuthProfile?.id !== owner || getBloomscapesFarm() !== farm) return;
+        updateRequestedForecast(host, farm, report);
       });
     }
     return { host, refresh };
@@ -5423,7 +6032,7 @@
     const viewport = document.documentElement;
     const bottom = Math.min(viewport.clientHeight, nav.getBoundingClientRect().top);
     if (nav.getClientRects().length) setDimension(viewport, "--agmetric-menu-nav-clearance", Math.max(0, viewport.clientHeight - bottom) + "px");
-    grid.dataset.homeLayout = "adaptive";
+    if (grid.dataset.homeLayout !== "adaptive") grid.dataset.homeLayout = "adaptive";
   }
   function markVerifiedHomeGridReady(grid) {
     if (typeof nativeAuthProfile === "undefined" || typeof getAppAccessSnapshot !== "function" || grid.dataset.renderedModuleCount === void 0) return;
@@ -5435,7 +6044,7 @@
     const settled = rosterPolicyReadyForHome();
     const cached = getAppAccessSnapshot() && Number(grid.dataset.renderedModuleCount) > 0;
     if (cached || settled && bloomscapesFarmState.loaded && appAccessSnapshotState.status === "error") {
-      grid.dataset.agmetricHomeReady = owner;
+      if (grid.dataset.agmetricHomeReady !== owner) grid.dataset.agmetricHomeReady = owner;
     }
   }
   function mountHomeGrid() {
@@ -5449,20 +6058,26 @@
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;
+    function paintHome() {
+      frame = 0;
+      if (home.hidden || home.classList.contains("hidden")) return;
+      weather.refresh();
+      markVerifiedHomeGridReady(grid);
+      organize();
+      layout(grid, nav);
+      followWorkspaceLink(grid);
+    }
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        weather.refresh();
-        markVerifiedHomeGridReady(grid);
-        organize();
-        layout(grid, nav);
-      });
+      if (!frame) frame = requestAnimationFrame(paintHome);
     }
     const organize = mountHomeOrganizedLayout(grid);
-    const visibility = new MutationObserver(schedule);
-    visibility.observe(grid, { attributes: true, attributeFilter: ["data-rendered-module-count", "hidden"], childList: true, subtree: true });
-    visibility.observe(home, { attributes: true, attributeFilter: ["class"] });
-    grid.addEventListener("agmetric-home-visibility", organize);
+    grid.addEventListener("agmetric-home-visibility", () => {
+      if (!home.hidden && !home.classList.contains("hidden")) organize();
+      schedule();
+    });
+    window.addEventListener("agmetric-surface-ready", (event) => {
+      if (event.detail.view === "home") schedule();
+    });
     const resize = new ResizeObserver(schedule);
     for (const element2 of [grid, weather.host, nav, document.getElementById("app-top-chrome")]) {
       if (element2) resize.observe(element2);
@@ -5470,7 +6085,8 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("bloomscapes-farm-ready", schedule);
     window.addEventListener("agmetric-roster-policy", schedule);
-    subscribeBrainSurfaces(organize);
+    subscribeBrainSurfaces();
+    window.addEventListener("hashchange", () => followWorkspaceLink(grid));
     window.addEventListener("online", schedule);
     document.addEventListener("visibilitychange", schedule);
     schedule();
@@ -5479,6 +6095,9 @@
     globalThis.AgMetricRepDocks = Object.freeze({ liveOrders, clearLiveOrders, historicalOrders });
     globalThis.AgMetricLineGallery = Object.freeze({ galleryEntries, retryGalleryPhoto, requestLines, requestGalleryMarkup, activateRequestGallery });
     globalThis.GncUserRosterAccess = Object.freeze({
+      workspaceTargets: workspaceTargets(),
+      forwardWorkspace,
+      isWorkspaceFragment,
       renderGrantedShell,
       prepareGrantedDetail,
       renderGrantedDetail,
