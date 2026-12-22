@@ -22,6 +22,14 @@ test('accept exact limits and historical rollback seals, reject missing or infla
   }
 });
 
+test('current receipts reserve one of 70 slots for the seal and cap requests at 14',()=>{
+  const current = {version:'3.1.258',pagesBudget:{...pagesBudget,files:69,requests:14}};
+  checkPagesBudget(current,{files:files.slice(2)});
+  for (const invalid of [{files:70},{requests:15}]) {
+    assert.throws(()=>checkPagesBudget({...current,pagesBudget:{...current.pagesBudget,...invalid}}),/budget/);
+  }
+});
+
 test('a smaller descriptor cannot conceal a larger sealed inventory or stylesheet',()=>{
   assert.throws(()=>checkPagesBudget(release,{files:[...files,files[0]]}),/sealed/);
   const changed = structuredClone(files);

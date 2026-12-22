@@ -7,10 +7,12 @@ const ceiling = {files:71,requests:15,cssBytes:2275874};
 const run = promisify(execFile);
 
 export function checkPagesBudget(release,manifest) {
-  const [,minor,patch] = release.version.split('.').map(Number);
+  const [major,minor,patch] = release.version.split('.').map(Number);
   if (minor===0 || (minor===1 && patch<229)) return;
   const budget = release.pagesBudget;
-  for (const [name,max] of Object.entries(ceiling)) {
+  const historical = major===3 && minor===1 && patch<258;
+  const limits = historical ? ceiling : {...ceiling,files:69,requests:14};
+  for (const [name,max] of Object.entries(limits)) {
     const value = budget?.[name];
     if (!Number.isSafeInteger(value) || value<=0 || value>max) throw Error('Pages budget exceeded or missing: '+name);
   }
