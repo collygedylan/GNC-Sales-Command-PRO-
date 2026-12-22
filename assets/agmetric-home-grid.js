@@ -418,12 +418,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.256");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.257");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.256");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.257");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -729,7 +729,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.256");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.257");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -738,11 +738,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.256");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.257");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.256");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.257");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -829,7 +829,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -910,15 +910,15 @@
     if (root.id === "global-action-bar") mountBloomActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
     await showVision(scope);
   }
   function detailMetadata(root) {
@@ -966,11 +966,11 @@
     if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
     if (!scope.current()) return;
     if (!isAuraWidgetAuthorized() || !canAccessView("bloom")) throw Error("Quote drafting needs signed AURA and Bloom access.");
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
     if (scope.current()) await showQuote(scope, seed);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.256");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.257");
     await showHealer(scope, flag);
   }
   function renderAura() {
@@ -4277,70 +4277,133 @@
       return true;
     }
   }
-  function waitForNetwork(env) {
-    const network = env.GncLiveUpdateNetwork;
-    return new Promise((resolve) => {
-      const unsubscribe = network.subscribe(() => {
-        if (!network.pendingWrites) finish(true);
-      });
-      const timer = env.setTimeout(() => finish(false), 12e3);
-      function finish(settled) {
-        unsubscribe();
-        env.clearTimeout(timer);
-        resolve(settled);
-      }
-    });
+  async function installRequestedWorker(env, registration, ready) {
+    const worker = registration?.waiting || registration?.installing;
+    if (worker) return ready(worker);
+    const updated = await env.GncLiveAppUpdate.ensureRegistration(true);
+    ready(updated?.waiting || updated?.installing);
   }
-  async function manualResult(env, view, received, running, pending) {
-    const owner = env.GncLiveAppUpdate;
-    if (pending && received === pending) {
-      await owner.requestApply();
-      if (!owner.getState().reloading && env.GncLiveUpdateNetwork?.pendingWrites && await waitForNetwork(env)) {
-        await owner.scheduleApply();
-      }
-      if (!owner.getState().reloading) view.notify("Update pending. Finish active work, then select Check for Update.");
-      return;
+  function drainOutbox(env) {
+    if (!env.openDB) return Promise.resolve();
+    return env.openDB().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(Array.from(db.objectStoreNames), "readonly");
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    }));
+  }
+  function beginManualSave(env) {
+    const busy = env.getAppUpdateBusyState?.(true);
+    const { pending, photos, persist } = busy?.writeState || { pending: [], photos: [] };
+    const network = env.GncLiveUpdateNetwork;
+    const flush = env.__agdataUpdateWorkRuntime?.pendingFlush;
+    const saving = Boolean(pending.length || photos.length || flush || busy?.pendingWrites || busy?.pendingPhotos);
+    const persisted = Promise.all([persist?.(photos), drainOutbox(env)]).then(() => true, (error) => {
+      env.GncRuntimeWatchdog?.capture?.(error, "persistAppUpdateWrites");
+      return false;
+    });
+    return { saving, wait: saving || network?.pendingWrites, persisted, writes: Promise.allSettled([...pending, flush]), started: Date.now() };
+  }
+  async function waitForManualWrites(env, job, limit) {
+    let timer, unsubscribe, expired = false;
+    const network = env.GncLiveUpdateNetwork;
+    const deadline = new Promise((resolve) => {
+      timer = env.setTimeout(resolve, limit);
+    });
+    const settled = job.writes.then(() => {
+      if (expired || !network?.pendingWrites) return;
+      return new Promise((resolve) => {
+        unsubscribe = network.subscribe(() => !network.pendingWrites && resolve());
+      });
+    });
+    try {
+      await Promise.race([settled, deadline]);
+    } finally {
+      expired = true;
+      unsubscribe?.();
+      env.clearTimeout(timer);
     }
-    if (received === running) view.notify("Up to date \xB7 v" + running);
-    else if (!received) view.notify("Couldn\u2019t check for updates. Check again when online.");
+  }
+  async function manualCheckpoint(env, target, job, limit) {
+    let timer;
+    const deadline = new Promise((resolve) => {
+      timer = env.setTimeout(resolve, limit);
+    });
+    const snapshot = env.saveWorkStateBeforeAppUpdate({ targetVersion: target, manual: true, deadlineMs: limit });
+    const ready = Promise.all([snapshot, job.persisted]);
+    try {
+      const result = await Promise.race([ready, deadline]);
+      if (!result && !job.wait && homeIdentity(env)) return { snapshotId: "manual-" + Date.now() };
+      if (!result?.[1]) return null;
+      const receipt2 = result[0];
+      if (!receipt2?.ok) return !job.wait && !receipt2?.reason ? { snapshotId: "manual-" + Date.now() } : null;
+      return receipt2;
+    } finally {
+      env.clearTimeout(timer);
+    }
+  }
+  async function applyMenuUpdate(env, view, pending, received, remaining, job) {
+    const owner = env.GncLiveAppUpdate;
+    if (!pending) {
+      const version = owner.getState().currentVersion;
+      return view.notify(received === version ? "Up to date \xB7 v" + version : "Couldn\u2019t check for updates. Check again when online.");
+    }
+    const budget = () => Math.max(0, 2500 - (Date.now() - job.started));
+    const limit = job.wait ? budget() : Math.min(400, remaining());
+    const receipt2 = await manualCheckpoint(env, pending, job, limit);
+    if (job.wait && receipt2) await waitForManualWrites(env, job, budget());
+    if (!receipt2 || receipt2.ok && (!env.isAppUpdateSnapshotCurrent(receipt2) || !env.commitAppUpdateSnapshotForReload(receipt2))) {
+      return view.notify("Couldn\u2019t preserve your changes. Your work is still open.");
+    }
+    return owner.forceImmediate(pending, { ...receipt2, forceImmediate: true });
+  }
+  function installUpdateHooks(env, checked, remaining, checks) {
+    env.AgMetricUpdateControls = {
+      ...checks,
+      checked,
+      remaining,
+      busy: protectEditors(env),
+      install: (registration, ready) => installRequestedWorker(env, registration, ready),
+      snapshot: (work) => boundedSnapshot(env, work, remaining())
+    };
   }
   function connectUpdateControls(env, view) {
     const owner = env.GncLiveAppUpdate;
-    const running = owner.getState().currentVersion;
     let pending = "", dismissed = "", received = "", manual = false;
-    let started = 0;
+    let started = 0, saving = false;
     const remaining = () => manual ? Math.max(0, 900 - (Date.now() - started)) : 900;
     const watch = watchIdle(env, () => pending && owner.scheduleApply());
     function checked(version) {
       received = version;
-      if (!version || env.compareAgDataVersions(version, running) <= 0) return;
+      if (!version || env.compareAgDataVersions(version, owner.getState().currentVersion) <= 0) return;
       pending = version;
-      if (dismissed !== version) view.present(version, manual);
+      if (dismissed !== version) view.present(version, manual, saving);
       watch();
     }
     async function check() {
-      if (manual) return;
+      if (manual || owner.getState().reloading) return;
       manual = true;
       started = Date.now();
-      if (pending) view.present(pending, true);
       dismissed = "";
       received = "";
       try {
-        await owner.check("menu", { force: true });
-        await manualResult(env, view, received, running, pending);
+        const job = beginManualSave(env);
+        saving = job.saving;
+        view.present(pending, true, saving);
+        if (!pending) await owner.check("menu", { force: true });
+        await applyMenuUpdate(env, view, pending, received, remaining, job);
+      } catch (error) {
+        env.GncRuntimeWatchdog?.capture?.(error, "manualCheckpoint");
+        view.notify("Couldn\u2019t save the update checkpoint. Your work is still open.");
       } finally {
         manual = false;
-        if (pending && !dismissed && !owner.getState().reloading) view.present(pending);
+        if (!owner.getState().reloading) view.present(pending);
       }
     }
-    env.AgMetricUpdateControls = {
-      checked,
-      busy: protectEditors(env),
-      remaining,
-      blocked: (target) => target !== received || (!manual || target === dismissed) && attempted(env, target),
-      retrying: (target) => manual && target === received && target !== dismissed,
-      snapshot: (work) => boundedSnapshot(env, work, remaining())
-    };
+    installUpdateHooks(env, checked, remaining, {
+      blocked: (target) => manual || target !== received || attempted(env, target),
+      retrying: (target) => manual && target === pending
+    });
     function dismiss() {
       dismissed = pending;
       view.present("");
@@ -4365,6 +4428,7 @@
       "box-shadow:0 4px 16px #032f2540;font:600 14px system-ui;white-space:nowrap"
     ].join(";");
     const apply = action3(doc, "");
+    apply.id = "live-app-update-btn";
     const dismiss = action3(doc, "\xD7");
     dismiss.setAttribute("aria-label", "Dismiss update");
     dismiss.style.borderLeft = "1px solid #478575";
@@ -4390,23 +4454,25 @@
     check.id = "menu-check-update";
     check.type = "button";
     check.className = "drawer-action-tile";
-    check.append("Check for Update", doc.createElement("br"), "v" + owner.getState().currentVersion);
+    const showCheck = () => check.replaceChildren("Check for Update", doc.createElement("br"), "v" + owner.getState().currentVersion);
+    showCheck();
     utilities.append(check);
     const { banner, apply, dismiss } = updateBanner(doc);
     const position = () => positionBanner(doc, banner);
     const controls = connectUpdateControls(env, {
-      present(target, updating) {
+      present(target, updating, saving) {
+        const label = saving ? "Saving & Updating\u2026" : "Updating\u2026";
+        if (updating) check.textContent = label;
+        else if (target) check.textContent = "Update Now to v" + target;
+        else showCheck();
         banner.hidden = !target;
         if (!target) return;
-        apply.textContent = updating ? "Updating\u2026" : "Update to v" + target;
+        apply.textContent = updating ? label : "Update to v" + target;
         position();
       },
       notify: (message) => env.showToast(message, "")
     });
-    check.addEventListener("click", () => {
-      env.setMenuOpenState?.(false);
-      void controls.check();
-    });
+    check.addEventListener("click", controls.check);
     dismiss.addEventListener("click", controls.dismiss);
     apply.addEventListener("click", controls.check);
     env.addEventListener("resize", position, { passive: true });

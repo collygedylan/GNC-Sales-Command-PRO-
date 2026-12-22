@@ -100,6 +100,8 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     }
     function snapshotIsCurrent(receipt,target,sameRelease=false) {
         const validTarget = sameRelease ? target===currentVersion() : target===targetVersion && newer(target,currentVersion());
+        if (receipt?.forceImmediate) return !reloading && validTarget;
+        if (root.AgMetricUpdateControls?.retrying(target)) return false;
         return visible() && !reloading && validTarget && !busy()
             && (receipt?.idleTimeout ? receipt.idleTimeout() : receipt?.ok===true && root.isAppUpdateSnapshotCurrent(receipt)===true);
     }
@@ -119,10 +121,10 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         if (!snapshotIsCurrent(receipt,target)) return false;
         let marked = false;
         try {
-            if (!receipt.idleTimeout && (root.commitAppUpdateSnapshotForReload(receipt)!==true || !snapshotIsCurrent(receipt,target))) {
+            if (!receipt.forceImmediate && !receipt.idleTimeout && (root.commitAppUpdateSnapshotForReload(receipt)!==true || !snapshotIsCurrent(receipt,target))) {
                 root.cancelAppUpdateSnapshotReload?.(receipt);return false;
             }
-            root.sessionStorage.setItem(reloadMarkerKey,JSON.stringify({target,from:currentVersion(),at:Date.now(),snapshotId:receipt.snapshotId,owner:receipt.owner,tabNonce:receipt.tabNonce}));
+            if (!receipt.forceImmediate || receipt.tabNonce && previousMarker !== undefined) root.sessionStorage.setItem(reloadMarkerKey,JSON.stringify({target,from:currentVersion(),at:Date.now(),snapshotId:receipt.snapshotId,owner:receipt.owner,tabNonce:receipt.tabNonce}));
             marked=true;reloading=true;root.__agdataVersionReloadPending=true;root.__agdataMarkBootComplete?.();
             root.suspendShellMaintenanceForNavigation?.();root.location.replace(href);return true;
         } catch(error) {
@@ -145,7 +147,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
             previousMarker=root.sessionStorage.getItem(reloadMarkerKey);
             const prior=JSON.parse(previousMarker || 'null');
             if (!retry && prior?.target===target && prior?.from===currentVersion()) return false;
-        } catch (error) { reportUnexpected(error,'UPDATE_RELOAD_MARKER_FAILED'); return false; }
+        } catch (error) { reportUnexpected(error,'UPDATE_RELOAD_MARKER_FAILED'); if (!retry) return false; }
         const next=new URL(root.location.href);next.search='';next.hash='';
         if (fallback || retry) next.search = new URLSearchParams({shellv:'AgData v'+target,_reload:String(Date.now())});
         let tried = false;
@@ -208,7 +210,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         const tap = {worker:null, target, receipt, resolve, completion};
         activation = tap;
         activationTimer = root.setTimeout(() => {
-            const ready = automaticRelease===target && (!registration?.installing || root.AgMetricUpdateControls?.retrying(target));
+            const ready = receipt.forceImmediate || automaticRelease===target && !registration?.installing;
             finishActivation(tap,ready && navigate(target,receipt,true));
         }, root.AgMetricUpdateControls?.remaining() ?? 900);
         return tap;
@@ -216,7 +218,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     function activateWaitingWorker(tap, worker) {
         const build = 'AgData v' + tap.target;
         tap.worker = worker;
-        try { worker.postMessage({type:'SKIP_WAITING',protocol:'agdata-update-restore-v1',trigger:'update-auto',snapshotId:tap.receipt.snapshotId,targetBuild:build,build,version:build}); }
+        try { worker.postMessage({type:'SKIP_WAITING',protocol:'agdata-update-restore-v1',trigger:tap.receipt.forceImmediate?'update-banner':'update-auto',snapshotId:tap.receipt.snapshotId,targetBuild:build,build,version:build}); }
         catch (error) { reportUnexpected(error,'UPDATE_ACTIVATION_MESSAGE_FAILED'); }
     }
     async function offerInstalledWorker(reg) {
@@ -232,13 +234,22 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         if (!tap || (tap.worker && tap.worker !== worker) || worker !== serviceWorker?.controller || tap.target !== version) return false;
         return finishActivation(tap,navigate(tap.target,tap.receipt));
     }
+    function forceImmediate(target,receipt) {
+        if (reloading || !visible() || target!==targetVersion) return false;
+        if (activation) finishActivation(activation,false);
+        const tap = beginUpdateActivation(target,receipt);
+        root.AgMetricUpdateControls.install(registration || root.__swReg,worker=>{
+            if (activation !== tap) return;
+            if (worker) activateWaitingWorker(tap,worker);
+            else finishActivation(tap,navigate(target,receipt,true));
+        });
+        return tap.completion;
+    }
     async function applyTarget(target) {
-        const manual = root.AgMetricUpdateControls?.retrying(target);
-        const workerReady = manual && root.__swReg ? watchRegistration(root.__swReg) : ensureRegistration(true);
-        const [receipt,verified,reg] = await Promise.all([checkpoint(target),verifyShell(target),workerReady]);
-        if (!verified || !snapshotIsCurrent(receipt,target)) return false;
-        if (receipt.idleTimeout && reg?.installing && !manual) return false;
-        if (receipt.idleTimeout || (!reg?.waiting && !reg?.installing && (!serviceWorker?.controller || manual))) {
+        const [receipt,verified,reg] = await Promise.all([checkpoint(target),verifyShell(target),ensureRegistration(true)]);
+        if (activation || !verified || !snapshotIsCurrent(receipt,target)) return false;
+        if (receipt.idleTimeout && reg?.installing) return false;
+        if (receipt.idleTimeout || (!reg?.waiting && !reg?.installing && !serviceWorker?.controller)) {
             return navigate(target,receipt,automaticRelease===target);
         }
         const tap = beginUpdateActivation(target,receipt);
@@ -368,6 +379,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     });
     serviceWorker?.addEventListener?.('controllerchange',()=>{
         const worker = serviceWorker.controller;
+        if (activation?.receipt.forceImmediate && activation.worker===worker) return finishUpdateActivation(worker,activation.target);
         void askWorkerVersion(worker).then(version=>{
             if (worker !== serviceWorker.controller) return;
             finishReloadHandoff(worker,version);
@@ -389,7 +401,7 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
     doc.addEventListener('focusout',()=>root.queueMicrotask(()=>void applyAutomaticUpdate()));
     root.addEventListener('agdata:update-work-settled',()=>{void resumeReloadHandoff();void applyAutomaticUpdate();});
     root.checkForLiveAppUpdate=checkForLiveAppUpdate;root.requestLiveAppUpdate=requestLiveAppUpdate;
-    root.GncLiveAppUpdate=Object.freeze({start,runtimeReady:onUpdateRuntimeReady,check:checkForLiveAppUpdate,request:requestLiveAppUpdate,requestApply:()=>applyFlight || Promise.resolve(false),scheduleApply:applyAutomaticUpdate,ensureRegistration,
+    root.GncLiveAppUpdate=Object.freeze({start,forceImmediate,runtimeReady:onUpdateRuntimeReady,check:checkForLiveAppUpdate,request:requestLiveAppUpdate,requestApply:()=>applyFlight || Promise.resolve(false),scheduleApply:applyAutomaticUpdate,ensureRegistration,
         getState:()=>({targetVersion,currentVersion:currentVersion(),busy:busy(),checking:!!inFlightCheck,applying:!!applyFlight,userRequestedUpdateApply:false,reloading,lastShellProof})});
     if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
 }
