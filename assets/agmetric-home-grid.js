@@ -418,12 +418,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.262");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.263");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.262");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.263");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -729,7 +729,7 @@
 
   // src/ui/yard-actions.js
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.262");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.263");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -738,11 +738,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.262");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.263");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.262");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.263");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -829,7 +829,7 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
       if (scope.current()) await showPipeline(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
@@ -910,15 +910,15 @@
     if (root.id === "global-action-bar") mountBloomActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
     await showDriveImages(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
     showScans(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
     await showVision(scope);
   }
   function detailMetadata(root) {
@@ -966,11 +966,11 @@
     if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
     if (!scope.current()) return;
     if (!isAuraWidgetAuthorized() || !canAccessView("bloom")) throw Error("Quote drafting needs signed AURA and Bloom access.");
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
     if (scope.current()) await showQuote(scope, seed);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.262");
+    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.263");
     await showHealer(scope, flag);
   }
   function renderAura() {
