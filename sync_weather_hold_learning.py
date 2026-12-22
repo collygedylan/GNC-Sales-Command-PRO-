@@ -8,7 +8,7 @@ rollups on hold events captured from ph_master_inventory.
 
 from __future__ import annotations
 
-import json
+from weather_transport import json_request
 import os
 import sys
 import time
@@ -83,25 +83,6 @@ def env_bool(name: str, default: bool = False) -> bool:
     if not raw:
         return default
     return raw.lower() in {"1", "true", "yes", "y", "on"}
-
-
-def json_request(url: str, method: str = "GET", payload: Any = None, headers: Dict[str, str] | None = None, timeout: int = 60) -> Any:
-    data = None
-    request_headers = dict(headers or {})
-    if payload is not None:
-        data = json.dumps(payload).encode("utf-8")
-        request_headers.setdefault("Content-Type", "application/json")
-    request = urllib.request.Request(url, data=data, headers=request_headers, method=method)
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="ignore")
-        detail = body[:2000] if body else exc.reason
-        raise RuntimeError(f"HTTP {exc.code} {method} {url}: {detail}") from exc
-    if not raw:
-        return None
-    return json.loads(raw)
 
 
 def github_log_command(kind: str, title: str, message: str) -> None:
