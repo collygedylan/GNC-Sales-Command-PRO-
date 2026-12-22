@@ -1,6 +1,7 @@
 name: Finalize verified release
 
 on:
+  page_build:
   workflow_run:
     workflows: [Deploy static app to Pages]
     types: [completed]
@@ -11,18 +12,18 @@ permissions:
   actions: write
 
 concurrency:
-  group: release-finalization-${{ github.event.workflow_run.head_sha }}
+  group: release-finalization-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   finalize:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: (github.event_name == 'page_build' && github.event.build.status == 'built') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
         if: hashFiles('deployments/agmetric-production.json') == ''
@@ -39,9 +40,33 @@ jobs:
         env:
           RELEASE_EVIDENCE_DIR: ${{ runner.temp }}/release-evidence
         run: node scripts/finalize-agmetric-promotion.mjs
+      - name: Check live bytes against the sealed Pages commit
+        if: hashFiles('deployments/agmetric-production.json') != ''
+        shell: bash
+        env:
+          RELEASE_EVIDENCE_DIR: ${{ runner.temp }}/release-evidence
+          EVENT_PAGES: ${{ github.event.build.commit }}
+        run: |
+          set -euo pipefail
+          node --test tests/agmetric-live-tls.test.mjs
+          receipt="$RELEASE_EVIDENCE_DIR/agmetric-finalizer.json"
+          pages=$(jq -er .publicPagesCommit "$receipt")
+          test -z "$EVENT_PAGES" || test "$pages" = "$EVENT_PAGES"
+          export AGMETRIC_VERIFIED_PAGES=$(jq -er .liveBaseCommit "$receipt")
+          site=$(mktemp -d)
+          git archive "$pages" | tar -x -C "$site"
+          proof="$RELEASE_EVIDENCE_DIR/live-bytes.json"
+          node scripts/verify-agmetric-live-bytes.mjs "$site" | tee "$proof"
+          jq -e --slurpfile release "$receipt" --slurpfile seal "$site/release-manifest.json" '
+            .commit == $release[0].engineSourceCommit and .seal == $release[0].sealSha256 and
+            .checks == ($seal[0].files | length) + 2 and .matched == .checks and
+            .sha256 + .head == .checks and .failures == []' "$proof"
+          jq -s '.[0] + {liveBytes: .[1]}' "$receipt" "$proof" > "$receipt.tmp"
+          mv "$receipt.tmp" "$receipt"
+          jq -r '"HTTPS live bytes passed \(.matched)/\(.checks) with \(.sha256) SHA-256 and \(.head) HEAD checks"' "$proof" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-state-${{ github.event.workflow_run.head_sha }}
+          name: release-state-${{ github.event.workflow_run.head_sha || github.sha }}
           path: ${{ hashFiles('deployments/agmetric-production.json') != '' && format('{0}/release-evidence/agmetric-finalizer.json', runner.temp) || '.gnc-local/latest-state.md' }}
           include-hidden-files: true
           if-no-files-found: error
