@@ -44,7 +44,7 @@
   // src/ui/brain-command.js
   function permits(feature) {
     const access = globalThis.GncUserRosterAccess?.effectiveCapabilities?.();
-    return Boolean(access?.canPerformAction("sales." + feature) && !borrowedHelpPreview() && getBloomscapesFarm() === "10-PH" && !globalThis.__agdataAvKioskState?.active);
+    return Boolean(access?.canPerformAction("sales." + feature) && !borrowedHelpPreview() && getBloomscapesAllowedFarms().includes(getBloomscapesFarm()) && !globalThis.__agdataAvKioskState?.active);
   }
   function createPanel(title) {
     const panel = document.createElement("dialog");
@@ -1183,7 +1183,7 @@
     });
   }
   function pricingGranted() {
-    return globalThis.GncUserRosterAccess?.effectiveCapabilities?.()?.canPerformAction?.("sales.view-pricing-intel") === true && !borrowedHelpPreview() && getBloomscapesFarm() === "10-PH" && !window.__agdataAvKioskState?.active;
+    return globalThis.GncUserRosterAccess?.effectiveCapabilities?.()?.canPerformAction?.("sales.view-pricing-intel") === true && !borrowedHelpPreview() && getBloomscapesAllowedFarms().includes(getBloomscapesFarm()) && !window.__agdataAvKioskState?.active;
   }
   async function commercialProfiles(query, signal) {
     if (!pricingGranted()) return [];
@@ -1199,7 +1199,7 @@
       if (!current() || lifetime.aborted) throw staleSupabaseReadScopeError();
       return data;
     };
-    return createBusinessBrainIntel(request2, "10-PH").buyers(query);
+    return createBusinessBrainIntel(request2, getBloomscapesFarm()).buyers(query);
   }
   var init_business_brain_intel = __esm({
     "src/services/business-brain-intel.js"() {
@@ -2578,12 +2578,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.269");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.270");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.269");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.270");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -2891,7 +2891,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.269");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.270");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -2900,11 +2900,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.269");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.270");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.269");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.270");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -6748,7 +6748,7 @@
     return grant?.profile_id === nativeAuthProfile.id && ["FULL_EDIT", "VIEW_ONLY"].includes(grant.view_shipping);
   }
   function dispatchCallScope() {
-    if (typeof nativeAuthProfile === "undefined" || typeof nativeAuthSessionActive === "undefined" || typeof borrowedHelpPreview !== "function" || typeof getAppAccessSnapshot !== "function" || typeof canAccessView !== "function" || typeof getSupabaseReadIdentityScope !== "function" || typeof getBloomscapesFarm !== "function" || !nativeAuthSessionActive || !nativeAuthProfile || window.__agdataSessionBoundary || borrowedHelpPreview() || getBloomscapesFarm() !== "10-PH" || !getAppAccessSnapshot() || !canAccessView("shipping") || !hasSignedDispatchGrant()) return null;
+    if (typeof nativeAuthProfile === "undefined" || typeof nativeAuthSessionActive === "undefined" || typeof borrowedHelpPreview !== "function" || typeof getAppAccessSnapshot !== "function" || typeof canAccessView !== "function" || typeof getSupabaseReadIdentityScope !== "function" || typeof getBloomscapesFarm !== "function" || !nativeAuthSessionActive || !nativeAuthProfile || window.__agdataSessionBoundary || borrowedHelpPreview() || !["10-PH", "20-TX", "40-NC", "60-HL"].includes(getBloomscapesFarm()) || !getAppAccessSnapshot() || !canAccessView("shipping") || !hasSignedDispatchGrant()) return null;
     const owner = nativeAuthProfile.id, username = nativeAuthProfile.username, farm = getBloomscapesFarm();
     const key = JSON.stringify([getSupabaseReadIdentityScope(), owner, username, farm]);
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
@@ -6760,7 +6760,7 @@
     const session = await requireBloomscapesSession();
     if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
     signal.throwIfAborted();
-    const result = await session.client.rpc(name, { p_farm: scope.farm, ...input }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
+    const result = await session.client.rpc(name, { ...input, p_farm: scope.farm }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
     await requireBloomscapesOwner(session.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
     if (result.error) throw result.error;
