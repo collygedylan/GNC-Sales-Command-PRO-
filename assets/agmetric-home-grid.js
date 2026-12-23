@@ -12,6 +12,18 @@
     if (typeof require !== "undefined") return require.apply(this, arguments);
     throw Error('Dynamic require of "' + x + '" is not supported');
   });
+  var __esm = (fn, res, err) => function __init() {
+    if (err) throw err[0];
+    try {
+      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+    } catch (e) {
+      throw err = [e], e;
+    }
+  };
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
       for (let key of __getOwnPropNames(from))
@@ -123,8 +135,2166 @@
       trigger.remove();
     }
   }
+  var init_brain_command = __esm({
+    "src/ui/brain-command.js"() {
+      "use strict";
+    }
+  });
+
+  // src/ui/workspace-controls.js
+  function part(tag, text = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+  function action(label, command2) {
+    const trigger = part("button", label);
+    trigger.type = "button";
+    trigger.onclick = command2;
+    return trigger;
+  }
+  function field(title, control2) {
+    const label = part("label", title);
+    label.append(control2);
+    return label;
+  }
+  function row(...children) {
+    const group = part("div");
+    group.className = "gnc-row";
+    group.append(...children);
+    return group;
+  }
+  function selectOptions(pairs) {
+    const select2 = part("select");
+    for (const [value, label] of pairs) select2.add(new Option(label, String(value)));
+    return select2;
+  }
+  async function runAction(scope, message2, work) {
+    if (!scope.current() || scope.body.hasAttribute("aria-busy")) return;
+    scope.body.setAttribute("aria-busy", "true");
+    scope.body.inert = true;
+    scope.notify(message2);
+    try {
+      await work();
+    } catch (error) {
+      if (scope.current()) scope.notify(error.message || "Please retry.");
+    } finally {
+      scope.body.inert = false;
+      scope.body.removeAttribute("aria-busy");
+    }
+  }
+  var init_workspace_controls = __esm({
+    "src/ui/workspace-controls.js"() {
+      "use strict";
+    }
+  });
+
+  // src/ui/vision-preview.js
+  function mountVisionPreview(root, area, review, tools = root) {
+    const selector = ':scope > [data-brain-action="ai-vision-photo-grading"]';
+    if (!area || !root.contains(area)) {
+      const trigger = tools.querySelector(selector);
+      trigger?.closePanel?.();
+      trigger?.remove();
+      return;
+    }
+    mountBrainAction(tools, "ai-vision-photo-grading", "AI Vision Assist", review);
+  }
+  function visionEditingAllowed(prefix) {
+    if (!["lsn-", "ssn-", "na-"].includes(prefix) || !canEditRowDetails(prefix) || !activeItem) return false;
+    const key = getCompletedRowUnlockKey(activeItem);
+    if (key && getManagerAssignedColumnState().pendingRowUnlocks?.has(key)) return false;
+    return !isProtectedSectionCompleted(prefix, activeItem);
+  }
+  var init_vision_preview = __esm({
+    "src/ui/vision-preview.js"() {
+      "use strict";
+      init_brain_command();
+    }
+  });
+
+  // src/services/workspace-rpc.js
+  async function signedWorkspaceRpc(scope, name, args) {
+    if (!scope.current()) throw Error("Workspace session changed.");
+    const { client, owner } = await requireBloomscapesSession();
+    if (!scope.current()) throw Error("Workspace session changed.");
+    const timeout = AbortSignal.timeout(12e3);
+    const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
+    const { data, error } = await client.rpc(name, args).abortSignal(signal);
+    await requireBloomscapesOwner(owner);
+    if (!scope.current()) throw Error("Workspace session changed.");
+    if (error) throw error;
+    return data;
+  }
+  var init_workspace_rpc = __esm({
+    "src/services/workspace-rpc.js"() {
+      "use strict";
+    }
+  });
+
+  // src/services/healer-jobs.js
+  function captureFrame(stack) {
+    const match2 = /\/(assets\/[\w.-]+\.m?js)(?:\?[^:\s)]*)?:(\d+):(\d+)/.exec(stack);
+    if (!match2) throw Error("A file and line in this app release are required.");
+    return match2.slice(1).join(":");
+  }
+  function healerBreadcrumb(event = null) {
+    const route = String(getCurrentVisibleViewId() || "home");
+    const boot = document.querySelector('script[src*="/assets/boot.js?"]');
+    const version = boot ? new URL(boot.src).searchParams.get("v") : "";
+    const frame = captureFrame(new Error().stack || "");
+    if (!/^[\w-]{1,80}$/.test(route) || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("Unknown route or app release.");
+    return { job: crypto.randomUUID(), version, route, frame, event };
+  }
+  async function healerJobs(scope) {
+    const result = await signedWorkspaceRpc(scope, "gnc_healer_jobs_v1", { p_command: "list", p_data: {} });
+    if (!Array.isArray(result?.jobs) || !Array.isArray(result.incidents) || result.jobs.length > 25 || result.incidents.length > 25) throw Error("Repair list could not be verified.");
+    return result;
+  }
+  async function requestHealerAction(scope, command2, input) {
+    const queue = command2 === "flag";
+    const data = queue ? input : { job: input.job_id, revision: input.revision, candidate: input.candidate };
+    const expected = { flag: "Queued", approve: "Approved", rollback: input.phase === "Approved" ? "Rollback Requested" : "Rolled Back" };
+    if (!Object.hasOwn(expected, command2)) throw Error("Unsupported repair action.");
+    const row2 = await signedWorkspaceRpc(scope, "gnc_healer_jobs_v1", { p_command: command2, p_data: data });
+    if (row2?.job_id !== data.job || row2.phase !== expected[command2] || queue && row2.actor !== scope.actor || !queue && row2.revision !== data.revision + 1 || !queue && row2.candidate !== data.candidate || command2 === "approve" && row2.approver !== scope.actor) {
+      throw Error("The repair changed. Refresh before continuing.");
+    }
+    return row2;
+  }
+  var init_healer_jobs = __esm({
+    "src/services/healer-jobs.js"() {
+      "use strict";
+      init_workspace_rpc();
+    }
+  });
+
+  // src/views/autonomous-healer.js
+  function jobCard(job, dispatch) {
+    const card = part("article");
+    const phase = job.guarded_at ? "Guard complete" : job.deployed_at && job.phase === "Approved" ? "Monitoring" : job.phase;
+    card.append(part("strong", phase + " \xB7 " + job.route), part("p", "v" + job.version + " \xB7 " + job.frame));
+    if (job.event_id) card.append(part("p", "Watchdog #" + job.event_id));
+    if (job.source) card.append(part("code", job.source));
+    if (job.candidate) card.append(part("p", "Candidate " + job.candidate.slice(0, 10) + " \xB7 Restore " + job.rollback.slice(0, 10)));
+    const choices = row();
+    if (job.phase === "Verified Ready") choices.append(action("Approve & Ship", () => dispatch("approve", job)));
+    if (!["Rolled Back", "Rollback Requested"].includes(job.phase)) {
+      choices.append(action("Rollback", () => dispatch("rollback", job)));
+    }
+    if (choices.childElementCount) card.append(choices);
+    return card;
+  }
+  function healerPanel(scope, state, dispatch, refresh) {
+    const info = part("p", "Flagging records the current screen and code position. Shipping and recovery require the protected manual workflow.");
+    const flags = row(action("Flag Issue", () => dispatch("flag", null)), action("Refresh", refresh));
+    const jobs = state.jobs.map((job) => jobCard(job, dispatch));
+    if (!jobs.length) jobs.push(part("p", "No repair jobs queued."));
+    const events = state.incidents.map((event) => {
+      const item = part("article");
+      item.append(
+        part("strong", "#" + event.id + " \xB7 " + event.view_id + " \xB7 " + event.event_type),
+        action("Flag this incident", () => dispatch("flag", event.id))
+      );
+      return item;
+    });
+    scope.body.replaceChildren(info, flags, ...events, ...jobs);
+  }
+  async function showHealer(scope, flag = false) {
+    const refresh = () => runAction(scope, "Reading the repair queue\u2026", () => load());
+    const dispatch = (op, data) => runAction(scope, "Recording decision\u2026", async () => {
+      const job = await requestHealerAction(scope, op, op === "flag" ? healerBreadcrumb(data) : data);
+      await load(job.phase + " \xB7 " + job.job_id.slice(0, 8));
+    });
+    async function load(message2 = "") {
+      const state = await healerJobs(scope);
+      if (!scope.current()) return;
+      healerPanel(scope, state, dispatch, refresh);
+      scope.notify(message2 || state.jobs.length + " recent jobs \xB7 " + state.incidents.length + " open incidents");
+    }
+    if (flag) return dispatch("flag", null);
+    await refresh();
+  }
+  var init_autonomous_healer = __esm({
+    "src/views/autonomous-healer.js"() {
+      "use strict";
+      init_healer_jobs();
+      init_workspace_controls();
+    }
+  });
+
+  // src/engine/vision-canopy.js
+  function sampleTile(data, width, x, y) {
+    const offset = 4 * (y * width + x);
+    const r = data[offset], g = data[offset + 1], b = data[offset + 2];
+    if (data[offset + 3] < 160 || Math.max(r, g, b) < 18) return 0;
+    if (g > r * 1.08 && g > b * 1.12 && g - Math.min(r, b) >= 12) return 1;
+    return r > g * 0.95 && r > 85 && g > 70 && g > r * 0.72 && b < g * 0.43 && g - b > 55 ? 2 : 0;
+  }
+  function potMask({ width, height, data }) {
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < mask.length; i++) {
+      const at = i * 4;
+      const high = Math.max(data[at], data[at + 1], data[at + 2]);
+      const low = Math.min(data[at], data[at + 1], data[at + 2]);
+      mask[i] = Number(data[at + 3] >= 160 && high <= 80 && high - low <= 22);
+    }
+    return mask;
+  }
+  function potBounds(mask, start, width) {
+    const pending = [start];
+    let left = width, right = 0, top = start / width | 0, bottom = top, count = 0;
+    mask[start] = 0;
+    while (pending.length) {
+      const i = pending.pop();
+      const x = i % width;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, Math.floor(i / width));
+      count++;
+      for (const n of [i - width, i + width, x ? i - 1 : -1, x < width - 1 ? i + 1 : -1]) {
+        if (!mask[n]) continue;
+        mask[n] = 0;
+        pending.push(n);
+      }
+    }
+    return { x: left, y: top, w: right - left + 1, h: bottom - top + 1, count };
+  }
+  function bedLayout(frame) {
+    const { width, height } = frame;
+    const mask = potMask(frame);
+    const pots = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      const pot = potBounds(mask, i, width);
+      const { x, y, w, h, count } = pot;
+      if (w < width * 0.045 || w > width * 0.32 || h < height * 0.035 || h > height * 0.3) continue;
+      if (w < h * 0.7 || w > h * 2.6 || count < w * h * 0.58) continue;
+      pots.push({ x: x + w / 2, y: y + h / 2, w });
+    }
+    if (pots.length < 5) return false;
+    const median = pots.sort((a, b) => a.w - b.w)[Math.floor(pots.length / 2)].w;
+    const similar = pots.filter((p) => p.w >= median * 0.65 && p.w <= median * 1.5);
+    const aligned = similar.filter((p) => similar.some((q) => Math.abs(q.y - p.y) < median * 0.5 && Math.abs(q.x - p.x) >= median));
+    return aligned.length >= 5 && Math.max(...aligned.map((p) => p.x)) - Math.min(...aligned.map((p) => p.x)) >= width * 0.35;
+  }
+  function emptyEstimate(frame) {
+    if (!bedLayout(frame)) return null;
+    const { width, height, data } = frame;
+    const cells = new Uint32Array(12);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (sampleTile(data, width, x, y)) cells[4 * Math.floor(y * 3 / height) + Math.floor(x * 4 / width)]++;
+      }
+    }
+    return percentage(cells.filter((count) => count < width * height * 0.055 / 12).length, 12);
+  }
+  function gradeCanopy(frame, wide = false) {
+    const { width, height, data } = frame;
+    if (width < 12 || height < 12 || width * height > 65536 || data.length !== width * height * 4) throw Error("Select a readable image.");
+    let green = 0, amber = 0, top = height, bottom = -1;
+    for (let y = 0; y < height; y++) {
+      let count = 0;
+      for (let x = 0; x < width; x++) {
+        const signal = sampleTile(data, width, x, y);
+        if (!signal) continue;
+        count++;
+        green += Number(signal === 1);
+        amber += Number(signal === 2);
+      }
+      if (count < width * 0.12) continue;
+      top = Math.min(top, y);
+      bottom = y;
+    }
+    const coverage = percentage(green + amber, width * height);
+    const yellow = percentage(amber, green + amber);
+    const empty = wide === true ? emptyEstimate(frame) : null;
+    const span = Math.max(0, bottom - top + 1) / height;
+    const condition = !coverage ? "No clear foliage signal. Inspect in person." : yellow > 32 ? "Inspect yellow or brown areas in person." : "Check color and vigor in person.";
+    return {
+      source: "canvas",
+      span,
+      coverage,
+      yellow,
+      empty,
+      emptyCansPct: empty,
+      note: "Foliage cover " + coverage + "%. " + condition
+    };
+  }
+  function calibratedSpec(grade, scale) {
+    if (!(grade.span > 0 && scale > 0 && scale <= 600)) return "";
+    const inches = grade.span * scale;
+    return Math.floor(inches) + "-" + Math.ceil(inches + 0.01) + '" H';
+  }
+  function sameAssessment(input, reply, actor) {
+    return reply?.saved === true && reply.actor === actor && reply.farm_code === "10-PH" && reply.approved_spec === input.spec && reply.health_note === input.note && ["receipt", "inventory_uid", "itemcode", "locationcode", "lotcode", "empty_can_pct", "source"].every((key) => input[key] === reply[key]);
+  }
+  var percentage;
+  var init_vision_canopy = __esm({
+    "src/engine/vision-canopy.js"() {
+      "use strict";
+      percentage = (part2, total) => Math.round(part2 * 100 / Math.max(1, total));
+    }
+  });
+
+  // src/engine/device-block-counts.js
+  function scanRow(raw) {
+    const row2 = Object.fromEntries(fields.map((key) => [key, String(raw?.[key] ?? "").trim()]));
+    if (Object.values(row2).includes("") || !["drone", "lidar"].includes(row2.device) || !/^\d{1,7}$/.test(row2.observed) || Number(row2.observed) > 1e6 || !/T.+(?:Z|[+-]\d\d:\d\d)$/i.test(row2.captured_at) || !Number.isFinite(Date.parse(row2.captured_at))) throw Error("Check scan columns, UTC time, source and whole counts.");
+    row2.observed = Number(row2.observed);
+    return row2;
+  }
+  function scanBatch(input) {
+    const text = String(input).trim();
+    if (!text || text.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
+    let rows;
+    if (text.startsWith("[")) rows = JSON.parse(text);
+    else {
+      const [head, ...lines] = text.split(/\r?\n/);
+      const keys = head.split(/[,\t]/).map((key) => key.trim().toLowerCase());
+      if (new Set(keys).size !== fields.length || keys.length !== fields.length) throw Error("Check the eight scan columns.");
+      rows = lines.filter((line) => line.trim()).map((line) => scanCells(line, keys));
+    }
+    if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw Error("Review up to 100 observations at once.");
+    const scans = rows.map(scanRow);
+    if (new Set(scans.map(scanKey)).size !== scans.length) throw Error("Duplicate device, scan and lot.");
+    return scans;
+  }
+  function scanCells(line, keys) {
+    const cells = line.split(/[,\t]/);
+    if (cells.length !== keys.length) throw Error("Use JSON for fields with commas.");
+    return Object.fromEntries(keys.map((key, i) => [key, cells[i].trim().replace(/^"(.*)"$/, "$1")]));
+  }
+  function scanKey(row2) {
+    return JSON.stringify([row2.device, row2.scan_id, row2.inventory_uid]);
+  }
+  function verifyScanBatch(rows, results, expected) {
+    if (!Array.isArray(results) || results.length !== rows.length) throw Error("Incomplete scan response.");
+    const index = new Map(results.map((row2) => [scanKey(row2), row2]));
+    return rows.map((row2) => {
+      const found = index.get(scanKey(row2));
+      if (!found || found.farm_code !== "10-PH" || found.actor !== expected.actor || found.saved !== expected.saved || found.observed !== row2.observed || Date.parse(found.captured_at) !== Date.parse(row2.captured_at) || ["itemcode", "locationcode", "lotcode"].some((key) => found[key] !== row2[key]) || !Number.isFinite(found.ptronhand) || found.variance !== row2.observed - found.ptronhand || found.alert !== (found.variance !== 0)) throw Error("Scan receipt does not match this lot.");
+      return found;
+    });
+  }
+  var fields;
+  var init_device_block_counts = __esm({
+    "src/engine/device-block-counts.js"() {
+      "use strict";
+      fields = ["scan_id", "device", "inventory_uid", "itemcode", "locationcode", "lotcode", "captured_at", "observed"];
+    }
+  });
+
+  // src/services/vision-commands.js
+  async function sendBlockCounts(scope, rows, save) {
+    const results = await signedWorkspaceRpc(scope, "ingest_automated_block_counts_v1", { p_scans: rows, p_preview: !save });
+    return verifyScanBatch(rows, results, { actor: scope.actor, saved: save });
+  }
+  async function confirmVision(scope, input) {
+    const result = await signedWorkspaceRpc(scope, "confirm_gnc_vision_v1", { p_input: input, p_preview: false });
+    if (!sameAssessment(input, result, scope.actor)) throw Error("Check the confirmation before editing this lot.");
+    return result;
+  }
+  var init_vision_commands = __esm({
+    "src/services/vision-commands.js"() {
+      "use strict";
+      init_workspace_rpc();
+      init_vision_canopy();
+      init_device_block_counts();
+    }
+  });
+
+  // src/services/vision-photo-zones.js
+  function color(r, g, b) {
+    const hi = Math.max(r, g, b);
+    const lo = Math.min(r, g, b);
+    if (hi < 42 || hi > 247 && lo > 192 || hi - lo < 17 || b > r * 1.25 && b > g * 1.13) return "";
+    if (g > r * 1.05 && g > b * 1.09) return "green";
+    if (r > 105 && g > r * 0.76 && b < g * 0.71) return "yellow";
+    if (r > g * 1.16 && b > g * 0.83) return "bronze";
+    if (r > g * 1.16 && g > b * 1.15) return "brown";
+    return "";
+  }
+  function sample(map, w, i) {
+    if (map[i] !== "brown") return map[i];
+    const near = [i - 2, i + 2, i - w * 2, i + w * 2];
+    const neighbors = near.filter((n) => ["green", "yellow", "bronze"].includes(map[n])).length;
+    return neighbors > 0 && neighbors < 4 ? "margin" : "";
+  }
+  function emptyZone() {
+    return { green: 0, yellow: 0, bronze: 0, margin: 0, total: 0 };
+  }
+  function indices(zone) {
+    const ratio = (n) => Math.round(n * 1e3 / Math.max(1, zone.total)) / 1e3;
+    return { chlorosis: ratio(zone.yellow), necroticMargin: ratio(zone.margin), bronze: ratio(zone.bronze) };
+  }
+  function foliageZones({ data, width, height }) {
+    const map = Array.from({ length: width * height }, (_, i) => color(data[4 * i], data[4 * i + 1], data[4 * i + 2]));
+    const zones = [emptyZone(), emptyZone(), emptyZone()];
+    const all = emptyZone();
+    let edges = 0;
+    for (let i = 2 * width; i < map.length - 2 * width; i++) {
+      const x = i % width;
+      if (x < 2 || x >= width - 2) continue;
+      const kind = sample(map, width, i);
+      if (!kind) continue;
+      const zone = zones[Math.floor(i * 3 / map.length)];
+      zone[kind]++;
+      zone.total++;
+      all[kind]++;
+      all.total++;
+      if (Math.abs(data[4 * i + 1] - data[4 * i - 3]) > 32) edges++;
+    }
+    const density = all.total / ((width - 4) * (height - 4));
+    const framing = density < 0.24 ? "wide_bed_shot" : density > 0.78 ? "close_macro" : "whole_plant_canopy";
+    const [apical, middle, lower] = zones.map(indices);
+    return { ...indices(all), apical, middle, lower, density, sharpness: edges / Math.max(1, all.total), framing };
+  }
+  var init_vision_photo_zones = __esm({
+    "src/services/vision-photo-zones.js"() {
+      "use strict";
+      init_workspace_rpc();
+    }
+  });
+
+  // src/services/pipeline-alerts.js
+  async function pipelineRequest(scope, name, args, max) {
+    const data = await signedWorkspaceRpc(scope, name, args);
+    if (!Array.isArray(data) || data.length > max) throw Error("Unexpected pipeline response");
+    return data;
+  }
+  async function pipelineAlerts(scope, mode, item = null) {
+    const rows = await pipelineRequest(scope, "read_gnc_pipeline_v1", { p_mode: mode, p_item: item }, mode === "suspend" ? 1 : 12);
+    if (rows.some((row2) => row2.farm !== "10-PH" || !row2.item || item && item !== row2.item)) {
+      throw Error("Forecast item or farm mismatch");
+    }
+    return rows;
+  }
+  async function recordForecastDecision(scope, row2, choice) {
+    if (!scope.canDecide() || !["accept", "dismiss"].includes(choice)) throw Error("Decision unavailable");
+    const args = { p_item: row2.item, p_week: row2.week, p_forecast_at: row2.at, p_decision: choice };
+    const [saved] = await pipelineRequest(scope, "record_gnc_brain_feedback_v1", args, 1);
+    if (!scope.canDecide() || !saved || saved.actor !== scope.actor || saved.itemcode !== row2.item || saved.iso_week !== row2.week || saved.farm_code !== row2.farm || saved.forecast_at !== row2.at || saved.decision !== choice) throw Error("Forecast decision was not confirmed");
+    return saved.decision;
+  }
+  async function readPipelineLots(scope, codes) {
+    if (!scope.current() || !codes.length || codes.length > 12) return [];
+    if (isMasterFullProjectionReady()) return getDriveAuthorizedBrowseRows(getDriveModeItems());
+    const rows = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
+    if (!scope.current()) return [];
+    const formatted = formatFetchedRows(rows, "ph_master_inventory");
+    const allowed = formatted.filter((row2) => bloomscapesFarmRowIsVisible(row2) && isMasterInventoryRowVisibleToCurrentUser(row2));
+    return getDriveAuthorizedBrowseRows(rowsInBloomscapesPersonalScope(buildDriveModeRows(allowed)));
+  }
+  var init_pipeline_alerts = __esm({
+    "src/services/pipeline-alerts.js"() {
+      "use strict";
+      init_workspace_rpc();
+    }
+  });
+
+  // src/services/vision-photo.js
+  function safePhoto(url) {
+    const parsed = new URL(url, document.baseURI);
+    if (!["http:", "https:"].includes(parsed.protocol)) return false;
+    return parsed.origin === location.origin || parsed.origin === new URL(SUPABASE_URL).origin && parsed.pathname.startsWith("/storage/v1/object/public/");
+  }
+  function visionContext(row2) {
+    const item = resolveCanonicalInventoryRow(row2) || row2;
+    const field2 = (key) => String(item[key] ?? item[key.toLowerCase()] ?? "").trim();
+    const identity2 = { inventory_uid: field2("UNIQUE_ID"), itemcode: field2("ITEMCODE"), lotcode: field2("LOTCODE"), locationcode: field2("LOCATIONCODE") };
+    if (Object.values(identity2).includes("") || !bloomscapesFarmRowIsVisible(item) || !isMasterInventoryRowVisibleToCurrentUser(item)) throw Error("Select one authorized Drive lot.");
+    const photos = getDetailPhotoUrls(item, "drive").filter(safePhoto);
+    return { identity: identity2, photos, item, spec: field2("SPEC"), name: field2("COMMONNAME") };
+  }
+  async function inspectFoliage(scope, image, model, wide = false) {
+    if (!scope.current()) throw Error("Review expired.");
+    await image.decode();
+    if (!scope.current()) throw Error("Photo changed.");
+    const canvas = document.createElement("canvas");
+    canvas.height = canvas.width = 128;
+    const c = canvas.getContext("2d", { willReadFrequently: true });
+    c.drawImage(image, 0, 0, 128, 128);
+    const pixels = c.getImageData(0, 0, 128, 128);
+    const estimate = { ...gradeCanopy(pixels, wide), foliage: foliageZones(pixels) };
+    if (!model) return estimate;
+    const assess = globalThis.GncVisionModel?.assess;
+    if (typeof assess !== "function") throw Error("No vision model configured.");
+    const suggestion = await assess(pixels, { signal: scope.signal });
+    if (!scope.current() || !suggestion || typeof suggestion.note !== "string" || !suggestion.note.trim()) throw Error("Model returned an incomplete assessment.");
+    return {
+      ...estimate,
+      source: "model",
+      note: suggestion.note.slice(0, 500),
+      spec: typeof suggestion.spec === "string" ? suggestion.spec.slice(0, 80) : ""
+    };
+  }
+  async function recentVisionPhotos(scope) {
+    const shortlist = await signedWorkspaceRpc(scope, "read_gnc_vision_lots_v1", {});
+    if (!Array.isArray(shortlist) || shortlist.length > 12) throw Error("Unexpected Drive photo list.");
+    const codes = [...new Set(shortlist.map((entry) => entry.itemcode))];
+    const rows = await readPipelineLots(scope, codes);
+    const wanted = new Map(shortlist.map((entry) => [entry.inventory_uid, entry.itemcode]));
+    const exact = rows.filter((item) => wanted.get(item.UNIQUE_ID || item.unique_id) === (item.ITEMCODE || item.itemcode) && bloomscapesFarmRowIsVisible(item) && isMasterInventoryRowVisibleToCurrentUser(item));
+    const choices = exact.map(visionContext).filter((context) => context.photos.length);
+    const byId = new Map(choices.map((context) => [context.identity.inventory_uid, context]));
+    return shortlist.map((row2) => byId.get(row2.inventory_uid)).filter(Boolean);
+  }
+  var init_vision_photo = __esm({
+    "src/services/vision-photo.js"() {
+      "use strict";
+      init_vision_photo_zones();
+      init_workspace_rpc();
+      init_pipeline_alerts();
+      init_vision_canopy();
+    }
+  });
+
+  // src/views/vision-assist.js
+  function liveDraft(initial) {
+    const prefix = getDetailTabPrefix(activeDetailTab);
+    if (!visionEditingAllowed(prefix)) throw Error("Select an editable evaluation tab.");
+    const spec = document.getElementById(prefix + "spec");
+    const comments = document.getElementById(prefix + "comments");
+    if (!spec || spec.disabled || !comments || comments.disabled || comments.readOnly) throw Error("The evaluation is locked.");
+    const id = getDetailEvaluationDraftIdentity(activeItem);
+    const current = () => id === getDetailEvaluationDraftIdentity(activeItem) && visionEditingAllowed(prefix) && initial.identity.inventory_uid === visionContext(activeItem).identity.inventory_uid;
+    return { spec, comments, current, prefix };
+  }
+  function controls() {
+    const scale = part("input");
+    scale.type = "number";
+    scale.min = "1";
+    scale.max = "600";
+    const spec = part("input");
+    spec.maxLength = 80;
+    const note = part("textarea");
+    note.maxLength = 500;
+    const empty = part("input");
+    empty.type = "number";
+    empty.min = "0";
+    empty.max = "100";
+    return { scale, spec, note, empty };
+  }
+  function captureGrade(inputs, grade, initial) {
+    const { scale, spec, note, empty } = inputs;
+    const size = () => {
+      spec.value = calibratedSpec(grade, Number(scale.value)) || grade.spec || initial.spec;
+    };
+    size();
+    scale.oninput = size;
+    note.value = grade.note;
+    empty.disabled = grade.empty === null;
+    empty.value = grade.empty ?? "";
+  }
+  async function applyAssessment(scope, source, inputs, observation) {
+    const { grade, photo, receipt: receipt2 } = observation;
+    const editor = liveDraft(source);
+    const spec = normalizeDetailSpecTextForSave(inputs.spec.value);
+    const note = inputs.note.value.trim();
+    const empty = grade.empty === null ? null : inputs.empty.valueAsNumber;
+    if (!spec || !note || empty !== null && (!Number.isInteger(empty) || !inputs.empty.checkValidity())) throw Error("Check spec, notes and empty-can percentage.");
+    if (!editor.current() || !visionContext(activeItem).photos.includes(photo)) throw Error("Reopen the current image.");
+    const before = [editor.spec.value, editor.comments.value];
+    const request2 = { ...source.identity, receipt: receipt2, source: grade.source, photo, spec, note, empty_can_pct: empty };
+    const confirmed = await confirmVision(scope, request2);
+    if (!editor.current() || before[0] !== editor.spec.value || before[1] !== editor.comments.value) {
+      throw Error("Assessment recorded. Later edits retained.");
+    }
+    const addition = confirmed.health_note + (empty === null ? "" : " Empty-can estimate " + confirmed.empty_can_pct + "%.");
+    setDetailMeasurementFieldPreset(editor.spec, confirmed.approved_spec);
+    editor.comments.setRangeText((before[1] ? "\n" : "") + addition, before[1].length, before[1].length, "end");
+    dispatchDetailMeasurementKeyboardInput(editor.comments, "insertText", addition);
+    scope.close();
+  }
+  function describeReview(scope, { grade, wide, guidance, summary, accept }) {
+    guidance.textContent = grade.empty !== null ? "Estimate from open regions. Verify on site." : wide ? "No multi-can layout detected. Show at least five distinct cans." : "Single-plant photo \u2014 empty-can % only runs on a wide house/bed photo showing multiple cans";
+    summary.textContent = grade.coverage + "% foliage cover \xB7 " + grade.yellow + "% yellow-brown pixels in canopy";
+    accept.disabled = !visionEditingAllowed(getDetailTabPrefix(activeDetailTab));
+    const preview = "Preview only. Open an editable evaluation or use Unlock Row to Edit before confirming.";
+    const ready = "Check the suggested measurements. Confirmation records the assessment and fills your review fields.";
+    scope.notify(accept.disabled ? preview : ready);
+  }
+  function visionEditor(scope, source) {
+    const image = part("img");
+    image.alt = source.name + " \xB7 published Drive image";
+    image.crossOrigin = "anonymous";
+    const selector = selectOptions([...source.photos.keys()].map((i) => [i, "Photo " + (i + 1)]));
+    const framing = selectOptions([["single", "Single Plant / Specimen"], ["wide", "Wide House / Bed Overview (Multiple Cans)"]]);
+    const guidance = part("p");
+    const inputs = controls();
+    const summary = part("p");
+    let reviewed = null;
+    const accept = action("Confirm & use in evaluation", () => runAction(scope, "Confirming this assessment\u2026", () => {
+      return applyAssessment(scope, source, inputs, reviewed);
+    }));
+    async function analyze(model = false) {
+      accept.disabled = true;
+      reviewed = null;
+      inputs.empty.value = "";
+      inputs.empty.disabled = true;
+      const wide = framing.value === "wide";
+      const photo = source.photos[selector.selectedIndex];
+      image.src = photo;
+      const grade = await inspectFoliage(scope, image, model, wide);
+      if (!scope.current()) return;
+      captureGrade(inputs, grade, source);
+      reviewed = { grade, photo, receipt: crypto.randomUUID() };
+      describeReview(scope, { grade, wide, guidance, summary, accept });
+    }
+    const analyzeSelected = () => runAction(scope, "Checking canopy\u2026", () => analyze());
+    framing.onchange = analyzeSelected;
+    selector.onchange = () => {
+      framing.value = "single";
+      return analyzeSelected();
+    };
+    const buttons = row(accept);
+    if (typeof globalThis.GncVisionModel?.assess === "function") {
+      buttons.prepend(action("Ask configured model", () => runAction(scope, "Checking model\u2026", () => analyze(true))));
+    }
+    scope.body.append(
+      part("h3", source.name + " \xB7 " + source.identity.locationcode),
+      row(image, field("Evidence", selector)),
+      field("Photo framing", framing),
+      summary,
+      guidance,
+      field("Optional image height at plant depth (inches)", inputs.scale),
+      field("Spec", inputs.spec),
+      field("Health notes", inputs.note),
+      field("Empty cans (%)", inputs.empty),
+      buttons
+    );
+    return analyzeSelected();
+  }
+  async function showVision(scope) {
+    if (!scope.current()) return;
+    const source = visionContext(activeItem);
+    if (!source.photos.length) throw Error("Select a Drive lot with a published photo.");
+    await visionEditor(scope, source);
+  }
+  async function showDriveImages(scope) {
+    if (!scope.current()) return;
+    scope.notify("Finding published lot photos\u2026");
+    const choices = await recentVisionPhotos(scope);
+    if (!scope.current()) return;
+    if (!choices.length) throw Error("No published Drive photos are available in this selection.");
+    const labels3 = choices.map(({ identity: id, name }, i) => [i, [name, id.itemcode, id.locationcode, id.lotcode].join(" \xB7 ")]);
+    const select2 = selectOptions(labels3);
+    const image = part("img");
+    image.alt = "Selected lot";
+    const preview = () => {
+      image.src = choices[select2.selectedIndex].photos[0];
+    };
+    select2.onchange = preview;
+    preview();
+    const review = action("Open in Item Detail", () => {
+      if (!scope.current()) return;
+      const { identity: identity2, item } = choices[select2.selectedIndex];
+      scope.close();
+      openDetail(identity2.inventory_uid, "drive", { __masterDetailRow: item });
+      switchDetailTab("location");
+    });
+    scope.body.append(field("Recent Drive photos", select2), image, review);
+    scope.notify("Open the exact lot, then select AI Vision Assist by the photo to confirm your observations.");
+  }
+  var init_vision_assist = __esm({
+    "src/views/vision-assist.js"() {
+      "use strict";
+      init_vision_preview();
+      init_vision_canopy();
+      init_vision_commands();
+      init_vision_photo();
+      init_workspace_controls();
+    }
+  });
+
+  // src/views/scan-review.js
+  function displayCounts(output, rows) {
+    const fragments = rows.map((result) => {
+      const card = part("article");
+      const banner = result.alert ? "Variance alert" : "Matched";
+      card.append(
+        part("strong", banner + " \xB7 " + result.locationcode + " \xB7 " + result.itemcode + " \xB7 " + result.lotcode),
+        part("p", "ERP " + result.ptronhand + " \xB7 Observed " + result.observed + " \xB7 Difference " + result.variance)
+      );
+      return card;
+    });
+    output.replaceChildren(...fragments);
+  }
+  function importFile(scope, file, text, clear) {
+    return runAction(scope, "Reading scan file\u2026", async () => {
+      clear();
+      const input = file.files[0];
+      if (!input || input.size > 8e4) throw Error("Choose a file up to 80 KB.");
+      const data = await input.text();
+      if (!scope.current() || file.files[0] !== input) return;
+      text.value = data;
+      scope.notify("Review the file and compare it to ERP.");
+    });
+  }
+  function showScans(scope) {
+    if (!scope.current()) return;
+    const text = part("textarea");
+    text.rows = 5;
+    text.placeholder = "scan_id,device,inventory_uid,itemcode,locationcode,lotcode,captured_at,observed";
+    const file = part("input");
+    file.type = "file";
+    file.accept = ".csv,.tsv,.json";
+    const output = part("section");
+    let review = null;
+    const clear = () => {
+      review = null;
+      confirm.disabled = true;
+      output.replaceChildren();
+    };
+    const preview = action("Compare to ERP", () => runAction(scope, "Checking physical lots\u2026", compare2));
+    const confirm = action("Record scans", () => runAction(scope, "Recording observations\u2026", save));
+    text.oninput = clear;
+    file.onchange = () => importFile(scope, file, text, clear);
+    async function compare2() {
+      clear();
+      const raw = text.value;
+      const rows = scanBatch(raw);
+      const report = await sendBlockCounts(scope, rows, false);
+      if (text.value !== raw) return;
+      review = { raw, rows };
+      confirm.disabled = false;
+      displayCounts(output, report);
+      scope.notify(report.filter((r) => r.alert).length + " differences. Recording observations leaves ERP unchanged.");
+    }
+    async function save() {
+      if (!review || text.value !== review.raw) throw Error("Compare this input again.");
+      const report = await sendBlockCounts(scope, review.rows, true);
+      clear();
+      displayCounts(output, report);
+      scope.notify(report.length + " observations recorded. ERP unchanged.");
+    }
+    clear();
+    scope.body.append(
+      field("LiDAR or drone file", file),
+      part("code", text.placeholder),
+      field("CSV, TSV or JSON observations", text),
+      row(preview, confirm),
+      output
+    );
+    scope.notify("Use lidar or drone and an ISO timestamp with timezone. Up to 100 observations.");
+  }
+  var init_scan_review = __esm({
+    "src/views/scan-review.js"() {
+      "use strict";
+      init_device_block_counts();
+      init_vision_commands();
+      init_workspace_controls();
+    }
+  });
+
+  // src/engine/business-brain-normalizer.js
+  function normalizeBrainItem({ itemcode, lotcode }) {
+    const item = String(itemcode ?? "").trim().replace(/\.+$/, "");
+    if (!item) throw new TypeError("An SOC item is required.");
+    const lot = String(lotcode ?? "").trim().toUpperCase().replace(/^\d{2}\.(?=F1$)/, "");
+    return { itemcode: item, lotcode: lot };
+  }
+  var brainSocFields, compactBrainHeader, brainSocColumns;
+  var init_business_brain_normalizer = __esm({
+    "src/engine/business-brain-normalizer.js"() {
+      "use strict";
+      brainSocFields = [
+        "customeridentityid",
+        "customername",
+        "consigneeidentityid",
+        "consigneename",
+        "consigneecity",
+        "consigneestate",
+        "consigneezip",
+        "idgroup",
+        "nationalaccount",
+        "salesrepid",
+        "salesrepname",
+        "listprice",
+        "unitprice",
+        "handlingchargeperitem",
+        "taggingchargeperitem",
+        "combinedprice",
+        "freightrateperitem",
+        "landed",
+        "retailprice",
+        "extunitprice",
+        "ordertotal",
+        "equiv_unit",
+        "avg_price_eunit_shipped",
+        "customersku",
+        "formattedupc",
+        "brand",
+        "zonecode",
+        "wingdingunits",
+        "dropweight",
+        "generalloadinstr",
+        "carrier",
+        "itemcode",
+        "lotcode"
+      ];
+      compactBrainHeader = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
+      brainSocColumns = new Map(brainSocFields.map((field2) => [compactBrainHeader(field2), field2]));
+    }
+  });
+
+  // src/engine/aura-quote.js
+  function columns(text) {
+    const quoted = /"((?:[^"]|"")*)"|[^,\t"]+/g;
+    const cells = [""];
+    let pos = 0;
+    for (const token of text.matchAll(quoted)) {
+      while (pos < token.index) {
+        if (text[pos] === "," || text[pos] === "	") cells.push("");
+        pos++;
+      }
+      cells[cells.length - 1] += token[1]?.replaceAll('""', '"') ?? token[0];
+      pos = token.index + token[0].length;
+    }
+    return cells.map(trim);
+  }
+  function headings(cells) {
+    const fields2 = cells.map((value) => normalized(value).replaceAll(" ", ""));
+    const find = (names) => fields2.findIndex((value) => names.includes(value));
+    const indexes = {
+      item: find(["item", "itemcode", "sku", "product", "code"]),
+      qty: find(["qty", "quantity", "units", "orderqty"]),
+      name: find(["plant", "commonname", "description", "name"]),
+      size: find(["size", "contsize", "container"]),
+      spec: find(["spec", "grade"])
+    };
+    return indexes.qty >= 0 && (indexes.item >= 0 || indexes.name >= 0) ? indexes : null;
+  }
+  function request(input, quantity, item = "", size = "", spec = "") {
+    const digits = trim(quantity).replace(/^(\d{1,3}),(\d{3})$/, "$1$2");
+    if (!/^\d{1,6}$/.test(digits)) return null;
+    const qty = Number(digits);
+    const label = trim(input).replace(/^(?:please\s+)?(?:quote|send|order|need|of)\s+/i, "").trim();
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > 999999 || !(label || item)) return null;
+    return { item: trim(item).toUpperCase(), name: label, qty, size: trim(size), spec: trim(spec) };
+  }
+  function freeText(text) {
+    if (text.match(new RegExp(itemPattern.source, "gi"))?.length > 1) return null;
+    const code = text.match(itemPattern)?.[0];
+    const stripped = text.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
+    if (/\d[.]\d|\d\s*[-/+×]\s*\d/.test(stripped)) return null;
+    const head = stripped.match(/^(?:(?:can|you|please|quote|order|send|need|qty|quantity|x|for|we|would|like|me|us)\b\s*[:=-]?\s*)*(\d{1,6})(?!\d)\s*(?:x\b|of\b)?\s*(.*)$/i);
+    if (head) return request(head[2], head[1], code);
+    const tail = stripped.match(/^(.*?)\s*(?:qty|x|quantity|[:=-])\s*[:=]?\s*(\d{1,6})\s*$/i);
+    return tail ? request(tail[1], tail[2], code) : null;
+  }
+  function parseBuyerLines(input) {
+    if (input.length > 32e3) throw Error("Paste up to 32,000 characters at a time.");
+    const lines = [], unmatched = [];
+    let header2 = null;
+    for (const source of input.split(/\r?\n|;/).map(trim).filter(Boolean)) {
+      const cells = columns(source);
+      const titles2 = headings(cells);
+      if (titles2) {
+        header2 = titles2;
+        continue;
+      }
+      const row2 = header2 ? request(cells[header2.name], cells[header2.qty], cells[header2.item], cells[header2.size], cells[header2.spec]) : freeText(source);
+      if (row2) lines.push(row2);
+      else unmatched.push(source);
+    }
+    if (lines.length > 40) throw Error("Review up to 40 requested lines at once.");
+    return { lines, unmatched };
+  }
+  function compatible(entry, line) {
+    if (line.size && normalized(line.size) !== normalized(entry.contsize)) return false;
+    return !line.spec || normalized(line.spec) === normalized(entry.spec);
+  }
+  function rankStock(left, right) {
+    return Number(Boolean(right.photo)) - Number(Boolean(left.photo)) || right.available - left.available || left.unique_id.localeCompare(right.unique_id);
+  }
+  function findCode(line, stock) {
+    if (line.item) return normalizeBrainItem({ itemcode: line.item }).itemcode;
+    const search = normalized(line.name);
+    const matches = stock.filter((row2) => compatible(row2, line) && [
+      row2.commonname,
+      row2.commonname + " " + row2.contsize,
+      row2.contsize + " " + row2.commonname
+    ].some((value) => normalized(value) === search));
+    const codes = new Set(matches.map((row2) => row2.itemcode));
+    return codes.size === 1 ? [...codes][0] : "";
+  }
+  function quoteChoices(line, stock) {
+    const code = findCode(line, stock);
+    const exact = stock.filter((row2) => row2.itemcode === code && compatible(row2, line));
+    const ready = (row2) => row2.eligible && row2.available >= line.qty;
+    const choices = exact.filter(ready).sort(rankStock);
+    const seed = exact[0] || stock.find((row2) => row2.itemcode === code);
+    if (choices.length || !seed) return { line, code, choices: choices.slice(0, 4), substitute: false };
+    const spec = normalized(line.spec || seed.spec);
+    const alternatives = stock.filter((row2) => row2.itemcode !== code && ready(row2) && spec && spec === normalized(row2.spec) && normalized(row2.contsize) === normalized(line.size || seed.contsize) && normalized(seed.genus) && normalized(row2.genus) === normalized(seed.genus)).sort(rankStock);
+    return { line, code, choices: alternatives.slice(0, 4), substitute: true };
+  }
+  var itemPattern, trim, normalized;
+  var init_aura_quote = __esm({
+    "src/engine/aura-quote.js"() {
+      "use strict";
+      init_business_brain_normalizer();
+      itemPattern = /\b\d{3,}\.[A-Z0-9]{1,6}\.[A-Z0-9]{1,6}\b/i;
+      trim = (value) => String(value ?? "").trim();
+      normalized = (value) => trim(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    }
+  });
+
+  // src/engine/landed-pricing.js
+  function pricingWeek(now) {
+    const day2 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    day2.setUTCDate(day2.getUTCDate() + 4 - (day2.getUTCDay() || 7));
+    return Math.ceil(((day2 - Date.UTC(day2.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+  }
+  function commercialLine(row2, now = /* @__PURE__ */ new Date()) {
+    const unit = row2.last_unit_price, freight = row2.last_freight_per_item, list = row2.last_list_price;
+    const charges = Number(row2.last_handling_per_item || 0) + Number(row2.last_tagging_per_item || 0);
+    const base = presentPrice(unit) && presentPrice(freight) ? Number(unit) + Number(freight) : null;
+    const landed = presentPrice(row2.last_landed_price) ? Number(row2.last_landed_price) : base === null ? null : base + charges;
+    const fields2 = [];
+    const money = (label, n) => {
+      if (presentPrice(n)) fields2.push(label + " " + priceUsd.format(n));
+    };
+    money("Unit", unit);
+    money("List", list);
+    if (list > 0 && presentPrice(unit)) fields2.push(((unit - list) * 100 / list).toFixed(1) + "% vs list");
+    money("Freight", freight);
+    if (base !== null && landed !== null && Math.abs(landed - base) > 1e-5) money("Other charges", landed - base);
+    money("Landed", landed);
+    money("Retail", row2.last_retail_price);
+    money("Avg/Eunit", row2.avg_price_per_eunit);
+    if (unit > 0 && presentPrice(row2.unit_cost_ref)) fields2.push("Margin " + ((unit - row2.unit_cost_ref) * 100 / unit).toFixed(1) + "%");
+    if (row2.preferred_spec) fields2.push("Pref Spec " + row2.preferred_spec);
+    if (presentPrice(row2.typical_order_qty)) fields2.push("Typical Qty " + row2.typical_order_qty);
+    if (row2.last_order_date) fields2.push("Last Order " + row2.last_order_date);
+    const due = row2.open_soc === false && row2.peak_request_weeks?.includes(pricingWeek(now)) === true;
+    if (due) fields2.push("Due for Reorder");
+    const party = [row2.customername || row2.customer_key, row2.consigneename || row2.consignee_key].join(" / ");
+    return { party, fields: fields2, landed, due };
+  }
+  var priceUsd, presentPrice;
+  var init_landed_pricing = __esm({
+    "src/engine/landed-pricing.js"() {
+      "use strict";
+      priceUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+      presentPrice = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+    }
+  });
+
+  // src/engine/aura-quote-approval.js
+  function buyerKeys(party) {
+    const customer = String(party?.customerIdentityId || "").trim();
+    const consignee = String(party?.consigneeIdentityId || "").trim();
+    if (!party?.key || !customer || !consignee) throw Error("Select a buyer with customer and consignee IDs.");
+    return { customer, consignee };
+  }
+  function quotePrice(row2) {
+    if (!row2) return "No price on file for this consignee";
+    const { fields: fields2, landed } = commercialLine(row2);
+    const parts = fields2.filter((label) => /^(Unit|Freight|Other charges) /.test(label));
+    if (landed == null || parts.length < 2) return "Incomplete consignee pricing";
+    return parts.join(" + ") + " = Landed " + priceUsd.format(landed);
+  }
+  function approvedQuoteLines(selections) {
+    const cart = /* @__PURE__ */ new Map();
+    for (const { choice, qty } of selections) {
+      if (!choice?.eligible || !choice.unique_id || !Number.isSafeInteger(qty) || qty < 1) throw Error("Check lot and quantity.");
+      const { unique_id, itemcode, commonname, contsize, locationcode, lotcode, photo } = choice;
+      const quantity = (cart.get(unique_id)?.quantity || 0) + qty;
+      if (!(quantity <= choice.available) || quantity > 999999) throw Error("Combined quantity exceeds availability for " + itemcode + ".");
+      cart.set(unique_id, { unique_id, itemcode, commonname, contsize, locationcode, lotcode, quantity, photo });
+    }
+    if (!cart.size) throw Error("Approve at least one line.");
+    return [...cart.values()];
+  }
+  function dictatedQuote(speech) {
+    const numbers2 = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+    return speech.replace(/\bnew line\b/gi, "\n").split("\n").map((line) => line.trim().replace(/^(\w+)\b/, (word) => numbers2.includes(word.toLowerCase()) ? String(numbers2.indexOf(word.toLowerCase())) : word).replace(/(\d)\s+(?:dot|point)\s+(?=\d)/gi, "$1.")).join("\n");
+  }
+  var init_aura_quote_approval = __esm({
+    "src/engine/aura-quote-approval.js"() {
+      "use strict";
+      init_landed_pricing();
+    }
+  });
+
+  // src/services/business-brain-intel.js
+  function brainPartyKey(value) {
+    const key = String(value ?? "").trim();
+    if (!key) throw new TypeError("Customer and consignee IDs are required.");
+    return key;
+  }
+  async function readBrainRow(request2, rpc, args, expected) {
+    return request2(async (client, signal) => {
+      const { data, error } = await client.rpc(rpc, args).abortSignal(signal);
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length > 1) throw new Error("Invalid intelligence response.");
+      if (!data.length) return null;
+      const row2 = data[0];
+      if (Object.entries(expected).some(([key, value]) => row2?.[key] !== value)) {
+        throw new Error("Intelligence lookup identity changed.");
+      }
+      return row2;
+    });
+  }
+  function createBusinessBrainIntel(request2, farm) {
+    return {
+      buyers: (query) => readBuyerProfiles(request2, farm, query),
+      pricing(input) {
+        const { itemcode } = normalizeBrainItem(input);
+        const customer = brainPartyKey(input.customeridentityid);
+        const consignee = brainPartyKey(input.consigneeidentityid);
+        return readBrainRow(
+          request2,
+          "get_gnc_customer_consignee_item_intel",
+          { p_farm: farm, p_itemcode: itemcode, p_customer: customer, p_consignee: consignee },
+          { farm_code: farm, itemcode, customer_key: customer, consignee_key: consignee }
+        );
+      },
+      forecast(input) {
+        const { itemcode } = normalizeBrainItem(input);
+        const week = input.iso_week;
+        if (!Number.isInteger(week) || week < 1 || week > 53) throw new RangeError("Invalid ISO week.");
+        return readBrainRow(
+          request2,
+          "get_gnc_pipeline_forecast_intel",
+          { p_farm: farm, p_itemcode: itemcode, p_iso_week: week },
+          { farm_code: farm, itemcode, iso_week: week }
+        );
+      }
+    };
+  }
+  async function readBuyerProfiles(request2, farm, query) {
+    const items = [...new Set((query.items || []).map((itemcode) => normalizeBrainItem({ itemcode }).itemcode))];
+    const buyer = String(query.customer || "").trim();
+    const ship = String(query.consignee || "").trim();
+    const name = String(query.name || "").trim();
+    if (!items.length && !buyer && !ship && name.length < 2) return [];
+    if (items.length > 40 || name.length > 120) throw new RangeError("Narrow the pricing selection.");
+    const args = { p_farm: farm, p_items: items, p_customer: buyer, p_consignee: ship, p_name: name };
+    return request2(async (client, signal) => {
+      const { data, error } = await client.rpc("get_gnc_customer_consignee_item_intel", args).abortSignal(signal);
+      if (error) throw error;
+      const matches = (row2) => row2?.farm_code === farm && (!items.length || items.includes(row2.itemcode)) && (!buyer || buyer === row2.customer_key) && (!ship || ship === row2.consignee_key);
+      if (!Array.isArray(data) || data.length > 40 || !data.every(matches)) throw Error("Invalid pricing response.");
+      return data;
+    });
+  }
+  function pricingGranted() {
+    return globalThis.GncUserRosterAccess?.effectiveCapabilities?.()?.canPerformAction?.("sales.view-pricing-intel") === true && !borrowedHelpPreview() && getBloomscapesFarm() === "10-PH" && !window.__agdataAvKioskState?.active;
+  }
+  async function commercialProfiles(query, signal) {
+    if (!pricingGranted()) return [];
+    const identity2 = getSupabaseReadIdentityScope();
+    const current = () => pricingGranted() && identity2 === getSupabaseReadIdentityScope();
+    const request2 = async (operation) => {
+      const { client, owner } = await requireBloomscapesSession();
+      const deadline = AbortSignal.timeout(12e3);
+      const lifetime = signal ? AbortSignal.any([signal, deadline]) : deadline;
+      if (!current() || lifetime.aborted) throw staleSupabaseReadScopeError();
+      const data = await operation(client, lifetime);
+      await requireBloomscapesOwner(owner);
+      if (!current() || lifetime.aborted) throw staleSupabaseReadScopeError();
+      return data;
+    };
+    return createBusinessBrainIntel(request2, "10-PH").buyers(query);
+  }
+  var init_business_brain_intel = __esm({
+    "src/services/business-brain-intel.js"() {
+      "use strict";
+      init_landed_pricing();
+      init_business_brain_normalizer();
+    }
+  });
+
+  // src/services/aura-quote.js
+  function confirmScope(scope) {
+    if (!scope.current() || !pricingGranted() || !isAuraWidgetAuthorized() || !canAccessView("bloom")) {
+      throw Error("Quote drafting needs AURA, pricing, and Bloom Picker access.");
+    }
+  }
+  function partyChoice(party, term, ids) {
+    const { customerName, consigneeName, customerIdentityId, consigneeIdentityId } = party;
+    if (!customerIdentityId || !consigneeIdentityId || !customerName || !consigneeName) return null;
+    if (ids && (ids.customer !== customerIdentityId || ids.consignee !== consigneeIdentityId)) return null;
+    if (!ids && ![customerName, consigneeName].some((name) => name.toLowerCase().startsWith(term))) return null;
+    const key = buildBloomPickerReservePartyKey(customerName, consigneeName);
+    const label = buildRequestCustomerValue(customerName, consigneeName) + " \xB7 " + customerIdentityId + " / " + consigneeIdentityId;
+    return { ...party, key, label };
+  }
+  async function quoteParties(scope, query, expected) {
+    confirmScope(scope);
+    const ids = expected ? buyerKeys(expected) : null;
+    const term = ids ? "" : query.trim().toLowerCase();
+    if (!ids && (term.length < 2 || term.length > 120)) throw Error("Enter 2 to 120 characters of the buyer name.");
+    const rows = await signedWorkspaceRpc(scope, "read_gnc_order_parties_v1", {
+      p_query: term,
+      p_customer: ids?.customer || "",
+      p_consignee: ids?.consignee || ""
+    });
+    confirmScope(scope);
+    if (!Array.isArray(rows) || rows.length > (ids ? 1 : 21)) throw Error("Unexpected buyer response.");
+    const items = rows.map((party) => partyChoice(party, term, ids)).filter(Boolean);
+    return { items: items.slice(0, 20), hasMore: items.length > 20 };
+  }
+  async function resolveSalesQuote(scope, seed) {
+    confirmScope(scope);
+    const { rep, customer, consignee, code, buyer, destination } = seed;
+    if (![rep, customer, consignee, buyer, destination].every(Boolean) || !/^[A-Za-z0-9.-]{1,80}$/.test(code)) {
+      throw Error("Select one commercial account and item.");
+    }
+    const port = createSmartSalesIntelligencePort(scope.current, scope.signal);
+    const page = await port.decisions({ rep, customer, consignee, filter: code });
+    confirmScope(scope);
+    const offer = page.actions && page.rows.find((item) => item.code === code);
+    if (!offer) throw Error("This sales opportunity is no longer available.");
+    const expected = {
+      customerIdentityId: customer,
+      consigneeIdentityId: consignee,
+      key: buildBloomPickerReservePartyKey(buyer, destination)
+    };
+    const { items } = await quoteParties(scope, "", expected);
+    const party = items[0];
+    if (!party || party.key !== expected.key) throw Error("Ship-to changed. Refresh Smart Sales.");
+    const units = Math.floor(Math.min(offer.typical, offer.stock.ph));
+    const ready = Number.isSafeInteger(units) && units > 0;
+    return { party, ready, text: "Item Code,Qty\n" + code + "," + (ready ? units : "") };
+  }
+  function saleLot(source) {
+    const row2 = resolveCanonicalInventoryRow(source) || source;
+    const value = (name) => String(row2[name] ?? row2[name.toLowerCase()] ?? "").trim();
+    const available = Number(getCardPtrAvailableValue(row2));
+    const eligible = available > 0 && shouldIncludeMasterItemInAvOpenView(row2) && !itemHasAvHoldCode(row2) && !itemHasAvStopCode(row2);
+    return {
+      unique_id: value("UNIQUE_ID"),
+      itemcode: value("ITEMCODE"),
+      commonname: value("COMMONNAME"),
+      contsize: value("CONTSIZE"),
+      spec: value("SPEC"),
+      genus: value("GENUSNAME"),
+      locationcode: value("LOCATIONCODE"),
+      lotcode: value("LOTCODE"),
+      available,
+      eligible,
+      source: row2
+    };
+  }
+  function attachPhoto(lot) {
+    const now = Date.now();
+    const photo = currentCanonicalAvPhotoUrls(lot.source).find((url) => {
+      const stamp = getPhotoEntryDateMs(url, lot.source);
+      return stamp > now - 864e6 && stamp <= now;
+    });
+    lot.photo = photo || "";
+    return lot;
+  }
+  async function answerLines(scope, lines) {
+    const codes = [...new Set(lines.map((line) => line.item).filter(Boolean))];
+    let results = [];
+    if (codes.length && codes.length <= 32 && lines.every((line) => line.item)) {
+      const rows = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
+      confirmScope(scope);
+      const exact = formatFetchedRows(rows, "ph_master_inventory").filter(allowedLot).map(saleLot).map(attachPhoto);
+      results = lines.map((line) => quoteChoices(line, exact));
+      if (results.every((entry) => entry.choices.length)) return results;
+    }
+    scope.notify("Checking names, stock and substitutes in AV\u2026");
+    const loaded = await ensureDatasetLoaded("master", "full", { preserveRequestedMode: true });
+    confirmScope(scope);
+    if (loaded === false) throw Error("AV is still loading. Try again shortly.");
+    const lots = getAvSalesInventorySourceRows().filter(allowedLot).map(saleLot);
+    return lines.map((line, index) => {
+      if (results[index]?.choices.length) return results[index];
+      const entry = quoteChoices(line, lots);
+      entry.choices.forEach(attachPhoto);
+      return entry;
+    });
+  }
+  function allowedLot(row2) {
+    return bloomscapesFarmRowIsVisible(row2) && isMasterInventoryRowVisibleToCurrentUser(row2);
+  }
+  async function draftQuote(scope, text, party) {
+    confirmScope(scope);
+    const keys = buyerKeys(party);
+    const { lines, unmatched } = parseBuyerLines(text);
+    if (!lines.length) throw Error("Enter a quantity and item per line, or paste a table with Qty and Item Code.");
+    const results = await answerLines(scope, lines);
+    const codes = [...new Set(results.flatMap((entry) => entry.choices.map((lot) => lot.itemcode)))];
+    const prices = /* @__PURE__ */ new Map();
+    for (let i = 0; i < codes.length; i += 40) {
+      const rows = await commercialProfiles({ ...keys, items: codes.slice(i, i + 40) }, scope.signal);
+      confirmScope(scope);
+      for (const row2 of rows) prices.set(row2.itemcode, row2);
+    }
+    return { party, results, unmatched, prices };
+  }
+  async function verifyAuraCartLots(lines, options) {
+    const ids = new Set(lines.map((line) => line.unique_id));
+    if (ids.size !== lines.length || ids.has("")) throw Error("Verify each lot once.");
+    if (!document.documentElement.hasAttribute("data-agmetric-shadow")) {
+      return requestAuraV2Inventory({ operation: "validate_draft", lines }, options);
+    }
+    const owner = getSupabaseReadIdentityScope();
+    const farm = getBloomscapesFarm();
+    const current = () => !options.signal?.aborted && isAuraWidgetAuthorized() && canAccessView("bloom") && owner === getSupabaseReadIdentityScope() && farm === "10-PH" && getBloomscapesFarm() === farm;
+    const codes = [...new Set(lines.map((line) => line.itemcode))];
+    const rows = [];
+    for (let offset = 0; offset < codes.length; offset += 32) {
+      if (!current()) throw Error("AURA access changed.");
+      const batch = await fetchDirectMasterInventoryItemRows(codes.slice(offset, offset + 32), { signal: options.signal });
+      if (!current()) throw Error("AURA access changed.");
+      rows.push(...batch.filter((row2) => ids.has(String(row2.unique_id))));
+    }
+    return { valid: ids.size === rows.length, complete: true, rows };
+  }
+  function prepareAuraCartLot(line, rows) {
+    const raw = rows.find((row2) => String(row2.unique_id) === String(line.unique_id));
+    const fields2 = ["itemcode", "contsize", "locationcode", "lotcode"];
+    const available = raw && parseAppNumber(raw.ptravailable);
+    if (!raw || fields2.some((key) => String(raw[key] ?? "").trim() !== String(line[key] ?? "").trim()) || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 999999 || available == null || !(available >= line.quantity)) {
+      throw Error("A selected lot changed. No Bloom Picker rows were replaced.");
+    }
+    const fresh = formatFetchedRows([raw], "ph_master_inventory")[0];
+    if (!fresh || !shouldIncludeMasterItemInAvOpenView(fresh)) throw Error("A selected lot is no longer eligible open stock.");
+    if (document.documentElement.hasAttribute("data-agmetric-shadow") && (!bloomscapesFarmRowIsVisible(fresh) || !isMasterInventoryRowVisibleToCurrentUser(fresh) || itemHasAvHoldCode(fresh) || itemHasAvStopCode(fresh))) {
+      throw Error("Check the selected lot\u2019s status in AV.");
+    }
+    const existing = masterInventoryById.get(String(raw.unique_id)) || avOpenInventory.find((item) => String(item?.UNIQUE_ID || "") === String(raw.unique_id));
+    fresh.DOM_ID = existing?.DOM_ID || "aura_" + raw.unique_id;
+    return { fresh, existing, quantity: line.quantity };
+  }
+  var init_aura_quote2 = __esm({
+    "src/services/aura-quote.js"() {
+      "use strict";
+      init_workspace_rpc();
+      init_aura_quote();
+      init_aura_quote_approval();
+      init_business_brain_intel();
+    }
+  });
+
+  // src/ui/order-party-picker.js
+  function closeOptions(state) {
+    clearTimeout(state.timer);
+    state.timer = null;
+    state.request?.abort();
+    state.request = null;
+    state.input.removeAttribute("aria-activedescendant");
+    state.input.setAttribute("aria-expanded", "false");
+    state.list.hidden = true;
+    state.list.replaceChildren();
+    state.active = -1;
+    state.items = [];
+  }
+  function choose(state, item) {
+    if (!item || !state.scope.current() || !state.items.includes(item)) return;
+    closeOptions(state);
+    state.input.value = item.label;
+    state.input.setSelectionRange(0, 0);
+    state.changed(item);
+    state.scope.notify("Ship-to selected. Review the requested items.");
+  }
+  function displayOption(state, index) {
+    const item = state.items[index];
+    const option = part("button", item.label);
+    option.type = "button";
+    option.tabIndex = -1;
+    option.id = state.list.id + "-" + index;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", "false");
+    option.onmousedown = (event) => event.preventDefault();
+    option.onclick = () => choose(state, item);
+    return option;
+  }
+  async function suggest(state, term) {
+    if (!state.scope.current()) return;
+    const pending = new AbortController();
+    state.request = pending;
+    const signal = AbortSignal.any([pending.signal, state.scope.signal]);
+    const current = () => !signal.aborted && state.scope.current() && state.request === pending;
+    try {
+      const result = await quoteParties({ ...state.scope, signal, current }, term);
+      if (!current()) return;
+      state.items = result.items;
+      if (!state.items.length) return state.scope.notify("No matching customer or ship-to.");
+      state.list.replaceChildren(...state.items.map((_, i) => displayOption(state, i)));
+      state.list.hidden = false;
+      state.input.setAttribute("aria-expanded", "true");
+      state.scope.notify(result.hasMore ? "Showing 20 matches. Type more to narrow them." : "Choose the exact destination.");
+    } catch (error) {
+      if (current()) state.scope.notify(error.message || "Search unavailable. Try again.");
+    }
+  }
+  function handleKeys(state, event) {
+    const { key } = event;
+    if (key === "Escape" && (state.timer || state.request || !state.list.hidden)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return closeOptions(state);
+    }
+    const count = state.items.length;
+    if (!count || event.isComposing) return;
+    if (key === "Enter") {
+      event.preventDefault();
+      if (state.active >= 0 || count === 1) choose(state, state.items[Math.max(0, state.active)]);
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown"].includes(key)) return;
+    event.preventDefault();
+    state.list.children[state.active]?.setAttribute("aria-selected", "false");
+    const start = state.active < 0 && key === "ArrowUp" ? 0 : state.active;
+    state.active = (start + (key === "ArrowDown" ? 1 : -1) + count) % count;
+    const option = state.list.children[state.active];
+    state.input.setAttribute("aria-activedescendant", option.id);
+    option.setAttribute("aria-selected", "true");
+    option.scrollIntoView({ block: "nearest" });
+  }
+  function orderPartyPicker(scope, changed, initial = null) {
+    const input = part("input");
+    input.type = "text";
+    if (initial) input.value = initial.label;
+    input.placeholder = "Type a name";
+    input.maxLength = 120;
+    input.autocomplete = "off";
+    const list = part("div");
+    list.id = "order-parties-" + crypto.randomUUID();
+    list.setAttribute("role", "listbox");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", list.id);
+    const state = { scope, changed, input, list };
+    closeOptions(state);
+    input.onkeydown = (event) => handleKeys(state, event);
+    input.oninput = () => {
+      closeOptions(state);
+      changed(null);
+      const term = input.value.trim();
+      if (term.length < 2) return scope.notify("Type at least two letters.");
+      state.timer = setTimeout(() => suggest(state, term), 100);
+    };
+    scope.signal.addEventListener("abort", () => closeOptions(state), { once: true });
+    const wrapper = part("section");
+    wrapper.append(field("Customer / Consignee", input), list);
+    return wrapper;
+  }
+  var init_order_party_picker = __esm({
+    "src/ui/order-party-picker.js"() {
+      "use strict";
+      init_workspace_controls();
+      init_aura_quote2();
+    }
+  });
+
+  // src/ui/aura-bloom-review.js
+  function presentAuraBloomReview(party, staged) {
+    try {
+      for (const entry of staged) {
+        if (entry.existing) Object.assign(entry.existing, entry.fresh);
+        else avOpenInventory.push(entry.fresh);
+        selectedItems.add(entry.fresh.DOM_ID);
+        selectedItemSources.set(entry.fresh.DOM_ID, "drive");
+      }
+      invalidateInventoryDomIdLookup();
+      updateGlobalActionBar();
+      refreshCartButtons();
+      openBloomPickerModal({ freshDraft: true, approvedParty: party });
+      const modal = document.getElementById("bloom-picker-modal");
+      if (!modal || modal.classList.contains("hidden")) throw new Error("Bloom Picker could not open the review form.");
+      applyBloomPickerReservePartyOption(party);
+      const inputs = [...document.querySelectorAll(".bp-item-qty-input")];
+      for (const entry of staged) {
+        const input = inputs.find((node) => node.getAttribute("data-dom-id") === entry.fresh.DOM_ID);
+        if (!input) throw new Error("Bloom Picker could not render every requested line.");
+        input.value = String(entry.quantity);
+      }
+      const orderNumber = document.getElementById("bloom-order-number");
+      if (orderNumber) orderNumber.value = "";
+      syncBloomPickerFolderName(true);
+      return { ok: true, message: "Bloom Picker is ready for review. Check the lots and quantities, enter the order number, and submit when ready." };
+    } catch (error) {
+      selectedItems.clear();
+      selectedItemSources.clear();
+      closeBloomPickerModal(false);
+      updateGlobalActionBar();
+      refreshCartButtons();
+      throw error;
+    }
+  }
+  async function openAuraBloomPickerDraft(draft, options = {}) {
+    const identity2 = getSupabaseReadIdentityScope();
+    const assertCurrent = () => {
+      if (options.signal?.aborted) throw Object.assign(new Error("AURA draft review cancelled."), { name: "AbortError", code: "REQUEST_ABORTED" });
+      if (!isAuraWidgetAuthorized() || identity2 !== getSupabaseReadIdentityScope()) throw Object.assign(new Error("AURA session changed."), { status: 403 });
+    };
+    assertCurrent();
+    const lines = Array.isArray(draft?.lines) ? draft.lines : [];
+    if (!draft?.party?.key || !lines.length || lines.length > 50) throw new Error("Choose a customer and between 1 and 50 items before review.");
+    if (selectedItems.size) throw new Error("Bloom Picker already contains selected rows. Review or clear that cart before handing over this AURA draft.");
+    const parties = options.scope ? await quoteParties(options.scope, "", draft.party) : await resolveAuraOrderParty(draft.party.label || draft.party.customerName, options);
+    assertCurrent();
+    const party = parties.items.find((candidate) => candidate.key === draft.party.key);
+    if (!party) throw new Error("That customer and consignee pair is no longer available. Choose it again.");
+    const verifiedLines = lines.map((line) => ({
+      unique_id: String(line.unique_id || ""),
+      itemcode: String(line.itemcode || ""),
+      commonname: String(line.commonname || ""),
+      contsize: String(line.contsize || ""),
+      locationcode: String(line.locationcode || ""),
+      lotcode: String(line.lotcode || ""),
+      quantity: line.quantity
+    }));
+    const validation = await verifyAuraCartLots(verifiedLines, options);
+    assertCurrent();
+    if (!validation.valid || !validation.complete || !Array.isArray(validation.rows) || validation.rows.length !== lines.length) {
+      const failed = (validation.failures || []).map((failure) => `${failure.unique_id || "Lot"}: ${failure.error || "changed"}`).join("; ");
+      throw new Error(failed || "Some lots changed or their availability is incomplete. The AURA draft is retained; review those items and try again.");
+    }
+    const staged = verifiedLines.map((line) => prepareAuraCartLot(line, validation.rows));
+    if (!canSubmitBloomPickerOrder(staged.map((entry) => entry.fresh))) throw new Error("These rows are no longer eligible for Bloom Picker.");
+    assertCurrent();
+    if (selectedItems.size) throw new Error("The Bloom Picker cart changed while AURA verified these lots. Review that cart first.");
+    return presentAuraBloomReview(party, staged);
+  }
+  async function handoffQuote(scope, party, selections) {
+    if (!scope.current() || !pricingGranted()) throw Error("Quote access changed.");
+    const lines = approvedQuoteLines(selections);
+    const result = await openAuraBloomPickerDraft({ party, lines }, { signal: scope.signal, scope });
+    if (result?.ok !== true) throw Error("Bloom Picker did not confirm this handoff.");
+    scope.close();
+  }
+  var init_aura_bloom_review = __esm({
+    "src/ui/aura-bloom-review.js"() {
+      "use strict";
+      init_aura_quote_approval();
+      init_aura_quote2();
+      init_business_brain_intel();
+    }
+  });
+
+  // src/ui/quote-dictation.js
+  function startDictation(scope, Recognition, append, finish) {
+    const speech = new Recognition();
+    speech.lang = "en-US";
+    speech.continuous = false;
+    speech.interimResults = false;
+    speech.onresult = (event) => {
+      const text = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
+      if (text.trim()) append(text);
+    };
+    speech.onend = finish;
+    speech.onerror = (event) => scope.notify("Voice unavailable (" + event.error + "). Check microphone access or paste the order.");
+    speech.start();
+    return () => speech.abort();
+  }
+  async function reviewAudio(scope, blob, player, append) {
+    if (!scope.current() || !blob.size) return;
+    if (player.src) URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(blob);
+    player.hidden = false;
+    const convert = globalThis.GncAuraVoice?.transcribe;
+    if (typeof convert !== "function") {
+      scope.notify("Play back this private recording and type the lines. Automatic dictation is unavailable in this browser.");
+      return;
+    }
+    try {
+      append(await convert(blob, { signal: scope.signal }));
+    } catch (error) {
+      scope.notify(error.message || "Use playback to enter this order.");
+    }
+  }
+  async function recordVoice(scope, mime, player, append, finish) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const release = () => stream.getTracks().forEach((track2) => track2.stop());
+    if (!scope.current()) return release();
+    try {
+      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      const chunks = [];
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      const stop = () => {
+        if (recorder.state !== "inactive") recorder.stop();
+      };
+      recorder.onerror = () => scope.notify("Recording interrupted. Review the text before loading the cart.");
+      recorder.onstop = () => {
+        clearTimeout(timer);
+        release();
+        finish();
+        void reviewAudio(scope, new Blob(chunks, { type: mime }), player, append);
+      };
+      recorder.start();
+      const timer = setTimeout(stop, 6e4);
+      return stop;
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+  function voiceOrderControls(scope, input) {
+    const player = part("audio");
+    player.controls = true;
+    player.hidden = true;
+    const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+    const mime = globalThis.MediaRecorder?.isTypeSupported && radioRecordingMime();
+    const label = Recognition ? "Dictate order" : "Record order";
+    const trigger = action(label, toggle);
+    trigger.disabled = !Recognition && !(mime && navigator.mediaDevices?.getUserMedia);
+    let stop;
+    const finish = () => {
+      stop = null;
+      trigger.textContent = label;
+    };
+    const append = (text) => {
+      if (!scope.current() || !text) return;
+      input.value = [input.value.trim(), dictatedQuote(text)].filter(Boolean).join("\n");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      scope.notify("Review the transcribed quantities and item names.");
+    };
+    async function toggle() {
+      if (stop) return stop();
+      if (!scope.current()) return;
+      trigger.disabled = true;
+      try {
+        stop = Recognition ? startDictation(scope, Recognition, append, finish) : await recordVoice(scope, mime, player, append, finish);
+        trigger.textContent = "Stop";
+        scope.notify("Listening\u2026 Say a quantity, then a plant or item code.");
+      } catch (error) {
+        scope.notify(error.message || "Check microphone access.");
+        finish();
+      } finally {
+        trigger.disabled = false;
+      }
+    }
+    scope.signal.addEventListener("abort", () => {
+      stop?.();
+      if (player.src) URL.revokeObjectURL(player.src);
+    }, { once: true });
+    return row(trigger, player);
+  }
+  var init_quote_dictation = __esm({
+    "src/ui/quote-dictation.js"() {
+      "use strict";
+      init_aura_quote_approval();
+      init_workspace_controls();
+    }
+  });
+
+  // src/views/aura-quote.js
+  function lineReview(entry, prices) {
+    const { line, choices, substitute } = entry;
+    const card = part("article");
+    card.append(part("h3", line.qty + " \xD7 " + [line.item, line.name, line.size, line.spec].filter(Boolean).join(" \xB7 ")));
+    if (!choices.length) {
+      card.append(part("p", entry.code ? "No eligible lot or matching substitute." : "Enter an exact item code or clarify the size."));
+      return { card, approved: () => null };
+    }
+    if (substitute) card.append(part("strong", "Requested lot unavailable. Review these matching substitutes."));
+    const select2 = selectOptions(choices.map((lot, index) => [index, [
+      lot.itemcode,
+      lot.commonname,
+      lot.contsize,
+      lot.spec,
+      lot.locationcode,
+      lot.lotcode,
+      lot.available + " available"
+    ].filter(Boolean).join(" \xB7 ")]));
+    const confirm = part("input");
+    confirm.type = "checkbox";
+    const evidence = row();
+    function renderLot() {
+      confirm.checked = false;
+      const lot = choices[select2.selectedIndex];
+      evidence.replaceChildren(part("strong", quotePrice(prices.get(lot.itemcode))));
+      if (!lot.photo) return;
+      const image = part("img");
+      image.loading = "lazy";
+      image.alt = lot.commonname + " \xB7 current AV photo";
+      image.src = lot.photo;
+      evidence.append(image);
+    }
+    select2.onchange = renderLot;
+    renderLot();
+    card.append(field("Select AV lot", select2), evidence, field(substitute ? "Approve substitute" : "Approve line", confirm));
+    const approved = () => confirm.checked ? { choice: choices[select2.selectedIndex], qty: line.qty } : null;
+    return { card, approved };
+  }
+  function renderDraft(scope, output, draft) {
+    const { party, results, prices, unmatched } = draft;
+    const reviews = results.map((entry) => lineReview(entry, prices));
+    const open = action("Load approved lines in Bloom Picker", () => {
+      const approved = reviews.map((review) => review.approved()).filter(Boolean);
+      void runAction(scope, "Verifying lots and cart\u2026", () => handoffQuote(scope, party, approved));
+    });
+    output.replaceChildren(part("h3", party.label), ...reviews.map((review) => review.card));
+    if (unmatched.length) output.append(part("p", "Skipped text \xB7 " + unmatched.join(" / ")));
+    output.append(open);
+    scope.notify("Approve each line to transfer. Bloom Picker opens for review.");
+  }
+  function fitOrderEditor(scope) {
+    const viewport = window.visualViewport;
+    scope.panel.dataset.orderDraft = "";
+    if (!viewport) return;
+    const resize = () => {
+      scope.panel.style.setProperty("--draft-height", Math.floor(viewport.height) + "px");
+      scope.panel.style.setProperty("--draft-offset", Math.floor(viewport.offsetTop) + "px");
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (scope.current()) resize();
+      });
+    };
+    const options = { signal: scope.signal, passive: true };
+    viewport.addEventListener("resize", schedule, options);
+    viewport.addEventListener("scroll", schedule, options);
+    scope.signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
+    resize();
+  }
+  async function showQuote(scope, seed = null) {
+    const initial = seed ? await resolveSalesQuote(scope, seed) : null;
+    if (!scope.current()) return;
+    fitOrderEditor(scope);
+    const text = part("textarea");
+    text.rows = 3;
+    text.value = initial?.text || "";
+    text.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
+    const output = part("section");
+    const match2 = action("Match against live AV", () => runAction(scope, "Checking AV lots and pricing\u2026", matchLines));
+    const actions = row(voiceOrderControls(scope, text), match2);
+    actions.dataset.draftActions = "";
+    let party = initial?.party || null;
+    let revision = 0;
+    function invalidate() {
+      revision++;
+      match2.disabled = !party || !text.value.trim();
+      output.replaceChildren();
+    }
+    const picker = orderPartyPicker(scope, (selection) => {
+      party = selection;
+      invalidate();
+    }, party);
+    async function matchLines() {
+      const version = revision;
+      const draft = await draftQuote(scope, text.value, party);
+      if (scope.current() && revision === version) renderDraft(scope, output, draft);
+    }
+    text.oninput = invalidate;
+    invalidate();
+    scope.body.append(picker, field("Requested items", text), actions, output);
+    if (initial?.ready) return runAction(scope, "Checking AV lots and pricing\u2026", matchLines);
+    scope.notify(initial ? "Enter the requested quantity and match against live AV." : "Choose a customer and ship-to, then paste or dictate an order.");
+  }
+  var init_aura_quote3 = __esm({
+    "src/views/aura-quote.js"() {
+      "use strict";
+      init_order_party_picker();
+      init_aura_quote2();
+      init_aura_bloom_review();
+      init_aura_quote_approval();
+      init_workspace_controls();
+      init_quote_dictation();
+    }
+  });
+
+  // src/engine/pipeline-outlook.js
+  function positive(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  function pipelineBalance(row2) {
+    const stock = row2.stock || {};
+    const demand = Math.max(positive(row2.velocity), positive(row2.demand));
+    const shortage = Math.max(0, Math.ceil(demand - positive(stock.ph) - positive(stock.confirmed)));
+    const cpb = positive(stock.cpb);
+    const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive(stock.hl))) : null;
+    const loads = transfer === null ? null : Math.floor(transfer / cpb);
+    return { shortage, transfer, loads, remainder: transfer === null ? null : transfer - loads * cpb };
+  }
+  function swapPriority(location2, friction, now) {
+    const [holds, swaps] = friction?.[location2.loc] ?? [];
+    const fresh = location2.photo > now - 10 * day && location2.photo <= now;
+    return [
+      Number(!location2.held && location2.available > 0),
+      Number(fresh),
+      fresh ? positive(location2.match) : 0,
+      -positive(holds) - positive(swaps),
+      positive(location2.available)
+    ];
+  }
+  function comparePriority(a, b) {
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return b[i] - a[i];
+    }
+    return 0;
+  }
+  function rankSwapRows(rows, evidence, friction) {
+    const now = Date.now();
+    const scores = rows.map((row2) => ({ row: row2, rank: swapPriority(evidence(row2), friction, now) }));
+    return scores.sort((a, b) => comparePriority(a.rank, b.rank)).map((entry) => entry.row);
+  }
+  function priorityPhotoRoute(rows, alerts, now) {
+    const upcoming = new Map(alerts.map((a) => [a.item, a]));
+    return rows.filter((row2) => {
+      const a = upcoming.get(row2.item);
+      if (!a || row2.held || !row2.uid || !row2.loc || !(row2.available > 0)) return false;
+      const expires = row2.photo > now || !row2.photo || row2.photo + 10 * day <= now + 3 * day;
+      return expires && (a.start || positive(a.demand) > 0 || positive(a.velocity) > 0);
+    }).sort((a, b) => {
+      const first = upcoming.get(a.item), second = upcoming.get(b.item);
+      return String(first.start || "9999").localeCompare(second.start || "9999") || (second.demand || 0) - (first.demand || 0) || a.loc.localeCompare(b.loc, void 0, { numeric: true });
+    });
+  }
+  var day;
+  var init_pipeline_outlook = __esm({
+    "src/engine/pipeline-outlook.js"() {
+      "use strict";
+      day = 864e5;
+    }
+  });
+
+  // src/views/pipeline-forecast.js
+  function itemCode(row2) {
+    return String(row2.ITEMCODE ?? row2.itemcode ?? "").trim();
+  }
+  function stockEvidence(row2) {
+    const item = resolveCanonicalInventoryRow(row2) || row2;
+    const links = currentCanonicalAvPhotoUrls(item);
+    const times = links.map((url) => getPhotoEntryDateMs(url, item)).filter(Number.isFinite);
+    return {
+      source: row2,
+      uid: row2.UNIQUE_ID ?? row2.unique_id,
+      item: itemCode(item),
+      loc: String(item.LOCATIONCODE ?? item.locationcode ?? ""),
+      photo: times.length ? Math.max(...times) : 0,
+      match: getDisplayLocMatchQtyValue(item, "drive"),
+      held: Boolean(String(item.HOLDSTOPCODE ?? item.holdstopcode ?? "").trim()),
+      available: Number(getCardPtrAvailableValue(item))
+    };
+  }
+  async function priorityLocations(scope, alerts) {
+    const codes = new Set(alerts.map((row2) => row2.item));
+    const matches = await readPipelineLots(scope, [...codes]);
+    if (!scope.current()) return [];
+    const rows = matches.flatMap((row2) => row2.__physicalInventoryRows || [row2]);
+    const stock = rows.filter((row2) => codes.has(itemCode(row2)) && bloomscapesFarmRowIsVisible(row2)).map(stockEvidence);
+    return priorityPhotoRoute(stock, alerts, Date.now());
+  }
+  function command(label, action4) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action4);
+    return button;
+  }
+  function message(host, text) {
+    const line = document.createElement("p");
+    line.textContent = text;
+    host.append(line);
+    return line;
+  }
+  function routeStops(scope, rows) {
+    const { body } = scope;
+    message(body, rows.length + " stops \xB7 Missing, expired or within 72 hours of the 10-day photo limit");
+    const visible2 = rows.slice(0, 30);
+    for (const row2 of visible2) {
+      body.append(command(row2.loc + " \xB7 " + row2.item, () => {
+        if (!scope.current()) return;
+        body.closest("#drive-report-menu[open]")?.close();
+        scope.close();
+        openDetail(row2.uid, "drive", { __masterDetailRow: row2.source });
+      }));
+    }
+    if (rows.length > visible2.length) {
+      body.append(command("Next stops", () => {
+        body.replaceChildren();
+        routeStops(scope, rows.slice(visible2.length));
+        body.parentElement.scrollTop = 0;
+      }));
+    }
+  }
+  function scheduleLine(row2) {
+    const { shortage, transfer, loads, remainder } = pipelineBalance(row2);
+    const status = shortage ? "Short " + shortage : "Covered";
+    const plan = row2.plan?.plant ? " \xB7 Plant " + row2.plan.plant + " \xB7 " + row2.plan.required + " cans" : " \xB7 No matching planting date";
+    const stock = transfer === null ? "Check HL availability and CPB" : "60-HL \u2192 10-PH \xB7 " + loads + " full CPB + " + remainder + " units";
+    return row2.item + " \xB7 T\u2212" + row2.days + "d \xB7 " + status + " through " + row2.through + plan + (shortage ? " \xB7 " + stock : "");
+  }
+  async function decide(scope, row2, choice, actions) {
+    if (!scope.current() || !scope.canDecide()) return;
+    const buttons = actions.querySelectorAll("button");
+    for (const node of buttons) node.disabled = true;
+    try {
+      const decision = await recordForecastDecision(scope, row2, choice);
+      if (scope.current()) actions.textContent = decision === "accept" ? "Accepted" : "Dismissed";
+    } catch {
+      if (!scope.current()) return;
+      actions.querySelector("span").textContent = "Decision unconfirmed. Refresh the alert before retrying.";
+      for (const node of buttons) node.disabled = false;
+    }
+  }
+  function auraAlert(scope, row2) {
+    const risk = row2.risk == null ? "Unknown risk" : Math.round(row2.risk * 100) + "% hold risk";
+    const line = message(scope.body, row2.item + " \xB7 " + Math.ceil(Math.max(row2.velocity || 0, row2.demand || 0)) + " units through " + row2.through + " \xB7 " + risk + " \xB7 " + (row2.reason || "No hold reason") + " \xB7 Recovery " + (row2.gdd ?? "unknown") + " GDD \xB7 " + row2.labs + " open lab samples");
+    if (row2.decision || !scope.canDecide()) {
+      if (row2.decision) line.append(" \xB7 " + row2.decision);
+      return;
+    }
+    const actions = document.createElement("div");
+    actions.append(
+      command("Accept", () => decide(scope, row2, "accept", actions)),
+      command("Dismiss", () => decide(scope, row2, "dismiss", actions)),
+      document.createElement("span")
+    );
+    scope.body.append(actions);
+  }
+  async function showPipeline(scope) {
+    const { mode, body } = scope;
+    const rows = await pipelineAlerts(scope, mode, scope.item ?? null);
+    if (!scope.current()) return;
+    const stops = mode === "drive" && rows.length ? await priorityLocations(scope, rows) : null;
+    if (!scope.current()) return;
+    body.replaceChildren();
+    if (!rows.length) return message(body, "No active forecast matches this selection.");
+    if (mode === "schedule") {
+      message(body, "T\u221298d to T\u22120d \xB7 Weekly pressure after available stock and confirmed inbound");
+      for (const row2 of rows) message(body, scheduleLine(row2));
+      return;
+    }
+    if (stops) return routeStops(scope, stops);
+    if (mode === "suspend") {
+      scope.order((list) => scope.allowed() ? rankSwapRows(list, stockEvidence, rows[0].friction) : list);
+      message(body, "Available stock first \xB7 Photos under 10 days \xB7 Loc Photo Match \xB7 Fewer holds and swaps");
+      return;
+    }
+    for (const row2 of rows) auraAlert(scope, row2);
+  }
+  var init_pipeline_forecast = __esm({
+    "src/views/pipeline-forecast.js"() {
+      "use strict";
+      init_pipeline_alerts();
+      init_pipeline_outlook();
+    }
+  });
+
+  // src/views/reports/crop-report-presets.js
+  var shftReportLabel;
+  var init_crop_report_presets = __esm({
+    "src/views/reports/crop-report-presets.js"() {
+      "use strict";
+      shftReportLabel = "SHFT Season F1, S1, X";
+    }
+  });
+
+  // src/views/drive/drive-report-engine.js
+  function driveReportAcceptsList(operator) {
+    return positiveOperators.has(operator) || operator === "in";
+  }
+  function operands(value, field2, operator) {
+    if (operator === "eq" && field2.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value.trim())) return [value.trim()];
+    return value.split(operator === "in" ? /[,\n]/ : ",").map((part2) => part2.trim()).filter(Boolean);
+  }
+  function driveReportNeedsValue(operator) {
+    return operator !== "blank" && operator !== "not-blank";
+  }
+  function numeric(value) {
+    const text = String(value).replace(/,/g, "").replace(/%$/, "").trim();
+    return text && Number.isFinite(Number(text)) ? Number(text) : null;
+  }
+  function compare(left, right, field2) {
+    if (field2.numeric) {
+      const a = numeric(left), b = numeric(right);
+      if (a !== null && b !== null) return a - b;
+    }
+    return collator.compare(left, right);
+  }
+  function match(value, rule, field2) {
+    const { operator, value: expected } = rule;
+    if (operator === "blank") return value === "";
+    if (operator === "not-blank") return value !== "";
+    if (operator === "contains") return rule.operands.some((part2) => value.toLowerCase().includes(part2.toLowerCase()));
+    if (operator === "in" || operator === "eq") return rule.operands.some((part2) => compare(value, part2, field2) === 0);
+    if (comparisonOperators.has(operator) && (!value || field2.numeric && numeric(value) === null)) return false;
+    const order = compare(value, expected, field2);
+    if (operator === "ne") return order !== 0;
+    if (operator === "ge") return order >= 0;
+    if (operator === "le") return order <= 0;
+    if (operator === "gt") return order > 0;
+    return order < 0;
+  }
+  function validRule(rule, fields2) {
+    const field2 = fields2.get(rule?.field);
+    if (!field2 || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
+    if (!driveReportNeedsValue(rule.operator)) return rule.value === "";
+    if (driveReportAcceptsList(rule.operator)) return operands(rule.value, field2, rule.operator).length > 0;
+    if (field2.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
+    return Boolean(rule.value.trim());
+  }
+  function validDriveReport(report, fields2) {
+    return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && report.name.trim().toLowerCase() !== shftReportLabel.toLowerCase() && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields2)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields2.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields2.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
+  }
+  function rowValue(row2, field2) {
+    return String(row2.value(field2) ?? "").trim();
+  }
+  function compileRuleGroups(rules, fields2) {
+    const positive2 = /* @__PURE__ */ new Map();
+    const groups3 = [];
+    for (const rule of rules) {
+      const field2 = fields2.get(rule.field);
+      const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field2, rule.operator) : [] };
+      const matches = (row2) => match(rowValue(row2, rule.field), compiled, field2);
+      if (!positiveOperators.has(rule.operator)) {
+        groups3.push([matches]);
+        continue;
+      }
+      if (!positive2.has(rule.field)) {
+        positive2.set(rule.field, []);
+        groups3.push(positive2.get(rule.field));
+      }
+      positive2.get(rule.field).push(matches);
+    }
+    return groups3;
+  }
+  function matchesRuleGroup(row2, group) {
+    return group.some((matches) => matches(row2));
+  }
+  function filterDriveReport(rows, rules, fields2) {
+    if (!rules.length || !rules.every((rule) => validRule(rule, fields2))) return [];
+    const groups3 = compileRuleGroups(rules, fields2);
+    return rows.filter((row2) => groups3.every((group) => matchesRuleGroup(row2, group)));
+  }
+  var operators, driveReportOperators, driveReportCoreColumns, driveReportScopes, collator, comparisonOperators, positiveOperators;
+  var init_drive_report_engine = __esm({
+    "src/views/drive/drive-report-engine.js"() {
+      "use strict";
+      init_crop_report_presets();
+      operators = [
+        ["eq", "Equals"],
+        ["ne", "Not equals"],
+        ["contains", "Contains"],
+        ["in", "In list"],
+        ["ge", "\u2265"],
+        ["le", "\u2264"],
+        ["gt", ">"],
+        ["lt", "<"],
+        ["blank", "Is blank"],
+        ["not-blank", "Is not blank"]
+      ];
+      driveReportOperators = new Map(operators);
+      driveReportCoreColumns = ["COMMONNAME", "ITEMCODE", "CONTSIZE", "LOCATIONCODE", "LOTCODE", "SEASON", "PTRONHAND", "PTRREVIEWED", "PTRAVAILABLE", "OPENSTOCK"];
+      driveReportScopes = ["core_three", "drive_and_reports_users"];
+      collator = new Intl.Collator(void 0, { numeric: true, sensitivity: "base" });
+      comparisonOperators = /* @__PURE__ */ new Set(["ge", "le", "gt", "lt"]);
+      positiveOperators = /* @__PURE__ */ new Set(["eq", "contains"]);
+    }
+  });
+
+  // src/views/drive/drive-report-builder.js
+  var drive_report_builder_exports = {};
+  __export(drive_report_builder_exports, {
+    openDriveReportBuilder: () => openDriveReportBuilder,
+    showDriveImages: () => showDriveImages,
+    showHealer: () => showHealer,
+    showPipeline: () => showPipeline,
+    showQuote: () => showQuote,
+    showScans: () => showScans,
+    showVision: () => showVision
+  });
+  function select(options, selected, label) {
+    const node = selectOptions(options);
+    node.setAttribute("aria-label", label);
+    node.value = selected;
+    return node;
+  }
+  function ruleEditor({ field: field2, operator, value }, ctx) {
+    const line = part("div");
+    line.className = "drive-custom-rule";
+    const fields2 = select(ctx.fieldOptions, field2, "Filter column");
+    const operators2 = select([...driveReportOperators], operator, "Filter operator");
+    const input = part("input");
+    input.setAttribute("aria-label", "Filter value");
+    input.maxLength = 500;
+    input.value = value;
+    const sync = () => {
+      input.disabled = !driveReportNeedsValue(operators2.value);
+      input.placeholder = driveReportAcceptsList(operators2.value) ? "Separate values with commas" : "Value";
+      ctx.refresh();
+    };
+    const remove = action("Remove rule", () => {
+      line.remove();
+      ctx.refresh();
+    });
+    line.append(fields2, operators2, input, remove);
+    operators2.onchange = sync;
+    input.disabled = !driveReportNeedsValue(operator);
+    input.placeholder = driveReportAcceptsList(operator) ? "Separate values with commas" : "Value";
+    line.readRule = () => ({ field: fields2.value, operator: operators2.value, value: input.disabled ? "" : input.value.trim() });
+    return line;
+  }
+  function columnPicker(ctx, selected) {
+    const fieldset = part("fieldset");
+    const grid = part("div");
+    grid.className = "drive-custom-columns";
+    const entries = ctx.fieldOptions.map(([key, text]) => {
+      const checkbox = part("input");
+      checkbox.type = "checkbox";
+      checkbox.value = key;
+      checkbox.checked = selected.includes(key);
+      grid.append(field(text, checkbox));
+      return checkbox;
+    });
+    const apply = (predicate) => {
+      entries.forEach((input) => {
+        input.checked = predicate(input.value);
+      });
+      ctx.refresh();
+    };
+    fieldset.append(
+      part("legend", "Data / Columns to Show"),
+      action("Select All", () => apply(() => true)),
+      action("Core Columns", () => apply((key) => driveReportCoreColumns.includes(key))),
+      grid
+    );
+    return { fieldset, read: () => entries.filter((input) => input.checked).map((input) => input.value) };
+  }
+  function visibilityPicker(selected) {
+    const fieldset = part("fieldset");
+    fieldset.append(part("legend", "Visibility / Sharing"));
+    for (const [value, text] of [
+      ["core_three", "Only Dylan, Megan, & JD"],
+      ["drive_and_reports_users", "All Users with Drive Mode & Reports Access"]
+    ]) {
+      const input = part("input");
+      Object.assign(input, { type: "radio", name: "visibility_scope", value, checked: value === selected });
+      fieldset.append(field(text, input));
+    }
+    return fieldset;
+  }
+  function reportFormControls(options, report) {
+    const form = part("form");
+    const name = part("input");
+    Object.assign(name, { required: true, maxLength: 100, value: report?.name || "" });
+    const rules = part("div");
+    const counter = part("output");
+    counter.setAttribute("aria-live", "polite");
+    const status = part("p");
+    status.setAttribute("role", "alert");
+    const submit = part("button", "Save & Run Report");
+    submit.type = "submit";
+    const ctx = { fieldOptions: [...options.fields].map(([key, field2]) => [key, field2.label]) };
+    const columns2 = columnPicker(ctx, report?.visible_columns ?? driveReportCoreColumns);
+    const visibility = visibilityPicker(report?.visibility_scope || "core_three");
+    return { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility };
+  }
+  function buildDialogForm(dialog, options, report) {
+    const { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility } = reportFormControls(options, report);
+    const read = () => ({
+      ...report && { id: report.id, updated_at: report.updated_at },
+      name: name.value.trim(),
+      filter_rules: [...rules.children].map((row2) => row2.readRule()),
+      visible_columns: columns2.read(),
+      visibility_scope: form.elements.visibility_scope.value,
+      sort_config: report?.sort_config || []
+    });
+    const add = () => {
+      if (rules.children.length >= 32) return;
+      rules.append(ruleEditor({ field: "COMMONNAME", operator: "contains", value: "" }, ctx));
+      ctx.refresh();
+    };
+    ctx.refresh = () => {
+      const definition = read();
+      const count = options.count(definition.filter_rules);
+      counter.textContent = count === null ? "Matching Rows: Loading inventory\u2026" : "Matching Rows: " + count.toLocaleString();
+      submit.disabled = options.busy() || count === null || !validDriveReport(definition, options.fields);
+      addRule.disabled = rules.children.length >= 32;
+    };
+    const addRule = action("Add Filter Rule", add);
+    for (const rule of report?.filter_rules || [{ field: "COMMONNAME", operator: "contains", value: "" }]) rules.append(ruleEditor(rule, ctx));
+    form.append(
+      part("h2", report ? "Edit Custom Report" : "Build New Report"),
+      field("Report Name", name),
+      part("h3", "Filter Rules"),
+      rules,
+      addRule,
+      part("p", "Equals and Contains use any comma-separated value. Positive rules for the same column match any of those rules."),
+      counter,
+      columns2.fieldset,
+      visibility,
+      status,
+      action("Cancel", () => {
+        if (!options.busy()) dialog.close();
+      }),
+      submit
+    );
+    form.oninput = ctx.refresh;
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      void saveDialogReport(options, dialog, read(), status, ctx.refresh);
+    };
+    dialog.append(form);
+    ctx.refresh();
+    return ctx.refresh;
+  }
+  async function saveDialogReport(options, dialog, definition, status, refresh) {
+    if (options.busy() || !validDriveReport(definition, options.fields)) return;
+    try {
+      status.textContent = "";
+      const pending = options.save(definition);
+      refresh();
+      if (await pending && dialog.open) dialog.close();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      if (dialog.open) refresh();
+    }
+  }
+  function editorOptions(context, candidate, save) {
+    let result;
+    return {
+      fields: context.fields,
+      save,
+      busy: () => candidate.busy,
+      count(rules) {
+        const rows = context.rows();
+        if (!rows) return null;
+        const signature = JSON.stringify(rules);
+        if (result?.rows !== rows || result.signature !== signature) {
+          result = { rows, signature, count: filterDriveReport(rows, rules, context.fields).length };
+        }
+        return result.count;
+      }
+    };
+  }
+  function openDriveReportBuilder(context, candidate, save, report) {
+    const options = editorOptions(context, candidate, save);
+    const dialog = part("dialog");
+    dialog.className = "drive-custom-report-dialog";
+    dialog.setAttribute("aria-label", report ? "Edit Custom Report" : "Build New Report");
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.addEventListener("cancel", (event) => {
+      if (options.busy()) event.preventDefault();
+    });
+    document.body.append(dialog);
+    dialog.refreshPreview = buildDialogForm(dialog, options, report);
+    dialog.showModal();
+    return dialog;
+  }
+  var init_drive_report_builder = __esm({
+    "src/views/drive/drive-report-builder.js"() {
+      "use strict";
+      init_autonomous_healer();
+      init_vision_assist();
+      init_scan_review();
+      init_aura_quote3();
+      init_pipeline_forecast();
+      init_drive_report_engine();
+      init_workspace_controls();
+    }
+  });
 
   // src/ui/workforce-access.js
+  init_brain_command();
   var workforce = {
     id: "workforce",
     title: "HR, Time & Ag Payroll",
@@ -322,20 +2492,9 @@
     return key.startsWith("sales.") && Object.hasOwn(commercialActions, key.slice(6));
   }
 
-  // src/ui/workspace-controls.js
-  function part(tag, text = "") {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    return node;
-  }
-  function action(label, command) {
-    const trigger = part("button", label);
-    trigger.type = "button";
-    trigger.onclick = command;
-    return trigger;
-  }
-
   // src/ui/enterprise-tabs.js
+  init_brain_command();
+  init_workspace_controls();
   var labels = rosterModules.sales[2];
   function tabState(scope, feature) {
     const body = part("section");
@@ -408,6 +2567,7 @@
   }
 
   // src/ui/enterprise-actions.js
+  init_brain_command();
   function prepareWorkspace(scope) {
     scope.panel.dataset.enterprise = scope.feature;
     const close = scope.panel.querySelector("header button:not(#global-header-inline-back)");
@@ -418,12 +2578,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.265");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.266");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.265");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.266");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -496,6 +2656,7 @@
   }
 
   // src/ui/operations-workspaces.js
+  init_workspace_controls();
   var analytics = {
     id: "analytics",
     title: "Reports & Analytics",
@@ -728,8 +2889,9 @@
   }
 
   // src/ui/yard-actions.js
+  init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.265");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.266");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -738,11 +2900,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.265");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.266");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.265");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.266");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -757,17 +2919,9 @@
     mountBrainAction(host, "dock-barcode-cart-scan", "Scan Tag / Rack", scanYard);
   }
 
-  // src/ui/vision-preview.js
-  function mountVisionPreview(root, area, review, tools = root) {
-    const selector = ':scope > [data-brain-action="ai-vision-photo-grading"]';
-    if (!area || !root.contains(area)) {
-      const trigger = tools.querySelector(selector);
-      trigger?.closePanel?.();
-      trigger?.remove();
-      return;
-    }
-    mountBrainAction(tools, "ai-vision-photo-grading", "AI Vision Assist", review);
-  }
+  // src/ui/brain-surface-host.js
+  init_vision_preview();
+  init_brain_command();
 
   // src/ui/pipeline-action.js
   var labels2 = {
@@ -829,8 +2983,8 @@
     if (!mayUsePipeline()) return;
     const scope = startPipelineScope(trigger, mode, options);
     try {
-      const { showPipeline } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-      if (scope.current()) await showPipeline(scope);
+      const { showPipeline: showPipeline2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+      if (scope.current()) await showPipeline2(scope);
     } catch {
       if (scope.current()) scope.body.textContent = "Forecast unavailable. Close and try again.";
     }
@@ -910,16 +3064,16 @@
     if (root.id === "global-action-bar") mountBloomActions(root);
   }
   async function reviewDrivePhotos(scope) {
-    const { showDriveImages } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-    await showDriveImages(scope);
+    const { showDriveImages: showDriveImages2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+    await showDriveImages2(scope);
   }
   async function reviewCounts(scope) {
-    const { showScans } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-    showScans(scope);
+    const { showScans: showScans2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+    showScans2(scope);
   }
   async function reviewCanopy(scope) {
-    const { showVision } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-    await showVision(scope);
+    const { showVision: showVision2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+    await showVision2(scope);
   }
   function detailMetadata(root) {
     const title = root.querySelector("#det-title-row");
@@ -931,8 +3085,8 @@
       tools.append(document.createElement("span"));
       title.append(tools);
     }
-    const row = activeDetailSourceView === "drive" && activeItem ? resolveCanonicalInventoryRow(activeItem) : null;
-    tools.firstElementChild.textContent = row?.ITEMCODE || row?.itemcode || "";
+    const row2 = activeDetailSourceView === "drive" && activeItem ? resolveCanonicalInventoryRow(activeItem) : null;
+    tools.firstElementChild.textContent = row2?.ITEMCODE || row2?.itemcode || "";
     return tools;
   }
   function mountDetailActions(root) {
@@ -966,12 +3120,12 @@
     if (!isAuraWidgetAuthorized()) await syncAuraWidgetForSession(true);
     if (!scope.current()) return;
     if (!isAuraWidgetAuthorized() || !canAccessView("bloom")) throw Error("Quote drafting needs signed AURA and Bloom access.");
-    const { showQuote } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-    if (scope.current()) await showQuote(scope, seed);
+    const { showQuote: showQuote2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+    if (scope.current()) await showQuote2(scope, seed);
   }
   async function openRepair(scope, flag = false) {
-    const { showHealer } = await import("./brain-ai-autonomy.mjs?v=3.1.265");
-    await showHealer(scope, flag);
+    const { showHealer: showHealer2 } = await Promise.resolve().then(() => (init_drive_report_builder(), drive_report_builder_exports));
+    await showHealer2(scope, flag);
   }
   function renderAura() {
     const content = document.querySelector(".aura-panel .aura-content");
@@ -1081,18 +3235,18 @@
     }
   }
   var captions = { spec: "Spec", caliper: "Caliper", match: "Loc match", pick: "Pick note", "av-note": "AV note", comments: "Comments" };
-  function fieldSummary(input, field) {
+  function fieldSummary(input, field2) {
     const value = input.value.trim();
     if (!value) return null;
     const summary = input.ownerDocument.createElement("p");
-    summary.textContent = captions[field] + " \xB7 " + value;
+    summary.textContent = captions[field2] + " \xB7 " + value;
     summary.style.cssText = "margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap";
     return summary;
   }
-  function fieldGroup(input, field) {
+  function fieldGroup(input, field2) {
     const group = input.closest('[id$="-wrap"],[id$="-container-caliper"]');
     if (group && group.querySelectorAll("input,textarea").length === 1) return group;
-    if (field === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
+    if (field2 === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
     return input.parentElement;
   }
   function prepareGrantedDetail(root) {
@@ -1105,10 +3259,10 @@
     }
     if (!prefix) return;
     const module = source === "av" ? "av" : prefix === "req-" ? "request" : prefix === "dock-" ? "docks" : "drive";
-    for (const field of Object.keys(captions)) {
-      const input = root.querySelector("#" + prefix + field);
-      if (!input || editable && access.canEditField(module, field, true)) continue;
-      parkControl(fieldGroup(input, field), "detail", fieldSummary(input, field));
+    for (const field2 of Object.keys(captions)) {
+      const input = root.querySelector("#" + prefix + field2);
+      if (!input || editable && access.canEditField(module, field2, true)) continue;
+      parkControl(fieldGroup(input, field2), "detail", fieldSummary(input, field2));
     }
     const camera = root.querySelector("#camera-btn-" + prefix.slice(0, -1));
     if (!editable || !access.canPerformAction(module + ".upload-photos", true)) {
@@ -1136,16 +3290,16 @@
   function currentRosterRequestPolicy(username) {
     return globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(username) || null;
   }
-  function pendingRequestRepVisible(row, policy, username) {
-    const rep = row.request_selected_rep_username || row.request_selected_rep_display || row.requested_by;
+  function pendingRequestRepVisible(row2, policy, username) {
+    const rep = row2.request_selected_rep_username || row2.request_selected_rep_display || row2.requested_by;
     return rosterRequestRepDecision(policy, username, rep) !== false;
   }
-  function signedRosterRequestPolicy(row, username) {
-    if (row?.username !== username || !row.is_active || ["super-admin", "admin", "administrator", "manager"].includes(row.role) || ["dylan_collyge", "megan_kelly"].includes(username)) return null;
-    return row.request_rep_policy ? { view_all: row.request_rep_default_view_all === true, ...row.request_rep_policy } : null;
+  function signedRosterRequestPolicy(row2, username) {
+    if (row2?.username !== username || !row2.is_active || ["super-admin", "admin", "administrator", "manager"].includes(row2.role) || ["dylan_collyge", "megan_kelly"].includes(username)) return null;
+    return row2.request_rep_policy ? { view_all: row2.request_rep_default_view_all === true, ...row2.request_rep_policy } : null;
   }
-  function currentPendingRequestRepVisible(row, actor) {
-    return pendingRequestRepVisible(row, currentRosterRequestPolicy(actor), actor);
+  function currentPendingRequestRepVisible(row2, actor) {
+    return pendingRequestRepVisible(row2, currentRosterRequestPolicy(actor), actor);
   }
   function currentRequestCreationRepAllowed(rep, actor) {
     return rosterRequestRepDecision(currentRosterRequestPolicy(actor), actor, rep, true) !== false;
@@ -1265,29 +3419,29 @@
     return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && words.every((term) => (rosterSearchIndex.get(user) ?? rosterSearchToken(user, roleLabel)).includes(term)));
   }
   function rosterRange(layout2, limit) {
-    const { heights, scrollRoot, columns, rows, baseOffset, stickBottom } = layout2;
+    const { heights, scrollRoot, columns: columns2, rows, baseOffset, stickBottom } = layout2;
     const restore = layout2.options.restoreIndex;
     if (restore >= 0) {
-      const band = Math.floor(restore / columns);
+      const band = Math.floor(restore / columns2);
       const distance = heights.sum(band) + baseOffset;
       const offset = layout2.options.origin;
       const outside = offset > distance + scrollRoot.clientHeight || offset + scrollRoot.clientHeight <= distance;
       layout2.setScroll(outside ? distance : offset);
       layout2.options.restoreIndex = -1;
     }
-    const capacity = Math.max(1, Math.floor((maxCards - Number(limit < 50)) / columns));
+    const capacity = Math.max(1, Math.floor((maxCards - Number(limit < 50)) / columns2));
     const top = Math.max(0, scrollRoot.scrollTop - baseOffset);
     const anchor = heights.at(top);
     const bottom = stickBottom ? heights.count - 1 : heights.at(top + scrollRoot.clientHeight);
     const first = Math.max(0, Math.min(heights.count - capacity, Math.max(anchor - 3, bottom - capacity + 1)));
-    return { start: first * columns, end: Math.min(rows.length, (first + capacity) * columns) };
+    return { start: first * columns2, end: Math.min(rows.length, (first + capacity) * columns2) };
   }
-  function placeRosterEntry(state, node, row, index, count, render) {
-    node.append(...render(row).childNodes);
+  function placeRosterEntry(state, node, row2, index, count, render) {
+    node.append(...render(row2).childNodes);
     node.setAttribute("aria-posinset", String(index + 1));
     node.setAttribute("aria-setsize", String(count));
     node.style.setProperty("contain-intrinsic-size", "auto 84px", "important");
-    if (state.restoreId !== row.roster_id) return;
+    if (state.restoreId !== row2.roster_id) return;
     node.querySelector("button")?.focus({ preventScroll: true });
     state.restoreId = null;
   }
@@ -1302,7 +3456,7 @@
       return;
     }
     list.dataset.rosterTotal = String(rows.length);
-    const restoreIndex = state.restoreId == null ? -1 : rows.findIndex((row) => row.roster_id === state.restoreId);
+    const restoreIndex = state.restoreId == null ? -1 : rows.findIndex((row2) => row2.roster_id === state.restoreId);
     if (restoreIndex < 0) state.restoreId = null;
     cards.mount(list, {
       restoreIndex,
@@ -1314,7 +3468,7 @@
       readRange: rosterRange,
       isCurrent: () => current() && !list.hidden,
       renderRow: () => "<li></li>",
-      onMount: (node, row, index) => placeRosterEntry(state, node, row, index, rows.length, render)
+      onMount: (node, row2, index) => placeRosterEntry(state, node, row2, index, rows.length, render)
     });
   }
 
@@ -1388,25 +3542,25 @@
     const key = rosterRoleKey(role);
     return Object.hasOwn(labels3, key) ? labels3[key] : role;
   }
-  function rosterRoleDefaults(row) {
-    if (rosterRoleKey(row.role) !== "rep") return row;
+  function rosterRoleDefaults(row2) {
+    if (rosterRoleKey(row2.role) !== "rep") return row2;
     return {
-      ...row,
+      ...row2,
       role: "rep",
-      module_toggles: row.module_toggles ?? repModules,
-      sub_feature_toggles: row.sub_feature_toggles ?? repFeatures
+      module_toggles: row2.module_toggles ?? repModules,
+      sub_feature_toggles: row2.sub_feature_toggles ?? repFeatures
     };
   }
-  function rosterUserPolicy(row) {
-    if (rosterRoleKey(row.role) !== "rep") return row;
-    if (Number.isSafeInteger(row.roster_id)) return { ...row, role: "rep" };
+  function rosterUserPolicy(row2) {
+    if (rosterRoleKey(row2.role) !== "rep") return row2;
+    if (Number.isSafeInteger(row2.roster_id)) return { ...row2, role: "rep" };
     return {
-      ...row,
+      ...row2,
       role: "rep",
-      effective_modules: restrictRosterFlags(repModules, row.effective_modules),
-      effective_sub_features: restrictRosterFlags(repFeatures, row.effective_sub_features),
+      effective_modules: restrictRosterFlags(repModules, row2.effective_modules),
+      effective_sub_features: restrictRosterFlags(repFeatures, row2.effective_sub_features),
       request_rep_default_view_all: false,
-      request_rep_policy: { ...row.request_rep_policy, view_all: false }
+      request_rep_policy: { ...row2.request_rep_policy, view_all: false }
     };
   }
   function restrictRosterFlags(defaults, grants) {
@@ -1424,7 +3578,7 @@
     };
     return Object.hasOwn(aliases2, route) ? aliases2[route] : route;
   }
-  function pickRosterPolicy(row) {
+  function pickRosterPolicy(row2) {
     const {
       record_type,
       roster_id,
@@ -1439,7 +3593,7 @@
       manage_roster,
       request_rep_policy,
       request_rep_default_view_all
-    } = row;
+    } = row2;
     return rosterUserPolicy({
       record_type,
       roster_id,
@@ -1456,20 +3610,20 @@
       request_rep_default_view_all
     });
   }
-  function isActiveRosterUser(row) {
-    return row?.record_type === "USER" && row.is_active === true;
+  function isActiveRosterUser(row2) {
+    return row2?.record_type === "USER" && row2.is_active === true;
   }
   function hasGrantedFlag(flags, key) {
     return !!flags && Object.hasOwn(flags, key) && flags[key] === true;
   }
-  function canAccessFarm(row, code) {
-    return isActiveRosterUser(row) && Object.hasOwn(ROSTER_FARMS, code) && Array.isArray(row.effective_farms) && row.effective_farms.includes(code);
+  function canAccessFarm(row2, code) {
+    return isActiveRosterUser(row2) && Object.hasOwn(ROSTER_FARMS, code) && Array.isArray(row2.effective_farms) && row2.effective_farms.includes(code);
   }
-  function canAccessModule(row, module) {
-    return isActiveRosterUser(row) && Object.hasOwn(ROSTER_MODULES, module) && hasGrantedFlag(row.effective_modules, module);
+  function canAccessModule(row2, module) {
+    return isActiveRosterUser(row2) && Object.hasOwn(ROSTER_MODULES, module) && hasGrantedFlag(row2.effective_modules, module);
   }
-  function canAccessSubFeature(row, module, feature) {
-    return canAccessModule(row, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && hasGrantedFlag(row.effective_sub_features, module + "." + feature);
+  function canAccessSubFeature(row2, module, feature) {
+    return canAccessModule(row2, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && hasGrantedFlag(row2.effective_sub_features, module + "." + feature);
   }
   var rosterSubviewKeys = {
     request: { "suspend-tag": "suspend", request: "requests", requests: "requests", consolidation: "consolidation" },
@@ -1511,17 +3665,17 @@
     if (mode) control2.append(rosterElement(doc, "small", mode));
     return control2;
   }
-  function inspectorGrant(fields, key) {
-    const local = fields.overrides;
-    return Object.hasOwn(local, key) ? local[key] === true : fields.baseline[key] === true;
+  function inspectorGrant(fields2, key) {
+    const local = fields2.overrides;
+    return Object.hasOwn(local, key) ? local[key] === true : fields2.baseline[key] === true;
   }
-  function inspectorMode(fields, key) {
-    if (fields.roleMode) return "";
-    if (!Object.hasOwn(fields.overrides, key)) return "Role Default";
-    return fields.overrides[key] ? "+ Extra Grant" : "\u2212 Turned Off";
+  function inspectorMode(fields2, key) {
+    if (fields2.roleMode) return "";
+    if (!Object.hasOwn(fields2.overrides, key)) return "Role Default";
+    return fields2.overrides[key] ? "+ Extra Grant" : "\u2212 Turned Off";
   }
-  function changeRosterFlag(context, field, key, value) {
-    context.save({ [field]: { ...context.values[field], [key]: value } });
+  function changeRosterFlag(context, field2, key, value) {
+    context.save({ [field2]: { ...context.values[field2], [key]: value } });
   }
   function farmOptions(doc, farms, current) {
     const chooser = rosterElement(doc, "select");
@@ -1535,7 +3689,7 @@
     return chooser;
   }
   function renderRosterFarmInspector(context) {
-    const { doc, values, fields, save, roleMode } = context;
+    const { doc, values, fields: fields2, save, roleMode } = context;
     const group = rosterElement(doc, "section");
     group.className = "roster-farm-toggles";
     group.append(rosterElement(doc, "h3", "Farm access"));
@@ -1545,23 +3699,23 @@
       group.append(rosterToggle(
         doc,
         key + " \xB7 " + ROSTER_FARMS[key],
-        inspectorGrant(fields.farms, key),
-        inspectorMode(fields.farms, key),
+        inspectorGrant(fields2.farms, key),
+        inspectorMode(fields2.farms, key),
         change
       ));
     }
     if (roleMode) return group;
     const label = rosterElement(doc, "label", "Primary farm");
-    const chooser = farmOptions(doc, farms.filter((farm) => inspectorGrant(fields.farms, farm)), values.primary_farm);
+    const chooser = farmOptions(doc, farms.filter((farm) => inspectorGrant(fields2.farms, farm)), values.primary_farm);
     chooser.addEventListener("change", () => save({ primary_farm: chooser.value }));
     label.append(chooser);
     group.append(label);
     return group;
   }
-  function rosterFarmChange({ values, fields, roleMode }, key, value) {
-    const farms = { ...fields.farms.overrides, [key]: value };
+  function rosterFarmChange({ values, fields: fields2, roleMode }, key, value) {
+    const farms = { ...fields2.farms.overrides, [key]: value };
     if (roleMode) return { farm_toggles: farms };
-    const effective = { ...fields.farms.baseline, ...farms };
+    const effective = { ...fields2.farms.baseline, ...farms };
     const primary = effective[values.primary_farm] ? values.primary_farm : Object.keys(ROSTER_FARMS).find((farm) => effective[farm]);
     return { user_farm_overrides: farms, primary_farm: primary };
   }
@@ -1573,20 +3727,20 @@
     "drive.edit-any-row": "Edit Any Row"
   };
   function renderShellTools(context) {
-    const { doc, fields, roleMode, values, scope } = context;
+    const { doc, fields: fields2, roleMode, values, scope } = context;
     const group = rosterElement(doc, "section");
     group.className = "roster-global-tools";
     group.append(rosterElement(doc, "h3", "Global Shell & Assistant Access"));
     for (const [key, label] of Object.entries(globalTools)) {
       const module = key === "walkie";
-      const field = module ? fields.modules : fields.features;
+      const field2 = module ? fields2.modules : fields2.features;
       const name = module ? "module" : "sub_feature";
       const patch = roleMode ? name + "_toggles" : "user_" + name + "_overrides";
       const forced = key === "managers.aura" && ["super-admin", "admin"].includes(values.role);
       const explicit = key === "request.view-all-requests" && !roleMode ? values.request_rep_policy?.view_all : void 0;
-      const enabled = forced || (explicit ?? inspectorGrant(field, key));
+      const enabled = forced || (explicit ?? inspectorGrant(field2, key));
       const change = (value) => changeRosterFlag(context, patch, key, value);
-      const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field, key), change);
+      const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field2, key), change);
       control2.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
       group.append(control2);
     }
@@ -1602,7 +3756,7 @@
     return actions;
   }
   function renderRosterModuleDetails(context, key, module) {
-    const { doc, fields, roleMode, openModules } = context;
+    const { doc, fields: fields2, roleMode, openModules } = context;
     const details = rosterElement(doc, "details");
     details.open = openModules.has(key);
     details.addEventListener("toggle", () => details.open ? openModules.add(key) : openModules.delete(key));
@@ -1610,13 +3764,13 @@
     for (const [feature, label] of Object.entries(module.features)) {
       const subkey = key + "." + feature;
       const chief = !roleMode && context.values.username === "dylan_collyge" && ["sales.view-pricing-intel", "managers.inquiry-coverage"].includes(subkey);
-      const defaultOn = !roleMode && context.values.username === "dylan_collyge" && isOwnerDefaultAction(subkey) && !Object.hasOwn(fields.features.overrides, subkey) && !Object.hasOwn(fields.features.baseline, subkey);
-      const enabled = chief || defaultOn || inspectorGrant(fields.features, subkey);
+      const defaultOn = !roleMode && context.values.username === "dylan_collyge" && isOwnerDefaultAction(subkey) && !Object.hasOwn(fields2.features.overrides, subkey) && !Object.hasOwn(fields2.features.baseline, subkey);
+      const enabled = chief || defaultOn || inspectorGrant(fields2.features, subkey);
       const control2 = rosterToggle(
         doc,
         label,
         enabled,
-        chief ? "Super-Admin" : inspectorMode(fields.features, subkey),
+        chief ? "Super-Admin" : inspectorMode(fields2.features, subkey),
         (value) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value)
       );
       control2.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
@@ -1626,33 +3780,33 @@
   }
   function renderRosterPermissionInspector(doc, model) {
     const { baseline, values, roleMode } = model;
-    const field = (key, roleKey) => ({
+    const field2 = (key, roleKey) => ({
       roleMode,
       baseline: baseline?.[roleKey] || {},
       overrides: values[roleMode ? roleKey : key] || {}
     });
-    const fields = {
-      farms: field("user_farm_overrides", "farm_toggles"),
-      modules: field("user_module_overrides", "module_toggles"),
-      features: field("user_sub_feature_overrides", "sub_feature_toggles")
+    const fields2 = {
+      farms: field2("user_farm_overrides", "farm_toggles"),
+      modules: field2("user_module_overrides", "module_toggles"),
+      features: field2("user_sub_feature_overrides", "sub_feature_toggles")
     };
-    const context = { doc, ...model, fields };
+    const context = { doc, ...model, fields: fields2 };
     const host = rosterElement(doc, "div");
     host.className = "roster-permission-inspector";
     host.append(renderShellTools(context), renderRosterFarmInspector(context), rosterElement(doc, "h3", "Modules"), expansionActions(doc, host));
     for (const [key, module] of Object.entries(ROSTER_MODULES)) {
-      const row = rosterElement(doc, "section");
-      row.className = "roster-module";
+      const row2 = rosterElement(doc, "section");
+      row2.className = "roster-module";
       const change = (value) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value);
-      if (key !== "walkie") row.append(rosterToggle(
+      if (key !== "walkie") row2.append(rosterToggle(
         doc,
         module.label,
-        inspectorGrant(fields.modules, key),
-        inspectorMode(fields.modules, key),
+        inspectorGrant(fields2.modules, key),
+        inspectorMode(fields2.modules, key),
         change
       ));
-      row.append(renderRosterModuleDetails(context, key, module));
-      host.append(row);
+      row2.append(renderRosterModuleDetails(context, key, module));
+      host.append(row2);
     }
     return host;
   }
@@ -1663,8 +3817,8 @@
     const tier = user.tier_level ?? rosterRoleTier(user.role);
     return "Tier " + tier + " " + titles[tier];
   }
-  function rosterPerson(row) {
-    if (!Object.hasOwn(row, "farm")) return rosterUserPolicy(row);
+  function rosterPerson(row2) {
+    if (!Object.hasOwn(row2, "farm")) return rosterUserPolicy(row2);
     const {
       name,
       farm,
@@ -1688,8 +3842,8 @@
       revision,
       request_rep_policy,
       request_rep_default_view_all,
-      ...fields
-    } = row;
+      ...fields2
+    } = row2;
     return rosterUserPolicy({
       record_type,
       roster_id,
@@ -1712,7 +3866,7 @@
       revision,
       request_rep_policy,
       request_rep_default_view_all,
-      contact: { ...fields, work_phone: phone }
+      contact: { ...fields2, work_phone: phone }
     });
   }
   function isChief(actor) {
@@ -1736,7 +3890,7 @@
     return kind === "feature" && canAccessSubFeature(actor, module, feature);
   }
   function rosterCeiling(users, username) {
-    const people = new Map(users.map((row) => [row.username, row]));
+    const people = new Map(users.map((row2) => [row2.username, row2]));
     const actor = people.get(username);
     const chief = isChief(actor);
     const authorized = actor?.is_active && actor.manage_roster && actor.tier_level > 0;
@@ -1774,7 +3928,7 @@
   }
   function rosterEditContact(context, user, draft) {
     const { users, roles, scope } = context;
-    const base = roles.find((row) => row.role === rosterRoleKey(draft.role));
+    const base = roles.find((row2) => row2.role === rosterRoleKey(draft.role));
     if (!base || !scope.canEdit(user) || draft.role !== user.role && !scope.canRole(draft.role)) {
       throw Error("This user or role is outside your reporting chain.");
     }
@@ -1784,7 +3938,7 @@
     const nextTier = base.role === user.role ? user.tier_level : rosterRoleTier(base.role);
     const leader = Object.hasOwn(contact, "reports_to") ? contact.reports_to || null : user.reports_to;
     if (leader !== user.reports_to || leader && nextTier !== user.tier_level) {
-      const boss = users.find((row) => row.username === leader);
+      const boss = users.find((row2) => row2.username === leader);
       if (!(scope.chief && !leader) && !scope.canLead({ ...user, tier_level: nextTier }, boss)) {
         throw Error("Choose a higher-tier supervisor in your team.");
       }
@@ -1828,11 +3982,11 @@
     }
     return button;
   }
-  function rosterLeaderField(doc, { users, scope, entry }, choose) {
-    const field = rosterElement(doc, "label", "Reports To");
-    const select = rosterElement(doc, "select");
-    select.name = "reports_to";
-    select.setAttribute("aria-label", "Reports To");
+  function rosterLeaderField(doc, { users, scope, entry }, choose2) {
+    const field2 = rosterElement(doc, "label", "Reports To");
+    const select2 = rosterElement(doc, "select");
+    select2.name = "reports_to";
+    select2.setAttribute("aria-label", "Reports To");
     const leaders = users.filter((person) => scope.canLead(entry, person)).map((person) => person.username).sort();
     const current = entry.reports_to || "";
     if (current && !leaders.includes(current)) leaders.unshift(current);
@@ -1840,13 +3994,13 @@
     for (const name of leaders) {
       const option = rosterElement(doc, "option", name || "Unassigned");
       option.value = name;
-      select.append(option);
+      select2.append(option);
     }
-    select.value = current;
-    select.disabled = !scope.canEdit(entry) || leaders.length < 2;
-    if (choose) select.addEventListener("change", () => choose(select.value));
-    field.append(select);
-    return field;
+    select2.value = current;
+    select2.disabled = !scope.canEdit(entry) || leaders.length < 2;
+    if (choose2) select2.addEventListener("change", () => choose2(select2.value));
+    field2.append(select2);
+    return field2;
   }
   function openBranch(state, key) {
     state.treePath.push({ key, scroll: state.list.scrollTop });
@@ -1865,18 +4019,18 @@
   }
   function treeHeading(state, leader, pick) {
     const { doc, treePath } = state;
-    const row = rosterElement(doc, "li");
-    row.className = "roster-tree-heading";
+    const row2 = rosterElement(doc, "li");
+    row2.className = "roster-tree-heading";
     const title = rosterElement(doc, "h3", leader ? "Reports to " + leader.username : unassigned);
     title.tabIndex = -1;
-    if (treePath.length) row.append(rosterBackButton(doc, "\u2039 Previous level", () => previousBranch(state)));
-    row.append(title);
+    if (treePath.length) row2.append(rosterBackButton(doc, "\u2039 Previous level", () => previousBranch(state)));
+    row2.append(title);
     if (leader) {
       const open = rosterButton(doc, rosterTierTitle(leader), () => pick(leader.roster_id));
       open.dataset.rosterEntry = String(leader.roster_id);
-      row.append(open);
+      row2.append(open);
     }
-    return row;
+    return row2;
   }
   function reportBranch(state, key, label) {
     const button = rosterButton(state.doc, label, () => openBranch(state, key));
@@ -1998,7 +4152,7 @@
   function createRosterProfileForm(doc, model) {
     const form = rosterElement(doc, "form");
     form.className = "roster-profile-form";
-    const validRoles = model.roles.filter((row) => row.role !== "super-admin").map((row) => row.role);
+    const validRoles = model.roles.filter((row2) => row2.role !== "super-admin").map((row2) => row2.role);
     form.append(
       rosterFormField(doc, "display_name", "Full name", "", true),
       rosterFormField(doc, "username", "Username", "", true),
@@ -2008,7 +4162,7 @@
     );
     const role = form.elements.namedItem("role");
     const tier = rosterFormOptionField(doc, "tier_level", "Tier", [1, 2, 3, 4, 5, 6], rosterRoleTier(role.value));
-    const leaders = ["", ...(model.users || []).filter((row) => row.is_active).map((row) => row.username).sort()];
+    const leaders = ["", ...(model.users || []).filter((row2) => row2.is_active).map((row2) => row2.username).sort()];
     const leader = rosterFormOptionField(doc, "reports_to", "Reports To", leaders);
     leader.lastChild.required = false;
     leader.lastChild.firstChild.textContent = "Unassigned";
@@ -2062,11 +4216,11 @@
   async function runRosterProfileDialog(form, dialog, model, save, status) {
     if (save.disabled) return;
     save.disabled = true;
-    const fields = Object.fromEntries(new FormData(form));
-    fields.farms = Object.keys(ROSTER_FARMS).filter((code) => fields[code] === "On" || code === fields.default_farm);
-    for (const code of Object.keys(ROSTER_FARMS)) delete fields[code];
+    const fields2 = Object.fromEntries(new FormData(form));
+    fields2.farms = Object.keys(ROSTER_FARMS).filter((code) => fields2[code] === "On" || code === fields2.default_farm);
+    for (const code of Object.keys(ROSTER_FARMS)) delete fields2[code];
     try {
-      if (await model.save(fields, save)) dialog.close();
+      if (await model.save(fields2, save)) dialog.close();
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -2080,7 +4234,7 @@
     if (repaint) state.paint();
     else if (fieldset) fieldset.disabled = wasDisabled;
   }
-  async function runRosterPanelCommand(state, command, apply, repaintOnFailure = true) {
+  async function runRosterPanelCommand(state, command2, apply, repaintOnFailure = true) {
     if (!state.current() || state.busy) return false;
     state.busy = true;
     state.detail.setAttribute("aria-busy", "true");
@@ -2089,7 +4243,7 @@
     if (fieldset) fieldset.disabled = true;
     let saved = false;
     try {
-      const result = await command();
+      const result = await command2();
       if (!state.current()) return false;
       apply(result);
       if (result) state.status.textContent = result.is_active === false && !result.record_type ? "Inactive crew member created." : "Saved.";
@@ -2114,26 +4268,26 @@
       "notes"
     ]]
   ];
-  function profileSection(doc, title, fields) {
+  function profileSection(doc, title, fields2) {
     const section = rosterElement(doc, "section");
     section.className = "roster-profile-section";
     const grid = rosterElement(doc, "div");
     grid.className = "roster-profile-form";
-    grid.append(...fields);
+    grid.append(...fields2);
     section.append(rosterElement(doc, "h3", title), grid);
     return section;
   }
   function profileIdentity(doc, model) {
     const user = model.entry;
-    const fields = ["display_name", "first_name", "last_name", "initials", "department", "department_number", "salesrepid", "job_title"].map((key) => rosterFormField(doc, key, contactFields[key], key === "display_name" ? user.display_name : user.contact?.[key]));
+    const fields2 = ["display_name", "first_name", "last_name", "initials", "department", "department_number", "salesrepid", "job_title"].map((key) => rosterFormField(doc, key, contactFields[key], key === "display_name" ? user.display_name : user.contact?.[key]));
     if (model.scope.chief) {
-      fields.push(
+      fields2.push(
         rosterFormField(doc, "username", "Username", user.username, true),
         rosterFormOptionField(doc, "tier_level", "Tier", [1, 2, 3, 4, 5, 6], user.tier_level)
       );
     }
-    fields.push(rosterLeaderField(doc, model));
-    return profileSection(doc, "Identity & Role", fields);
+    fields2.push(rosterLeaderField(doc, model));
+    return profileSection(doc, "Identity & Role", fields2);
   }
   function changedProfileFields(form, initial) {
     const entries = Object.entries(Object.fromEntries(new form.ownerDocument.defaultView.FormData(form)));
@@ -2143,9 +4297,9 @@
     const { entry: user, locked, commands } = model;
     const form = rosterElement(doc, "form");
     form.className = "roster-profile-editor";
-    const fields = rosterElement(doc, "fieldset");
-    fields.disabled = locked;
-    fields.append(profileIdentity(doc, model));
+    const fields2 = rosterElement(doc, "fieldset");
+    fields2.disabled = locked;
+    fields2.append(profileIdentity(doc, model));
     const contact = {
       ...user.contact,
       username: user.username,
@@ -2154,12 +4308,12 @@
       reports_to: user.reports_to
     };
     for (const [title, keys] of profileGroups) {
-      fields.append(profileSection(doc, title, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
+      fields2.append(profileSection(doc, title, keys.map((key) => rosterFormField(doc, key, contactFields[key], contact[key]))));
     }
     const submit = rosterElement(doc, "button", "Save User Info");
     submit.type = "submit";
-    fields.append(submit);
-    form.append(fields);
+    fields2.append(submit);
+    form.append(fields2);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const patch = changedProfileFields(form, contact);
@@ -2205,21 +4359,21 @@
     if (result.error) throw result.error;
     return result.data;
   }
-  async function runRosterCommand(command, inputs) {
+  async function runRosterCommand(command2, inputs) {
     const { client, owner } = await requireBloomscapesSession();
-    const receipt2 = await client.rpc(command, inputs);
+    const receipt2 = await client.rpc(command2, inputs);
     await requireBloomscapesOwner(owner);
     if (receipt2.error) throw receipt2.error;
     return receipt2.data;
   }
   function accountReceipt(users, status) {
     if (status?.exempt_user !== "dylan_collyge" || typeof status.is_locked !== "boolean" || !Number.isSafeInteger(status.paused_count) || status.paused_count < 0) throw Error("Account status unavailable.");
-    const rows = users.map((row) => {
-      const pair = status.accounts?.[row.roster_id];
+    const rows = users.map((row2) => {
+      const pair = status.accounts?.[row2.roster_id];
       if (typeof pair?.[0] !== "boolean" || !Number.isSafeInteger(pair[1])) throw Error("Reopen the roster to refresh accounts.");
-      return { ...row, is_active: pair[0], revision: pair[1] };
+      return { ...row2, is_active: pair[0], revision: pair[1] };
     });
-    if (rows.filter((row) => row.is_active).length !== status.active_count || Object.keys(status.accounts).length !== rows.length) {
+    if (rows.filter((row2) => row2.is_active).length !== status.active_count || Object.keys(status.accounts).length !== rows.length) {
       throw Error("Roster changed. Reopen to confirm account status.");
     }
     return { users: rows, lockdown: status };
@@ -2237,11 +4391,11 @@
     }
     return view;
   }
-  function checkRosterUser(row) {
-    return row?.record_type === "USER" && Number.isSafeInteger(row.roster_id) && typeof row.username === "string" && typeof row.is_active === "boolean" && Array.isArray(row.effective_farms) && row.effective_modules;
+  function checkRosterUser(row2) {
+    return row2?.record_type === "USER" && Number.isSafeInteger(row2.roster_id) && typeof row2.username === "string" && typeof row2.is_active === "boolean" && Array.isArray(row2.effective_farms) && row2.effective_modules;
   }
-  function checkRosterRole(row) {
-    return typeof row?.role === "string" && row.farm_toggles && row.module_toggles;
+  function checkRosterRole(row2) {
+    return typeof row2?.role === "string" && row2.farm_toggles && row2.module_toggles;
   }
 
   // src/core/effective-capabilities.js
@@ -2283,93 +4437,93 @@
   };
   var fieldNames = { match: "loc-match", pick: "pick-note" };
   var requestActions = ["drive.create-request", "av.create-request", "request.make-request", "request.can-make-request"];
-  function on(row, module, feature, baseline) {
-    if (!canAccessModule(row, module)) return false;
-    const flags = row.effective_sub_features ?? {};
+  function on(row2, module, feature, baseline) {
+    if (!canAccessModule(row2, module)) return false;
+    const flags = row2.effective_sub_features ?? {};
     const key = module + "." + feature;
     if (Object.hasOwn(flags, key)) return flags[key] === true;
     if (module === "request" && flags["request.requests"] === true) {
       const shared = { "edit-evaluation": "edit-evaluation", "upload-photos": "upload-photos", "complete-claim": "mark-done" };
-      if (Object.hasOwn(shared, feature)) return on(row, "drive", shared[feature], baseline);
+      if (Object.hasOwn(shared, feature)) return on(row2, "drive", shared[feature], baseline);
     }
-    return row.defaults?.[key] ?? baseline;
+    return row2.defaults?.[key] ?? baseline;
   }
-  function visible(row, route, baseline) {
+  function visible(row2, route, baseline) {
     if (route === "home" || route === "menu") return true;
-    if (row?.is_active !== true) return false;
-    if (route === "aura") return row?.effective_sub_features?.["managers.aura"] ?? row?.auraEnabled ?? null;
-    if (route === "bloom") return requestActions.some((key) => action2(row, key, baseline));
+    if (row2?.is_active !== true) return false;
+    if (route === "aura") return row2?.effective_sub_features?.["managers.aura"] ?? row2?.auraEnabled ?? null;
+    if (route === "bloom") return requestActions.some((key) => action2(row2, key, baseline));
     const destination = Object.hasOwn(destinations2, route) ? destinations2[route] : rosterModuleKey(route);
     const [module, feature] = String(destination ?? "").split(".");
     if (!Object.hasOwn(ROSTER_MODULES, module)) return null;
-    if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row, module, key, true))) return false;
-    if (module === "docks" && !feature) return on(row, module, "browse", true);
-    return feature ? on(row, module, feature, baseline) : canAccessModule(row, module);
+    if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row2, module, key, true))) return false;
+    if (module === "docks" && !feature) return on(row2, module, "browse", true);
+    return feature ? on(row2, module, feature, baseline) : canAccessModule(row2, module);
   }
-  function allowedAction(row, key, unrestricted, baseline) {
-    if (!isOwnerDefaultAction(key)) return unrestricted || action2(row, key, baseline);
-    if (!row?.is_active || !unrestricted && !canAccessModule(row, "sales")) return false;
-    const flags = row.effective_sub_features ?? {};
-    return Object.hasOwn(flags, key) ? flags[key] === true : row.username === "dylan_collyge";
+  function allowedAction(row2, key, unrestricted, baseline) {
+    if (!isOwnerDefaultAction(key)) return unrestricted || action2(row2, key, baseline);
+    if (!row2?.is_active || !unrestricted && !canAccessModule(row2, "sales")) return false;
+    const flags = row2.effective_sub_features ?? {};
+    return Object.hasOwn(flags, key) ? flags[key] === true : row2.username === "dylan_collyge";
   }
-  function action2(row, key, baseline) {
+  function action2(row2, key, baseline) {
     const [module, feature] = key.split(".");
-    return on(row, module, feature, baseline);
+    return on(row2, module, feature, baseline);
   }
-  function lane(row, view, key, baseline) {
+  function lane(row2, view, key, baseline) {
     const module = rosterModuleKey(view);
     if (!Object.hasOwn(ROSTER_MODULES, module)) return baseline;
     const feature = laneNames[module]?.[key] ?? getRosterSubviewFeature(module, key);
-    if (module === "request" && (key === "projects" || key?.startsWith("work-")) && !canAccessModule(row, "studio")) return false;
-    if (module === "historical-requests" && key === "docks" && !canAccessModule(row, "docks")) return false;
-    if (module === "shipping" && key === "docks" && !canAccessModule(row, "docks")) return false;
-    if (module === "request" && key === "moves" && !canAccessModule(row, "studio")) return false;
+    if (module === "request" && (key === "projects" || key?.startsWith("work-")) && !canAccessModule(row2, "studio")) return false;
+    if (module === "historical-requests" && key === "docks" && !canAccessModule(row2, "docks")) return false;
+    if (module === "shipping" && key === "docks" && !canAccessModule(row2, "docks")) return false;
+    if (module === "request" && key === "moves" && !canAccessModule(row2, "studio")) return false;
     const lanes = { shipping: ["queue", "dock-setup", "order-pulling", "loading", "docks"], request: ["requests", "suspend", "consolidation", "moves"] };
-    const scoped = lanes[module]?.includes(feature) && lanes[module].some((name) => row.effective_sub_features?.[module + "." + name] === true);
-    return on(row, module, feature, !scoped && baseline);
+    const scoped = lanes[module]?.includes(feature) && lanes[module].some((name) => row2.effective_sub_features?.[module + "." + name] === true);
+    return on(row2, module, feature, !scoped && baseline);
   }
-  function resolveCapabilities(row, selfAdmin = false) {
-    const unrestricted = selfAdmin && row?.is_active !== false;
-    const sparse = !Object.keys(row?.effective_sub_features ?? {}).length;
+  function resolveCapabilities(row2, selfAdmin = false) {
+    const unrestricted = selfAdmin && row2?.is_active !== false;
+    const sparse = !Object.keys(row2?.effective_sub_features ?? {}).length;
     return {
-      canAccessModule: (module) => unrestricted || canAccessModule(row, module),
-      canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row, route, baseline),
-      canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row, view, key, baseline),
-      canPerformAction: (key, baseline = false) => allowedAction(row, key, unrestricted, sparse && baseline),
-      canEditField: (module, field, baseline = false) => {
-        const group = on(row, module, "edit-evaluation", sparse && baseline);
-        return unrestricted || on(row, module, "edit-" + (fieldNames[field] ?? field), group);
+      canAccessModule: (module) => unrestricted || canAccessModule(row2, module),
+      canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row2, route, baseline),
+      canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row2, view, key, baseline),
+      canPerformAction: (key, baseline = false) => allowedAction(row2, key, unrestricted, sparse && baseline),
+      canEditField: (module, field2, baseline = false) => {
+        const group = on(row2, module, "edit-evaluation", sparse && baseline);
+        return unrestricted || on(row2, module, "edit-" + (fieldNames[field2] ?? field2), group);
       },
-      getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row, farm))
+      getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row2, farm))
     };
   }
   var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
-  function signedActionDefaults(row) {
-    const request = row.can_make_request === "Y";
-    const edit = row.can_edit_all_rows === "Y" || row.can_edit_assigned_items === "Y";
+  function signedActionDefaults(row2) {
+    const request2 = row2.can_make_request === "Y";
+    const edit = row2.can_edit_all_rows === "Y" || row2.can_edit_assigned_items === "Y";
     return {
-      "drive.create-request": request,
-      "av.create-request": request,
-      "request.make-request": request,
-      "request.can-make-request": request,
+      "drive.create-request": request2,
+      "av.create-request": request2,
+      "request.make-request": request2,
+      "request.can-make-request": request2,
       "drive.edit-evaluation": edit,
       "av.edit-evaluation": edit,
       "drive.upload-photos": edit,
       "drive.mark-done": edit,
-      "drive.stage-reclass": row.submit_reclass === "Y",
-      "request.complete-suspend-tag": row.complete_suspend_tag === "Y",
-      "request.approve-suspend-tags": row.approve_suspend_tags === "Y",
-      "docks.can-assign-docks": row.can_assign_docks === "Y",
-      "sales.create-project": row.create_project === "Y",
-      "grower-inspections.edit-inspections": row.edit_grower_inspections === "Y"
+      "drive.stage-reclass": row2.submit_reclass === "Y",
+      "request.complete-suspend-tag": row2.complete_suspend_tag === "Y",
+      "request.approve-suspend-tags": row2.approve_suspend_tags === "Y",
+      "docks.can-assign-docks": row2.can_assign_docks === "Y",
+      "sales.create-project": row2.create_project === "Y",
+      "grower-inspections.edit-inspections": row2.edit_grower_inspections === "Y"
     };
   }
   function boundRosterPolicy(effective, username, profile) {
     const access = globalThis.GncUserAccessControl?.state?.userAccess;
-    const row = access?.find((entry) => entry.username === username && entry.profile_id === profile);
-    if (!effective || !row?.roster_effective_modules || row.__pendingAccessWrite) return effective;
-    if (row.roster_is_active === false) return noRosterAccess;
-    return { ...effective, auraEnabled: row.use_aura_assistant === "Y", defaults: signedActionDefaults(row) };
+    const row2 = access?.find((entry) => entry.username === username && entry.profile_id === profile);
+    if (!effective || !row2?.roster_effective_modules || row2.__pendingAccessWrite) return effective;
+    if (row2.roster_is_active === false) return noRosterAccess;
+    return { ...effective, auraEnabled: row2.use_aura_assistant === "Y", defaults: signedActionDefaults(row2) };
   }
 
   // src/core/user-roster-access-service.js
@@ -2443,14 +4597,14 @@
     if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active3) {
       throw new Error("Account status could not be confirmed.");
     }
-    const { lockdown, ...row } = saved;
-    return { ...publishRosterUserPolicy(rosterPerson(row)), lockdown };
+    const { lockdown, ...row2 } = saved;
+    return { ...publishRosterUserPolicy(rosterPerson(row2)), lockdown };
   }
-  async function issueRosterEnrollmentLink(user, fields) {
+  async function issueRosterEnrollmentLink(user, fields2) {
     if (!rosterCommandContext(ownRosterPolicyState(), user).scope.chief) throw Error("Super-Admin access required.");
-    const saved = user ? await runRosterCommand("issue_super_admin_password_reset_link_v1", { p_username: user.username }) : await runRosterCommand("create_user_enrollment_link_v1", { p_fields: fields, p_command: crypto.randomUUID() });
-    if (!user && (fields?.role === "crew" || fields?.active === "No") && saved?.is_active === false && !saved.token && saved.username === fields.username && Number.isSafeInteger(saved.roster_id)) return saved;
-    if (!/^[a-f0-9]{64}$/.test(saved?.token || "") || saved.username !== (user?.username || fields?.username) || !Number.isSafeInteger(saved.roster_id) || user && saved.roster_id !== user.roster_id) {
+    const saved = user ? await runRosterCommand("issue_super_admin_password_reset_link_v1", { p_username: user.username }) : await runRosterCommand("create_user_enrollment_link_v1", { p_fields: fields2, p_command: crypto.randomUUID() });
+    if (!user && (fields2?.role === "crew" || fields2?.active === "No") && saved?.is_active === false && !saved.token && saved.username === fields2.username && Number.isSafeInteger(saved.roster_id)) return saved;
+    if (!/^[a-f0-9]{64}$/.test(saved?.token || "") || saved.username !== (user?.username || fields2?.username) || !Number.isSafeInteger(saved.roster_id) || user && saved.roster_id !== user.roster_id) {
       throw new Error("Enrollment link issuance could not be verified.");
     }
     return saved;
@@ -2483,16 +4637,16 @@
   function publishRosterUserPolicy(saved) {
     const policy = ownRosterPolicyState();
     if (!policy) return saved;
-    const row = pickRosterPolicy(saved);
-    if (policy.previewReady) policy.users.set(row.username, row);
-    if (row.username === policy.username) policy.self = row;
+    const row2 = pickRosterPolicy(saved);
+    if (policy.previewReady) policy.users.set(row2.username, row2);
+    if (row2.username === policy.username) policy.self = row2;
     return saved;
   }
   function rememberRosterPolicies(users, roles) {
     const policy = ownRosterPolicyState();
     if (!policy) return;
-    policy.users = new Map(users.map((row) => [row.username, pickRosterPolicy(row)]));
-    policy.roles = new Map(roles.map((row) => [rosterRoleKey(row.role), rosterRoleDefaults(row)]));
+    policy.users = new Map(users.map((row2) => [row2.username, pickRosterPolicy(row2)]));
+    policy.roles = new Map(roles.map((row2) => [rosterRoleKey(row2.role), rosterRoleDefaults(row2)]));
     policy.self = policy.users.get(policy.username) ?? noRosterAccess;
     policy.previewReady = true;
   }
@@ -2532,7 +4686,7 @@
         throw new Error("Roster navigation response could not be verified.");
       }
       if (preview && Array.isArray(roles.data) && roles.data.every(checkRosterRole)) rememberRosterPolicies(users.data, roles.data);
-      else policy.self = users.data.map(pickRosterPolicy).find((row) => row.username === policy.username) ?? noRosterAccess;
+      else policy.self = users.data.map(pickRosterPolicy).find((row2) => row2.username === policy.username) ?? noRosterAccess;
       notifyRosterNavigation();
     } catch (error) {
       if (policy === ownRosterPolicyState()) window.GncRuntimeWatchdog?.capture?.(error, "rosterPolicy");
@@ -2567,15 +4721,15 @@
   function rosterPreviewPeople(users) {
     const policy = ownRosterPolicyState();
     if (!policy?.previewReady) return users;
-    const existing = new Map(users.map((row) => [row.username, row]));
-    return [...policy.users.values()].map((row) => ({
-      id: "user:" + row.roster_id,
-      username: row.username,
-      label: row.username,
-      role: row.role,
-      ...existing.get(row.username),
-      farm_scopes: row.effective_farms,
-      inactive: !row.is_active
+    const existing = new Map(users.map((row2) => [row2.username, row2]));
+    return [...policy.users.values()].map((row2) => ({
+      id: "user:" + row2.roster_id,
+      username: row2.username,
+      label: row2.username,
+      role: row2.role,
+      ...existing.get(row2.username),
+      farm_scopes: row2.effective_farms,
+      inactive: !row2.is_active
     }));
   }
   function effectiveCapabilities() {
@@ -2583,8 +4737,8 @@
     if (!state) return null;
     const preview = typeof borrowedHelpPreview === "function" && borrowedHelpPreview();
     const selfAdmin = !preview && nativeAuthProfile.role === "super-admin" && nativeAuthProfile.username === state.username;
-    const row = effectiveRosterPolicy();
-    return resolveCapabilities(row ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
+    const row2 = effectiveRosterPolicy();
+    return resolveCapabilities(row2 ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
   }
   function rosterModuleDenied(route) {
     return effectiveCapabilities()?.canAccessView(route) === false;
@@ -2658,7 +4812,7 @@
     return control2;
   }
   function applyRosterUser(state, saved) {
-    state.users = state.users.map((row) => row.roster_id === saved.roster_id ? saved : row);
+    state.users = state.users.map((row2) => row2.roster_id === saved.roster_id ? saved : row2);
   }
   function rosterChangeAccountStatus(state, user, active3) {
     return runRosterPanelCommand(
@@ -2667,7 +4821,7 @@
       ({ lockdown, ...saved }) => {
         applyRosterUser(state, saved);
         if (!state.lockdown) return;
-        const active_count = state.users.filter((row) => row.is_active).length;
+        const active_count = state.users.filter((row2) => row2.is_active).length;
         state.lockdown = lockdown || { ...state.lockdown, active_count };
         indexRosterSearch(state.users, rosterRoleLabel);
         state.doc.defaultView?.GncEnterpriseShellPoll?.rememberRoster?.(state.users);
@@ -2717,11 +4871,11 @@
     dialog.className = "roster-profile-dialog";
     dialog.setAttribute("aria-label", title);
     const label = rosterElement(doc, "label", "Link for @" + receipt2.username);
-    const field = rosterElement(doc, "input");
-    field.type = "text";
-    field.readOnly = true;
-    field.value = url.href;
-    label.append(field);
+    const field2 = rosterElement(doc, "input");
+    field2.type = "text";
+    field2.readOnly = true;
+    field2.value = url.href;
+    label.append(field2);
     const status = rosterElement(doc, "p");
     status.setAttribute("role", "status");
     const actions = enrollmentLinkActions(doc, receipt2, url.href, title, status);
@@ -2783,7 +4937,7 @@
     const changed = role.role !== entry.role;
     const tier = changed ? rosterRoleTier(role.role) : entry.tier_level;
     if (changed && !scope.canRole(role.role)) return "This role is above your authority.";
-    if (users.some((row) => row.reports_to === entry.username && row.tier_level <= tier)) return "Reassign direct reports first.";
+    if (users.some((row2) => row2.reports_to === entry.username && row2.tier_level <= tier)) return "Reassign direct reports first.";
     try {
       rosterEditContact(model, entry, rosterRoleDraft(entry, role));
       return "";
@@ -2795,37 +4949,37 @@
   function renderRosterRoleChoice(doc, model) {
     const { entry, roles, commands } = model;
     const label = rosterElement(doc, "label", "Role");
-    const select = rosterElement(doc, "select");
+    const select2 = rosterElement(doc, "select");
     for (const role of roles) {
       if (role.role === "super-admin" && role.role !== entry.role) continue;
       const option = rosterElement(doc, "option", rosterRoleLabel(role.role));
       option.value = role.role;
       option.title = role.role === entry.role ? "" : roleDenial(model, role);
       option.disabled = Boolean(option.title);
-      select.append(option);
+      select2.append(option);
     }
-    select.value = entry.role;
-    select.addEventListener("change", () => {
-      const role = roles.find((candidate) => candidate.role === select.value);
+    select2.value = entry.role;
+    select2.addEventListener("change", () => {
+      const role = roles.find((candidate) => candidate.role === select2.value);
       if (role) void commands.changeRole(role);
     });
-    label.append(select);
+    label.append(select2);
     return label;
   }
   function renderRosterAccountControls(doc, model) {
     const { entry, commands, baseline } = model;
-    const controls = rosterElement(doc, "div");
-    controls.className = "roster-actions roster-quick-controls";
+    const controls2 = rosterElement(doc, "div");
+    controls2.className = "roster-actions roster-quick-controls";
     const reset = rosterButton(doc, "Reset Toggles to Role Default", commands.reset);
-    if (!model.statusOnly) controls.append(renderRosterStatusSwitch(doc, entry, commands.changeStatus));
+    if (!model.statusOnly) controls2.append(renderRosterStatusSwitch(doc, entry, commands.changeStatus));
     reset.title = roleDenial(model, baseline);
     reset.disabled = Boolean(reset.title);
-    controls.append(
+    controls2.append(
       renderRosterRoleChoice(doc, model),
       rosterLeaderField(doc, model, (reports_to) => model.save({ contact: { reports_to } }))
     );
-    controls.append(reset);
-    return controls;
+    controls2.append(reset);
+    return controls2;
   }
   function restrictAccessFields(panel, { scope }) {
     const farms = Object.keys(ROSTER_FARMS);
@@ -2837,32 +4991,32 @@
     for (const option of farmGroup.querySelectorAll("option")) {
       option.disabled = !scope.canToggle("farm", option.value);
     }
-    panel.querySelectorAll(".roster-module").forEach((row, index) => {
+    panel.querySelectorAll(".roster-module").forEach((row2, index) => {
       const [module, config] = modules[index];
       const features = Object.keys(config.features);
-      if (module !== "walkie") row.querySelector("input").disabled = !scope.canToggle("module", module);
-      row.querySelectorAll("details input").forEach((input, i) => {
+      if (module !== "walkie") row2.querySelector("input").disabled = !scope.canToggle("module", module);
+      row2.querySelectorAll("details input").forEach((input, i) => {
         input.disabled = !scope.canToggle("feature", module + "." + features[i]);
       });
     });
   }
   function renderRosterControls(doc, model) {
-    const fields = rosterElement(doc, "fieldset");
-    fields.className = "roster-control-panel";
-    fields.disabled = model.locked;
-    if (!model.roleMode) fields.append(renderRosterAccountControls(doc, model));
+    const fields2 = rosterElement(doc, "fieldset");
+    fields2.className = "roster-control-panel";
+    fields2.disabled = model.locked;
+    if (!model.roleMode) fields2.append(renderRosterAccountControls(doc, model));
     const permissionPanel = renderRosterPermissionInspector(doc, { ...model, values: model.entry });
     restrictAccessFields(permissionPanel, model);
     permissionPanel.querySelector(".roster-farm-toggles h3")?.replaceChildren("Farm Access Toggles");
     const heading = [...permissionPanel.children].find((child) => child.tagName === "H3");
     heading?.replaceChildren("Module & View Access Toggles");
-    fields.append(permissionPanel);
+    fields2.append(permissionPanel);
     if (!model.roleMode && model.scope.chief && !["super-admin", "admin", "administrator", "manager"].includes(model.entry.role)) {
-      fields.append(renderRosterRepAccess(doc, model));
+      fields2.append(renderRosterRepAccess(doc, model));
     }
-    if (!model.statusOnly) return fields;
+    if (!model.statusOnly) return fields2;
     const group = rosterElement(doc, "section");
-    group.append(renderRosterStatusSwitch(doc, model.entry, model.commands.changeStatus), fields);
+    group.append(renderRosterStatusSwitch(doc, model.entry, model.commands.changeStatus), fields2);
     return group;
   }
   function renderRosterRepAccess(doc, { entry, users, save, openModules }) {
@@ -2902,8 +5056,8 @@
     return tile;
   }
   function contactMetric(doc, contact) {
-    const fields = [["work_phone", "Phone"], ["home_phone", "Home"], ["extension", "Ext"], ["cell_phone", "Cell"]];
-    const values = fields.filter(([key]) => contact[key]).map(([key, label]) => rosterElement(doc, "span", label + " " + contact[key]));
+    const fields2 = [["work_phone", "Phone"], ["home_phone", "Home"], ["extension", "Ext"], ["cell_phone", "Cell"]];
+    const values = fields2.filter(([key]) => contact[key]).map(([key, label]) => rosterElement(doc, "span", label + " " + contact[key]));
     return rosterMetric(doc, "Phone / Ext / Cell", values);
   }
   function departmentMetric(doc, contact) {
@@ -2979,7 +5133,7 @@
     const term = String(state.controlQuery || "").trim().toLowerCase();
     const matching = state.roles.filter(({ role }) => rosterRoleLabel(role).toLowerCase().includes(term));
     const roles = matching.length ? matching : state.roles;
-    const templates = roles.filter((row) => !counts[row.role]);
+    const templates = roles.filter((row2) => !counts[row2.role]);
     state.templates.hidden = !templates.length;
     state.templates.replaceChildren(rosterElement(state.doc, "strong", "Unassigned role templates"));
     for (const { role } of templates) {
@@ -2987,7 +5141,7 @@
       button.dataset.rosterEntry = role;
       state.templates.append(button);
     }
-    return roles.filter((row) => counts[row.role]).map((row) => renderRosterRoleCard(state.doc, row, counts[row.role].length, pick));
+    return roles.filter((row2) => counts[row2.role]).map((row2) => renderRosterRoleCard(state.doc, row2, counts[row2.role].length, pick));
   }
   function rosterDetailTabs(doc, model) {
     const tabs = rosterElement(doc, "div");
@@ -3047,7 +5201,7 @@
   async function loadCredentialControls(doc, entry, dialog) {
     const status = rosterElement(doc, "p", "Checking passkeys\u2026");
     status.setAttribute("role", "status");
-    const fields = rosterElement(doc, "fieldset");
+    const fields2 = rosterElement(doc, "fieldset");
     const close = rosterButton(doc, "Close", () => dialog.close());
     const form = rosterElement(doc, "form");
     const label = rosterElement(doc, "label", "Custom Password");
@@ -3059,61 +5213,61 @@
     label.append(password);
     const reset = rosterElement(doc, "button", "Reset Password");
     reset.type = "submit";
-    fields.append(label, reset);
-    form.append(fields);
+    fields2.append(label, reset);
+    form.append(fields2);
     dialog.replaceChildren(rosterElement(doc, "strong", entry.username), status, form, close);
-    const controls = { dialog, fields, status, entry, password };
+    const controls2 = { dialog, fields: fields2, status, entry, password };
     const revoke = (version) => {
       if (doc.defaultView.confirm("Revoke all passkeys and sessions for " + entry.username + "?")) {
-        void changeCredentials(controls, version);
+        void changeCredentials(controls2, version);
       }
     };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void changeCredentials(controls, null);
+      void changeCredentials(controls2, null);
     });
     try {
       const keys = await administerRosterCredential(entry);
-      if (!status.isConnected || fields.disabled) return;
+      if (!status.isConnected || fields2.disabled) return;
       status.textContent = "Face ID / Fingerprint \xB7 " + keys.passkeys + " registered";
-      if (keys.passkeys && keys.version) fields.append(rosterButton(doc, "Clear lost-device passkeys", () => revoke(keys.version)));
+      if (keys.passkeys && keys.version) fields2.append(rosterButton(doc, "Clear lost-device passkeys", () => revoke(keys.version)));
     } catch {
-      if (!fields.disabled) status.textContent = "Passkey status unavailable.";
+      if (!fields2.disabled) status.textContent = "Passkey status unavailable.";
     }
   }
-  async function changeCredentials({ dialog, fields, status, entry, password }, clearVersion) {
-    if (fields.disabled || !dialog.open || !fields.isConnected) return;
-    fields.disabled = true;
+  async function changeCredentials({ dialog, fields: fields2, status, entry, password }, clearVersion) {
+    if (fields2.disabled || !dialog.open || !fields2.isConnected) return;
+    fields2.disabled = true;
     const generated = !password.value && !clearVersion;
     const chosen = generated ? crypto.randomUUID() : password.value;
     password.value = "";
     status.textContent = clearVersion ? "Revoking passkeys\u2026" : "Resetting password\u2026";
     try {
-      const command = clearVersion ? { clearVersion } : { password: chosen };
-      const receipt2 = await administerRosterCredential(entry, command);
-      if (!dialog.open || !fields.isConnected) return;
+      const command2 = clearVersion ? { clearVersion } : { password: chosen };
+      const receipt2 = await administerRosterCredential(entry, command2);
+      if (!dialog.open || !fields2.isConnected) return;
       status.textContent = clearVersion ? receipt2.cleared + " passkeys revoked. Sessions ended." : "Password reset for " + entry.username + " \u2014 ready to log in now.";
       entry.revision = receipt2.revision ?? entry.revision;
-      fields.replaceChildren();
+      fields2.replaceChildren();
       if (generated) {
         const label = rosterElement(dialog.ownerDocument, "label", "Share privately. Shown only once.");
         password.readOnly = true;
         password.type = "text";
         password.value = chosen;
         label.append(password);
-        fields.append(label);
-        fields.disabled = false;
+        fields2.append(label);
+        fields2.disabled = false;
         password.select();
       }
     } catch {
       status.textContent = "Change unconfirmed. Check the account and use a unique password of 15\u201372 bytes.";
-      fields.disabled = false;
+      fields2.disabled = false;
     }
   }
 
   // src/views/user-roster-access-view.js
   function findRosterEntry(state) {
-    return state.mode !== "roles" ? state.users.find((row) => row.roster_id === state.selected) : state.roles.find((row) => row.role === state.selected);
+    return state.mode !== "roles" ? state.users.find((row2) => row2.roster_id === state.selected) : state.roles.find((row2) => row2.role === state.selected);
   }
   function renderRosterToolbar(state) {
     const { doc, host } = state;
@@ -3184,8 +5338,8 @@
     list.replaceChildren(...entries);
     if (!entries.length && state.templates.hidden) list.append(rosterElement(state.doc, "li", "No matches"));
   }
-  function issueRosterLink(state, user, fields) {
-    return runRosterPanelCommand(state, () => issueRosterEnrollmentLink(user, fields), (receipt2) => {
+  function issueRosterLink(state, user, fields2) {
+    return runRosterPanelCommand(state, () => issueRosterEnrollmentLink(user, fields2), (receipt2) => {
       if (receipt2.is_active !== false) openEnrollmentHandoff(state.host, receipt2, Boolean(user));
       void refreshRosterWorkspace(state);
     });
@@ -3264,7 +5418,7 @@
   }
   function submitRosterRole(state, role) {
     return runRosterPanelCommand(state, () => saveUserRosterRole(role), (saved) => {
-      state.roles = [...state.roles.filter((row) => row.role !== saved.role), saved].sort((a, b) => a.role.localeCompare(b.role));
+      state.roles = [...state.roles.filter((row2) => row2.role !== saved.role), saved].sort((a, b) => a.role.localeCompare(b.role));
       state.selected = saved.role;
       void refreshRosterWorkspace(state);
     });
@@ -3275,8 +5429,8 @@
       if (role?.trim()) void submitRosterRole(state, newRosterRole(rosterRoleKey(role.trim().toLowerCase()), "10-PH"));
       return;
     }
-    openRosterProfileModal(state.host, { roles: state.roles, users: state.users, save: (fields) => {
-      const selected = { ...fields, username: normalizeSignedAppUsername(fields.username), division: fields.default_farm };
+    openRosterProfileModal(state.host, { roles: state.roles, users: state.users, save: (fields2) => {
+      const selected = { ...fields2, username: normalizeSignedAppUsername(fields2.username), division: fields2.default_farm };
       return issueRosterLink(state, null, selected);
     } });
   }
@@ -3336,15 +5490,15 @@
     host.append(state.status, body);
     paintRosterWorkspace(state);
     void refreshRosterWorkspace(state);
-    const controls = () => state.selected != null || state.mode === "roles";
+    const controls2 = () => state.selected != null || state.mode === "roles";
     return {
-      controls,
+      controls: controls2,
       onRender: (sync) => {
         state.sync = sync;
       },
-      query: () => controls() ? state.controlQuery : state.filters.search.value,
+      query: () => controls2() ? state.controlQuery : state.filters.search.value,
       search: (value) => {
-        if (controls()) state.controlQuery = value;
+        if (controls2()) state.controlQuery = value;
         else state.filters.search.value = value;
         if (state.selected != null) globalThis.filterRosterInspector(state.detail, value);
         else paintRosterList(state);
@@ -3378,13 +5532,13 @@
   function dockLines(scope, receipt2) {
     if (receipt2?.username !== scope.user || receipt2.farm_code !== scope.farm || receipt2.historical !== scope.history || receipt2.today !== scope.day || typeof receipt2.hasMore !== "boolean" || !Array.isArray(receipt2.rows) || receipt2.rows.length > 100 || receipt2.hasMore && receipt2.rows.length !== 100) throw Error("Dock selection changed.");
     const lines = /* @__PURE__ */ new Map();
-    for (const row of receipt2.rows) {
-      if (!row.line_key || row.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row.planstart) || !scope.history && (row.planstart < scope.day || row.shipped)) throw Error("Invalid Dock snapshot.");
-      const first = lines.get(row.line_key);
-      if (!first) lines.set(row.line_key, { ...row });
+    for (const row2 of receipt2.rows) {
+      if (!row2.line_key || row2.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row2.planstart) || !scope.history && (row2.planstart < scope.day || row2.shipped)) throw Error("Invalid Dock snapshot.");
+      const first = lines.get(row2.line_key);
+      if (!first) lines.set(row2.line_key, { ...row2 });
       else {
-        first.photo_urls = [...first.photo_urls, ...row.photo_urls];
-        first.archive_photo_urls = { ...first.archive_photo_urls, ...row.archive_photo_urls };
+        first.photo_urls = [...first.photo_urls, ...row2.photo_urls];
+        first.archive_photo_urls = { ...first.archive_photo_urls, ...row2.archive_photo_urls };
       }
     }
     return [...lines.values()];
@@ -3462,22 +5616,22 @@
     image.src = photo.sources[index + 1];
     return true;
   }
-  function lineField(row, name) {
-    return String(row[name] ?? row[name.toUpperCase()] ?? "").trim().toUpperCase();
+  function lineField(row2, name) {
+    return String(row2[name] ?? row2[name.toUpperCase()] ?? "").trim().toUpperCase();
   }
-  function requestLineKey(row) {
-    const id = lineField(row, "request_id") || lineField(row, "unique_id");
-    if (!id) return row;
-    return JSON.stringify([id, ...["itemcode", "locationcode", "lotcode"].map((name) => lineField(row, name))]);
+  function requestLineKey(row2) {
+    const id = lineField(row2, "request_id") || lineField(row2, "unique_id");
+    if (!id) return row2;
+    return JSON.stringify([id, ...["itemcode", "locationcode", "lotcode"].map((name) => lineField(row2, name))]);
   }
   function requestLines(rows) {
     const lines = /* @__PURE__ */ new Map();
-    for (const row of rows) {
-      const key = requestLineKey(row);
+    for (const row2 of rows) {
+      const key = requestLineKey(row2);
       const current = lines.get(key);
-      const photos = [row.PHOTOS, row.photos, row.REQ_PHOTO_LINK, row.req_photo_link, row.PHOTO_LINK, row.photo_link, row.photo_url];
-      const gallery = galleryEntries([current?.gallery, photos], row.archive_photo_urls);
-      if (!current) lines.set(key, { ...row, gallery });
+      const photos = [row2.PHOTOS, row2.photos, row2.REQ_PHOTO_LINK, row2.req_photo_link, row2.PHOTO_LINK, row2.photo_link, row2.photo_url];
+      const gallery = galleryEntries([current?.gallery, photos], row2.archive_photo_urls);
+      if (!current) lines.set(key, { ...row2, gallery });
       else current.gallery = gallery;
     }
     return [...lines.values()];
@@ -3504,23 +5658,23 @@
     cover.append(image);
     cover.appendChild(document.createElement("small")).textContent = "1/" + photos.length;
   }
-  function orderButton(row) {
+  function orderButton(row2) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "rep-order-line";
-    card.dataset.orderLine = row.line_key;
+    card.dataset.orderLine = row2.line_key;
     card.dataset.fastPressIgnore = "";
-    const photos = galleryEntries(row.photo_urls, row.archive_photo_urls);
+    const photos = galleryEntries(row2.photo_urls, row2.archive_photo_urls);
     orderCover(card, photos);
-    const title = [row.commonname, row.contsize].filter(Boolean).join(" ");
-    const fields = [
+    const title = [row2.commonname, row2.contsize].filter(Boolean).join(" ");
+    const fields2 = [
       title,
-      [row.itemcode, row.locationcode, row.lotcode, "Qty " + row.quantityordered].filter(Boolean).join(" \xB7 "),
-      [...new Set([row.customername, row.consigneename].filter(Boolean))].join(" / "),
-      ["Dock " + String(row.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row.stopnumber || "\u2014"), "Trip " + (row.tripnumber || "\u2014"), row.planstart].join(" \xB7 "),
-      [row.spec, row.av_note].filter(Boolean).join(" \xB7 ")
+      [row2.itemcode, row2.locationcode, row2.lotcode, "Qty " + row2.quantityordered].filter(Boolean).join(" \xB7 "),
+      [...new Set([row2.customername, row2.consigneename].filter(Boolean))].join(" / "),
+      ["Dock " + String(row2.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row2.stopnumber || "\u2014"), "Trip " + (row2.tripnumber || "\u2014"), row2.planstart].join(" \xB7 "),
+      [row2.spec, row2.av_note].filter(Boolean).join(" \xB7 ")
     ];
-    for (const field of fields.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field;
+    for (const field2 of fields2.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field2;
     if (photos.length) card.onclick = () => openAvPhotoViewer(photos, title, 0, card);
     else card.setAttribute("aria-disabled", "true");
     return card;
@@ -3529,10 +5683,10 @@
     const { host, rows, error, pending, more, scope } = list;
     const nodes = Array.from(rows.values(), orderButton);
     if (!scope.user || !nodes.length || pending || error) {
-      const message = document.createElement("p");
-      message.setAttribute("role", "status");
-      message.textContent = error || (pending ? "Loading orders\u2026" : "No matching orders.");
-      nodes.push(message);
+      const message2 = document.createElement("p");
+      message2.setAttribute("role", "status");
+      message2.textContent = error || (pending ? "Loading orders\u2026" : "No matching orders.");
+      nodes.push(message2);
     }
     if (!pending && more && scope.user) {
       const next = document.createElement("button");
@@ -3553,7 +5707,7 @@
     try {
       const page = await readDockSnapshots(list);
       if (!current()) return;
-      for (const row of page.rows) list.rows.set(row.line_key, row);
+      for (const row2 of page.rows) list.rows.set(row2.line_key, row2);
       list.offset += page.count;
       list.more = page.more;
     } catch (error) {
@@ -3579,9 +5733,9 @@
     const { list } = active3;
     const term = input.value.trim();
     if (list.search === term && !active3.filtered) return;
-    const filtered = new Map([...list.rows].filter(([, row]) => matchesBloomscapesModuleSearch(
+    const filtered = new Map([...list.rows].filter(([, row2]) => matchesBloomscapesModuleSearch(
       term,
-      [row.commonname, row.customername, row.consigneename, row.itemcode, "Dock", row.dock, "Trip", row.tripnumber, row.locationcode]
+      [row2.commonname, row2.customername, row2.consigneename, row2.itemcode, "Dock", row2.dock, "Trip", row2.tripnumber, row2.locationcode]
     )));
     if (!list.more && !list.search && !list.pending) {
       active3.filtered = Boolean(term);
@@ -3629,11 +5783,11 @@
   }
 
   // src/ui/request-line-gallery.js
-  function requestGalleryMarkup(row, evidence, detail) {
-    const photos = row.gallery?.length ? row.gallery : galleryEntries([
-      row.PHOTOS,
-      row.REQ_PHOTO_LINK,
-      row.PHOTO_LINK,
+  function requestGalleryMarkup(row2, evidence, detail) {
+    const photos = row2.gallery?.length ? row2.gallery : galleryEntries([
+      row2.PHOTOS,
+      row2.REQ_PHOTO_LINK,
+      row2.PHOTO_LINK,
       evidence?.PHOTO_LINK,
       evidence?.photo_link
     ]);
@@ -3685,9 +5839,9 @@
     const valid = y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right;
     const cols = api.columns();
     const col = Math.floor((x - bounds.left) * cols / bounds.width);
-    const row = Math.floor((y - bounds.top) * (10 / cols) / bounds.height);
+    const row2 = Math.floor((y - bounds.top) * (10 / cols) / bounds.height);
     press.target?.removeAttribute("data-move-target");
-    press.target = valid ? api.slot(Math.min(9, row * cols + col)) : null;
+    press.target = valid ? api.slot(Math.min(9, row2 * cols + col)) : null;
     press.target?.setAttribute("data-move-target", "");
     return valid;
   }
@@ -3936,21 +6090,8 @@
     return { update, mode, notice };
   }
 
-  // src/services/workspace-rpc.js
-  async function signedWorkspaceRpc(scope, name, args) {
-    if (!scope.current()) throw Error("Workspace session changed.");
-    const { client, owner } = await requireBloomscapesSession();
-    if (!scope.current()) throw Error("Workspace session changed.");
-    const timeout = AbortSignal.timeout(12e3);
-    const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
-    const { data, error } = await client.rpc(name, args).abortSignal(signal);
-    await requireBloomscapesOwner(owner);
-    if (!scope.current()) throw Error("Workspace session changed.");
-    if (error) throw error;
-    return data;
-  }
-
   // src/core/home-preferences.js
+  init_workspace_rpc();
   var validId = /^[a-z][a-z0-9-]{0,62}$/;
   function validOrder(order) {
     return Array.isArray(order) && order.length <= 96 && new Set(order).size === order.length && order.every((id) => typeof id === "string" && validId.test(id));
@@ -4145,18 +6286,18 @@
       else grid.insertBefore(entry, cursor);
     }
   }
-  function positionApps(grid, buttons, columns) {
+  function positionApps(grid, buttons, columns2) {
     arrange(grid, buttons);
-    grid.dataset.launcherColumns = String(columns);
-    grid.style.setProperty("--launcher-cols", String(columns));
-    grid.style.setProperty("--launcher-rows", String(10 / columns));
-    grid.style.setProperty("--launcher-tracks", String(Math.max(1, Math.ceil(buttons.length / 10)) * columns));
+    grid.dataset.launcherColumns = String(columns2);
+    grid.style.setProperty("--launcher-cols", String(columns2));
+    grid.style.setProperty("--launcher-rows", String(10 / columns2));
+    grid.style.setProperty("--launcher-tracks", String(Math.max(1, Math.ceil(buttons.length / 10)) * columns2));
     for (const [i, tile] of buttons.entries()) {
       const page = Math.floor(i / 10);
       tile.dataset.launcherPage = String(page);
       tile.toggleAttribute("data-page-start", i % 10 === 0);
-      tile.style.setProperty("--app-column", String(1 + page * columns + i % columns));
-      tile.style.setProperty("--app-row", String(1 + Math.floor(i % 10 / columns)));
+      tile.style.setProperty("--app-column", String(1 + page * columns2 + i % columns2));
+      tile.style.setProperty("--app-row", String(1 + Math.floor(i % 10 / columns2)));
     }
   }
 
@@ -4271,15 +6412,15 @@
       return;
     }
     const next = launcherApps(grid, state.session.order());
-    const columns = homeTileColumns(innerWidth, innerHeight);
+    const columns2 = homeTileColumns(innerWidth, innerHeight);
     const width = grid.clientWidth;
-    if (state.width === width && state.columns === columns && next.length === state.tiles.length && next.every((tile, i) => tile === state.tiles[i])) return;
+    if (state.width === width && state.columns === columns2 && next.length === state.tiles.length && next.every((tile, i) => tile === state.tiles[i])) return;
     state.cancel();
     state.tiles = next;
-    state.columns = columns;
+    state.columns = columns2;
     state.width = width;
     state.pages = Math.max(1, Math.ceil(next.length / 10));
-    positionApps(grid, next, columns);
+    positionApps(grid, next, columns2);
     api.go(state.index);
   }
   function mountHomeOrganizedLayout(grid) {
@@ -4315,15 +6456,15 @@
     const doc = env.document;
     const edits = /* @__PURE__ */ new Map();
     doc.addEventListener("beforeinput", (event) => {
-      const field = event.target.closest?.(fieldSelector);
-      if (field?.isContentEditable && !edits.has(field)) edits.set(field, field.textContent);
+      const field2 = event.target.closest?.(fieldSelector);
+      if (field2?.isContentEditable && !edits.has(field2)) edits.set(field2, field2.textContent);
     }, true);
     function record2(event) {
-      const field = event.target.closest?.(fieldSelector);
+      const field2 = event.target.closest?.(fieldSelector);
       for (const node of edits.keys()) {
         if (!node.isConnected) edits.delete(node);
       }
-      if (field && !edits.has(field)) edits.set(field, null);
+      if (field2 && !edits.has(field2)) edits.set(field2, null);
     }
     doc.addEventListener("input", record2, true);
     doc.addEventListener("change", record2, true);
@@ -4566,7 +6707,7 @@
     utilities.append(check);
     const { banner, apply, dismiss } = updateBanner(doc);
     const position = () => positionBanner(doc, banner);
-    const controls = connectUpdateControls(env, {
+    const controls2 = connectUpdateControls(env, {
       present(target, updating, saving) {
         const label = saving ? "Saving & Updating\u2026" : "Updating\u2026";
         if (updating) check.textContent = label;
@@ -4577,11 +6718,11 @@
         apply.textContent = updating ? label : "Update to v" + target;
         position();
       },
-      notify: (message) => env.showToast(message, "")
+      notify: (message2) => env.showToast(message2, "")
     });
-    check.addEventListener("click", controls.check);
-    dismiss.addEventListener("click", controls.dismiss);
-    apply.addEventListener("click", controls.check);
+    check.addEventListener("click", controls2.check);
+    dismiss.addEventListener("click", controls2.dismiss);
+    apply.addEventListener("click", controls2.check);
     env.addEventListener("resize", position, { passive: true });
     const observer = new env.ResizeObserver(position);
     for (const id of ["bottom-nav", "app-top-chrome"]) {
@@ -4612,8 +6753,8 @@
     const key = JSON.stringify([getSupabaseReadIdentityScope(), owner, username, farm]);
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
   }
-  function validDispatchCall(row, scope) {
-    return row && dispatchId.test(row.id) && dispatchId.test(row.batchId) && row.farm === scope.farm && row.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row.status) && typeof row.briefing === "string" && row.briefing.length <= 2e3 && Array.isArray(row.route) && row.route.length <= 50 && row.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value) => value === null || typeof value === "string")) && Number.isSafeInteger(row.routeCount) && row.routeCount >= row.route.length && Number.isFinite(Date.parse(row.expiresAt));
+  function validDispatchCall(row2, scope) {
+    return row2 && dispatchId.test(row2.id) && dispatchId.test(row2.batchId) && row2.farm === scope.farm && row2.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row2.status) && typeof row2.briefing === "string" && row2.briefing.length <= 2e3 && Array.isArray(row2.route) && row2.route.length <= 50 && row2.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value) => value === null || typeof value === "string")) && Number.isSafeInteger(row2.routeCount) && row2.routeCount >= row2.route.length && Number.isFinite(Date.parse(row2.expiresAt));
   }
   async function dispatchRpc(scope, name, input, signal) {
     const session = await requireBloomscapesSession();
@@ -4628,20 +6769,20 @@
   async function readScopedDispatchCalls(scope, id, signal) {
     if (id !== null && !dispatchId.test(id)) throw Error("Invalid dispatch call.");
     const data = await dispatchRpc(scope, "prod_list_aura_dispatch_calls_v1", { p_call_id: id }, backgroundReadSignal(signal));
-    if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row) => !validDispatchCall(row, scope) || id && row.id !== id)) {
+    if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row2) => !validDispatchCall(row2, scope) || id && row2.id !== id)) {
       throw Error("Dispatch call receipt did not match this account.");
     }
     return data.calls;
   }
   async function readDispatchCalls(scope, id, signal) {
     const rows = await readScopedDispatchCalls(scope, id, signal);
-    return id && !rows.some((row) => ["ringing", "answered"].includes(row.status)) ? readScopedDispatchCalls(scope, null, signal) : rows;
+    return id && !rows.some((row2) => ["ringing", "answered"].includes(row2.status)) ? readScopedDispatchCalls(scope, null, signal) : rows;
   }
   async function respondDispatchCall(scope, id, response, signal) {
     if (!dispatchId.test(id) || !["answered", "declined"].includes(response)) throw Error("Invalid dispatch response.");
-    const row = await dispatchRpc(scope, "prod_respond_aura_dispatch_call_v1", { p_call_id: id, p_response: response }, signal);
-    if (!validDispatchCall(row, scope) || row.id !== id || row.status !== response) throw Error("Dispatch response was not confirmed.");
-    return row;
+    const row2 = await dispatchRpc(scope, "prod_respond_aura_dispatch_call_v1", { p_call_id: id, p_response: response }, signal);
+    if (!validDispatchCall(row2, scope) || row2.id !== id || row2.status !== response) throw Error("Dispatch response was not confirmed.");
+    return row2;
   }
   function watchDispatchCalls(changed) {
     return subscribeBatteryRealtime("aura-dispatch", (events) => {
@@ -5034,7 +7175,7 @@
       return !this.disposed && this.scope === owner && owner.current();
     }
     paint(announce = false) {
-      const call = this.visible() && this.scope ? this.calls.find((row) => row.id === this.intent) || this.calls.find((row) => row.status === "ringing") : null;
+      const call = this.visible() && this.scope ? this.calls.find((row2) => row2.id === this.intent) || this.calls.find((row2) => row2.status === "ringing") : null;
       const idle = !call && !this.pending && !this.error;
       if (idle && this.idlePainted) return;
       const previous = this.idlePainted;
@@ -5069,7 +7210,7 @@
       const work = this.read(owner, this.intent, controller.signal).then((rows) => {
         if (!this.current(owner) || this.revision !== version || controller.signal.aborted) return;
         this.calls = rows;
-        if (this.intent && !rows.some((row) => row.id === this.intent)) this.intent = null;
+        if (this.intent && !rows.some((row2) => row2.id === this.intent)) this.intent = null;
         this.error = "";
         this.paint();
       }).catch((failure) => {
@@ -5101,19 +7242,19 @@
     async answer(id, response) {
       if (this.pending) return this.pending;
       const owner = this.scope;
-      if (!owner || !this.current(owner) || !this.calls.some((row) => row.id === id)) return;
+      if (!owner || !this.current(owner) || !this.calls.some((row2) => row2.id === id)) return;
       this.readAbort?.abort();
       this.revision++;
       this.error = "";
-      const work = this.respond(owner, id, response, new AbortController().signal).then((row) => {
+      const work = this.respond(owner, id, response, new AbortController().signal).then((row2) => {
         if (!this.current(owner)) return;
         this.calls = this.calls.filter((call) => call.id !== id);
-        if (row.status === "answered") {
-          this.calls.unshift(row);
+        if (row2.status === "answered") {
+          this.calls.unshift(row2);
           this.intent = id;
         } else if (this.intent === id) this.intent = null;
         this.pending = null;
-        this.paint(row.status === "answered" && this.visible());
+        this.paint(row2.status === "answered" && this.visible());
       }).catch((failure) => {
         if (!this.current(owner)) return;
         this.error = failure.message || "Your response was not confirmed.";
@@ -5127,9 +7268,9 @@
     }
     close() {
       if (this.pending) return;
-      const call = this.calls.find((row) => row.id === this.intent) || this.calls.find((row) => row.status === "ringing");
+      const call = this.calls.find((row2) => row2.id === this.intent) || this.calls.find((row2) => row2.status === "ringing");
       if (call?.status === "ringing") return this.answer(call.id, "declined");
-      this.calls = this.calls.filter((row) => row.id !== call?.id);
+      this.calls = this.calls.filter((row2) => row2.id !== call?.id);
       this.intent = null;
       this.paint();
       void this.refresh();
@@ -5143,7 +7284,7 @@
       this.readAbort?.abort();
       this.reading = null;
       this.revision++;
-      if (this.scope) return this.refresh().then(() => this.calls.find((row) => row.id === id) || null);
+      if (this.scope) return this.refresh().then(() => this.calls.find((row2) => row2.id === id) || null);
       this.sync();
       return Promise.resolve(null);
     }
@@ -5193,12 +7334,12 @@
       });
       document.body.append(this.root);
     }
-    button(label, command) {
+    button(label, command2) {
       const node = element("button", label);
       node.type = "button";
       node.style.cssText = "min-height:44px;padding:10px 14px;margin:4px;border:1px solid #84ad91;border-radius:12px;background:#274c3e;color:#f1faf4";
       node.onclick = () => {
-        void command();
+        void command2();
       };
       return node;
     }
@@ -5396,11 +7537,11 @@
     "prod_ph_cav_import",
     "prod_gnc_10_ph_production_schedule"
   ]);
-  function scopedRead({ request, url, identity: identity2 }) {
+  function scopedRead({ request: request2, url, identity: identity2 }) {
     if (!identity2 || !url.pathname.startsWith("/rest/v1/")) return false;
     const path = url.pathname.slice("/rest/v1/".length);
-    if (request.method === "GET") return routeTables.has(path);
-    return request.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request.headers.get("content-type")?.includes("application/json");
+    if (request2.method === "GET") return routeTables.has(path);
+    return request2.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request2.headers.get("content-type")?.includes("application/json");
   }
   function requireOwnedRead(context, signal) {
     if (!context.current() || context.request.signal.aborted || signal.aborted) {
@@ -5408,9 +7549,9 @@
     }
   }
   function readSignature(context, revision, body) {
-    const { identity: identity2, request, url } = context;
-    const fields = ["range", "range-unit", "prefer", "accept", "accept-profile", "content-profile", "if-modified-since", "if-none-match"];
-    return JSON.stringify(["visible", revision, identity2, request.method, url.href, body, ...fields.map((h) => request.headers.get(h))]);
+    const { identity: identity2, request: request2, url } = context;
+    const fields2 = ["range", "range-unit", "prefer", "accept", "accept-profile", "content-profile", "if-modified-since", "if-none-match"];
+    return JSON.stringify(["visible", revision, identity2, request2.method, url.href, body, ...fields2.map((h) => request2.headers.get(h))]);
   }
   function cacheableLanding(url, body) {
     const name = url.pathname.slice("/rest/v1/rpc/".length);
@@ -5456,14 +7597,14 @@
     return subscribeRouteRead(entry, client);
   }
   async function sendRouteRead(state, context, send, args, now, signal) {
-    const { request } = context;
-    const post = request.method === "POST";
-    const body = post ? await request.clone().text() : "";
+    const { request: request2 } = context;
+    const post = request2.method === "POST";
+    const body = post ? await request2.clone().text() : "";
     requireOwnedRead(context, signal);
     const version = state.revision;
     const key = readSignature(context, version, body);
     const cached = state.summaries.get(key);
-    if (cached && cached.until > now() && request.cache !== "reload") return cached.response.clone();
+    if (cached && cached.until > now() && request2.cache !== "reload") return cached.response.clone();
     state.summaries.delete(key);
     const dispatch = async (active3) => {
       const [url, options] = args;
@@ -5472,7 +7613,7 @@
       if (post && version === state.revision && body.length < 4096 && cacheableLanding(context.url, body)) rememberRouteSummary(state, key, response2, now);
       return response2;
     };
-    const response = await sharedRouteResponse(state, key, dispatch, signal, request.signal);
+    const response = await sharedRouteResponse(state, key, dispatch, signal, request2.signal);
     requireOwnedRead(context, signal);
     return response.clone();
   }
@@ -5512,17 +7653,17 @@
   }
   function readInventorySnapshotEntry(store, key, deadlineMs, accept) {
     return new Promise((resolve) => {
-      const request = store.get(key);
+      const request2 = store.get(key);
       const reader = { done: false, finish(value) {
         reader.done = true;
         clearTimeout(deadline);
         resolve(value);
       } };
       const deadline = setTimeout(() => reader.finish(null), deadlineMs);
-      request.onerror = () => reader.finish(null);
-      request.onsuccess = () => {
+      request2.onerror = () => reader.finish(null);
+      request2.onsuccess = () => {
         if (reader.done) return;
-        const record2 = request.result;
+        const record2 = request2.result;
         if (accept && !accept(record2)) return reader.finish(null);
         if (!record2?.inventoryPageSize) return reader.finish(record2 || null);
         readInventoryPages(store, key, record2, reader);
@@ -5538,7 +7679,7 @@
   var pendingSnapshotWrites = /* @__PURE__ */ new Map();
   function openInventorySnapshotDatabase(factory) {
     return new Promise((resolve) => {
-      const request = factory.open(SNAPSHOT_DATABASE, 1);
+      const request2 = factory.open(SNAPSHOT_DATABASE, 1);
       let expired = false;
       const finish = (database) => {
         clearTimeout(deadline);
@@ -5548,13 +7689,13 @@
         expired = true;
         finish(null);
       }, SNAPSHOT_READ_DEADLINE_MS);
-      request.onupgradeneeded = () => request.result.createObjectStore(SNAPSHOT_STORE);
-      request.onerror = request.onblocked = () => {
+      request2.onupgradeneeded = () => request2.result.createObjectStore(SNAPSHOT_STORE);
+      request2.onerror = request2.onblocked = () => {
         expired = true;
         finish(null);
       };
-      request.onsuccess = () => {
-        const database = request.result;
+      request2.onsuccess = () => {
+        const database = request2.result;
         if (expired) return database.close();
         database.onversionchange = () => database.close();
         finish(database);
@@ -5665,9 +7806,9 @@
     const token = typeof value === "number" ? String(value) : value;
     return typeof token === "string" && /^[a-zA-Z0-9.,_+:/ |-]{1,128}$/.test(token) ? token : "";
   }
-  function compactRow(row) {
-    const key = row?.roster_id ?? row?.request_id ?? row?.tag_line_id ?? row?.unique_id ?? row?.id ?? row?.row_id ?? row?.itemcode;
-    return [marker(key), marker(row?.revision ?? row?.updated_at ?? row?.last_updated)];
+  function compactRow(row2) {
+    const key = row2?.roster_id ?? row2?.request_id ?? row2?.tag_line_id ?? row2?.unique_id ?? row2?.id ?? row2?.row_id ?? row2?.itemcode;
+    return [marker(key), marker(row2?.revision ?? row2?.updated_at ?? row2?.last_updated)];
   }
   function compactWindow(source) {
     if (!Array.isArray(source?.rows)) return null;
@@ -5878,11 +8019,11 @@
     if (refreshed !== false && state.revision === revision) state.applied = key;
     return refreshed;
   }
-  function quotaReadKey(request, url, identity2, revision) {
+  function quotaReadKey(request2, url, identity2, revision) {
     const table = url.pathname.match(/^\/rest\/v1\/(?:prod_)?([a-z_0-9]+)$/)?.[1];
-    if (request.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
+    if (request2.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
     const headers = ["range", "range-unit", "prefer", "accept", "accept-profile", "if-none-match", "if-modified-since"];
-    return JSON.stringify([identity2, revision, url.href, request.cache, ...headers.map((name) => request.headers.get(name))]);
+    return JSON.stringify([identity2, revision, url.href, request2.cache, ...headers.map((name) => request2.headers.get(name))]);
   }
   function quotaMutation(method, path) {
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
@@ -5894,24 +8035,24 @@
   }
   function normalizeQuotaObject(url, normalize) {
     if (!url.pathname.startsWith("/storage/v1/object/public/") || !normalize) return;
-    const normalized = normalize(url.href);
-    if (!normalized) throw Error("Invalid public photo URL.");
-    const photo = new URL(normalized);
+    const normalized2 = normalize(url.href);
+    if (!normalized2) throw Error("Invalid public photo URL.");
+    const photo = new URL(normalized2);
     if (photo.origin !== url.origin || photo.pathname !== url.pathname) throw Error("Photo origin or object changed.");
     if (/^\d{10,16}$/.test(photo.searchParams.get("t"))) photo.searchParams.delete("t");
     url.search = photo.search;
   }
   function quotaTransport(state, context, send, invalidate) {
-    const { request, url, identity: identity2, normalize, current } = context;
-    if (request.method === "GET") normalizeQuotaObject(url, normalize);
-    const key = quotaReadKey(request, url, identity2, state.revision);
+    const { request: request2, url, identity: identity2, normalize, current } = context;
+    if (request2.method === "GET") normalizeQuotaObject(url, normalize);
+    const key = quotaReadKey(request2, url, identity2, state.revision);
     if (key) return async (...args) => {
-      const response = await shareQuotaRequest(state.flights, key, () => send(...args), request.signal);
-      checkQuotaSignal(request.signal);
+      const response = await shareQuotaRequest(state.flights, key, () => send(...args), request2.signal);
+      checkQuotaSignal(request2.signal);
       if (!current()) throw quotaAbort();
       return response.clone();
     };
-    if (!quotaMutation(request.method, url.pathname)) return send;
+    if (!quotaMutation(request2.method, url.pathname)) return send;
     return async (...args) => {
       const response = await send(...args);
       if (response.ok && current()) {
@@ -5981,7 +8122,7 @@
     return value.every(Number.isFinite);
   }
   function weatherDay(daily, date, index) {
-    const day = {
+    const day2 = {
       date,
       code: daily.weather_code?.[index],
       high: daily.temperature_2m_max?.[index],
@@ -5989,7 +8130,7 @@
       rain: daily.precipitation_probability_max?.[index],
       gust: daily.wind_gusts_10m_max?.[index]
     };
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day.code, day.high, day.low, day.rain, day.gust]) ? day : null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day2.code, day2.high, day2.low, day2.rain, day2.gust]) ? day2 : null;
   }
   function peakPrecipitation(hourly, date, current) {
     const entries = Array.isArray(hourly?.time) ? hourly.time : [];
@@ -6008,7 +8149,7 @@
     const wind = current?.wind_speed_10m;
     if (!numbers([temperature, code, wind]) || !Array.isArray(daily?.time) || !Number.isFinite(Date.parse(payload.forecast_at))) return null;
     const days = daily.time.slice(0, 5).map((date, index) => weatherDay(daily, date, index));
-    if (days.length !== 5 || days.some((day) => day === null)) return null;
+    if (days.length !== 5 || days.some((day2) => day2 === null)) return null;
     return {
       farm,
       zip: station.zip,
@@ -6052,9 +8193,9 @@
     const cached = (owner, farm) => normalizeFarmWeather(receipts.get(key(owner, farm)) || readStoredForecast(storage, key(owner, farm)), farm);
     let pending;
     function cancel(reason) {
-      const request = pending;
+      const request2 = pending;
       pending = void 0;
-      request?.controller.abort(reason);
+      request2?.controller.abort(reason);
     }
     function refresh(owner, farm) {
       const id = key(owner, farm);
@@ -6112,10 +8253,10 @@
       report.hold ? "Weather Hold" : ""
     ].filter(Boolean);
   }
-  function miniDay(day, index) {
-    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-    const [icon, name] = conditions(day.code);
-    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day.high) + "/" + degree(day.low) + "</span><span>" + Math.round(day.rain) + "%</span></span>";
+  function miniDay(day2, index) {
+    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day2.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+    const [icon, name] = conditions(day2.code);
+    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day2.high) + "/" + degree(day2.low) + "</span><span>" + Math.round(day2.rain) + "%</span></span>";
   }
   function primaryBand(report) {
     const [icon, name] = conditions(report.code);
@@ -6231,8 +8372,8 @@
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
     const header2 = document.querySelector("#app-top-chrome .nav-header");
-    const controls = document.getElementById("global-header-search-row");
-    if (header2 && controls) header2.append(controls);
+    const controls2 = document.getElementById("global-header-search-row");
+    if (header2 && controls2) header2.append(controls2);
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;

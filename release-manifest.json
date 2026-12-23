@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "63934b8c168918933d6819c22d9e7583221c4545",
-  "release": "AgData v3.1.265",
+  "commit": "9133d9569bf23a0a6ee9489beb07dfb6e1654f9b",
+  "release": "AgData v3.1.266",
   "files": [
     {
       "path": ".gitattributes",
@@ -30,8 +30,8 @@
     },
     {
       "path": "assets/agmetric-home-grid.js",
-      "bytes": 318751,
-      "sha256": "40bdd951dbd5ad5ee5a5d32ed2518665a0a2bdff8642e94a331f999e5d80f2e1"
+      "bytes": 420073,
+      "sha256": "09498fffcd3842f7e109b823503bbdfd13046215e17df970f72a4003a3514dd1"
     },
     {
       "path": "assets/alpha-command-center.js",
@@ -67,11 +67,6 @@
       "path": "assets/boot.js",
       "bytes": 37935,
       "sha256": "0b97790ea2751673d2ca00c0694a37afda91bd37ee89c816980371cc86f3c098"
-    },
-    {
-      "path": "assets/brain-ai-autonomy.mjs",
-      "bytes": 80619,
-      "sha256": "e1bd8a750e5411b38433b34103fa841624bc35652afc8945884ed0e6ddbe3e3c"
     },
     {
       "path": "assets/branding/ag-data-solutions-icon-v2026080925-180.png",
@@ -135,8 +130,8 @@
     },
     {
       "path": "assets/drive-custom-reports.js",
-      "bytes": 65213,
-      "sha256": "997e762d9b96c608606a5dbd7d527e1ce0e1bfe91bbb868cecc7736bda4c3227"
+      "bytes": 80619,
+      "sha256": "e1bd8a750e5411b38433b34103fa841624bc35652afc8945884ed0e6ddbe3e3c"
     },
     {
       "path": "assets/edi-payscan-payroll.mjs",
@@ -185,8 +180,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 10001944,
-      "sha256": "aceab66e346fb406eb5f777f9ef2e9831259f2ef6131c0bf371c6312eb40141f"
+      "bytes": 10002184,
+      "sha256": "fffdf4a1da652deff0f3238f3781b075c438adb79351dc6df081ff49e6b2cc6b"
     },
     {
       "path": "assets/live-app-update.js",
@@ -200,8 +195,8 @@
     },
     {
       "path": "assets/prod-shadow-transport.js",
-      "bytes": 186898,
-      "sha256": "1874ad666e4eceeb35fae80bac8deedc59f6ae0b432a41b9f7ee2be34359932f"
+      "bytes": 187692,
+      "sha256": "4875651581e1f5abf1f340b9b3c3419f63513261f28e7e832c6bec530881d9d7"
     },
     {
       "path": "assets/request-sales-impact.js",
@@ -296,27 +291,27 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "1e44e21836233fe1ae8bdca468edfe466c03b1768b1b2885010fcad94e1ee987"
+      "sha256": "2c39133476a67481c96b336d85b6cbd2cc5d93dc982d542aba929cfa0afc5c33"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "1e44e21836233fe1ae8bdca468edfe466c03b1768b1b2885010fcad94e1ee987"
+      "sha256": "2c39133476a67481c96b336d85b6cbd2cc5d93dc982d542aba929cfa0afc5c33"
     },
     {
-      "path": "deployments/63934b8c168918933d6819c22d9e7583221c4545.json",
+      "path": "deployments/9133d9569bf23a0a6ee9489beb07dfb6e1654f9b.json",
       "bytes": 188,
-      "sha256": "1e44e21836233fe1ae8bdca468edfe466c03b1768b1b2885010fcad94e1ee987"
+      "sha256": "2c39133476a67481c96b336d85b6cbd2cc5d93dc982d542aba929cfa0afc5c33"
     },
     {
       "path": "index.html",
-      "bytes": 828171,
-      "sha256": "2903234ac26796ecc3af52b443faf9eb3834d1a76651e8b9d125cdcb1a2da9d5"
+      "bytes": 897821,
+      "sha256": "2bb2e1dbe453b8c099111abd9eec82ff245f1321ef06a9d42aad7db96a7fc82d"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "2842de97ff6bfc5d78f0a91679d7569e4c37c202e677fa206a9b9ff839a29ea1"
+      "sha256": "24b2db5d0c3cdcc162d9a365b2444e5f29e2b2dd1ac3957786fa959fed05582f"
     },
     {
       "path": "photo-gallery.html",
@@ -335,13 +330,13 @@
     },
     {
       "path": "sw.js",
-      "bytes": 30875,
-      "sha256": "4a1d0c3580096d38e4dfa2f2092088886823acb2799cb7023d4d4af0df3e112e"
+      "bytes": 30839,
+      "sha256": "fa88a4bd71b4c5d015abaf3d47f686d2b4bd922e137f9196d26f1e30e606083e"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "722e91d4b5ac3e592022ff709816571c892b10a21ce6ea90e5b89a10a9ff3fac"
+      "sha256": "d383a351fe9ebf2bd73329023e4f04882014c749de3fbfa953073f4a23fbb478"
     }
   ],
   "sourceInputs": {
