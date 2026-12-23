@@ -187,3 +187,21 @@ test('direct recovery checks actual leaf bytes and writes portable identity', as
   assert.equal(receipt.archiveCopies[0].sha256, originalHash);
   assert.deepEqual(JSON.parse(safe.getDescription()), { ...originalMetadata, originalName: args.name, archivePath });
 });
+
+test('missing Request objects recover only from byte-verified Drive receipts without deletion', async () => {
+  const job = fixtureJob({status:'failed',last_error_code:'storage_absent_verified_drive'});
+  let copies = 0;
+  const {context,removals} = fixtureWorker(job,{async copyExisting() {
+    if (++copies===1) throw new Error('Drive unavailable');
+    return {archiveCopies:[leafReceipt()]};
+  }});
+  context.dependencies.downloadStorageObject = () => assert.fail('Retried a known missing storage source');
+  await copyArchiveCandidates(context,[]);
+  assert.equal(job.last_error_code,'storage_absent_verified_drive');
+  assert.equal(job.status,'failed');
+  await copyArchiveCandidates(context,[]);
+  assert.equal(job.status,'copied');
+  assert.equal(job.archive_path_receipts[0].id,'leaf-copy');
+  assert.deepEqual(removals,[]);
+  assert.equal(job.deleted_at,undefined);
+});

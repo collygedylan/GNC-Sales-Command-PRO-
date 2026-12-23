@@ -80,7 +80,7 @@ async function uploadCandidateCopies(driveClient, driveFolders, entry, args, pat
 
 async function copyCandidate(context, entry, job) {
   const { supabase, driveClient, driveFolders, startedAt, summary, dependencies: deps } = context;
-  if (job.status === 'deleted') return copyDeletedCandidate(context, job);
+  if (job.status === 'deleted' || missingVerifiedSource(job)) return copyDeletedCandidate(context, job);
   const downloaded = await deps.retry('Storage download', () => deps.downloadStorageObject(supabase, entry.bucket, entry.path), { attempts: 4, baseMs: 1000 });
   const sha256 = createHash('sha256').update(downloaded.bytes).digest('hex');
   const alreadyVerified = deps.hasVerifiedArchiveReceipt(job);
@@ -106,9 +106,17 @@ async function copyCandidate(context, entry, job) {
   summary.quarantined += 1;
 }
 
+function missingVerifiedSource(job) {
+  return job.source_bucket === 'request_photos' && job.status === 'failed'
+    && (job.last_error_code === 'storage_absent_verified_drive'
+      || /^Storage download:.*Object not found$/i.test(job.last_error_message || ''));
+}
+
 async function copyDeletedCandidate(context, job) {
   const { supabase, driveClient, driveFolders, summary, dependencies: deps } = context;
-  if (!deps.hasVerifiedArchiveReceipt(job)) throw new Error('Deleted archive source has no verified Drive receipt.');
+  if (!deps.hasVerifiedArchiveReceipt(job) || job.request_archive_identity_verified !== true) {
+    throw new Error('Request archive identity or Drive receipt is missing.');
+  }
   const paths = uncoveredRequestArchivePaths(job);
   if (!paths.length) return;
   const copied = await driveClient.copyExisting({ folderId: driveFolders.request_photos,
@@ -116,6 +124,7 @@ async function copyDeletedCandidate(context, job) {
     sha256: job.sha256, sourceSize: Number(job.source_size), archivePaths: paths });
   const receipts = mergeVerifiedPathReceipts(job, paths, copied.archiveCopies, job.sha256, Number(job.source_size));
   await deps.updateJob(supabase, job.source_key, { archive_path_receipts: receipts,
+    ...(job.status==='failed' ? {status:'copied'} : {}),
     attempts: Number(job.attempts || 0) + 1, last_error_code: null, last_error_message: null });
   summary.recoveredArchivePaths += paths.length;
 }
@@ -126,7 +135,7 @@ async function failedJob(context, job, error, copyAttempt = true) {
   summary.failures.push({ sourceKey: job.source_key, bucket: job.source_bucket, code: deps.errorCode(error), message: deps.compactError(error) });
   const status = job.status === 'deleted' ? 'deleted' : 'failed';
   await deps.updateJob(supabase, job.source_key, { status, ...(copyAttempt ? { attempts: Number(job.attempts || 0) + 1 } : {}),
-    last_error_code: deps.errorCode(error), last_error_message: deps.compactError(error) });
+    last_error_code: missingVerifiedSource(job) ? 'storage_absent_verified_drive' : deps.errorCode(error), last_error_message: deps.compactError(error) });
 }
 
 function appendUncoveredCandidates(storedJobs, candidates, parseStorageObjectUrl) {
@@ -140,7 +149,7 @@ function appendUncoveredCandidates(storedJobs, candidates, parseStorageObjectUrl
 
 export async function copyArchiveCandidates(context, candidates) {
   const storedJobs = await readPhotoArchiveJobs(context.supabase, 'ph_photo_archive_queue',
-    ['pending', 'failed', 'verified', 'quarantined', 'blocked_valid_reference', 'deleted']);
+    ['pending', 'copied', 'failed', 'verified', 'quarantined', 'blocked_valid_reference', 'deleted']);
   const jobs = new Map((storedJobs || []).map(job => [job.source_key, job]));
   candidates.push(...context.dependencies.pendingErpArchiveCandidates(storedJobs, candidates));
   appendUncoveredCandidates(storedJobs, candidates, context.dependencies.parseStorageObjectUrl);
