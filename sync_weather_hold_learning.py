@@ -1,31 +1,24 @@
 #!/usr/bin/env python3
-"""Sync Park Hill weather and refresh hold-stop learning features.
-
-This script is designed for GitHub Actions. It uses the free Open-Meteo API,
-stores hourly Park Hill, OK weather in Supabase, then refreshes GDD/chill-hour
-rollups on hold events captured from ph_master_inventory.
-"""
+"""Synchronize four local Open-Meteo stations and advance verified hold publications."""
 
 from __future__ import annotations
 
-from weather_transport import json_request
 import os
 import sys
-import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List
 from zoneinfo import ZoneInfo
+from weather_transport import json_request
 
-
+STATIONS = (
+    ("10-PH", "park_hill_ok", "74451", 35.8601, -94.9388, "America/Chicago"),
+    ("20-TX", "el_campo_tx", "77437", 29.1966, -96.2697, "America/Chicago"),
+    ("40-NC", "tarboro_nc", "27886", 35.8968, -77.5358, "America/New_York"),
+    ("60-HL", "tahlequah_ok", "74464", 35.7976, -95.2525, "America/Chicago"),
+)
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-DEFAULT_LATITUDE = 35.8615
-DEFAULT_LONGITUDE = -94.9586
-DEFAULT_TIMEZONE = "America/Chicago"
-DEFAULT_STATION_KEY = "park_hill_ok"
 HOURLY_FIELDS = [
     "temperature_2m",
     "relative_humidity_2m",
@@ -64,13 +57,6 @@ def first_non_empty(*values: Any, default: str = "") -> str:
     return normalize_config_text(default)
 
 
-def env_float(name: str, default: float) -> float:
-    raw = first_non_empty(os.environ.get(name))
-    if not raw:
-        return default
-    return float(raw)
-
-
 def env_int(name: str, default: int) -> int:
     raw = first_non_empty(os.environ.get(name))
     if not raw:
@@ -83,12 +69,6 @@ def env_bool(name: str, default: bool = False) -> bool:
     if not raw:
         return default
     return raw.lower() in {"1", "true", "yes", "y", "on"}
-
-
-def github_log_command(kind: str, title: str, message: str) -> None:
-    safe_message = str(message or "").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    safe_title = str(title or "").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::{kind} title={safe_title}::{safe_message}")
 
 
 def fetch_open_meteo_hourly(latitude: float, longitude: float, timezone_name: str, past_days: int) -> Dict[str, Any]:
@@ -219,10 +199,10 @@ def hourly_rows_from_response(payload: Dict[str, Any], station_key: str, latitud
     return rows
 
 
-def daily_gdd_base_50(high_f: Any, low_f: Any) -> float:
+def daily_gdd_base_50(high_f: Any, low_f: Any) -> float | None:
     if high_f is None or low_f is None:
-        return 0.0
-    return max(((float(high_f) + float(low_f)) / 2.0) - 50.0, 0.0)
+        return None
+    return round(max(((float(high_f) + float(low_f)) / 2.0) - 50.0, 0.0), 5)
 
 
 def daily_rows_from_response(payload: Dict[str, Any], station_key: str, latitude: float, longitude: float, timezone_name: str) -> List[Dict[str, Any]]:
@@ -251,7 +231,7 @@ def daily_rows_from_response(payload: Dict[str, Any], station_key: str, latitude
                 "date": str(local_date),
                 "temperature_high_f": high_f,
                 "temperature_low_f": low_f,
-                "daily_gdd_base_50": round(daily_gdd_base_50(high_f, low_f), 5),
+                "daily_gdd_base_50": daily_gdd_base_50(high_f, low_f),
                 "precipitation_in": precipitation_value,
                 "wind_speed_mph": wind_speed_value,
                 "wind_direction_deg": wind_direction_value,
@@ -309,210 +289,86 @@ class SupabaseRest:
             timeout=120,
         )
 
-    def count_weather_rows_since(self, table: str, station_key: str, observed_at_gte: str) -> int:
-        query = urllib.parse.urlencode({
-            "select": "unique_id",
-            "station_key": f"eq.{station_key}",
-            "observed_at": f"gte.{observed_at_gte}",
-            "limit": "1",
-        })
-        endpoint = f"{self.url}/rest/v1/{urllib.parse.quote(table, safe='')}?{query}"
-        headers = self.headers("count=exact")
-        headers["Range"] = "0-0"
-        request = urllib.request.Request(endpoint, headers=headers, method="GET")
-        with urllib.request.urlopen(request, timeout=60) as response:
-            content_range = response.headers.get("Content-Range", "")
-            response.read()
-        if "/" not in content_range:
-            return 0
-        total = content_range.rsplit("/", 1)[-1].strip()
-        if not total or total == "*":
-            return 0
-        try:
-            return int(total)
-        except ValueError:
-            return 0
 
-    def count_daily_rows_since(self, table: str, station_key: str, date_gte: date) -> int:
-        query = urllib.parse.urlencode({
-            "select": "unique_id",
-            "station_key": f"eq.{station_key}",
-            "date": f"gte.{date_gte.isoformat()}",
-            "limit": "1",
-        })
-        endpoint = f"{self.url}/rest/v1/{urllib.parse.quote(table, safe='')}?{query}"
-        headers = self.headers("count=exact")
-        headers["Range"] = "0-0"
-        request = urllib.request.Request(endpoint, headers=headers, method="GET")
-        with urllib.request.urlopen(request, timeout=60) as response:
-            content_range = response.headers.get("Content-Range", "")
-            response.read()
-        if "/" not in content_range:
-            return 0
-        total = content_range.rsplit("/", 1)[-1].strip()
-        if not total or total == "*":
-            return 0
-        try:
-            return int(total)
-        except ValueError:
-            return 0
+def station_rows(payload, station, today):
+    farm, key, postal, lat, lon, zone = station
+    hours = hourly_rows_from_response(payload, key, lat, lon, zone)
+    days = daily_rows_from_response(payload, key, lat, lon, zone)
+    for row in hours + days:
+        row.update(farm_code=farm, postal_code=postal)
+        day = row.get("date") or row["local_time"][:10]
+        row["observation_quality"] = "forecast" if day >= today.isoformat() else "observed"
+        if row.get("date") and row["daily_gdd_base_50"] is None:
+            row["observation_quality"] = "missing"
+        if row.get("observed_at") and row["temperature_f"] is None:
+            row.update(observation_quality="missing", gdd_base_50=None, chill_hours=None)
+    return hours, days
 
-    def count_daily_ready_rows_since(self, table: str, station_key: str, date_gte: date) -> int:
-        query = urllib.parse.urlencode({
-            "select": "unique_id",
-            "station_key": f"eq.{station_key}",
-            "date": f"gte.{date_gte.isoformat()}",
-            "temperature_high_f": "not.is.null",
-            "temperature_low_f": "not.is.null",
-            "limit": "1",
-        })
-        endpoint = f"{self.url}/rest/v1/{urllib.parse.quote(table, safe='')}?{query}"
-        headers = self.headers("count=exact")
-        headers["Range"] = "0-0"
-        request = urllib.request.Request(endpoint, headers=headers, method="GET")
-        with urllib.request.urlopen(request, timeout=60) as response:
-            content_range = response.headers.get("Content-Range", "")
-            response.read()
-        if "/" not in content_range:
-            return 0
-        total = content_range.rsplit("/", 1)[-1].strip()
-        if not total or total == "*":
-            return 0
-        try:
-            return int(total)
-        except ValueError:
-            return 0
+
+def publish_weather(db, station, today, payload):
+    hours, days = station_rows(payload, station, today)
+    if not days or not hours:
+        raise ValueError(f"Empty station response for {station[1]}")
+    db.upsert("ph_weather_daily", days)
+    db.upsert("ph_weather_hourly", hours, batch_size=1000)
+    return len(days), len(hours)
+
+
+def backfill_history(db, station, today, recent):
+    _, key, _, lat, lon, zone = station
+    start = subtract_years(today, max(0, min(15, env_int("WEATHER_HISTORY_YEARS", 10))))
+    end = today - timedelta(days=recent+1)
+    if start > end:
+        return
+    ready = db.rpc("prod_weather_history_coverage_v1", {
+        "p_station": key, "p_start": str(start), "p_end": str(end)
+    })
+    if not ready and not env_bool("WEATHER_HISTORY_FORCE", False):
+        return
+    for first, last in iter_date_chunks(start, end, max(30, min(365, env_int("WEATHER_HISTORY_CHUNK_DAYS", 365)))):
+        if not env_bool("WEATHER_HISTORY_FORCE", False) and not any(str(first) <= day <= str(last) for day in ready):
+            continue
+        payload = fetch_open_meteo_archive_hourly(lat, lon, zone, first, last)
+        publish_weather(db, station, today, payload)
+
+
+def sync_station(db, station):
+    _, key, _, lat, lon, zone = station
+    today = datetime.now(ZoneInfo(zone)).date()
+    recent = max(7, min(92, env_int("WEATHER_LOOKBACK_DAYS", 8)))
+    payload = fetch_open_meteo_hourly(lat, lon, zone, recent)
+    counts = publish_weather(db, station, today, payload)
+    print(f"{key}: {counts[0]} days and {counts[1]} hours refreshed.")
+    backfill_history(db, station, today, recent)
+
+
+def advance_learning(db):
+    if not env_bool("HOLD_HISTORY_REFRESH_ENABLED", True):
+        return
+    for _ in range(8):
+        receipt = db.rpc("prod_advance_hold_learning_if_pending_v1", {})
+        print("Learning receipt", receipt)
+        if receipt.get("status") in ("busy", "current") or receipt.get("pending") == 0:
+            return
+    raise RuntimeError("Bounded learning pass complete with more work pending")
 
 
 def run() -> int:
-    supabase_url = first_non_empty(os.environ.get("SUPABASE_URL"))
-    supabase_key = first_non_empty(os.environ.get("SUPABASE_SERVICE_ROLE_KEY"), os.environ.get("SUPABASE_KEY"))
-    if not supabase_url or not supabase_key:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
-
-    latitude = env_float("WEATHER_LATITUDE", DEFAULT_LATITUDE)
-    longitude = env_float("WEATHER_LONGITUDE", DEFAULT_LONGITUDE)
-    timezone_name = first_non_empty(os.environ.get("WEATHER_TIMEZONE"), default=DEFAULT_TIMEZONE)
-    station_key = first_non_empty(os.environ.get("WEATHER_STATION_KEY"), default=DEFAULT_STATION_KEY)
-    lookback_days = env_int("WEATHER_LOOKBACK_DAYS", 92)
-    history_years = env_int("WEATHER_HISTORY_YEARS", 10)
-    history_chunk_days = env_int("WEATHER_HISTORY_CHUNK_DAYS", 365)
-    history_min_coverage = env_float("WEATHER_HISTORY_MIN_COVERAGE", 0.9)
-    history_force = env_bool("WEATHER_HISTORY_FORCE", False)
-    history_max_chunks = env_int("WEATHER_HISTORY_MAX_CHUNKS", 0)
-    refresh_limit = env_int("HOLD_WEATHER_REFRESH_LIMIT", 2000)
-    history_refresh_limit = env_int("HOLD_HISTORY_REFRESH_LIMIT", 100000)
-
-    started = time.time()
-    supabase = SupabaseRest(supabase_url, supabase_key)
-
-    local_today = datetime.now(ZoneInfo(timezone_name)).date()
-    history_start = subtract_years(local_today, history_years)
-    history_end = local_today - timedelta(days=1)
-    if history_years > 0 and history_start <= history_end:
-        expected_history_hours = max(1, ((history_end - history_start).days + 1) * 24)
-        expected_history_days = max(1, ((history_end - history_start).days + 1))
-        observed_at_gte = datetime.combine(history_start, datetime.min.time(), ZoneInfo(timezone_name)).astimezone(timezone.utc).isoformat()
-        existing_history_hours = supabase.count_weather_rows_since("ph_weather_hourly", station_key, observed_at_gte)
-        existing_history_days = supabase.count_daily_rows_since("ph_weather_daily", station_key, history_start)
-        existing_history_ready_days = supabase.count_daily_ready_rows_since("ph_weather_daily", station_key, history_start)
-        hourly_coverage_ratio = existing_history_hours / expected_history_hours
-        daily_coverage_ratio = existing_history_days / expected_history_days
-        daily_ready_coverage_ratio = existing_history_ready_days / expected_history_days
-        should_backfill_history = (
-            history_force
-            or hourly_coverage_ratio < history_min_coverage
-            or daily_coverage_ratio < history_min_coverage
-            or daily_ready_coverage_ratio < history_min_coverage
-        )
-        print(
-            f"Weather history coverage since {history_start}: {existing_history_hours}/{expected_history_hours} "
-            f"hours ({hourly_coverage_ratio:.1%}), {existing_history_days}/{expected_history_days} "
-            f"days ({daily_coverage_ratio:.1%}), {existing_history_ready_days}/{expected_history_days} "
-            f"days with high/low ({daily_ready_coverage_ratio:.1%}). Backfill needed: {should_backfill_history}."
-        )
-        if should_backfill_history:
-            history_upserted = 0
-            chunk_count = 0
-            for chunk_start, chunk_end in iter_date_chunks(history_start, history_end, history_chunk_days):
-                chunk_count += 1
-                if history_max_chunks and chunk_count > history_max_chunks:
-                    print(f"Stopping historical backfill after {history_max_chunks} chunks by WEATHER_HISTORY_MAX_CHUNKS.")
-                    break
-                print(f"Fetching historical Open-Meteo archive {chunk_start} to {chunk_end}.")
-                archive_payload = fetch_open_meteo_archive_hourly(latitude, longitude, timezone_name, chunk_start, chunk_end)
-                archive_rows = hourly_rows_from_response(archive_payload, station_key, latitude, longitude, timezone_name)
-                archive_daily_rows = daily_rows_from_response(archive_payload, station_key, latitude, longitude, timezone_name)
-                history_upserted += supabase.upsert("ph_weather_hourly", archive_rows, on_conflict="unique_id")
-                supabase.upsert("ph_weather_daily", archive_daily_rows, on_conflict="unique_id")
-                print(f"Upserted {len(archive_rows)} archive rows for {chunk_start} to {chunk_end}.")
-            print(f"Historical weather backfill upserted {history_upserted} rows.")
-
-    print(f"Fetching Open-Meteo weather for {station_key} ({latitude}, {longitude}) with {lookback_days} day lookback.")
-    weather_payload = fetch_open_meteo_hourly(latitude, longitude, timezone_name, lookback_days)
-    rows = hourly_rows_from_response(weather_payload, station_key, latitude, longitude, timezone_name)
-    daily_rows = daily_rows_from_response(weather_payload, station_key, latitude, longitude, timezone_name)
-    if not rows:
-        raise RuntimeError("Open-Meteo returned no hourly weather rows.")
-
-    upserted = supabase.upsert("ph_weather_hourly", rows, on_conflict="unique_id")
-    daily_upserted = supabase.upsert("ph_weather_daily", daily_rows, on_conflict="unique_id")
-    print(f"Upserted {upserted} hourly weather rows.")
-    print(f"Upserted {daily_upserted} daily weather rows.")
-
-    optional_rpc_errors: List[str] = []
-
-    def call_optional_rpc(function_name: str, payload: Dict[str, Any] | None, label: str) -> Any:
+    url = first_non_empty(os.environ.get("SUPABASE_URL")).rstrip("/")
+    key = first_non_empty(os.environ.get("SUPABASE_SERVICE_ROLE_KEY"), os.environ.get("SUPABASE_KEY"))
+    if url != "https://kzrnyjsosryejjejliii.supabase.co" or not key:
+        raise RuntimeError("Production Supabase URL and service key required")
+    db = SupabaseRest(url, key)
+    failed = []
+    for station in STATIONS:
         try:
-            result = supabase.rpc(function_name, payload or {})
-            print(f"{label}: {result}")
-            return result
-        except RuntimeError as exc:
-            message = str(exc)
-            optional_rpc_errors.append(f"{function_name}: {message}")
-            github_log_command(
-                "warning",
-                f"{label} skipped",
-                f"{function_name} failed after weather data synced. Run the weather hold learning repair SQL if this keeps happening. {message[:900]}",
-            )
-            print(f"{label} failed after weather data synced; continuing scheduled sync. {message}", file=sys.stderr)
-            return None
-
-    history_refresh_enabled = os.environ.get("HOLD_HISTORY_REFRESH_ENABLED", "true").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
-    if history_refresh_enabled:
-        call_optional_rpc(
-            "v2_refresh_hold_learning_from_drive_around_rows",
-            {"p_limit": history_refresh_limit},
-            "Refreshed Drive Around hold learning from ph_drive_around_report_rows",
-        )
-    else:
-        print(
-            "Skipped the full Drive Around history rebuild so the verified "
-            "pre-compaction hold-learning baseline remains intact."
-        )
-    call_optional_rpc(
-        "v2_refresh_hold_learning_weather_features",
-        {"p_limit": refresh_limit},
-        "Refreshed hold weather features",
-    )
-    call_optional_rpc(
-        "v2_refresh_hold_learning_profiles",
-        {},
-        "Refreshed hold learning profiles",
-    )
-    if optional_rpc_errors and os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write("\n### Weather sync completed with hold-learning warnings\n\n")
-            summary.write("Weather rows were synced, but one or more optional hold-learning refreshes failed.\n\n")
-            summary.write("Run `weather_hold_learning_repair.sql` in Supabase if the warnings repeat.\n\n")
-            for item in optional_rpc_errors:
-                summary.write(f"- `{item[:300]}`\n")
-    print(f"Weather hold learning sync completed in {round(time.time() - started, 1)}s.")
+            sync_station(db, station)
+        except (RuntimeError, ValueError, OSError) as exc:
+            failed.append(station[1])
+            print(f"{station[1]} weather failed: {exc}", file=sys.stderr)
+    advance_learning(db)
+    if failed:
+        raise RuntimeError("Weather incomplete for " + ", ".join(failed))
     return 0
 
 

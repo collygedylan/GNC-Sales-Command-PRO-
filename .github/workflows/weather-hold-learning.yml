@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   sync-weather-hold-learning:
-    name: Update Park Hill weather and hold features
+    name: Update four-farm weather and hold features
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -33,17 +33,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          WEATHER_STATION_KEY: park_hill_ok
-          WEATHER_LATITUDE: "35.8615"
-          WEATHER_LONGITUDE: "-94.9586"
-          WEATHER_TIMEZONE: America/Chicago
-          WEATHER_LOOKBACK_DAYS: "92"
+          WEATHER_LOOKBACK_DAYS: "8"
           WEATHER_HISTORY_YEARS: "10"
           WEATHER_HISTORY_CHUNK_DAYS: "365"
-          WEATHER_HISTORY_MIN_COVERAGE: "0.90"
-          WEATHER_HISTORY_FORCE: "false"
           WEATHER_FORECAST_DAYS: "16"
-          HOLD_WEATHER_REFRESH_LIMIT: "500"
-          HOLD_HISTORY_REFRESH_LIMIT: "100000"
-          HOLD_HISTORY_REFRESH_ENABLED: "false"
+          HOLD_HISTORY_REFRESH_ENABLED: "true"
         run: python sync_weather_hold_learning.py
