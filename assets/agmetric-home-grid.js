@@ -3122,12 +3122,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.284");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.285");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.284");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.285");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3435,7 +3435,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.284");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.285");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3444,11 +3444,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.284");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.285");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.284");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.285");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
