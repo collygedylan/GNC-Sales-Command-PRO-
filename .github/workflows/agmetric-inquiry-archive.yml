@@ -1,0 +1,50 @@
+name: Archive Reclass and verify TA PDFs
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agmetric-production-inquiry-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            package.json
+            package-lock.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install locked dependencies without hooks
+        run: npm ci --include=dev --ignore-scripts --no-fund --no-audit
+      # The public descriptor points at a private engine. Keep the worker
+      # and its rendering dependencies out of the public checkout and logs.
+      - name: Verify the release worker before unpacking
+        env:
+          BUNDLE: ${{ secrets.AGMETRIC_ARCHIVE_BUNDLE_285 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          bundle="$RUNNER_TEMP/inquiry.tar.gz"
+          printf '%s' "$BUNDLE" | base64 --decode > "$bundle"
+          printf '%s  %s\n' '28021c3b0eeab4791e845af251fc64873cd2ffee8705865f52fb99d89376563e' "$bundle" | sha256sum --check --status
+          tar --extract --gzip --no-same-owner --file="$bundle"
+      - name: Archive pending inquiries and verify combined TA receipts
+        env:
+          GNC_SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node src/services/reclass-inquiry-archive.mjs --archive-reclass --cloud
