@@ -3029,12 +3029,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.291");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.292");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.291");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.292");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3342,7 +3342,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.291");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.292");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3351,11 +3351,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.291");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.292");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.291");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.292");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -7123,14 +7123,14 @@
     banner.setAttribute("aria-label", "App update");
     banner.style.cssText = [
       "position:fixed;left:50%;transform:translateX(-50%);z-index:1050",
-      "background:#043d31;color:#f2fff8;border:1px solid #40ae86;border-radius:24px",
+      "background:var(--ops-paper,#043d31);color:var(--ops-ink,#f2fff8);border:1px solid var(--ops-line,#40ae86);border-radius:24px",
       "box-shadow:0 4px 16px #032f2540;font:600 14px system-ui;white-space:nowrap"
     ].join(";");
     const apply = action3(doc, "");
     apply.id = "live-app-update-btn";
     const dismiss = action3(doc, "\xD7");
     dismiss.setAttribute("aria-label", "Dismiss update");
-    dismiss.style.borderLeft = "1px solid #478575";
+    dismiss.style.borderLeft = "1px solid var(--ops-line,#478575)";
     dismiss.style.fontSize = "20px";
     banner.append(apply, dismiss);
     banner.hidden = true;
@@ -7760,7 +7760,7 @@
       this.root = element("dialog");
       this.root.id = "aura-dispatch-call-modal";
       this.root.setAttribute("aria-labelledby", "aura-dispatch-call-title");
-      this.root.style.cssText = "box-sizing:border-box;width:min(94vw,30rem);max-height:calc(100dvh - 48px);overflow:auto;border:1px solid #84ad91;border-radius:20px;padding:20px;background:#102b1d;color:#f1faf4;overflow-wrap:anywhere";
+      this.root.style.cssText = "box-sizing:border-box;width:min(94vw,30rem);max-height:calc(100dvh - 48px);overflow:auto;border:1px solid var(--ops-line,#84ad91);border-radius:20px;padding:20px;background:var(--ops-paper,#102b1d);color:var(--ops-ink,#f1faf4);overflow-wrap:anywhere";
       this.title = element("h2", "Incoming dispatch call");
       this.title.id = "aura-dispatch-call-title";
       this.briefing = element("p");
@@ -7776,7 +7776,7 @@
       this.play = this.button("Play briefing", () => this.speak());
       this.link = element("a", "Open Order Pulling route");
       this.link.href = "#view-shipping";
-      this.link.style.cssText = "display:block;margin-top:12px;color:#b9f8d2;text-decoration:underline";
+      this.link.style.cssText = "display:block;margin-top:12px;color:var(--ops-link,#b9f8d2);text-decoration:underline";
       this.link.onclick = (event) => this.openRoute(event);
       this.root.append(this.title, this.briefing, this.route, this.answer, this.back, this.play, this.link, this.status);
       this.root.addEventListener("cancel", (event) => {
@@ -7788,7 +7788,7 @@
     button(label, command2) {
       const node = element("button", label);
       node.type = "button";
-      node.style.cssText = "min-height:44px;padding:10px 14px;margin:4px;border:1px solid #84ad91;border-radius:12px;background:#274c3e;color:#f1faf4";
+      node.style.cssText = "min-height:44px;padding:10px 14px;margin:4px;border:1px solid var(--ops-line,#84ad91);border-radius:12px;background:var(--ops-raised,#274c3e);color:var(--ops-ink,#f1faf4)";
       node.onclick = () => {
         void command2();
       };
