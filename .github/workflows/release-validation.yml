@@ -46,16 +46,15 @@ on:
       proof-id:
         description: Validated proof artifact ID
         value: ${{ jobs.release-gate.outputs.proof-id }}
-
 permissions:
   contents: read
   actions: read
   pull-requests: read
-
 concurrency:
   group: release-validation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 jobs:
   release-mode:
     runs-on: ubuntu-latest
@@ -65,7 +64,7 @@ jobs:
     steps:
       - name: Detect exact hotfix marker
         id: detect
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           CALLER_HOTFIX: ${{ inputs.hotfix }}
           RUN_NIGHTLY_SUITES: ${{ inputs.run-nightly-suites }}
@@ -100,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -118,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -130,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -142,11 +141,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: node scripts/run-discovered-tests.mjs python
@@ -165,7 +164,7 @@ jobs:
       digest: ${{ steps.seal.outputs.digest }}
       artifact-id: ${{ steps.site.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -201,7 +200,7 @@ jobs:
       - id: seal
         run: node scripts/release-artifact.mjs seal
       - id: site
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ github.ref == 'refs/heads/staging' && github.event_name == 'push' && 'staging-site' || 'release-site' }}-${{ github.sha }}
           path: _site
@@ -215,7 +214,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: chromium
@@ -228,7 +227,7 @@ jobs:
         env:
           EXPECTED_RELEASE_DIGEST: ${{ needs.build.outputs.digest }}
         run: node scripts/release-artifact.mjs verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: nightly-chromium-${{ github.run_attempt }}
@@ -250,7 +249,7 @@ jobs:
           - project: lifecycle-iphone
             browsers: webkit
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: ${{ matrix.browsers }}
@@ -263,7 +262,7 @@ jobs:
         env:
           EXPECTED_RELEASE_DIGEST: ${{ needs.build.outputs.digest }}
         run: node scripts/release-artifact.mjs verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: foundation-${{ matrix.project }}-${{ github.run_attempt }}
@@ -289,7 +288,7 @@ jobs:
           - 3
           - 4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: ${{ matrix.project }}
@@ -302,7 +301,7 @@ jobs:
         env:
           EXPECTED_RELEASE_DIGEST: ${{ needs.build.outputs.digest }}
         run: node scripts/release-artifact.mjs verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: functional-${{ matrix.project }}-${{ matrix.shard }}-${{ github.run_attempt }}
@@ -830,7 +829,7 @@ jobs:
             shard: 1
             total: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: ${{ matrix.browsers }}
@@ -849,7 +848,7 @@ jobs:
         env:
           EXPECTED_RELEASE_DIGEST: ${{ needs.build.outputs.digest }}
         run: node scripts/release-artifact.mjs verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: compiled-${{ matrix.suite }}-${{ matrix.project }}-${{ matrix.shard }}-${{ github.run_attempt }}
@@ -881,7 +880,7 @@ jobs:
             config: playwright.release-android.config.ts
             browsers: chromium
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: ${{ matrix.browsers }}
@@ -893,7 +892,7 @@ jobs:
       - name: Verify isolated preview blocks production requests
         if: matrix.project == 'chromium'
         run: node scripts/check-isolated-preview.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: timing-diagnostics-${{ matrix.project }}-${{ github.run_attempt }}
@@ -906,7 +905,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-browser-tests
@@ -920,7 +919,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-performance-baseline-review.mjs
       - name: Restore immutable reviewed performance baseline
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: .gnc-local/performance-baseline-*/_site
           key: performance-baseline-v1-${{ runner.os }}-${{ hashFiles('performance/baseline.json', 'package-lock.json', 'scripts/build-performance-baseline.mjs') }}
@@ -932,7 +931,7 @@ jobs:
         env:
           EXPECTED_RELEASE_DIGEST: ${{ needs.build.outputs.digest }}
         run: node scripts/release-artifact.mjs verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: performance-${{ github.run_attempt }}
@@ -945,7 +944,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: chromium
@@ -955,7 +954,7 @@ jobs:
           digest: ${{ needs.build.outputs.digest }}
       - name: Lighthouse on a quiet runner with bounded protocol retry
         run: node scripts/run-release-lighthouse.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: lighthouse-${{ github.run_attempt }}
@@ -969,8 +968,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Probe production login bridge and Data API
@@ -1045,7 +1044,7 @@ jobs:
             testScope:{frontend:!hotfix && process.env.RUN_NIGHTLY_SUITES === 'true' && process.env.RUN_FRONTEND_TESTS === 'true', backend:!hotfix && process.env.RUN_NIGHTLY_SUITES === 'true' && process.env.RUN_BACKEND_TESTS === 'true', schema:!hotfix && process.env.RUN_NIGHTLY_SUITES === 'true' && process.env.RUN_SCHEMA_TESTS === 'true'}
           }));
           NODE
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: candidate-source
           sparse-checkout: |
@@ -1062,7 +1061,7 @@ jobs:
           fs.writeFileSync(file,JSON.stringify(proof));
           NODE
       - id: proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-proof-${{ github.sha }}-${{ github.run_attempt }}
           path: proof/release-proof.json

@@ -1,6 +1,6 @@
 {
   "name": "Prod APP",
-  "version": 29,
+  "version": 31,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
   "sourceFiles": [
     {
@@ -16,8 +16,12 @@
       "sha256": "3511caf9ffdcea83c517be0c6f50ebfcbf9dd3e53e9c660023cbbae2327461d1"
     },
     {
+      "name": "AutoSortInbox",
+      "sha256": "e8fffa72d5b91ddf4c87d05c4f053ade100d92849b49be584ea7c8c6be5d287f"
+    },
+    {
       "name": "DropFolderScan",
-      "sha256": "51d0bcd1632198b57c8fee7ef57a1350f768dff14106bbe70fa3e77e3a875c42"
+      "sha256": "c73ad3e7430e691dead82f05e149203d93639327e52201516631b63ff7692538"
     },
     {
       "name": "ErpArrivals",
@@ -225,7 +229,7 @@
     },
     {
       "name": "WatcherConfig",
-      "sha256": "d4fefd4fc374f4cad31a4b57c24cbfce92e5fff43bfaac4917344bbdb6d6e532"
+      "sha256": "b7dfc58b78e5cfd8f7bfb0e4cfe2ae6314161aab8db8b26018bcd4f183b0ba65"
     },
     {
       "name": "WorkerAuthorization",
@@ -241,10 +245,10 @@
     },
     {
       "name": "Workers",
-      "sha256": "a2cc84efc49d569979c7031ac9feb90f979f8627425eaf0c047da35266088b6d"
+      "sha256": "8351a55fc438aa2f8c7a929f81908101ae88f10403f426d7bfe4738b14506938"
     }
   ],
-  "sourceManifestSha256": "c7b0c504827f77dadd082b4cb8182524a1dd5aebf66a6dabaccb0c004a9c33d0",
+  "sourceManifestSha256": "7af7c1bb0197c5b64cf0d64c9968f2d2345fcbf19b5bde9d312381b5f974bca8",
   "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
-  "nativeSourceFilesDigest": "bcdb26aaddab943a91c93f2f709d769e30a7cab4ec571ada4629bdaa6bfadf36"
+  "nativeSourceFilesDigest": "e0b74763adc980c4d7e01b4d3558f6e9820a6f257c0eea4252041bc342c05eb6"
 }

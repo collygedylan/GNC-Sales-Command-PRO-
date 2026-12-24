@@ -15,13 +15,16 @@ concurrency:
   group: release-finalization-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   finalize:
     if: (github.event_name == 'page_build' && github.event.build.status == 'built') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
@@ -64,7 +67,7 @@ jobs:
           jq -s '.[0] + {liveBytes: .[1]}' "$receipt" "$proof" > "$receipt.tmp"
           mv "$receipt.tmp" "$receipt"
           jq -r '"HTTPS live bytes passed \(.matched)/\(.checks) with \(.sha256) SHA-256 and \(.head) HEAD checks"' "$proof" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-state-${{ github.event.workflow_run.head_sha || github.sha }}
           path: ${{ hashFiles('deployments/agmetric-production.json') != '' && format('{0}/release-evidence/agmetric-finalizer.json', runner.temp) || '.gnc-local/latest-state.md' }}
