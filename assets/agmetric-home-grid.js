@@ -93,8 +93,8 @@
     window.addEventListener("pagehide", close, { signal });
     document.body.append(panel);
     panel.showModal();
-    const notify = (text) => {
-      if (current()) status.textContent = text;
+    const notify = (text2) => {
+      if (current()) status.textContent = text2;
     };
     return { panel, body, notify, actor, owner, signal, current, close, permits, feature };
   }
@@ -142,9 +142,9 @@
   });
 
   // src/ui/workspace-controls.js
-  function part(tag, text = "") {
+  function part(tag, text2 = "") {
     const node = document.createElement(tag);
-    node.textContent = text;
+    node.textContent = text2;
     return node;
   }
   function action(label, command2) {
@@ -166,7 +166,7 @@
   }
   function selectOptions(pairs) {
     const select2 = part("select");
-    for (const [value, label] of pairs) select2.add(new Option(label, String(value)));
+    for (const [value2, label] of pairs) select2.add(new Option(label, String(value2)));
     return select2;
   }
   async function runAction(scope, message2, work) {
@@ -323,6 +323,104 @@
     }
   });
 
+  // src/engine/deterministic-eval-scorers.js
+  function photoFreshnessScore(row2, now) {
+    const date = value(row2, "photo_date") || value(row2, "loc_photo_date") || value(row2, "photo_updated_at");
+    const age = (now - Date.parse(date)) / day;
+    const urls = value(row2, "photos");
+    const photo = !!(text(value(row2, "photo_link")) || text(value(row2, "photo_url")) || Array.isArray(urls) && urls.some((u) => typeof u === "string" && text(u)));
+    const remaining = positive(value(row2, "loc_photo_match"));
+    const stock = positive(value(row2, "ptravailable"));
+    const fresh = photo && age >= 0 && age <= 10 && remaining > 0;
+    const coverage = stock ? Math.min(1, remaining / stock) : 0;
+    return score(fresh ? 100 * coverage : 0, { date, ageDays: Number.isFinite(age) ? age : null, photo, remaining, stock, coverage, fresh });
+  }
+  function evaluationCompletenessScore(row2, now) {
+    const spec = !!text(value(row2, "spec"));
+    const pct = value(row2, "match") ?? value(row2, "loc_match_pct");
+    const match2 = !!text(pct) && Number(pct) >= 0 && Number(pct) <= 100;
+    const note = ["comments", "av_note", "pic_note"].some((key) => text(value(row2, key)));
+    const evidence = photoFreshnessScore(row2, now).facts;
+    const date = value(row2, "eval_date") ?? value(row2, "evaluated_at");
+    return score(25 * [spec, match2, note, evidence.fresh].filter(Boolean).length, { spec, match: match2, note, date, evidence });
+  }
+  function saleReadinessScore(row2, now) {
+    const completeness = evaluationCompletenessScore(row2, now);
+    const photo = photoFreshnessScore(row2, now);
+    const hold = text(value(row2, "holdstopcode")).toUpperCase();
+    const pct = positive(value(row2, "match") ?? value(row2, "loc_match_pct"));
+    const blocked = ["H", "S", "HOLD", "STOP"].includes(hold) || !photo.facts.stock;
+    const readiness = blocked || !completeness.facts.match ? 0 : Math.min(pct, completeness.score, photo.score);
+    return score(readiness, { hold, blocked, pct, completeness, photo });
+  }
+  function reviewPriorityScore(row2, now) {
+    const readiness = saleReadinessScore(row2, now);
+    const stock = positive(value(row2, "ptronhand") ?? value(row2, "ptravailable"));
+    const demand = positive(value(row2, "order_qty") ?? value(row2, "open_orders"));
+    const weight = 0.6 * stock / (100 + stock) + 0.4 * demand / (50 + demand);
+    return score((100 - readiness.score) * weight, { stock, demand, weight, readiness });
+  }
+  var day, value, positive, text, score;
+  var init_deterministic_eval_scorers = __esm({
+    "src/engine/deterministic-eval-scorers.js"() {
+      "use strict";
+      day = 864e5;
+      value = (row2, key) => row2[key] ?? row2[key.toUpperCase()];
+      positive = (n) => Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0;
+      text = (n) => String(n ?? "").trim();
+      score = (points, facts) => ({ score: Math.round(Math.min(100, Math.max(0, points))), facts });
+    }
+  });
+
+  // src/services/eval-feedback-telemetry.js
+  function session() {
+    const farm = getBloomscapesFarm();
+    const owner = getSupabaseReadIdentityScope();
+    return { farm, current: () => owner === getSupabaseReadIdentityScope() && farm === getBloomscapesFarm() };
+  }
+  function record(scope, event) {
+    return Promise.resolve().then(() => {
+      if (!scope.current() || globalThis.navigator?.onLine === false) return false;
+      return signedWorkspaceRpc(scope, "prod_record_ai_human_eval_feedback_v1", { p_input: { ...event, farm: scope.farm } });
+    }).catch(() => false);
+  }
+  function rememberVisionReview(request2, proposal) {
+    const scope = session();
+    const until = Date.now() + 18e5;
+    globalThis.gncEvalReceipt = (row2, patch) => {
+      try {
+        capture2(row2, patch);
+      } catch {
+        delete globalThis.gncEvalReceipt;
+      }
+    };
+    function capture2(row2, patch) {
+      if (!scope.current() || Date.now() > until) {
+        delete globalThis.gncEvalReceipt;
+        return;
+      }
+      if (!field2(patch, "spec") && !field2(patch, "comments")) return;
+      if (String(field2(row2, "unique_id")) !== request2.inventory_uid) return;
+      if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row2, k)) === request2[k])) return;
+      delete globalThis.gncEvalReceipt;
+      const human = {
+        spec: short(field2(patch, "spec") ?? field2(row2, "spec")),
+        note: short(field2(patch, "comments") ?? field2(row2, "comments")),
+        empty: request2.empty_can_pct
+      };
+      record(scope, { kind: "vision", id: request2.receipt, inventory_uid: request2.inventory_uid, proposed: proposal, human });
+    }
+  }
+  var short, field2;
+  var init_eval_feedback_telemetry = __esm({
+    "src/services/eval-feedback-telemetry.js"() {
+      "use strict";
+      init_workspace_rpc();
+      short = (value2) => String(value2 ?? "").slice(0, 500);
+      field2 = (row2, key) => row2?.[key] ?? row2?.[key.toUpperCase()];
+    }
+  });
+
   // src/engine/vision-canopy.js
   function sampleTile(data, width, x, y) {
     const offset = 4 * (y * width + x);
@@ -445,12 +543,12 @@
     return row2;
   }
   function scanBatch(input) {
-    const text = String(input).trim();
-    if (!text || text.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
+    const text2 = String(input).trim();
+    if (!text2 || text2.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
     let rows;
-    if (text.startsWith("[")) rows = JSON.parse(text);
+    if (text2.startsWith("[")) rows = JSON.parse(text2);
     else {
-      const [head, ...lines] = text.split(/\r?\n/);
+      const [head, ...lines] = text2.split(/\r?\n/);
       const keys = head.split(/[,\t]/).map((key) => key.trim().toLowerCase());
       if (new Set(keys).size !== fields.length || keys.length !== fields.length) throw Error("Check the eight scan columns.");
       rows = lines.filter((line) => line.trim()).map((line) => scanCells(line, keys));
@@ -601,11 +699,11 @@
   }
   function visionContext(row2) {
     const item = resolveCanonicalInventoryRow(row2) || row2;
-    const field2 = (key) => String(item[key] ?? item[key.toLowerCase()] ?? "").trim();
-    const identity2 = { inventory_uid: field2("UNIQUE_ID"), itemcode: field2("ITEMCODE"), lotcode: field2("LOTCODE"), locationcode: field2("LOCATIONCODE") };
+    const field3 = (key) => String(item[key] ?? item[key.toLowerCase()] ?? "").trim();
+    const identity2 = { inventory_uid: field3("UNIQUE_ID"), itemcode: field3("ITEMCODE"), lotcode: field3("LOTCODE"), locationcode: field3("LOCATIONCODE") };
     if (Object.values(identity2).includes("") || !bloomscapesFarmRowIsVisible(item) || !isMasterInventoryRowVisibleToCurrentUser(item)) throw Error("Select one authorized Drive lot.");
     const photos = getDetailPhotoUrls(item, "drive").filter(safePhoto);
-    return { identity: identity2, photos, item, spec: field2("SPEC"), name: field2("COMMONNAME") };
+    return { identity: identity2, photos, item, spec: field3("SPEC"), name: field3("COMMONNAME") };
   }
   async function inspectFoliage(scope, image, model, wide = false) {
     if (!scope.current()) throw Error("Review expired.");
@@ -702,6 +800,7 @@
       throw Error("Assessment recorded. Later edits retained.");
     }
     const addition = confirmed.health_note + (empty === null ? "" : " Empty-can estimate " + confirmed.empty_can_pct + "%.");
+    rememberVisionReview(request2, observation.proposed);
     setDetailMeasurementFieldPreset(editor.spec, confirmed.approved_spec);
     editor.comments.setRangeText((before[1] ? "\n" : "") + addition, before[1].length, before[1].length, "end");
     dispatchDetailMeasurementKeyboardInput(editor.comments, "insertText", addition);
@@ -714,6 +813,26 @@
     const preview = "Preview only. Open an editable evaluation or use Unlock Row to Edit before confirming.";
     const ready = "Check the suggested measurements. Confirmation records the assessment and fills your review fields.";
     scope.notify(accept.disabled ? preview : ready);
+  }
+  function reviewFacts(item) {
+    const priority = reviewPriorityScore(item, Date.now());
+    const { stock, demand, readiness } = priority.facts;
+    const { completeness, photo } = readiness.facts;
+    const info = part("details");
+    info.append(
+      part("summary", "Review priority " + priority.score + " \xB7 Sale readiness " + readiness.score),
+      part("p", "On hand " + stock + " \xB7 Demand " + demand + " \xB7 Evaluation " + completeness.score + " \xB7 Photo " + photo.score + " (" + (photo.facts.date || "undated") + ") \xB7 Remaining " + photo.facts.remaining + " of " + photo.facts.stock + " available")
+    );
+    return info;
+  }
+  function modelBadge(buttons, scope, analyze) {
+    const ready = typeof globalThis.GncVisionModel?.assess === "function";
+    const online = navigator.onLine !== false;
+    const badge = part("strong", !online ? "Vision offline \xB7 local analysis" : ready ? "Vision model ready" : "Model unconfigured \xB7 local analysis");
+    if (ready && online) {
+      buttons.prepend(action("Ask configured model", () => runAction(scope, "Checking model\u2026", () => analyze(true))));
+    }
+    return badge;
   }
   function visionEditor(scope, source) {
     const image = part("img");
@@ -739,7 +858,8 @@
       const grade = await inspectFoliage(scope, image, model, wide);
       if (!scope.current()) return;
       captureGrade(inputs, grade, source);
-      reviewed = { grade, photo, receipt: crypto.randomUUID() };
+      const proposed = { spec: inputs.spec.value, note: inputs.note.value, empty: grade.empty, source: grade.source };
+      reviewed = { grade, photo, receipt: crypto.randomUUID(), proposed };
       describeReview(scope, { grade, wide, guidance, summary, accept });
     }
     const analyzeSelected = () => runAction(scope, "Checking canopy\u2026", () => analyze());
@@ -749,11 +869,11 @@
       return analyzeSelected();
     };
     const buttons = row(accept);
-    if (typeof globalThis.GncVisionModel?.assess === "function") {
-      buttons.prepend(action("Ask configured model", () => runAction(scope, "Checking model\u2026", () => analyze(true))));
-    }
+    const badge = modelBadge(buttons, scope, analyze);
     scope.body.append(
       part("h3", source.name + " \xB7 " + source.identity.locationcode),
+      badge,
+      reviewFacts(source.item),
       row(image, field("Evidence", selector)),
       field("Photo framing", framing),
       summary,
@@ -800,6 +920,8 @@
   var init_vision_assist = __esm({
     "src/views/vision-assist.js"() {
       "use strict";
+      init_deterministic_eval_scorers();
+      init_eval_feedback_telemetry();
       init_vision_preview();
       init_vision_canopy();
       init_vision_commands();
@@ -821,22 +943,22 @@
     });
     output.replaceChildren(...fragments);
   }
-  function importFile(scope, file, text, clear) {
+  function importFile(scope, file, text2, clear) {
     return runAction(scope, "Reading scan file\u2026", async () => {
       clear();
       const input = file.files[0];
       if (!input || input.size > 8e4) throw Error("Choose a file up to 80 KB.");
       const data = await input.text();
       if (!scope.current() || file.files[0] !== input) return;
-      text.value = data;
+      text2.value = data;
       scope.notify("Review the file and compare it to ERP.");
     });
   }
   function showScans(scope) {
     if (!scope.current()) return;
-    const text = part("textarea");
-    text.rows = 5;
-    text.placeholder = "scan_id,device,inventory_uid,itemcode,locationcode,lotcode,captured_at,observed";
+    const text2 = part("textarea");
+    text2.rows = 5;
+    text2.placeholder = "scan_id,device,inventory_uid,itemcode,locationcode,lotcode,captured_at,observed";
     const file = part("input");
     file.type = "file";
     file.accept = ".csv,.tsv,.json";
@@ -849,21 +971,21 @@
     };
     const preview = action("Compare to ERP", () => runAction(scope, "Checking physical lots\u2026", compare2));
     const confirm = action("Record scans", () => runAction(scope, "Recording observations\u2026", save));
-    text.oninput = clear;
-    file.onchange = () => importFile(scope, file, text, clear);
+    text2.oninput = clear;
+    file.onchange = () => importFile(scope, file, text2, clear);
     async function compare2() {
       clear();
-      const raw = text.value;
+      const raw = text2.value;
       const rows = scanBatch(raw);
       const report = await sendBlockCounts(scope, rows, false);
-      if (text.value !== raw) return;
+      if (text2.value !== raw) return;
       review = { raw, rows };
       confirm.disabled = false;
       displayCounts(output, report);
       scope.notify(report.filter((r) => r.alert).length + " differences. Recording observations leaves ERP unchanged.");
     }
     async function save() {
-      if (!review || text.value !== review.raw) throw Error("Compare this input again.");
+      if (!review || text2.value !== review.raw) throw Error("Compare this input again.");
       const report = await sendBlockCounts(scope, review.rows, true);
       clear();
       displayCounts(output, report);
@@ -872,8 +994,8 @@
     clear();
     scope.body.append(
       field("LiDAR or drone file", file),
-      part("code", text.placeholder),
-      field("CSV, TSV or JSON observations", text),
+      part("code", text2.placeholder),
+      field("CSV, TSV or JSON observations", text2),
       row(preview, confirm),
       output
     );
@@ -935,18 +1057,18 @@
         "lotcode"
       ];
       compactBrainHeader = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
-      brainSocColumns = new Map(brainSocFields.map((field2) => [compactBrainHeader(field2), field2]));
+      brainSocColumns = new Map(brainSocFields.map((field3) => [compactBrainHeader(field3), field3]));
     }
   });
 
   // src/engine/aura-quote.js
-  function columns(text) {
+  function columns(text2) {
     const quoted = /"((?:[^"]|"")*)"|[^,\t"]+/g;
     const cells = [""];
     let pos = 0;
-    for (const token of text.matchAll(quoted)) {
+    for (const token of text2.matchAll(quoted)) {
       while (pos < token.index) {
-        if (text[pos] === "," || text[pos] === "	") cells.push("");
+        if (text2[pos] === "," || text2[pos] === "	") cells.push("");
         pos++;
       }
       cells[cells.length - 1] += token[1]?.replaceAll('""', '"') ?? token[0];
@@ -955,8 +1077,8 @@
     return cells.map(trim);
   }
   function headings(cells) {
-    const fields2 = cells.map((value) => normalized(value).replaceAll(" ", ""));
-    const find = (names) => fields2.findIndex((value) => names.includes(value));
+    const fields2 = cells.map((value2) => normalized(value2).replaceAll(" ", ""));
+    const find = (names) => fields2.findIndex((value2) => names.includes(value2));
     const indexes = {
       item: find(["item", "itemcode", "sku", "product", "code"]),
       qty: find(["qty", "quantity", "units", "orderqty"]),
@@ -974,10 +1096,10 @@
     if (!Number.isSafeInteger(qty) || qty < 1 || qty > 999999 || !(label || item)) return null;
     return { item: trim(item).toUpperCase(), name: label, qty, size: trim(size), spec: trim(spec) };
   }
-  function freeText(text) {
-    if (text.match(new RegExp(itemPattern.source, "gi"))?.length > 1) return null;
-    const code = text.match(itemPattern)?.[0];
-    const stripped = text.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
+  function freeText(text2) {
+    if (text2.match(new RegExp(itemPattern.source, "gi"))?.length > 1) return null;
+    const code = text2.match(itemPattern)?.[0];
+    const stripped = text2.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
     if (/\d[.]\d|\d\s*[-/+×]\s*\d/.test(stripped)) return null;
     const head = stripped.match(/^(?:(?:can|you|please|quote|order|send|need|qty|quantity|x|for|we|would|like|me|us)\b\s*[:=-]?\s*)*(\d{1,6})(?!\d)\s*(?:x\b|of\b)?\s*(.*)$/i);
     if (head) return request(head[2], head[1], code);
@@ -1016,7 +1138,7 @@
       row2.commonname,
       row2.commonname + " " + row2.contsize,
       row2.contsize + " " + row2.commonname
-    ].some((value) => normalized(value) === search));
+    ].some((value2) => normalized(value2) === search));
     const codes = new Set(matches.map((row2) => row2.itemcode));
     return codes.size === 1 ? [...codes][0] : "";
   }
@@ -1037,16 +1159,16 @@
       "use strict";
       init_business_brain_normalizer();
       itemPattern = /\b\d{3,}\.[A-Z0-9]{1,6}\.[A-Z0-9]{1,6}\b/i;
-      trim = (value) => String(value ?? "").trim();
-      normalized = (value) => trim(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      trim = (value2) => String(value2 ?? "").trim();
+      normalized = (value2) => trim(value2).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     }
   });
 
   // src/engine/landed-pricing.js
   function pricingWeek(now) {
-    const day2 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    day2.setUTCDate(day2.getUTCDate() + 4 - (day2.getUTCDay() || 7));
-    return Math.ceil(((day2 - Date.UTC(day2.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+    const day3 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    day3.setUTCDate(day3.getUTCDate() + 4 - (day3.getUTCDay() || 7));
+    return Math.ceil(((day3 - Date.UTC(day3.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
   }
   function commercialLine(row2, now = /* @__PURE__ */ new Date()) {
     const unit = row2.last_unit_price, freight = row2.last_freight_per_item, list = row2.last_list_price;
@@ -1079,7 +1201,7 @@
     "src/engine/landed-pricing.js"() {
       "use strict";
       priceUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
-      presentPrice = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+      presentPrice = (value2) => value2 != null && value2 !== "" && Number.isFinite(Number(value2));
     }
   });
 
@@ -1121,8 +1243,8 @@
   });
 
   // src/services/business-brain-intel.js
-  function brainPartyKey(value) {
-    const key = String(value ?? "").trim();
+  function brainPartyKey(value2) {
+    const key = String(value2 ?? "").trim();
     if (!key) throw new TypeError("Customer and consignee IDs are required.");
     return key;
   }
@@ -1133,7 +1255,7 @@
       if (!Array.isArray(data) || data.length > 1) throw new Error("Invalid intelligence response.");
       if (!data.length) return null;
       const row2 = data[0];
-      if (Object.entries(expected).some(([key, value]) => row2?.[key] !== value)) {
+      if (Object.entries(expected).some(([key, value2]) => row2?.[key] !== value2)) {
         throw new Error("Intelligence lookup identity changed.");
       }
       return row2;
@@ -1264,18 +1386,18 @@
   }
   function saleLot(source) {
     const row2 = resolveCanonicalInventoryRow(source) || source;
-    const value = (name) => String(row2[name] ?? row2[name.toLowerCase()] ?? "").trim();
+    const value2 = (name) => String(row2[name] ?? row2[name.toLowerCase()] ?? "").trim();
     const available = Number(getCardPtrAvailableValue(row2));
     const eligible = available > 0 && shouldIncludeMasterItemInAvOpenView(row2) && !itemHasAvHoldCode(row2) && !itemHasAvStopCode(row2);
     return {
-      unique_id: value("UNIQUE_ID"),
-      itemcode: value("ITEMCODE"),
-      commonname: value("COMMONNAME"),
-      contsize: value("CONTSIZE"),
-      spec: value("SPEC"),
-      genus: value("GENUSNAME"),
-      locationcode: value("LOCATIONCODE"),
-      lotcode: value("LOTCODE"),
+      unique_id: value2("UNIQUE_ID"),
+      itemcode: value2("ITEMCODE"),
+      commonname: value2("COMMONNAME"),
+      contsize: value2("CONTSIZE"),
+      spec: value2("SPEC"),
+      genus: value2("GENUSNAME"),
+      locationcode: value2("LOCATIONCODE"),
+      lotcode: value2("LOTCODE"),
       available,
       eligible,
       source: row2
@@ -1315,10 +1437,10 @@
   function allowedLot(row2) {
     return bloomscapesFarmRowIsVisible(row2) && isMasterInventoryRowVisibleToCurrentUser(row2);
   }
-  async function draftQuote(scope, text, party) {
+  async function draftQuote(scope, text2, party) {
     confirmScope(scope);
     const keys = buyerKeys(party);
-    const { lines, unmatched } = parseBuyerLines(text);
+    const { lines, unmatched } = parseBuyerLines(text2);
     if (!lines.length) throw Error("Enter a quantity and item per line, or paste a table with Qty and Item Code.");
     const results = await answerLines(scope, lines);
     const codes = [...new Set(results.flatMap((entry) => entry.choices.map((lot) => lot.itemcode)))];
@@ -1580,8 +1702,8 @@
     speech.continuous = false;
     speech.interimResults = false;
     speech.onresult = (event) => {
-      const text = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
-      if (text.trim()) append(text);
+      const text2 = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
+      if (text2.trim()) append(text2);
     };
     speech.onend = finish;
     speech.onerror = (event) => scope.notify("Voice unavailable (" + event.error + "). Check microphone access or paste the order.");
@@ -1644,9 +1766,9 @@
       stop = null;
       trigger.textContent = label;
     };
-    const append = (text) => {
-      if (!scope.current() || !text) return;
-      input.value = [input.value.trim(), dictatedQuote(text)].filter(Boolean).join("\n");
+    const append = (text2) => {
+      if (!scope.current() || !text2) return;
+      input.value = [input.value.trim(), dictatedQuote(text2)].filter(Boolean).join("\n");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       scope.notify("Review the transcribed quantities and item names.");
     };
@@ -1756,19 +1878,19 @@
     const initial = seed ? await resolveSalesQuote(scope, seed) : null;
     if (!scope.current()) return;
     fitOrderEditor(scope);
-    const text = part("textarea");
-    text.rows = 3;
-    text.value = initial?.text || "";
-    text.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
+    const text2 = part("textarea");
+    text2.rows = 3;
+    text2.value = initial?.text || "";
+    text2.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
     const output = part("section");
     const match2 = action("Match against live AV", () => runAction(scope, "Checking AV lots and pricing\u2026", matchLines));
-    const actions = row(voiceOrderControls(scope, text), match2);
+    const actions = row(voiceOrderControls(scope, text2), match2);
     actions.dataset.draftActions = "";
     let party = initial?.party || null;
     let revision = 0;
     function invalidate() {
       revision++;
-      match2.disabled = !party || !text.value.trim();
+      match2.disabled = !party || !text2.value.trim();
       output.replaceChildren();
     }
     const picker = orderPartyPicker(scope, (selection) => {
@@ -1777,12 +1899,12 @@
     }, party);
     async function matchLines() {
       const version = revision;
-      const draft = await draftQuote(scope, text.value, party);
+      const draft = await draftQuote(scope, text2.value, party);
       if (scope.current() && revision === version) renderDraft(scope, output, draft);
     }
-    text.oninput = invalidate;
+    text2.oninput = invalidate;
     invalidate();
-    scope.body.append(picker, field("Requested items", text), actions, output);
+    scope.body.append(picker, field("Requested items", text2), actions, output);
     if (initial?.ready) return runAction(scope, "Checking AV lots and pricing\u2026", matchLines);
     scope.notify(initial ? "Enter the requested quantity and match against live AV." : "Choose a customer and ship-to, then paste or dictate an order.");
   }
@@ -1799,28 +1921,28 @@
   });
 
   // src/engine/pipeline-outlook.js
-  function positive(value) {
-    const n = Number(value);
+  function positive2(value2) {
+    const n = Number(value2);
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
   function pipelineBalance(row2) {
     const stock = row2.stock || {};
-    const demand = Math.max(positive(row2.velocity), positive(row2.demand));
-    const shortage = Math.max(0, Math.ceil(demand - positive(stock.ph) - positive(stock.confirmed)));
-    const cpb = positive(stock.cpb);
-    const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive(stock.hl))) : null;
+    const demand = Math.max(positive2(row2.velocity), positive2(row2.demand));
+    const shortage = Math.max(0, Math.ceil(demand - positive2(stock.ph) - positive2(stock.confirmed)));
+    const cpb = positive2(stock.cpb);
+    const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive2(stock.hl))) : null;
     const loads = transfer === null ? null : Math.floor(transfer / cpb);
     return { shortage, transfer, loads, remainder: transfer === null ? null : transfer - loads * cpb };
   }
   function swapPriority(location2, friction, now) {
     const [holds, swaps] = friction?.[location2.loc] ?? [];
-    const fresh = location2.photo > now - 10 * day && location2.photo <= now;
+    const fresh = location2.photo > now - 10 * day2 && location2.photo <= now;
     return [
       Number(!location2.held && location2.available > 0),
       Number(fresh),
-      fresh ? positive(location2.match) : 0,
-      -positive(holds) - positive(swaps),
-      positive(location2.available)
+      fresh ? positive2(location2.match) : 0,
+      -positive2(holds) - positive2(swaps),
+      positive2(location2.available)
     ];
   }
   function comparePriority(a, b) {
@@ -1839,18 +1961,18 @@
     return rows.filter((row2) => {
       const a = upcoming.get(row2.item);
       if (!a || row2.held || !row2.uid || !row2.loc || !(row2.available > 0)) return false;
-      const expires = row2.photo > now || !row2.photo || row2.photo + 10 * day <= now + 3 * day;
-      return expires && (a.start || positive(a.demand) > 0 || positive(a.velocity) > 0);
+      const expires = row2.photo > now || !row2.photo || row2.photo + 10 * day2 <= now + 3 * day2;
+      return expires && (a.start || positive2(a.demand) > 0 || positive2(a.velocity) > 0);
     }).sort((a, b) => {
       const first = upcoming.get(a.item), second = upcoming.get(b.item);
       return String(first.start || "9999").localeCompare(second.start || "9999") || (second.demand || 0) - (first.demand || 0) || a.loc.localeCompare(b.loc, void 0, { numeric: true });
     });
   }
-  var day;
+  var day2;
   var init_pipeline_outlook = __esm({
     "src/engine/pipeline-outlook.js"() {
       "use strict";
-      day = 864e5;
+      day2 = 864e5;
     }
   });
 
@@ -1888,9 +2010,9 @@
     button.addEventListener("click", action4);
     return button;
   }
-  function message(host, text) {
+  function message(host, text2) {
     const line = document.createElement("p");
-    line.textContent = text;
+    line.textContent = text2;
     host.append(line);
     return line;
   }
@@ -1991,32 +2113,32 @@
   function driveReportAcceptsList(operator) {
     return positiveOperators.has(operator) || operator === "in";
   }
-  function operands(value, field2, operator) {
-    if (operator === "eq" && field2.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value.trim())) return [value.trim()];
-    return value.split(operator === "in" ? /[,\n]/ : ",").map((part2) => part2.trim()).filter(Boolean);
+  function operands(value2, field3, operator) {
+    if (operator === "eq" && field3.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value2.trim())) return [value2.trim()];
+    return value2.split(operator === "in" ? /[,\n]/ : ",").map((part2) => part2.trim()).filter(Boolean);
   }
   function driveReportNeedsValue(operator) {
     return operator !== "blank" && operator !== "not-blank";
   }
-  function numeric(value) {
-    const text = String(value).replace(/,/g, "").replace(/%$/, "").trim();
-    return text && Number.isFinite(Number(text)) ? Number(text) : null;
+  function numeric(value2) {
+    const text2 = String(value2).replace(/,/g, "").replace(/%$/, "").trim();
+    return text2 && Number.isFinite(Number(text2)) ? Number(text2) : null;
   }
-  function compare(left, right, field2) {
-    if (field2.numeric) {
+  function compare(left, right, field3) {
+    if (field3.numeric) {
       const a = numeric(left), b = numeric(right);
       if (a !== null && b !== null) return a - b;
     }
     return collator.compare(left, right);
   }
-  function match(value, rule, field2) {
+  function match(value2, rule, field3) {
     const { operator, value: expected } = rule;
-    if (operator === "blank") return value === "";
-    if (operator === "not-blank") return value !== "";
-    if (operator === "contains") return rule.operands.some((part2) => value.toLowerCase().includes(part2.toLowerCase()));
-    if (operator === "in" || operator === "eq") return rule.operands.some((part2) => compare(value, part2, field2) === 0);
-    if (comparisonOperators.has(operator) && (!value || field2.numeric && numeric(value) === null)) return false;
-    const order = compare(value, expected, field2);
+    if (operator === "blank") return value2 === "";
+    if (operator === "not-blank") return value2 !== "";
+    if (operator === "contains") return rule.operands.some((part2) => value2.toLowerCase().includes(part2.toLowerCase()));
+    if (operator === "in" || operator === "eq") return rule.operands.some((part2) => compare(value2, part2, field3) === 0);
+    if (comparisonOperators.has(operator) && (!value2 || field3.numeric && numeric(value2) === null)) return false;
+    const order = compare(value2, expected, field3);
     if (operator === "ne") return order !== 0;
     if (operator === "ge") return order >= 0;
     if (operator === "le") return order <= 0;
@@ -2024,35 +2146,35 @@
     return order < 0;
   }
   function validRule(rule, fields2) {
-    const field2 = fields2.get(rule?.field);
-    if (!field2 || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
+    const field3 = fields2.get(rule?.field);
+    if (!field3 || !driveReportOperators.has(rule.operator) || typeof rule.value !== "string" || rule.value.length > 500) return false;
     if (!driveReportNeedsValue(rule.operator)) return rule.value === "";
-    if (driveReportAcceptsList(rule.operator)) return operands(rule.value, field2, rule.operator).length > 0;
-    if (field2.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
+    if (driveReportAcceptsList(rule.operator)) return operands(rule.value, field3, rule.operator).length > 0;
+    if (field3.numeric && comparisonOperators.has(rule.operator)) return numeric(rule.value) !== null;
     return Boolean(rule.value.trim());
   }
   function validDriveReport(report, fields2) {
     return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && report.name.trim().toLowerCase() !== shftReportLabel.toLowerCase() && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields2)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields2.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields2.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
   }
-  function rowValue(row2, field2) {
-    return String(row2.value(field2) ?? "").trim();
+  function rowValue(row2, field3) {
+    return String(row2.value(field3) ?? "").trim();
   }
   function compileRuleGroups(rules, fields2) {
-    const positive2 = /* @__PURE__ */ new Map();
+    const positive3 = /* @__PURE__ */ new Map();
     const groups3 = [];
     for (const rule of rules) {
-      const field2 = fields2.get(rule.field);
-      const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field2, rule.operator) : [] };
-      const matches = (row2) => match(rowValue(row2, rule.field), compiled, field2);
+      const field3 = fields2.get(rule.field);
+      const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field3, rule.operator) : [] };
+      const matches = (row2) => match(rowValue(row2, rule.field), compiled, field3);
       if (!positiveOperators.has(rule.operator)) {
         groups3.push([matches]);
         continue;
       }
-      if (!positive2.has(rule.field)) {
-        positive2.set(rule.field, []);
-        groups3.push(positive2.get(rule.field));
+      if (!positive3.has(rule.field)) {
+        positive3.set(rule.field, []);
+        groups3.push(positive3.get(rule.field));
       }
-      positive2.get(rule.field).push(matches);
+      positive3.get(rule.field).push(matches);
     }
     return groups3;
   }
@@ -2107,15 +2229,15 @@
     node.value = selected;
     return node;
   }
-  function ruleEditor({ field: field2, operator, value }, ctx) {
+  function ruleEditor({ field: field3, operator, value: value2 }, ctx) {
     const line = part("div");
     line.className = "drive-custom-rule";
-    const fields2 = select(ctx.fieldOptions, field2, "Filter column");
+    const fields2 = select(ctx.fieldOptions, field3, "Filter column");
     const operators2 = select([...driveReportOperators], operator, "Filter operator");
     const input = part("input");
     input.setAttribute("aria-label", "Filter value");
     input.maxLength = 500;
-    input.value = value;
+    input.value = value2;
     const sync = () => {
       input.disabled = !driveReportNeedsValue(operators2.value);
       input.placeholder = driveReportAcceptsList(operators2.value) ? "Separate values with commas" : "Value";
@@ -2136,12 +2258,12 @@
     const fieldset = part("fieldset");
     const grid = part("div");
     grid.className = "drive-custom-columns";
-    const entries = ctx.fieldOptions.map(([key, text]) => {
+    const entries = ctx.fieldOptions.map(([key, text2]) => {
       const checkbox = part("input");
       checkbox.type = "checkbox";
       checkbox.value = key;
       checkbox.checked = selected.includes(key);
-      grid.append(field(text, checkbox));
+      grid.append(field(text2, checkbox));
       return checkbox;
     });
     const apply = (predicate) => {
@@ -2161,13 +2283,13 @@
   function visibilityPicker(selected) {
     const fieldset = part("fieldset");
     fieldset.append(part("legend", "Visibility / Sharing"));
-    for (const [value, text] of [
+    for (const [value2, text2] of [
       ["core_three", "Only Dylan, Megan, & JD"],
       ["drive_and_reports_users", "All Users with Drive Mode & Reports Access"]
     ]) {
       const input = part("input");
-      Object.assign(input, { type: "radio", name: "visibility_scope", value, checked: value === selected });
-      fieldset.append(field(text, input));
+      Object.assign(input, { type: "radio", name: "visibility_scope", value: value2, checked: value2 === selected });
+      fieldset.append(field(text2, input));
     }
     return fieldset;
   }
@@ -2182,7 +2304,7 @@
     status.setAttribute("role", "alert");
     const submit = part("button", "Save & Run Report");
     submit.type = "submit";
-    const ctx = { fieldOptions: [...options.fields].map(([key, field2]) => [key, field2.label]) };
+    const ctx = { fieldOptions: [...options.fields].map(([key, field3]) => [key, field3.label]) };
     const columns2 = columnPicker(ctx, report?.visible_columns ?? driveReportCoreColumns);
     const visibility = visibilityPicker(report?.visibility_scope || "core_three");
     return { form, name, rules, counter, status, submit, ctx, columns: columns2, visibility };
@@ -2501,10 +2623,10 @@
     body.hidden = true;
     body.dataset.enterprisePage = feature;
     const current = () => scope.current() && scope.permits(feature);
-    const notify = (text) => {
+    const notify = (text2) => {
       if (!current()) return;
-      body.dataset.status = text;
-      if (!body.hidden) scope.notify(text);
+      body.dataset.status = text2;
+      if (!body.hidden) scope.notify(text2);
     };
     return { ...scope, body, current, notify, feature };
   }
@@ -2578,12 +2700,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.277");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.278");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.277");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.278");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -2851,10 +2973,10 @@
     return routes;
   }
   function linkConversation(id, key, options) {
-    const text = canDisplayNavigationView("messages") && canAccessView("messages") && canOpenCommunicationView("messages") && !globalThis.GncUserRosterAccess?.rosterModuleDenied?.("messages");
-    const route = text ? "messages" : "push-to-talk";
+    const text2 = canDisplayNavigationView("messages") && canAccessView("messages") && canOpenCommunicationView("messages") && !globalThis.GncUserRosterAccess?.rosterModuleDenied?.("messages");
+    const route = text2 ? "messages" : "push-to-talk";
     if (id === route) return false;
-    switchView(route, { ...options, voiceChannels: key !== "communication" || !text });
+    switchView(route, { ...options, voiceChannels: key !== "communication" || !text2 });
     return true;
   }
   function forwardWorkspace(id, options) {
@@ -2891,7 +3013,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.277");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.278");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -2900,11 +3022,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.277");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.278");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.277");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.278");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -3235,18 +3357,18 @@
     }
   }
   var captions = { spec: "Spec", caliper: "Caliper", match: "Loc match", pick: "Pick note", "av-note": "AV note", comments: "Comments" };
-  function fieldSummary(input, field2) {
-    const value = input.value.trim();
-    if (!value) return null;
+  function fieldSummary(input, field3) {
+    const value2 = input.value.trim();
+    if (!value2) return null;
     const summary = input.ownerDocument.createElement("p");
-    summary.textContent = captions[field2] + " \xB7 " + value;
+    summary.textContent = captions[field3] + " \xB7 " + value2;
     summary.style.cssText = "margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap";
     return summary;
   }
-  function fieldGroup(input, field2) {
+  function fieldGroup(input, field3) {
     const group = input.closest('[id$="-wrap"],[id$="-container-caliper"]');
     if (group && group.querySelectorAll("input,textarea").length === 1) return group;
-    if (field2 === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
+    if (field3 === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
     return input.parentElement;
   }
   function prepareGrantedDetail(root) {
@@ -3259,10 +3381,10 @@
     }
     if (!prefix) return;
     const module = source === "av" ? "av" : prefix === "req-" ? "request" : prefix === "dock-" ? "docks" : "drive";
-    for (const field2 of Object.keys(captions)) {
-      const input = root.querySelector("#" + prefix + field2);
-      if (!input || editable && access.canEditField(module, field2, true)) continue;
-      parkControl(fieldGroup(input, field2), "detail", fieldSummary(input, field2));
+    for (const field3 of Object.keys(captions)) {
+      const input = root.querySelector("#" + prefix + field3);
+      if (!input || editable && access.canEditField(module, field3, true)) continue;
+      parkControl(fieldGroup(input, field3), "detail", fieldSummary(input, field3));
     }
     const camera = root.querySelector("#camera-btn-" + prefix.slice(0, -1));
     if (!editable || !access.canPerformAction(module + ".upload-photos", true)) {
@@ -3280,7 +3402,7 @@
   function rosterRequestRepDecision(policy, actor, rep, creation = false) {
     if (!policy || typeof policy !== "object") return void 0;
     if (!creation && policy.view_all === true || creation && !Object.hasOwn(policy, "reps")) return true;
-    const normalize = (value) => String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const normalize = (value2) => String(value2 || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const name = normalize(rep);
     if (!name) return void 0;
     const reps = policy.reps || {};
@@ -3374,7 +3496,7 @@
   var rosterSearchIndex = /* @__PURE__ */ new WeakMap();
   function rosterSearchToken(user, roleLabel) {
     const { cell_phone, work_phone, home_phone, extension, email, department, job_title, salesrepid, fax } = user.contact || {};
-    const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
+    const phones = [cell_phone, work_phone, home_phone].map((value2) => String(value2 || "").replace(/[^\d]/g, ""));
     const token = [
       user.username,
       user.display_name,
@@ -3638,9 +3760,9 @@
   }
 
   // src/views/user-module-toggle-inspector.js
-  function rosterElement(doc, tag, text = "") {
+  function rosterElement(doc, tag, text2 = "") {
     const element2 = doc.createElement(tag);
-    if (text) element2.textContent = text;
+    if (text2) element2.textContent = text2;
     return element2;
   }
   function rosterButton(doc, title, action4) {
@@ -3674,8 +3796,8 @@
     if (!Object.hasOwn(fields2.overrides, key)) return "Role Default";
     return fields2.overrides[key] ? "+ Extra Grant" : "\u2212 Turned Off";
   }
-  function changeRosterFlag(context, field2, key, value) {
-    context.save({ [field2]: { ...context.values[field2], [key]: value } });
+  function changeRosterFlag(context, field3, key, value2) {
+    context.save({ [field3]: { ...context.values[field3], [key]: value2 } });
   }
   function farmOptions(doc, farms, current) {
     const chooser = rosterElement(doc, "select");
@@ -3695,7 +3817,7 @@
     group.append(rosterElement(doc, "h3", "Farm access"));
     const farms = Object.keys(ROSTER_FARMS);
     for (const key of farms) {
-      const change = (value) => save(rosterFarmChange(context, key, value));
+      const change = (value2) => save(rosterFarmChange(context, key, value2));
       group.append(rosterToggle(
         doc,
         key + " \xB7 " + ROSTER_FARMS[key],
@@ -3712,8 +3834,8 @@
     group.append(label);
     return group;
   }
-  function rosterFarmChange({ values, fields: fields2, roleMode }, key, value) {
-    const farms = { ...fields2.farms.overrides, [key]: value };
+  function rosterFarmChange({ values, fields: fields2, roleMode }, key, value2) {
+    const farms = { ...fields2.farms.overrides, [key]: value2 };
     if (roleMode) return { farm_toggles: farms };
     const effective = { ...fields2.farms.baseline, ...farms };
     const primary = effective[values.primary_farm] ? values.primary_farm : Object.keys(ROSTER_FARMS).find((farm) => effective[farm]);
@@ -3733,14 +3855,14 @@
     group.append(rosterElement(doc, "h3", "Global Shell & Assistant Access"));
     for (const [key, label] of Object.entries(globalTools)) {
       const module = key === "walkie";
-      const field2 = module ? fields2.modules : fields2.features;
+      const field3 = module ? fields2.modules : fields2.features;
       const name = module ? "module" : "sub_feature";
       const patch = roleMode ? name + "_toggles" : "user_" + name + "_overrides";
       const forced = key === "managers.aura" && ["super-admin", "admin"].includes(values.role);
       const explicit = key === "request.view-all-requests" && !roleMode ? values.request_rep_policy?.view_all : void 0;
-      const enabled = forced || (explicit ?? inspectorGrant(field2, key));
-      const change = (value) => changeRosterFlag(context, patch, key, value);
-      const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field2, key), change);
+      const enabled = forced || (explicit ?? inspectorGrant(field3, key));
+      const change = (value2) => changeRosterFlag(context, patch, key, value2);
+      const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field3, key), change);
       control2.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
       group.append(control2);
     }
@@ -3771,7 +3893,7 @@
         label,
         enabled,
         chief ? "Super-Admin" : inspectorMode(fields2.features, subkey),
-        (value) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value)
+        (value2) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value2)
       );
       control2.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
       details.append(control2);
@@ -3780,15 +3902,15 @@
   }
   function renderRosterPermissionInspector(doc, model) {
     const { baseline, values, roleMode } = model;
-    const field2 = (key, roleKey) => ({
+    const field3 = (key, roleKey) => ({
       roleMode,
       baseline: baseline?.[roleKey] || {},
       overrides: values[roleMode ? roleKey : key] || {}
     });
     const fields2 = {
-      farms: field2("user_farm_overrides", "farm_toggles"),
-      modules: field2("user_module_overrides", "module_toggles"),
-      features: field2("user_sub_feature_overrides", "sub_feature_toggles")
+      farms: field3("user_farm_overrides", "farm_toggles"),
+      modules: field3("user_module_overrides", "module_toggles"),
+      features: field3("user_sub_feature_overrides", "sub_feature_toggles")
     };
     const context = { doc, ...model, fields: fields2 };
     const host = rosterElement(doc, "div");
@@ -3797,7 +3919,7 @@
     for (const [key, module] of Object.entries(ROSTER_MODULES)) {
       const row2 = rosterElement(doc, "section");
       row2.className = "roster-module";
-      const change = (value) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value);
+      const change = (value2) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value2);
       if (key !== "walkie") row2.append(rosterToggle(
         doc,
         module.label,
@@ -3983,7 +4105,7 @@
     return button;
   }
   function rosterLeaderField(doc, { users, scope, entry }, choose2) {
-    const field2 = rosterElement(doc, "label", "Reports To");
+    const field3 = rosterElement(doc, "label", "Reports To");
     const select2 = rosterElement(doc, "select");
     select2.name = "reports_to";
     select2.setAttribute("aria-label", "Reports To");
@@ -3999,8 +4121,8 @@
     select2.value = current;
     select2.disabled = !scope.canEdit(entry) || leaders.length < 2;
     if (choose2) select2.addEventListener("change", () => choose2(select2.value));
-    field2.append(select2);
-    return field2;
+    field3.append(select2);
+    return field3;
   }
   function openBranch(state, key) {
     state.treePath.push({ key, scroll: state.list.scrollTop });
@@ -4124,18 +4246,18 @@
     emergency_contact_relation: "Emergency contact relationship",
     notes: "Notes"
   };
-  function rosterFormField(doc, name, caption, value, required = false) {
+  function rosterFormField(doc, name, caption, value2, required = false) {
     const label = rosterElement(doc, "label", caption);
     const input = rosterElement(doc, "input");
     input.name = name;
-    input.value = value || "";
+    input.value = value2 || "";
     input.required = required;
     input.maxLength = name === "notes" ? 800 : name === "department" ? 80 : 200;
     if (name === "email") input.type = "email";
     label.append(input);
     return label;
   }
-  function rosterFormOptionField(doc, name, caption, optionValues, value) {
+  function rosterFormOptionField(doc, name, caption, optionValues, value2) {
     const label = rosterElement(doc, "label", caption);
     const input = rosterElement(doc, "select");
     input.name = name;
@@ -4145,7 +4267,7 @@
       item.value = key;
       input.append(item);
     }
-    if (value) input.value = value;
+    if (value2) input.value = value2;
     label.append(input);
     return label;
   }
@@ -4291,7 +4413,7 @@
   }
   function changedProfileFields(form, initial) {
     const entries = Object.entries(Object.fromEntries(new form.ownerDocument.defaultView.FormData(form)));
-    return Object.fromEntries(entries.filter(([key, value]) => Object.hasOwn(contactFields, key) && value !== (initial[key] || "")));
+    return Object.fromEntries(entries.filter(([key, value2]) => Object.hasOwn(contactFields, key) && value2 !== (initial[key] || "")));
   }
   function renderRosterProfileEditor(doc, model) {
     const { entry: user, locked, commands } = model;
@@ -4490,9 +4612,9 @@
       canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row2, route, baseline),
       canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row2, view, key, baseline),
       canPerformAction: (key, baseline = false) => allowedAction(row2, key, unrestricted, sparse && baseline),
-      canEditField: (module, field2, baseline = false) => {
+      canEditField: (module, field3, baseline = false) => {
         const group = on(row2, module, "edit-evaluation", sparse && baseline);
-        return unrestricted || on(row2, module, "edit-" + (fieldNames[field2] ?? field2), group);
+        return unrestricted || on(row2, module, "edit-" + (fieldNames[field3] ?? field3), group);
       },
       getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row2, farm))
     };
@@ -4773,7 +4895,7 @@
     master.replaceChildren();
     master.hidden = !scope.chief || !lockdown;
     if (master.hidden) return;
-    const text = describeAccounts(lockdown);
+    const text2 = describeAccounts(lockdown);
     const control2 = rosterElement(doc, "label");
     control2.className = "roster-switch";
     const input = rosterElement(doc, "input");
@@ -4784,7 +4906,7 @@
     const track2 = rosterElement(doc, "span");
     track2.className = "roster-switch-track";
     const copy = rosterElement(doc, "span");
-    copy.append(rosterElement(doc, "strong", text.title), rosterElement(doc, "small", text.hint));
+    copy.append(rosterElement(doc, "strong", text2.title), rosterElement(doc, "small", text2.hint));
     control2.append(input, track2, copy);
     master.dataset.locked = String(lockdown.is_locked);
     master.append(control2);
@@ -4792,7 +4914,7 @@
       input.checked = !lockdown.is_locked;
       if (state.busy || !state.current()) return;
       input.disabled = true;
-      const confirmed = await showAppConfirm(text.prompt, {
+      const confirmed = await showAppConfirm(text2.prompt, {
         title: "Master Account Access",
         confirmLabel: lockdown.is_locked ? "Restore accounts" : "Disable accounts",
         tone: lockdown.is_locked ? "normal" : "danger"
@@ -4804,9 +4926,9 @@
   function rosterFilterSelect(doc, label, values) {
     const control2 = rosterElement(doc, "select");
     control2.setAttribute("aria-label", label);
-    for (const [value, title] of values) {
+    for (const [value2, title] of values) {
       const option = rosterElement(doc, "option", title);
-      option.value = value;
+      option.value = value2;
       control2.append(option);
     }
     return control2;
@@ -4871,11 +4993,11 @@
     dialog.className = "roster-profile-dialog";
     dialog.setAttribute("aria-label", title);
     const label = rosterElement(doc, "label", "Link for @" + receipt2.username);
-    const field2 = rosterElement(doc, "input");
-    field2.type = "text";
-    field2.readOnly = true;
-    field2.value = url.href;
-    label.append(field2);
+    const field3 = rosterElement(doc, "input");
+    field3.type = "text";
+    field3.readOnly = true;
+    field3.value = url.href;
+    label.append(field3);
     const status = rosterElement(doc, "p");
     status.setAttribute("role", "status");
     const actions = enrollmentLinkActions(doc, receipt2, url.href, title, status);
@@ -4902,8 +5024,8 @@
     "can_manage_tag_room",
     "view_all_requests"
   ]);
-  function normalizeSignedAppUsername(value) {
-    return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  function normalizeSignedAppUsername(value2) {
+    return String(value2 ?? "").trim().toLowerCase().replace(/\s+/g, "_");
   }
 
   // src/views/user-controls-toggle-panel.js
@@ -5039,8 +5161,8 @@
   }
 
   // src/views/user-roster-card-drilldown.js
-  function rosterBadge(doc, value, className = "") {
-    const badge = rosterElement(doc, "span", value);
+  function rosterBadge(doc, value2, className = "") {
+    const badge = rosterElement(doc, "span", value2);
     badge.className = "roster-badge " + className;
     return badge;
   }
@@ -5124,8 +5246,8 @@
   function assignedItemsNotice(doc, { entry, commands }) {
     const notice = rosterElement(doc, "aside");
     notice.className = "roster-owner-notice";
-    const text = "Owns " + entry.assigned_item_count + " Assigned Items \u2014 kept intact. Reassign anytime in Table Management -> Assigned Items.";
-    notice.append(rosterElement(doc, "span", text), rosterButton(doc, "Assigned Items", commands.assignedItems));
+    const text2 = "Owns " + entry.assigned_item_count + " Assigned Items \u2014 kept intact. Reassign anytime in Table Management -> Assigned Items.";
+    notice.append(rosterElement(doc, "span", text2), rosterButton(doc, "Assigned Items", commands.assignedItems));
     return notice;
   }
   function rosterRoleEntries(state, pick) {
@@ -5497,10 +5619,10 @@
         state.sync = sync;
       },
       query: () => controls2() ? state.controlQuery : state.filters.search.value,
-      search: (value) => {
-        if (controls2()) state.controlQuery = value;
-        else state.filters.search.value = value;
-        if (state.selected != null) globalThis.filterRosterInspector(state.detail, value);
+      search: (value2) => {
+        if (controls2()) state.controlQuery = value2;
+        else state.filters.search.value = value2;
+        if (state.selected != null) globalThis.filterRosterInspector(state.detail, value2);
         else paintRosterList(state);
       },
       destroy: () => {
@@ -5582,17 +5704,17 @@
     const key = hash?.toLowerCase() || file || url.split(/[?#]/)[0];
     return { key, sources, url: sources[0] };
   }
-  function photoValues(value) {
-    if (Array.isArray(value)) return value.flatMap(photoValues);
-    if (typeof value === "string" && value.trim().startsWith("[")) {
+  function photoValues(value2) {
+    if (Array.isArray(value2)) return value2.flatMap(photoValues);
+    if (typeof value2 === "string" && value2.trim().startsWith("[")) {
       try {
-        return photoValues(JSON.parse(value));
+        return photoValues(JSON.parse(value2));
       } catch {
         return [];
       }
     }
-    const urls = String(value?.url || value?.photo_url || value?.publicUrl || value || "");
-    return urls.split(/[,\s]+(?=https:\/\/)|,\s+/).map((url) => ({ url, digest: value?.sha256 }));
+    const urls = String(value2?.url || value2?.photo_url || value2?.publicUrl || value2 || "");
+    return urls.split(/[,\s]+(?=https:\/\/)|,\s+/).map((url) => ({ url, digest: value2?.sha256 }));
   }
   function galleryEntries(values, copies = {}) {
     const entries = /* @__PURE__ */ new Map();
@@ -5674,7 +5796,7 @@
       ["Dock " + String(row2.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row2.stopnumber || "\u2014"), "Trip " + (row2.tripnumber || "\u2014"), row2.planstart].join(" \xB7 "),
       [row2.spec, row2.av_note].filter(Boolean).join(" \xB7 ")
     ];
-    for (const field2 of fields2.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field2;
+    for (const field3 of fields2.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field3;
     if (photos.length) card.onclick = () => openAvPhotoViewer(photos, title, 0, card);
     else card.setAttribute("aria-disabled", "true");
     return card;
@@ -5968,10 +6090,10 @@
     if (error) return "Layout offline";
     return stored ? "" : "Device storage full";
   }
-  function control(doc, text, label = text) {
+  function control(doc, text2, label = text2) {
     const button = doc.createElement("button");
     button.type = "button";
-    button.textContent = text;
+    button.textContent = text2;
     button.setAttribute("aria-label", label);
     return button;
   }
@@ -6107,8 +6229,8 @@
     rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
     return rest;
   }
-  function verified(value) {
-    return validOrder(value?.order) && Number.isSafeInteger(value.revision) && value.revision >= 0;
+  function verified(value2) {
+    return validOrder(value2?.order) && Number.isSafeInteger(value2.revision) && value2.revision >= 0;
   }
   function revive(key, env) {
     try {
@@ -6119,7 +6241,7 @@
     }
     return { order: [], revision: 0, pending: false };
   }
-  function record(key, env, entry) {
+  function record2(key, env, entry) {
     try {
       env.localStorage.setItem(key, JSON.stringify(entry));
       return true;
@@ -6127,12 +6249,12 @@
       return false;
     }
   }
-  function receipt(sent, value) {
-    if (!verified(value) || sent.pending && JSON.stringify(value.order) !== JSON.stringify(sent.order)) {
+  function receipt(sent, value2) {
+    if (!verified(value2) || sent.pending && JSON.stringify(value2.order) !== JSON.stringify(sent.order)) {
       throw Error("Home order could not be confirmed.");
     }
-    if (!sent.pending && value.revision < sent.revision) return sent;
-    return { order: value.order, revision: value.revision, pending: false };
+    if (!sent.pending && value2.revision < sent.revision) return sent;
+    return { order: value2.order, revision: value2.revision, pending: false };
   }
   async function synchronize({ get, exchange, current, save, notify }) {
     let sent;
@@ -6158,7 +6280,7 @@
     let running = null;
     function save(next) {
       entry = next;
-      const stored = record(key, env, entry);
+      const stored = record2(key, env, entry);
       if (!stored) entry.unavailable = true;
       notify(entry, stored);
     }
@@ -6456,23 +6578,23 @@
     const doc = env.document;
     const edits = /* @__PURE__ */ new Map();
     doc.addEventListener("beforeinput", (event) => {
-      const field2 = event.target.closest?.(fieldSelector);
-      if (field2?.isContentEditable && !edits.has(field2)) edits.set(field2, field2.textContent);
+      const field3 = event.target.closest?.(fieldSelector);
+      if (field3?.isContentEditable && !edits.has(field3)) edits.set(field3, field3.textContent);
     }, true);
-    function record2(event) {
-      const field2 = event.target.closest?.(fieldSelector);
+    function record3(event) {
+      const field3 = event.target.closest?.(fieldSelector);
       for (const node of edits.keys()) {
         if (!node.isConnected) edits.delete(node);
       }
-      if (field2 && !edits.has(field2)) edits.set(field2, null);
+      if (field3 && !edits.has(field3)) edits.set(field3, null);
     }
-    doc.addEventListener("input", record2, true);
-    doc.addEventListener("change", record2, true);
+    doc.addEventListener("input", record3, true);
+    doc.addEventListener("change", record3, true);
     return () => {
       if (env.state?.cameraCaptureInFlight || doc.activeElement?.closest(fieldSelector)) return true;
       if ([...doc.querySelectorAll(modalSelector)].some((node) => node.getClientRects().length)) return true;
-      for (const [node, value] of edits) {
-        if (dirtyField(node, value)) return true;
+      for (const [node, value2] of edits) {
+        if (dirtyField(node, value2)) return true;
         edits.delete(node);
       }
       return false;
@@ -6754,14 +6876,14 @@
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
   }
   function validDispatchCall(row2, scope) {
-    return row2 && dispatchId.test(row2.id) && dispatchId.test(row2.batchId) && row2.farm === scope.farm && row2.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row2.status) && typeof row2.briefing === "string" && row2.briefing.length <= 2e3 && Array.isArray(row2.route) && row2.route.length <= 50 && row2.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value) => value === null || typeof value === "string")) && Number.isSafeInteger(row2.routeCount) && row2.routeCount >= row2.route.length && Number.isFinite(Date.parse(row2.expiresAt));
+    return row2 && dispatchId.test(row2.id) && dispatchId.test(row2.batchId) && row2.farm === scope.farm && row2.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row2.status) && typeof row2.briefing === "string" && row2.briefing.length <= 2e3 && Array.isArray(row2.route) && row2.route.length <= 50 && row2.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value2) => value2 === null || typeof value2 === "string")) && Number.isSafeInteger(row2.routeCount) && row2.routeCount >= row2.route.length && Number.isFinite(Date.parse(row2.expiresAt));
   }
   async function dispatchRpc(scope, name, input, signal) {
-    const session = await requireBloomscapesSession();
-    if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
+    const session2 = await requireBloomscapesSession();
+    if (!scope.current() || session2.owner !== scope.owner) throw Error("Dispatch account changed.");
     signal.throwIfAborted();
-    const result = await session.client.rpc(name, { ...input, p_farm: scope.farm }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
-    await requireBloomscapesOwner(session.owner);
+    const result = await session2.client.rpc(name, { ...input, p_farm: scope.farm }).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8e3)]));
+    await requireBloomscapesOwner(session2.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
     if (result.error) throw result.error;
     return result.data;
@@ -6790,8 +6912,8 @@
     });
   }
   async function readDispatchPushConfiguration(scope) {
-    const session = await requireBloomscapesSession();
-    if (!scope.current() || session.owner !== scope.owner) throw Error("Dispatch account changed.");
+    const session2 = await requireBloomscapesSession();
+    if (!scope.current() || session2.owner !== scope.owner) throw Error("Dispatch account changed.");
     const headers = getPassiveNativeAuthRequestHeaders();
     if (!headers) throw Error("Sign in to enable dispatch alerts.");
     const response = await fetchWithTimeout(APP_API_FUNCTION_URL.replace(/\/$/, "") + "/dispatch-push", {
@@ -6799,13 +6921,13 @@
       headers: { ...headers, "content-type": "application/json" },
       body: '{"operation":"configuration"}'
     }, 8e3, "Dispatch push configuration");
-    await requireBloomscapesOwner(session.owner);
+    await requireBloomscapesOwner(session2.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
-    const value = await response.json();
-    if (!response.ok || value?.configured !== true || !/^[A-Za-z0-9_-]{87}$/.test(value.publicKey || "")) {
+    const value2 = await response.json();
+    if (!response.ok || value2?.configured !== true || !/^[A-Za-z0-9_-]{87}$/.test(value2.publicKey || "")) {
       throw Error("Dispatch alerts are temporarily unavailable.");
     }
-    return value;
+    return value2;
   }
   async function writeDispatchPushSubscription(scope, subscription, revision, enabled) {
     if (!Number.isSafeInteger(revision) || revision <= 0) throw Error("Invalid device intent.");
@@ -6817,9 +6939,9 @@
       p_expected_owner: scope.owner
     };
     const name = enabled ? "prod_upsert_web_push_subscription_v1" : "prod_remove_web_push_subscription_v1";
-    const value = await dispatchRpc(scope, name, input, new AbortController().signal);
-    if (value?.owner !== scope.owner || value.farm !== scope.farm || typeof value.enabled !== "boolean" || (value.superseded ? !Number.isSafeInteger(value.requiredRevision) || value.requiredRevision <= revision : value.revision !== revision || value.enabled !== enabled)) throw Error("Device intent was not confirmed.");
-    return value;
+    const value2 = await dispatchRpc(scope, name, input, new AbortController().signal);
+    if (value2?.owner !== scope.owner || value2.farm !== scope.farm || typeof value2.enabled !== "boolean" || (value2.superseded ? !Number.isSafeInteger(value2.requiredRevision) || value2.requiredRevision <= revision : value2.revision !== revision || value2.enabled !== enabled)) throw Error("Device intent was not confirmed.");
+    return value2;
   }
 
   // src/services/aura-dispatch-push-client.js
@@ -6847,8 +6969,8 @@
     }
     return bounded(response, 2e3, env).finally(() => channel.port1.close());
   }
-  function keyBytes(value, env) {
-    const raw = env.atob(value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4));
+  function keyBytes(value2, env) {
+    const raw = env.atob(value2.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value2.length % 4) % 4));
     return Uint8Array.from(raw, (char) => char.charCodeAt(0));
   }
   var DispatchPushClient = class {
@@ -6977,7 +7099,7 @@
       const existing = await registration.pushManager.getSubscription();
       if (existing) {
         const actual = new Uint8Array(existing.options.applicationServerKey || []);
-        if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) {
+        if (actual.length !== expected.length || actual.some((value2, index) => value2 !== expected[index])) {
           throw Error("Existing browser alerts need to be updated before dispatch alerts can be enabled.");
         }
         return existing;
@@ -7299,9 +7421,9 @@
   }
 
   // src/ui/aura-dispatch-call-modal.js
-  function element(tag, text = "") {
+  function element(tag, text2 = "") {
     const node = document.createElement(tag);
-    node.textContent = text;
+    node.textContent = text2;
     return node;
   }
   var DispatchCallModal = class {
@@ -7569,19 +7691,19 @@
     entry.clients++;
     return new Promise((resolve, reject) => {
       let live = true;
-      function finish(callback, value) {
+      function finish(callback, value2) {
         if (!live) return;
         live = false;
         signal.removeEventListener("abort", cancel);
         entry.clients--;
-        callback(value);
+        callback(value2);
       }
       function cancel() {
         finish(reject, new DOMException("Read released.", "AbortError"));
         if (!entry.clients) entry.controller.abort("superseded_poll");
       }
       signal.addEventListener("abort", cancel, { once: true });
-      entry.promise.then((value) => finish(resolve, value), (error) => finish(reject, error));
+      entry.promise.then((value2) => finish(resolve, value2), (error) => finish(reject, error));
       if (signal.aborted) cancel();
     });
   }
@@ -7654,19 +7776,19 @@
   function readInventorySnapshotEntry(store, key, deadlineMs, accept) {
     return new Promise((resolve) => {
       const request2 = store.get(key);
-      const reader = { done: false, finish(value) {
+      const reader = { done: false, finish(value2) {
         reader.done = true;
         clearTimeout(deadline);
-        resolve(value);
+        resolve(value2);
       } };
       const deadline = setTimeout(() => reader.finish(null), deadlineMs);
       request2.onerror = () => reader.finish(null);
       request2.onsuccess = () => {
         if (reader.done) return;
-        const record2 = request2.result;
-        if (accept && !accept(record2)) return reader.finish(null);
-        if (!record2?.inventoryPageSize) return reader.finish(record2 || null);
-        readInventoryPages(store, key, record2, reader);
+        const record3 = request2.result;
+        if (accept && !accept(record3)) return reader.finish(null);
+        if (!record3?.inventoryPageSize) return reader.finish(record3 || null);
+        readInventoryPages(store, key, record3, reader);
       };
     });
   }
@@ -7717,9 +7839,9 @@
       const part2 = viewport === true ? "viewport" : "snapshot";
       const key = inventorySnapshotKey(farm, scope, part2);
       const deadline = viewport === true ? SNAPSHOT_READ_DEADLINE_MS : 1200;
-      const accept = (record2) => {
-        const age = Date.now() - record2?.loadedAt;
-        return record2?.farm === farm && record2.cacheScope === scope && record2.revision && record2.lastSyncRevisionAt && (viewport !== false || !record2.masterOnly) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS;
+      const accept = (record3) => {
+        const age = Date.now() - record3?.loadedAt;
+        return record3?.farm === farm && record3.cacheScope === scope && record3.revision && record3.lastSyncRevisionAt && (viewport !== false || !record3.masterOnly) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS;
       };
       const saved = await readInventorySnapshotEntry(store, key, deadline, accept);
       if (!Array.isArray(saved?.inventory) || saved.inventory.length !== saved.inventoryRowCount) return null;
@@ -7752,8 +7874,8 @@
     };
   }
   function updateSnapshotWindow(store, change, accepted) {
-    const { actor, scope, farm, current, record: record2, expected } = change;
-    if (!record2) {
+    const { actor, scope, farm, current, record: record3, expected } = change;
+    if (!record3) {
       pruneSnapshotKeys(store, actor, null, current);
       return accepted();
     }
@@ -7762,7 +7884,7 @@
     read.onsuccess = () => {
       if (!current() || (read.result?.stamp ?? null) !== expected) return;
       pruneSnapshotKeys(store, actor, scope, current);
-      store.put(record2, key);
+      store.put(record3, key);
       accepted();
     };
   }
@@ -7802,8 +7924,8 @@
   var datasets = ["ph_master_inventory", "ph_soc_master", "ph_requests_pending", "ph_suspend_tags", "v_user_roster_access"];
   var windowLifetime = 7 * 24 * 60 * 60 * 1e3;
   var maxFarms = 4;
-  function marker(value) {
-    const token = typeof value === "number" ? String(value) : value;
+  function marker(value2) {
+    const token = typeof value2 === "number" ? String(value2) : value2;
     return typeof token === "string" && /^[a-zA-Z0-9.,_+:/ |-]{1,128}$/.test(token) ? token : "";
   }
   function compactRow(row2) {
@@ -7815,10 +7937,10 @@
     const rows = source.rows.slice(0, 36).map(compactRow).filter(([id]) => id);
     return { count: source.rows.length, revision: marker(source.revision), epoch: marker(source.epoch), rows };
   }
-  function displayIndex(record2) {
+  function displayIndex(record3) {
     const index = {};
     for (const name of datasets) {
-      const saved = record2?.windows?.[name];
+      const saved = record3?.windows?.[name];
       if (!Number.isSafeInteger(saved?.count) || saved.count < 0 || !Array.isArray(saved.rows)) continue;
       if (saved.rows.length > Math.min(36, saved.count)) continue;
       index[name] = {
@@ -7830,11 +7952,11 @@
     }
     return index;
   }
-  function currentWindow(record2, session) {
-    if (record2?.scope !== session.scope || record2.farm !== session.farm) return null;
-    const age = Date.now() - record2.savedAt;
+  function currentWindow(record3, session2) {
+    if (record3?.scope !== session2.scope || record3.farm !== session2.farm) return null;
+    const age = Date.now() - record3.savedAt;
     if (!(age >= 0 && age < windowLifetime)) return null;
-    return { windows: displayIndex(record2), watermark: marker(record2.watermark), stamp: record2.stamp };
+    return { windows: displayIndex(record3), watermark: marker(record3.watermark), stamp: record3.stamp };
   }
   function yieldForPaint() {
     if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
@@ -7843,30 +7965,30 @@
   function sessionKey({ scope, farm }) {
     return JSON.stringify([scope, farm]);
   }
-  function openWindowSession(state, session) {
-    const key = sessionKey(session);
-    if (state.scope !== session.scope) {
+  function openWindowSession(state, session2) {
+    const key = sessionKey(session2);
+    if (state.scope !== session2.scope) {
       state.entries.clear();
-      state.scope = session.scope;
+      state.scope = session2.scope;
     }
     if (!state.entries.has(key)) {
       if (state.entries.size >= maxFarms) state.entries.delete(state.entries.keys().next().value);
-      state.entries.set(key, { actor: session.actor, tail: Promise.resolve() });
+      state.entries.set(key, { actor: session2.actor, tail: Promise.resolve() });
     }
     const entry = state.entries.get(key);
-    const current = () => state.entries.get(key) === entry && session.current();
-    return { ...session, entry, current };
+    const current = () => state.entries.get(key) === entry && session2.current();
+    return { ...session2, entry, current };
   }
-  async function readWindow(session, env) {
-    const { entry, farm, scope } = session;
-    if (currentWindow(entry.memory, session)) return entry.memory;
+  async function readWindow(session2, env) {
+    const { entry, farm, scope } = session2;
+    if (currentWindow(entry.memory, session2)) return entry.memory;
     if (!entry.loading) {
       entry.loading = readIndexedFarmSnapshot(farm, scope, "window", env.indexedDB).finally(() => {
         entry.loading = null;
       });
     }
-    const record2 = await entry.loading;
-    if (session.current() && !entry.memory) entry.memory = record2;
+    const record3 = await entry.loading;
+    if (session2.current() && !entry.memory) entry.memory = record3;
     return entry.memory;
   }
   function nextWindows(previous, sources, changed) {
@@ -7883,9 +8005,9 @@
     if (!oldMaster || !master || !previous.watermark || previous.watermark === next.watermark) return false;
     return Boolean(master.epoch && master.epoch !== oldMaster.epoch || master.revision && master.revision !== oldMaster.revision);
   }
-  async function saveWindow(session, env, prior, next, cold) {
-    const { current, entry, farm, scope, actor } = session;
-    const previous = currentWindow(prior, session);
+  async function saveWindow(session2, env, prior, next, cold) {
+    const { current, entry, farm, scope, actor } = session2;
+    const previous = currentWindow(prior, session2);
     if (!current()) return false;
     const replace = async () => {
       if (!current()) return false;
@@ -7906,20 +8028,20 @@
       replace
     });
   }
-  async function persistWindow(session, env, pulse, collect) {
-    const cold = !session.entry.checked;
+  async function persistWindow(session2, env, pulse, collect) {
+    const cold = !session2.entry.checked;
     await yieldForPaint();
-    if (!session.current()) return false;
-    const prior = await readWindow(session, env);
-    if (!session.current()) return false;
-    const previous = currentWindow(prior, session);
+    if (!session2.current()) return false;
+    const prior = await readWindow(session2, env);
+    if (!session2.current()) return false;
+    const previous = currentWindow(prior, session2);
     const watermark = pulse?.watermark || previous?.watermark || "";
-    const sources = collect(session);
+    const sources = collect(session2);
     const windows = nextWindows(previous, sources, watermark !== previous?.watermark);
     if (!Object.keys(windows).length) return false;
-    const next = { scope: session.scope, farm: session.farm, watermark, windows, savedAt: Date.now(), stamp: crypto.randomUUID() };
-    const saved = await saveWindow(session, env, prior, next, cold);
-    if (saved && pulse) session.entry.checked = true;
+    const next = { scope: session2.scope, farm: session2.farm, watermark, windows, savedAt: Date.now(), stamp: crypto.randomUUID() };
+    const saved = await saveWindow(session2, env, prior, next, cold);
+    if (saved && pulse) session2.entry.checked = true;
     return saved;
   }
   function reportWindowFailure(env, error) {
@@ -7929,9 +8051,9 @@
   function createZeroWaitSnapshotStore(env) {
     const state = { entries: /* @__PURE__ */ new Map(), scope: "" };
     const failed = (error) => reportWindowFailure(env, error);
-    function prime(session, warm) {
-      if (!session.current()) return false;
-      const active3 = openWindowSession(state, session);
+    function prime(session2, warm) {
+      if (!session2.current()) return false;
+      const active3 = openWindowSession(state, session2);
       const apply = (saved) => {
         const index = currentWindow(saved, active3);
         if (!index || !active3.current()) return false;
@@ -7941,15 +8063,15 @@
       if (active3.entry.memory) return apply(active3.entry.memory);
       return readWindow(active3, env).then(apply).catch(failed);
     }
-    function checkpoint(session, pulse, collect) {
-      if (!session.current() || pulse && pulse.farm_code !== session.farm) return false;
-      const active3 = openWindowSession(state, session);
+    function checkpoint(session2, pulse, collect) {
+      if (!session2.current() || pulse && pulse.farm_code !== session2.farm) return false;
+      const active3 = openWindowSession(state, session2);
       const write = () => persistWindow(active3, env, pulse, collect);
       active3.entry.tail = active3.entry.tail.then(write).catch(failed);
       return active3.entry.tail;
     }
-    function roster(session, rows) {
-      return checkpoint(session, null, () => ({ v_user_roster_access: { rows } }));
+    function roster(session2, rows) {
+      return checkpoint(session2, null, () => ({ v_user_roster_access: { rows } }));
     }
     async function retire(actor) {
       if (!actor) return false;
@@ -8118,11 +8240,11 @@
   function homeWeatherZip(farm) {
     return stations[farm]?.zip || "";
   }
-  function numbers(value) {
-    return value.every(Number.isFinite);
+  function numbers(value2) {
+    return value2.every(Number.isFinite);
   }
   function weatherDay(daily, date, index) {
-    const day2 = {
+    const day3 = {
       date,
       code: daily.weather_code?.[index],
       high: daily.temperature_2m_max?.[index],
@@ -8130,7 +8252,7 @@
       rain: daily.precipitation_probability_max?.[index],
       gust: daily.wind_gusts_10m_max?.[index]
     };
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day2.code, day2.high, day2.low, day2.rain, day2.gust]) ? day2 : null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day3.code, day3.high, day3.low, day3.rain, day3.gust]) ? day3 : null;
   }
   function peakPrecipitation(hourly, date, current) {
     const entries = Array.isArray(hourly?.time) ? hourly.time : [];
@@ -8149,7 +8271,7 @@
     const wind = current?.wind_speed_10m;
     if (!numbers([temperature, code, wind]) || !Array.isArray(daily?.time) || !Number.isFinite(Date.parse(payload.forecast_at))) return null;
     const days = daily.time.slice(0, 5).map((date, index) => weatherDay(daily, date, index));
-    if (days.length !== 5 || days.some((day2) => day2 === null)) return null;
+    if (days.length !== 5 || days.some((day3) => day3 === null)) return null;
     return {
       farm,
       zip: station.zip,
@@ -8230,7 +8352,7 @@
   }
 
   // src/views/home-weather-widget.js
-  var degree = (value) => Math.round(value) + "\xB0";
+  var degree = (value2) => Math.round(value2) + "\xB0";
   var descriptions = /* @__PURE__ */ new Map([
     [0, ["\u2600", "Clear"]],
     [1, ["\u2600", "Mostly clear"]],
@@ -8253,10 +8375,10 @@
       report.hold ? "Weather Hold" : ""
     ].filter(Boolean);
   }
-  function miniDay(day2, index) {
-    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day2.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-    const [icon, name] = conditions(day2.code);
-    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day2.high) + "/" + degree(day2.low) + "</span><span>" + Math.round(day2.rain) + "%</span></span>";
+  function miniDay(day3, index) {
+    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day3.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+    const [icon, name] = conditions(day3.code);
+    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day3.high) + "/" + degree(day3.low) + "</span><span>" + Math.round(day3.rain) + "%</span></span>";
   }
   function primaryBand(report) {
     const [icon, name] = conditions(report.code);
@@ -8344,8 +8466,8 @@
   }
 
   // src/ui/agmetric-home-grid.js
-  function setDimension(element2, name, value) {
-    if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
+  function setDimension(element2, name, value2) {
+    if (element2.style.getPropertyValue(name) !== value2) element2.style.setProperty(name, value2);
   }
   function layout(grid, nav) {
     const viewport = document.documentElement;
@@ -8441,8 +8563,8 @@
     try {
       const { document: document2, localStorage } = env;
       if (localStorage.getItem("gnc_explicit_logout_v1") === "1") return;
-      const session = JSON.parse(localStorage.getItem("gnc_supabase_auth_v1") || "null");
-      if (!session?.user?.id || typeof session.access_token !== "string" || !session.access_token.trim() || !Number.isFinite(Number(session.expires_at)) || Number(session.expires_at) * 1e3 <= Date.now()) return;
+      const session2 = JSON.parse(localStorage.getItem("gnc_supabase_auth_v1") || "null");
+      if (!session2?.user?.id || typeof session2.access_token !== "string" || !session2.access_token.trim() || !Number.isFinite(Number(session2.expires_at)) || Number(session2.expires_at) * 1e3 <= Date.now()) return;
       document2.documentElement.dataset.bootMode = "authenticated";
       document2.documentElement.classList.add("agdata-authenticated-boot");
     } catch {
