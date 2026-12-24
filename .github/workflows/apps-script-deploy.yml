@@ -43,6 +43,9 @@ concurrency:
   group: apps-script-production-deploy
   cancel-in-progress: false
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   deploy-apps-script:
     if: >-
@@ -61,7 +64,7 @@ jobs:
       APPS_SCRIPT_SUPABASE_REQUIRED: ${{ inputs.supabase-required }}
       APPS_SCRIPT_SCRIPT_CHANGED: ${{ inputs.script-changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -81,7 +84,7 @@ jobs:
         run: node scripts/sync-codegs-to-apps-script.js
       - name: Retain Apps Script publication evidence
         if: steps.authorize.outputs.script-changed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: apps-script-publication-${{ github.sha }}-${{ github.run_attempt }}
           path: .gnc-local/apps-script-recovery-evidence.json

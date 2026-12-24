@@ -20,12 +20,11 @@ on:
 concurrency:
   group: codex-mobile-global
   cancel-in-progress: false
-
 permissions:
   contents: read
   id-token: write
-
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
   CODEX_OPS_TASK_ID: ${{ inputs.task_id }}
   CODEX_OPS_REVISION: ${{ inputs.revision }}
   CODEX_OPS_ACTION: ${{ inputs.action }}
@@ -41,10 +40,10 @@ jobs:
     outputs:
       repair_allowed: ${{ steps.gate.outputs.repair_allowed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Fetch sanitized task context through GitHub OIDC
@@ -127,7 +126,7 @@ jobs:
           CODEX_OPS_RESULT_FILE: ${{ runner.temp }}/diagnosis.json
           CODEX_OPS_STAGE: diagnosis
         run: node scripts/codex-ops-runner-client.mjs result
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: ${{ steps.gate.outputs.repair_allowed == 'true' }}
         with:
           name: codex-diagnosis-${{ inputs.task_id }}
@@ -144,14 +143,14 @@ jobs:
     outputs:
       publish_allowed: ${{ steps.repair_gate.outputs.publish_allowed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: codex-diagnosis-${{ inputs.task_id }}
           path: ${{ runner.temp }}/codex-input
@@ -254,7 +253,7 @@ jobs:
           CODEX_OPS_RESULT_FILE: ${{ runner.temp }}/repair.json
           CODEX_OPS_STAGE: repair
         run: node scripts/codex-ops-runner-client.mjs result
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: ${{ steps.repair_gate.outputs.publish_allowed == 'true' }}
         with:
           name: codex-patch-${{ inputs.task_id }}
@@ -276,16 +275,16 @@ jobs:
       checks: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: codex-patch-${{ inputs.task_id }}
           path: ${{ runner.temp }}/publisher-input
@@ -371,7 +370,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Store one sanitized failure state
@@ -394,7 +393,7 @@ jobs:
       id-token: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 1
@@ -435,7 +434,7 @@ jobs:
       checks: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0

@@ -13,6 +13,9 @@ concurrency:
   group: bloomscapes-pending-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   database-path-scope:
     runs-on: ubuntu-latest
@@ -20,7 +23,7 @@ jobs:
     outputs:
       changed: ${{ steps.scope.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - id: scope
@@ -81,7 +84,7 @@ jobs:
       PGPASSWORD: disposable_ci_only
       PGDATABASE: pending_orders_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-node-dependencies
       - name: Test isolated pending-order transactions without production access
         run: |
