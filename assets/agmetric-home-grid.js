@@ -360,6 +360,85 @@
     const weight = 0.6 * stock / (100 + stock) + 0.4 * demand / (50 + demand);
     return score((100 - readiness.score) * weight, { stock, demand, weight, readiness });
   }
+  function reviewResult(rows, now) {
+    let best = null;
+    for (const row2 of rows) {
+      if (!row2) continue;
+      const next = reviewPriorityScore(row2, now);
+      if (!best || next.score > best.score) best = next;
+    }
+    return best;
+  }
+  function reviewBadge(rows) {
+    const result = reviewResult(rows, Date.now());
+    if (!result) return "";
+    const { readiness, stock, demand } = result.facts;
+    const { completeness, photo, blocked } = readiness.facts;
+    const explanation = "Highest review priority among shown lots. Stock " + stock + ", demand " + demand + ". Evaluation checks spec, match, notes and fresh evidence. Photo uses ten-day coverage. " + (blocked ? "Held or unavailable stock scores zero readiness." : "Readiness uses the lowest match, evaluation and photo score.");
+    const label = "Review " + result.score + " \xB7 Eval " + completeness.score + " \xB7 Photo " + photo.score + " \xB7 Ready " + readiness.score;
+    return `<small data-review-priority="${result.score}" title="${explanation}" aria-label="${label}. ${explanation}"
+        style="display:block;font-size:11px;line-height:1.45;font-weight:650;padding:2px 4px;border-radius:5px;background:#e4f5ec;color:#12563d">${label}</small>`;
+  }
+  function byReviewPriority(items, rows) {
+    const now = Date.now();
+    return items.map((item) => ({ item, rank: reviewResult(rows(item), now)?.score ?? -1 })).sort((a, b) => b.rank - a.rank).map((entry) => entry.item);
+  }
+  function requestReview(active3, redraw, selector, plan, options, evidence, pending, refresh) {
+    redraw.set("Request", refresh);
+    return [
+      (mode, crumb, items) => plan(mode, crumb, mode === "request:pending" && active3.has("Request") ? byReviewPriority(items, (item) => [evidence(item) || item]) : items),
+      (input) => {
+        const config = { ...options(input) };
+        if (pending()) {
+          config.prefixHtml = selector("Request") + (config.prefixHtml || "");
+        }
+        return config;
+      }
+    ];
+  }
+  function evalReview(active3, redraw, card, groups3, apply, rows, current, refresh) {
+    let positions = /* @__PURE__ */ new WeakMap();
+    const enabled = () => active3.has("Eval");
+    function order(state) {
+      if (!state?.rows?.length || !state.rows[0].itemCode && !state.rows[0].itemcode) return;
+      state.rows.forEach((item, index) => {
+        if (!positions.has(item)) positions.set(item, index);
+      });
+      state.rows = enabled() ? byReviewPriority(state.rows, rows) : state.rows.slice().sort((a, b) => positions.get(a) - positions.get(b));
+      state.renderRevision = (state.renderRevision || 0) + 1;
+    }
+    redraw.set("Eval", () => {
+      order(current());
+      refresh();
+    });
+    return [
+      (item, ...args) => card(item, ...args).replace("</article>", reviewBadge(rows(item)) + "</article>"),
+      (...args) => enabled() ? byReviewPriority(groups3(...args), rows) : groups3(...args),
+      (state, page, replace) => {
+        apply(state, page, replace);
+        if (replace) positions = /* @__PURE__ */ new WeakMap();
+        if (enabled()) order(state);
+      }
+    ];
+  }
+  function reviewControls() {
+    const active3 = /* @__PURE__ */ new Set();
+    const redraw = /* @__PURE__ */ new Map();
+    function selector(view) {
+      return `<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">Sort
+            <select aria-label="${view} sort" onchange="AgMetricReview.choose('${view}',this.value)">
+            <option value="default">Default order</option><option value="priority" ${active3.has(view) ? "selected" : ""}>Review Priority</option>
+            </select></label>`;
+    }
+    function choose2(view, order) {
+      if (order === "priority") active3.add(view);
+      else active3.delete(view);
+      redraw.get(view)?.();
+    }
+    const request2 = requestReview.bind(null, active3, redraw, selector);
+    const evaluation = evalReview.bind(null, active3, redraw);
+    return Object.freeze({ selector, choose: choose2, request: request2, evaluation, badge: reviewBadge });
+  }
   var day, value, positive, text, score;
   var init_deterministic_eval_scorers = __esm({
     "src/engine/deterministic-eval-scorers.js"() {
@@ -369,55 +448,7 @@
       positive = (n) => Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0;
       text = (n) => String(n ?? "").trim();
       score = (points, facts) => ({ score: Math.round(Math.min(100, Math.max(0, points))), facts });
-    }
-  });
-
-  // src/services/eval-feedback-telemetry.js
-  function session() {
-    const farm = getBloomscapesFarm();
-    const owner = getSupabaseReadIdentityScope();
-    return { farm, current: () => owner === getSupabaseReadIdentityScope() && farm === getBloomscapesFarm() };
-  }
-  function record(scope, event) {
-    return Promise.resolve().then(() => {
-      if (!scope.current() || globalThis.navigator?.onLine === false) return false;
-      return signedWorkspaceRpc(scope, "prod_record_ai_human_eval_feedback_v1", { p_input: { ...event, farm: scope.farm } });
-    }).catch(() => false);
-  }
-  function rememberVisionReview(request2, proposal) {
-    const scope = session();
-    const until = Date.now() + 18e5;
-    globalThis.gncEvalReceipt = (row2, patch) => {
-      try {
-        capture2(row2, patch);
-      } catch {
-        delete globalThis.gncEvalReceipt;
-      }
-    };
-    function capture2(row2, patch) {
-      if (!scope.current() || Date.now() > until) {
-        delete globalThis.gncEvalReceipt;
-        return;
-      }
-      if (!field2(patch, "spec") && !field2(patch, "comments")) return;
-      if (String(field2(row2, "unique_id")) !== request2.inventory_uid) return;
-      if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row2, k)) === request2[k])) return;
-      delete globalThis.gncEvalReceipt;
-      const human = {
-        spec: short(field2(patch, "spec") ?? field2(row2, "spec")),
-        note: short(field2(patch, "comments") ?? field2(row2, "comments")),
-        empty: request2.empty_can_pct
-      };
-      record(scope, { kind: "vision", id: request2.receipt, inventory_uid: request2.inventory_uid, proposed: proposal, human });
-    }
-  }
-  var short, field2;
-  var init_eval_feedback_telemetry = __esm({
-    "src/services/eval-feedback-telemetry.js"() {
-      "use strict";
-      init_workspace_rpc();
-      short = (value2) => String(value2 ?? "").slice(0, 500);
-      field2 = (row2, key) => row2?.[key] ?? row2?.[key.toUpperCase()];
+      if (typeof window !== "undefined" && !window.AgMetricReview) window.AgMetricReview = reviewControls();
     }
   });
 
@@ -599,6 +630,68 @@
       init_workspace_rpc();
       init_vision_canopy();
       init_device_block_counts();
+    }
+  });
+
+  // src/services/eval-feedback-telemetry.js
+  function session() {
+    const farm = getBloomscapesFarm();
+    const owner = getSupabaseReadIdentityScope();
+    return { farm, current: () => owner === getSupabaseReadIdentityScope() && farm === getBloomscapesFarm() };
+  }
+  function record(scope, event) {
+    return Promise.resolve().then(() => {
+      if (!scope.current() || globalThis.navigator?.onLine === false) return false;
+      return signedWorkspaceRpc(scope, "prod_record_ai_human_eval_feedback_v1", { p_input: { ...event, farm: scope.farm } });
+    }).catch(() => false);
+  }
+  function rememberVisionReview(request2, proposal) {
+    const scope = session();
+    if (request2.farm && request2.farm !== scope.farm) return;
+    const until = Date.now() + 18e5;
+    globalThis.gncEvalReceipt = (row2, patch) => {
+      try {
+        capture2(row2, patch);
+      } catch {
+        delete globalThis.gncEvalReceipt;
+      }
+    };
+    function capture2(row2, patch) {
+      if (!scope.current() || Date.now() > until) {
+        delete globalThis.gncEvalReceipt;
+        return;
+      }
+      const warehouse = field2(row2, "warehouse_id") || field2(row2, "farm_code");
+      if (warehouse && warehouse !== scope.farm) return;
+      if (!field2(patch, "spec") && !field2(patch, "comments")) return;
+      if (String(field2(row2, "unique_id")) !== request2.inventory_uid) return;
+      if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row2, k)) === request2[k])) return;
+      delete globalThis.gncEvalReceipt;
+      const human = {
+        spec: short(field2(patch, "spec") ?? field2(row2, "spec")),
+        note: short(field2(patch, "comments") ?? field2(row2, "comments")),
+        empty: request2.empty_can_pct
+      };
+      record(scope, { kind: "vision", id: request2.receipt, inventory_uid: request2.inventory_uid, proposed: proposal, human });
+    }
+  }
+  async function confirmFarmVision(scope, input) {
+    if (!scope.current() || scope.farm !== input.farm || scope.farm !== getBloomscapesFarm()) throw Error("Farm changed.");
+    if (globalThis.navigator?.onLine === false) throw Error("Offline. Keep this review open and retry when connected.");
+    if (scope.farm === "10-PH") return confirmVision(scope, input);
+    const reply = await signedWorkspaceRpc(scope, "confirm_gnc_vision_v1", { p_farm: scope.farm, p_input: input, p_preview: false });
+    const identity2 = ["receipt", "inventory_uid", "itemcode", "locationcode", "lotcode", "empty_can_pct", "source"];
+    if (!scope.current() || scope.farm !== getBloomscapesFarm() || reply?.saved !== true || reply.actor !== scope.actor || reply.farm_code !== scope.farm || reply.approved_spec !== input.spec || reply.health_note !== input.note || !identity2.every((key) => input[key] === reply[key])) throw Error("Assessment did not match this farm, lot and review.");
+    return reply;
+  }
+  var short, field2;
+  var init_eval_feedback_telemetry = __esm({
+    "src/services/eval-feedback-telemetry.js"() {
+      "use strict";
+      init_vision_commands();
+      init_workspace_rpc();
+      short = (value2) => String(value2 ?? "").slice(0, 500);
+      field2 = (row2, key) => row2?.[key] ?? row2?.[key.toUpperCase()];
     }
   });
 
@@ -794,8 +887,8 @@
     if (!spec || !note || empty !== null && (!Number.isInteger(empty) || !inputs.empty.checkValidity())) throw Error("Check spec, notes and empty-can percentage.");
     if (!editor.current() || !visionContext(activeItem).photos.includes(photo)) throw Error("Reopen the current image.");
     const before = [editor.spec.value, editor.comments.value];
-    const request2 = { ...source.identity, receipt: receipt2, source: grade.source, photo, spec, note, empty_can_pct: empty };
-    const confirmed = await confirmVision(scope, request2);
+    const request2 = { ...source.identity, farm: scope.farm, receipt: receipt2, source: grade.source, photo, spec, note, empty_can_pct: empty };
+    const confirmed = await confirmFarmVision(scope, request2);
     if (!editor.current() || before[0] !== editor.spec.value || before[1] !== editor.comments.value) {
       throw Error("Assessment recorded. Later edits retained.");
     }
@@ -886,14 +979,24 @@
     );
     return analyzeSelected();
   }
+  function visionFarmScope(scope) {
+    const owner = getSupabaseReadIdentityScope();
+    const farm = getBloomscapesFarm();
+    const current = () => scope.current() && owner === getSupabaseReadIdentityScope() && farm === getBloomscapesFarm();
+    if (!current() || scope.owner && scope.owner !== owner || !getBloomscapesAllowedFarms().includes(farm)) {
+      throw Error("Reopen the assessment for the current farm.");
+    }
+    return { ...scope, farm, current };
+  }
   async function showVision(scope) {
     if (!scope.current()) return;
     const source = visionContext(activeItem);
     if (!source.photos.length) throw Error("Select a Drive lot with a published photo.");
-    await visionEditor(scope, source);
+    await visionEditor(visionFarmScope(scope), source);
   }
   async function showDriveImages(scope) {
     if (!scope.current()) return;
+    scope = visionFarmScope(scope);
     scope.notify("Finding published lot photos\u2026");
     const choices = await recentVisionPhotos(scope);
     if (!scope.current()) return;
@@ -924,7 +1027,6 @@
       init_eval_feedback_telemetry();
       init_vision_preview();
       init_vision_canopy();
-      init_vision_commands();
       init_vision_photo();
       init_workspace_controls();
     }
@@ -2700,12 +2802,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.280");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.281");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.280");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.281");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3013,7 +3115,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.280");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.281");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3022,11 +3124,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.280");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.281");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.280");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.281");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
