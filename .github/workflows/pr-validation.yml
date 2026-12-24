@@ -17,12 +17,15 @@ permissions:
   actions: read
   pull-requests: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   fast-pr:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-node-dependencies
       - name: Check release version consistency
         run: node scripts/prepare-release-version.mjs --check
