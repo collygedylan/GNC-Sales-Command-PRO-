@@ -52,19 +52,19 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", title);
     panel.dataset.fastPressIgnore = "";
-    const header2 = document.createElement("header");
+    const header3 = document.createElement("header");
     const heading = document.createElement("h2");
     heading.textContent = title;
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Close";
     close.onclick = () => panel.close();
-    header2.append(heading, close);
+    header3.append(heading, close);
     const body = document.createElement("section");
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     status.textContent = "Opening\u2026";
-    panel.append(header2, body, status);
+    panel.append(header3, body, status);
     panel.addEventListener("click", (event) => event.stopPropagation());
     panel.addEventListener("submit", (event) => event.preventDefault());
     return { panel, body, status };
@@ -82,14 +82,14 @@
       panel.remove();
       delete trigger.closePanel;
     };
-    const refresh = () => {
+    const refresh2 = () => {
       if (!current()) close();
     };
-    window.addEventListener("agmetric-surface-ready", refresh, { signal });
+    window.addEventListener("agmetric-surface-ready", refresh2, { signal });
     trigger.closePanel = close;
     panel.addEventListener("close", close, { signal });
-    window.addEventListener("agmetric-roster-policy", refresh, { signal });
-    window.addEventListener("bloomscapes-farm-ready", refresh, { signal });
+    window.addEventListener("agmetric-roster-policy", refresh2, { signal });
+    window.addEventListener("bloomscapes-farm-ready", refresh2, { signal });
     window.addEventListener("pagehide", close, { signal });
     document.body.append(panel);
     panel.showModal();
@@ -158,11 +158,11 @@
     label.append(control2);
     return label;
   }
-  function row(...children) {
-    const group = part("div");
-    group.className = "gnc-row";
-    group.append(...children);
-    return group;
+  function row2(...children) {
+    const group2 = part("div");
+    group2.className = "gnc-row";
+    group2.append(...children);
+    return group2;
   }
   function selectOptions(pairs) {
     const select2 = part("select");
@@ -256,11 +256,11 @@
     const data = queue ? input : { job: input.job_id, revision: input.revision, candidate: input.candidate };
     const expected = { flag: "Queued", approve: "Approved", rollback: input.phase === "Approved" ? "Rollback Requested" : "Rolled Back" };
     if (!Object.hasOwn(expected, command2)) throw Error("Unsupported repair action.");
-    const row2 = await signedWorkspaceRpc(scope, "gnc_healer_jobs_v1", { p_command: command2, p_data: data });
-    if (row2?.job_id !== data.job || row2.phase !== expected[command2] || queue && row2.actor !== scope.actor || !queue && row2.revision !== data.revision + 1 || !queue && row2.candidate !== data.candidate || command2 === "approve" && row2.approver !== scope.actor) {
+    const row3 = await signedWorkspaceRpc(scope, "gnc_healer_jobs_v1", { p_command: command2, p_data: data });
+    if (row3?.job_id !== data.job || row3.phase !== expected[command2] || queue && row3.actor !== scope.actor || !queue && row3.revision !== data.revision + 1 || !queue && row3.candidate !== data.candidate || command2 === "approve" && row3.approver !== scope.actor) {
       throw Error("The repair changed. Refresh before continuing.");
     }
-    return row2;
+    return row3;
   }
   var init_healer_jobs = __esm({
     "src/services/healer-jobs.js"() {
@@ -277,7 +277,7 @@
     if (job.event_id) card.append(part("p", "Watchdog #" + job.event_id));
     if (job.source) card.append(part("code", job.source));
     if (job.candidate) card.append(part("p", "Candidate " + job.candidate.slice(0, 10) + " \xB7 Restore " + job.rollback.slice(0, 10)));
-    const choices = row();
+    const choices = row2();
     if (job.phase === "Verified Ready") choices.append(action("Approve & Ship", () => dispatch("approve", job)));
     if (!["Rolled Back", "Rollback Requested"].includes(job.phase)) {
       choices.append(action("Rollback", () => dispatch("rollback", job)));
@@ -285,9 +285,9 @@
     if (choices.childElementCount) card.append(choices);
     return card;
   }
-  function healerPanel(scope, state, dispatch, refresh) {
+  function healerPanel(scope, state, dispatch, refresh2) {
     const info = part("p", "Flagging records the current screen and code position. Shipping and recovery require the protected manual workflow.");
-    const flags = row(action("Flag Issue", () => dispatch("flag", null)), action("Refresh", refresh));
+    const flags = row2(action("Flag Issue", () => dispatch("flag", null)), action("Refresh", refresh2));
     const jobs = state.jobs.map((job) => jobCard(job, dispatch));
     if (!jobs.length) jobs.push(part("p", "No repair jobs queued."));
     const events = state.incidents.map((event) => {
@@ -301,7 +301,7 @@
     scope.body.replaceChildren(info, flags, ...events, ...jobs);
   }
   async function showHealer(scope, flag = false) {
-    const refresh = () => runAction(scope, "Reading the repair queue\u2026", () => load());
+    const refresh2 = () => runAction(scope, "Reading the repair queue\u2026", () => load());
     const dispatch = (op, data) => runAction(scope, "Recording decision\u2026", async () => {
       const job = await requestHealerAction(scope, op, op === "flag" ? healerBreadcrumb(data) : data);
       await load(job.phase + " \xB7 " + job.job_id.slice(0, 8));
@@ -309,11 +309,11 @@
     async function load(message2 = "") {
       const state = await healerJobs(scope);
       if (!scope.current()) return;
-      healerPanel(scope, state, dispatch, refresh);
+      healerPanel(scope, state, dispatch, refresh2);
       scope.notify(message2 || state.jobs.length + " recent jobs \xB7 " + state.incidents.length + " open incidents");
     }
     if (flag) return dispatch("flag", null);
-    await refresh();
+    await refresh2();
   }
   var init_autonomous_healer = __esm({
     "src/views/autonomous-healer.js"() {
@@ -324,53 +324,53 @@
   });
 
   // src/engine/deterministic-eval-scorers.js
-  function photoFreshnessScore(row2, now) {
-    const date = value(row2, "photo_date") || value(row2, "loc_photo_date") || value(row2, "photo_updated_at");
+  function photoFreshnessScore(row3, now) {
+    const date = value(row3, "photo_date") || value(row3, "loc_photo_date") || value(row3, "photo_updated_at");
     const age = (now - Date.parse(date)) / day;
-    const urls = value(row2, "photos");
-    const photo = !!(text(value(row2, "photo_link")) || text(value(row2, "photo_url")) || Array.isArray(urls) && urls.some((u) => typeof u === "string" && text(u)));
-    const remaining = positive(value(row2, "loc_photo_match"));
-    const stock = positive(value(row2, "ptravailable"));
+    const urls = value(row3, "photos");
+    const photo = !!(text(value(row3, "photo_link")) || text(value(row3, "photo_url")) || Array.isArray(urls) && urls.some((u) => typeof u === "string" && text(u)));
+    const remaining = positive(value(row3, "loc_photo_match"));
+    const stock = positive(value(row3, "ptravailable"));
     const fresh = photo && age >= 0 && age <= 10 && remaining > 0;
     const coverage = stock ? Math.min(1, remaining / stock) : 0;
     return score(fresh ? 100 * coverage : 0, { date, ageDays: Number.isFinite(age) ? age : null, photo, remaining, stock, coverage, fresh });
   }
-  function evaluationCompletenessScore(row2, now) {
-    const spec = !!text(value(row2, "spec"));
-    const pct = value(row2, "match") ?? value(row2, "loc_match_pct");
+  function evaluationCompletenessScore(row3, now) {
+    const spec = !!text(value(row3, "spec"));
+    const pct = value(row3, "match") ?? value(row3, "loc_match_pct");
     const match2 = !!text(pct) && Number(pct) >= 0 && Number(pct) <= 100;
-    const note = ["comments", "av_note", "pic_note"].some((key) => text(value(row2, key)));
-    const evidence = photoFreshnessScore(row2, now).facts;
-    const date = value(row2, "eval_date") ?? value(row2, "evaluated_at");
+    const note = ["comments", "av_note", "pic_note"].some((key) => text(value(row3, key)));
+    const evidence = photoFreshnessScore(row3, now).facts;
+    const date = value(row3, "eval_date") ?? value(row3, "evaluated_at");
     return score(25 * [spec, match2, note, evidence.fresh].filter(Boolean).length, { spec, match: match2, note, date, evidence });
   }
-  function saleReadinessScore(row2, now) {
-    const completeness = evaluationCompletenessScore(row2, now);
-    const photo = photoFreshnessScore(row2, now);
-    const hold = text(value(row2, "holdstopcode")).toUpperCase();
-    const pct = positive(value(row2, "match") ?? value(row2, "loc_match_pct"));
+  function saleReadinessScore(row3, now) {
+    const completeness = evaluationCompletenessScore(row3, now);
+    const photo = photoFreshnessScore(row3, now);
+    const hold = text(value(row3, "holdstopcode")).toUpperCase();
+    const pct = positive(value(row3, "match") ?? value(row3, "loc_match_pct"));
     const blocked = ["H", "S", "HOLD", "STOP"].includes(hold) || !photo.facts.stock;
     const readiness = blocked || !completeness.facts.match ? 0 : Math.min(pct, completeness.score, photo.score);
     return score(readiness, { hold, blocked, pct, completeness, photo });
   }
-  function reviewPriorityScore(row2, now) {
-    const readiness = saleReadinessScore(row2, now);
-    const stock = positive(value(row2, "ptronhand") ?? value(row2, "ptravailable"));
-    const demand = positive(value(row2, "order_qty") ?? value(row2, "open_orders"));
+  function reviewPriorityScore(row3, now) {
+    const readiness = saleReadinessScore(row3, now);
+    const stock = positive(value(row3, "ptronhand") ?? value(row3, "ptravailable"));
+    const demand = positive(value(row3, "order_qty") ?? value(row3, "open_orders"));
     const weight = 0.6 * stock / (100 + stock) + 0.4 * demand / (50 + demand);
     return score((100 - readiness.score) * weight, { stock, demand, weight, readiness });
   }
-  function reviewResult(rows, now) {
+  function reviewResult(rows2, now) {
     let best = null;
-    for (const row2 of rows) {
-      if (!row2) continue;
-      const next = reviewPriorityScore(row2, now);
+    for (const row3 of rows2) {
+      if (!row3) continue;
+      const next = reviewPriorityScore(row3, now);
       if (!best || next.score > best.score) best = next;
     }
     return best;
   }
-  function reviewBadge(rows) {
-    const result = reviewResult(rows, Date.now());
+  function reviewBadge(rows2) {
+    const result = reviewResult(rows2, Date.now());
     if (!result) return "";
     const { readiness, stock, demand } = result.facts;
     const { completeness, photo, blocked } = readiness.facts;
@@ -379,12 +379,12 @@
     return `<small data-review-priority="${result.score}" title="${explanation}" aria-label="${label}. ${explanation}"
         style="display:block;font-size:11px;line-height:1.45;font-weight:650;padding:2px 4px;border-radius:5px;background:#e4f5ec;color:#12563d">${label}</small>`;
   }
-  function byReviewPriority(items, rows) {
+  function byReviewPriority(items, rows2) {
     const now = Date.now();
-    return items.map((item) => ({ item, rank: reviewResult(rows(item), now)?.score ?? -1 })).sort((a, b) => b.rank - a.rank).map((entry) => entry.item);
+    return items.map((item) => ({ item, rank: reviewResult(rows2(item), now)?.score ?? -1 })).sort((a, b) => b.rank - a.rank).map((entry) => entry.item);
   }
-  function requestReview(active3, redraw, selector, plan, options, evidence, pending, refresh) {
-    redraw.set("Request", refresh);
+  function requestReview(active3, redraw, selector, plan, options, evidence, pending, refresh2) {
+    redraw.set("Request", refresh2);
     return [
       (mode, crumb, items) => plan(mode, crumb, mode === "request:pending" && active3.has("Request") ? byReviewPriority(items, (item) => [evidence(item) || item]) : items),
       (input) => {
@@ -396,7 +396,7 @@
       }
     ];
   }
-  function evalReview(active3, redraw, card, groups3, apply, rows, current, refresh) {
+  function evalReview(active3, redraw, card, groups3, apply, rows2, current, refresh2) {
     let positions = /* @__PURE__ */ new WeakMap();
     const enabled = () => active3.has("Eval");
     function order(state) {
@@ -404,16 +404,16 @@
       state.rows.forEach((item, index) => {
         if (!positions.has(item)) positions.set(item, index);
       });
-      state.rows = enabled() ? byReviewPriority(state.rows, rows) : state.rows.slice().sort((a, b) => positions.get(a) - positions.get(b));
+      state.rows = enabled() ? byReviewPriority(state.rows, rows2) : state.rows.slice().sort((a, b) => positions.get(a) - positions.get(b));
       state.renderRevision = (state.renderRevision || 0) + 1;
     }
     redraw.set("Eval", () => {
       order(current());
-      refresh();
+      refresh2();
     });
     return [
-      (item, ...args) => card(item, ...args).replace("</article>", reviewBadge(rows(item)) + "</article>"),
-      (...args) => enabled() ? byReviewPriority(groups3(...args), rows) : groups3(...args),
+      (item, ...args) => card(item, ...args).replace("</article>", reviewBadge(rows2(item)) + "</article>"),
+      (...args) => enabled() ? byReviewPriority(groups3(...args), rows2) : groups3(...args),
       (state, page, replace) => {
         apply(state, page, replace);
         if (replace) positions = /* @__PURE__ */ new WeakMap();
@@ -435,16 +435,16 @@
       else active3.delete(view);
       redraw.get(view)?.();
     }
-    const request2 = requestReview.bind(null, active3, redraw, selector);
+    const request3 = requestReview.bind(null, active3, redraw, selector);
     const evaluation = evalReview.bind(null, active3, redraw);
-    return Object.freeze({ selector, choose: choose2, request: request2, evaluation, badge: reviewBadge });
+    return Object.freeze({ selector, choose: choose2, request: request3, evaluation, badge: reviewBadge });
   }
   var day, value, positive, text, score;
   var init_deterministic_eval_scorers = __esm({
     "src/engine/deterministic-eval-scorers.js"() {
       "use strict";
       day = 864e5;
-      value = (row2, key) => row2[key] ?? row2[key.toUpperCase()];
+      value = (row3, key) => row3[key] ?? row3[key.toUpperCase()];
       positive = (n) => Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0;
       text = (n) => String(n ?? "").trim();
       score = (points, facts) => ({ score: Math.round(Math.min(100, Math.max(0, points))), facts });
@@ -472,7 +472,7 @@
   }
   function potBounds(mask, start, width) {
     const pending = [start];
-    let left = width, right = 0, top = start / width | 0, bottom = top, count = 0;
+    let left = width, right = 0, top = start / width | 0, bottom = top, count2 = 0;
     mask[start] = 0;
     while (pending.length) {
       const i = pending.pop();
@@ -480,14 +480,14 @@
       left = Math.min(left, x);
       right = Math.max(right, x);
       bottom = Math.max(bottom, Math.floor(i / width));
-      count++;
+      count2++;
       for (const n of [i - width, i + width, x ? i - 1 : -1, x < width - 1 ? i + 1 : -1]) {
         if (!mask[n]) continue;
         mask[n] = 0;
         pending.push(n);
       }
     }
-    return { x: left, y: top, w: right - left + 1, h: bottom - top + 1, count };
+    return { x: left, y: top, w: right - left + 1, h: bottom - top + 1, count: count2 };
   }
   function bedLayout(frame) {
     const { width, height } = frame;
@@ -496,9 +496,9 @@
     for (let i = 0; i < mask.length; i++) {
       if (!mask[i]) continue;
       const pot = potBounds(mask, i, width);
-      const { x, y, w, h, count } = pot;
+      const { x, y, w, h, count: count2 } = pot;
       if (w < width * 0.045 || w > width * 0.32 || h < height * 0.035 || h > height * 0.3) continue;
-      if (w < h * 0.7 || w > h * 2.6 || count < w * h * 0.58) continue;
+      if (w < h * 0.7 || w > h * 2.6 || count2 < w * h * 0.58) continue;
       pots.push({ x: x + w / 2, y: y + h / 2, w });
     }
     if (pots.length < 5) return false;
@@ -516,22 +516,22 @@
         if (sampleTile(data, width, x, y)) cells[4 * Math.floor(y * 3 / height) + Math.floor(x * 4 / width)]++;
       }
     }
-    return percentage(cells.filter((count) => count < width * height * 0.055 / 12).length, 12);
+    return percentage(cells.filter((count2) => count2 < width * height * 0.055 / 12).length, 12);
   }
   function gradeCanopy(frame, wide = false) {
     const { width, height, data } = frame;
     if (width < 12 || height < 12 || width * height > 65536 || data.length !== width * height * 4) throw Error("Select a readable image.");
     let green = 0, amber = 0, top = height, bottom = -1;
     for (let y = 0; y < height; y++) {
-      let count = 0;
+      let count2 = 0;
       for (let x = 0; x < width; x++) {
         const signal = sampleTile(data, width, x, y);
         if (!signal) continue;
-        count++;
+        count2++;
         green += Number(signal === 1);
         amber += Number(signal === 2);
       }
-      if (count < width * 0.12) continue;
+      if (count2 < width * 0.12) continue;
       top = Math.min(top, y);
       bottom = y;
     }
@@ -568,24 +568,24 @@
 
   // src/engine/device-block-counts.js
   function scanRow(raw) {
-    const row2 = Object.fromEntries(fields.map((key) => [key, String(raw?.[key] ?? "").trim()]));
-    if (Object.values(row2).includes("") || !["drone", "lidar"].includes(row2.device) || !/^\d{1,7}$/.test(row2.observed) || Number(row2.observed) > 1e6 || !/T.+(?:Z|[+-]\d\d:\d\d)$/i.test(row2.captured_at) || !Number.isFinite(Date.parse(row2.captured_at))) throw Error("Check scan columns, UTC time, source and whole counts.");
-    row2.observed = Number(row2.observed);
-    return row2;
+    const row3 = Object.fromEntries(fields.map((key) => [key, String(raw?.[key] ?? "").trim()]));
+    if (Object.values(row3).includes("") || !["drone", "lidar"].includes(row3.device) || !/^\d{1,7}$/.test(row3.observed) || Number(row3.observed) > 1e6 || !/T.+(?:Z|[+-]\d\d:\d\d)$/i.test(row3.captured_at) || !Number.isFinite(Date.parse(row3.captured_at))) throw Error("Check scan columns, UTC time, source and whole counts.");
+    row3.observed = Number(row3.observed);
+    return row3;
   }
   function scanBatch(input) {
     const text2 = String(input).trim();
     if (!text2 || text2.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
-    let rows;
-    if (text2.startsWith("[")) rows = JSON.parse(text2);
+    let rows2;
+    if (text2.startsWith("[")) rows2 = JSON.parse(text2);
     else {
       const [head, ...lines] = text2.split(/\r?\n/);
       const keys = head.split(/[,\t]/).map((key) => key.trim().toLowerCase());
       if (new Set(keys).size !== fields.length || keys.length !== fields.length) throw Error("Check the eight scan columns.");
-      rows = lines.filter((line) => line.trim()).map((line) => scanCells(line, keys));
+      rows2 = lines.filter((line) => line.trim()).map((line) => scanCells(line, keys));
     }
-    if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw Error("Review up to 100 observations at once.");
-    const scans = rows.map(scanRow);
+    if (!Array.isArray(rows2) || !rows2.length || rows2.length > 100) throw Error("Review up to 100 observations at once.");
+    const scans = rows2.map(scanRow);
     if (new Set(scans.map(scanKey)).size !== scans.length) throw Error("Duplicate device, scan and lot.");
     return scans;
   }
@@ -594,15 +594,15 @@
     if (cells.length !== keys.length) throw Error("Use JSON for fields with commas.");
     return Object.fromEntries(keys.map((key, i) => [key, cells[i].trim().replace(/^"(.*)"$/, "$1")]));
   }
-  function scanKey(row2) {
-    return JSON.stringify([row2.device, row2.scan_id, row2.inventory_uid]);
+  function scanKey(row3) {
+    return JSON.stringify([row3.device, row3.scan_id, row3.inventory_uid]);
   }
-  function verifyScanBatch(rows, results, expected) {
-    if (!Array.isArray(results) || results.length !== rows.length) throw Error("Incomplete scan response.");
-    const index = new Map(results.map((row2) => [scanKey(row2), row2]));
-    return rows.map((row2) => {
-      const found = index.get(scanKey(row2));
-      if (!found || found.farm_code !== "10-PH" || found.actor !== expected.actor || found.saved !== expected.saved || found.observed !== row2.observed || Date.parse(found.captured_at) !== Date.parse(row2.captured_at) || ["itemcode", "locationcode", "lotcode"].some((key) => found[key] !== row2[key]) || !Number.isFinite(found.ptronhand) || found.variance !== row2.observed - found.ptronhand || found.alert !== (found.variance !== 0)) throw Error("Scan receipt does not match this lot.");
+  function verifyScanBatch(rows2, results2, expected) {
+    if (!Array.isArray(results2) || results2.length !== rows2.length) throw Error("Incomplete scan response.");
+    const index = new Map(results2.map((row3) => [scanKey(row3), row3]));
+    return rows2.map((row3) => {
+      const found = index.get(scanKey(row3));
+      if (!found || found.farm_code !== "10-PH" || found.actor !== expected.actor || found.saved !== expected.saved || found.observed !== row3.observed || Date.parse(found.captured_at) !== Date.parse(row3.captured_at) || ["itemcode", "locationcode", "lotcode"].some((key) => found[key] !== row3[key]) || !Number.isFinite(found.ptronhand) || found.variance !== row3.observed - found.ptronhand || found.alert !== (found.variance !== 0)) throw Error("Scan receipt does not match this lot.");
       return found;
     });
   }
@@ -615,9 +615,9 @@
   });
 
   // src/services/vision-commands.js
-  async function sendBlockCounts(scope, rows, save) {
-    const results = await signedWorkspaceRpc(scope, "ingest_automated_block_counts_v1", { p_scans: rows, p_preview: !save });
-    return verifyScanBatch(rows, results, { actor: scope.actor, saved: save });
+  async function sendBlockCounts(scope, rows2, save) {
+    const results2 = await signedWorkspaceRpc(scope, "ingest_automated_block_counts_v1", { p_scans: rows2, p_preview: !save });
+    return verifyScanBatch(rows2, results2, { actor: scope.actor, saved: save });
   }
   async function confirmVision(scope, input) {
     const result = await signedWorkspaceRpc(scope, "confirm_gnc_vision_v1", { p_input: input, p_preview: false });
@@ -645,34 +645,34 @@
       return signedWorkspaceRpc(scope, "prod_record_ai_human_eval_feedback_v1", { p_input: { ...event, farm: scope.farm } });
     }).catch(() => false);
   }
-  function rememberVisionReview(request2, proposal) {
+  function rememberVisionReview(request3, proposal) {
     const scope = session();
-    if (request2.farm && request2.farm !== scope.farm) return;
+    if (request3.farm && request3.farm !== scope.farm) return;
     const until = Date.now() + 18e5;
-    globalThis.gncEvalReceipt = (row2, patch) => {
+    globalThis.gncEvalReceipt = (row3, patch) => {
       try {
-        capture2(row2, patch);
+        capture2(row3, patch);
       } catch {
         delete globalThis.gncEvalReceipt;
       }
     };
-    function capture2(row2, patch) {
+    function capture2(row3, patch) {
       if (!scope.current() || Date.now() > until) {
         delete globalThis.gncEvalReceipt;
         return;
       }
-      const warehouse = field2(row2, "warehouse_id") || field2(row2, "farm_code");
+      const warehouse = field2(row3, "warehouse_id") || field2(row3, "farm_code");
       if (warehouse && warehouse !== scope.farm) return;
       if (!field2(patch, "spec") && !field2(patch, "comments")) return;
-      if (String(field2(row2, "unique_id")) !== request2.inventory_uid) return;
-      if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row2, k)) === request2[k])) return;
+      if (String(field2(row3, "unique_id")) !== request3.inventory_uid) return;
+      if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row3, k)) === request3[k])) return;
       delete globalThis.gncEvalReceipt;
       const human = {
-        spec: short(field2(patch, "spec") ?? field2(row2, "spec")),
-        note: short(field2(patch, "comments") ?? field2(row2, "comments")),
-        empty: request2.empty_can_pct
+        spec: short(field2(patch, "spec") ?? field2(row3, "spec")),
+        note: short(field2(patch, "comments") ?? field2(row3, "comments")),
+        empty: request3.empty_can_pct
       };
-      record(scope, { kind: "vision", id: request2.receipt, inventory_uid: request2.inventory_uid, proposed: proposal, human });
+      record(scope, { kind: "vision", id: request3.receipt, inventory_uid: request3.inventory_uid, proposed: proposal, human });
     }
   }
   async function confirmFarmVision(scope, input) {
@@ -691,7 +691,7 @@
       init_vision_commands();
       init_workspace_rpc();
       short = (value2) => String(value2 ?? "").slice(0, 500);
-      field2 = (row2, key) => row2?.[key] ?? row2?.[key.toUpperCase()];
+      field2 = (row3, key) => row3?.[key] ?? row3?.[key.toUpperCase()];
     }
   });
 
@@ -755,26 +755,26 @@
     return data;
   }
   async function pipelineAlerts(scope, mode, item = null) {
-    const rows = await pipelineRequest(scope, "read_gnc_pipeline_v1", { p_mode: mode, p_item: item }, mode === "suspend" ? 1 : 12);
-    if (rows.some((row2) => row2.farm !== "10-PH" || !row2.item || item && item !== row2.item)) {
+    const rows2 = await pipelineRequest(scope, "read_gnc_pipeline_v1", { p_mode: mode, p_item: item }, mode === "suspend" ? 1 : 12);
+    if (rows2.some((row3) => row3.farm !== "10-PH" || !row3.item || item && item !== row3.item)) {
       throw Error("Forecast item or farm mismatch");
     }
-    return rows;
+    return rows2;
   }
-  async function recordForecastDecision(scope, row2, choice) {
+  async function recordForecastDecision(scope, row3, choice) {
     if (!scope.canDecide() || !["accept", "dismiss"].includes(choice)) throw Error("Decision unavailable");
-    const args = { p_item: row2.item, p_week: row2.week, p_forecast_at: row2.at, p_decision: choice };
+    const args = { p_item: row3.item, p_week: row3.week, p_forecast_at: row3.at, p_decision: choice };
     const [saved] = await pipelineRequest(scope, "record_gnc_brain_feedback_v1", args, 1);
-    if (!scope.canDecide() || !saved || saved.actor !== scope.actor || saved.itemcode !== row2.item || saved.iso_week !== row2.week || saved.farm_code !== row2.farm || saved.forecast_at !== row2.at || saved.decision !== choice) throw Error("Forecast decision was not confirmed");
+    if (!scope.canDecide() || !saved || saved.actor !== scope.actor || saved.itemcode !== row3.item || saved.iso_week !== row3.week || saved.farm_code !== row3.farm || saved.forecast_at !== row3.at || saved.decision !== choice) throw Error("Forecast decision was not confirmed");
     return saved.decision;
   }
   async function readPipelineLots(scope, codes) {
     if (!scope.current() || !codes.length || codes.length > 12) return [];
     if (isMasterFullProjectionReady()) return getDriveAuthorizedBrowseRows(getDriveModeItems());
-    const rows = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
+    const rows2 = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
     if (!scope.current()) return [];
-    const formatted = formatFetchedRows(rows, "ph_master_inventory");
-    const allowed = formatted.filter((row2) => bloomscapesFarmRowIsVisible(row2) && isMasterInventoryRowVisibleToCurrentUser(row2));
+    const formatted = formatFetchedRows(rows2, "ph_master_inventory");
+    const allowed = formatted.filter((row3) => bloomscapesFarmRowIsVisible(row3) && isMasterInventoryRowVisibleToCurrentUser(row3));
     return getDriveAuthorizedBrowseRows(rowsInBloomscapesPersonalScope(buildDriveModeRows(allowed)));
   }
   var init_pipeline_alerts = __esm({
@@ -790,8 +790,8 @@
     if (!["http:", "https:"].includes(parsed.protocol)) return false;
     return parsed.origin === location.origin || parsed.origin === new URL(SUPABASE_URL).origin && parsed.pathname.startsWith("/storage/v1/object/public/");
   }
-  function visionContext(row2) {
-    const item = resolveCanonicalInventoryRow(row2) || row2;
+  function visionContext(row3) {
+    const item = resolveCanonicalInventoryRow(row3) || row3;
     const field3 = (key) => String(item[key] ?? item[key.toLowerCase()] ?? "").trim();
     const identity2 = { inventory_uid: field3("UNIQUE_ID"), itemcode: field3("ITEMCODE"), lotcode: field3("LOTCODE"), locationcode: field3("LOCATIONCODE") };
     if (Object.values(identity2).includes("") || !bloomscapesFarmRowIsVisible(item) || !isMasterInventoryRowVisibleToCurrentUser(item)) throw Error("Select one authorized Drive lot.");
@@ -824,12 +824,12 @@
     const shortlist = await signedWorkspaceRpc(scope, "read_gnc_vision_lots_v1", {});
     if (!Array.isArray(shortlist) || shortlist.length > 12) throw Error("Unexpected Drive photo list.");
     const codes = [...new Set(shortlist.map((entry) => entry.itemcode))];
-    const rows = await readPipelineLots(scope, codes);
+    const rows2 = await readPipelineLots(scope, codes);
     const wanted = new Map(shortlist.map((entry) => [entry.inventory_uid, entry.itemcode]));
-    const exact = rows.filter((item) => wanted.get(item.UNIQUE_ID || item.unique_id) === (item.ITEMCODE || item.itemcode) && bloomscapesFarmRowIsVisible(item) && isMasterInventoryRowVisibleToCurrentUser(item));
+    const exact = rows2.filter((item) => wanted.get(item.UNIQUE_ID || item.unique_id) === (item.ITEMCODE || item.itemcode) && bloomscapesFarmRowIsVisible(item) && isMasterInventoryRowVisibleToCurrentUser(item));
     const choices = exact.map(visionContext).filter((context) => context.photos.length);
     const byId = new Map(choices.map((context) => [context.identity.inventory_uid, context]));
-    return shortlist.map((row2) => byId.get(row2.inventory_uid)).filter(Boolean);
+    return shortlist.map((row3) => byId.get(row3.inventory_uid)).filter(Boolean);
   }
   var init_vision_photo = __esm({
     "src/services/vision-photo.js"() {
@@ -887,13 +887,13 @@
     if (!spec || !note || empty !== null && (!Number.isInteger(empty) || !inputs.empty.checkValidity())) throw Error("Check spec, notes and empty-can percentage.");
     if (!editor.current() || !visionContext(activeItem).photos.includes(photo)) throw Error("Reopen the current image.");
     const before = [editor.spec.value, editor.comments.value];
-    const request2 = { ...source.identity, farm: scope.farm, receipt: receipt2, source: grade.source, photo, spec, note, empty_can_pct: empty };
-    const confirmed = await confirmFarmVision(scope, request2);
+    const request3 = { ...source.identity, farm: scope.farm, receipt: receipt2, source: grade.source, photo, spec, note, empty_can_pct: empty };
+    const confirmed = await confirmFarmVision(scope, request3);
     if (!editor.current() || before[0] !== editor.spec.value || before[1] !== editor.comments.value) {
       throw Error("Assessment recorded. Later edits retained.");
     }
     const addition = confirmed.health_note + (empty === null ? "" : " Empty-can estimate " + confirmed.empty_can_pct + "%.");
-    rememberVisionReview(request2, observation.proposed);
+    rememberVisionReview(request3, observation.proposed);
     setDetailMeasurementFieldPreset(editor.spec, confirmed.approved_spec);
     editor.comments.setRangeText((before[1] ? "\n" : "") + addition, before[1].length, before[1].length, "end");
     dispatchDetailMeasurementKeyboardInput(editor.comments, "insertText", addition);
@@ -961,13 +961,13 @@
       framing.value = "single";
       return analyzeSelected();
     };
-    const buttons = row(accept);
+    const buttons = row2(accept);
     const badge = modelBadge(buttons, scope, analyze);
     scope.body.append(
       part("h3", source.name + " \xB7 " + source.identity.locationcode),
       badge,
       reviewFacts(source.item),
-      row(image, field("Evidence", selector)),
+      row2(image, field("Evidence", selector)),
       field("Photo framing", framing),
       summary,
       guidance,
@@ -1033,8 +1033,8 @@
   });
 
   // src/views/scan-review.js
-  function displayCounts(output, rows) {
-    const fragments = rows.map((result) => {
+  function displayCounts(output, rows2) {
+    const fragments = rows2.map((result) => {
       const card = part("article");
       const banner = result.alert ? "Variance alert" : "Matched";
       card.append(
@@ -1078,10 +1078,10 @@
     async function compare2() {
       clear();
       const raw = text2.value;
-      const rows = scanBatch(raw);
-      const report = await sendBlockCounts(scope, rows, false);
+      const rows2 = scanBatch(raw);
+      const report = await sendBlockCounts(scope, rows2, false);
       if (text2.value !== raw) return;
-      review = { raw, rows };
+      review = { raw, rows: rows2 };
       confirm.disabled = false;
       displayCounts(output, report);
       scope.notify(report.filter((r) => r.alert).length + " differences. Recording observations leaves ERP unchanged.");
@@ -1098,7 +1098,7 @@
       field("LiDAR or drone file", file),
       part("code", text2.placeholder),
       field("CSV, TSV or JSON observations", text2),
-      row(preview, confirm),
+      row2(preview, confirm),
       output
     );
     scope.notify("Use lidar or drone and an ISO timestamp with timezone. Up to 100 observations.");
@@ -1190,7 +1190,7 @@
     };
     return indexes.qty >= 0 && (indexes.item >= 0 || indexes.name >= 0) ? indexes : null;
   }
-  function request(input, quantity, item = "", size = "", spec = "") {
+  function request2(input, quantity, item = "", size = "", spec = "") {
     const digits = trim(quantity).replace(/^(\d{1,3}),(\d{3})$/, "$1$2");
     if (!/^\d{1,6}$/.test(digits)) return null;
     const qty = Number(digits);
@@ -1204,23 +1204,23 @@
     const stripped = text2.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
     if (/\d[.]\d|\d\s*[-/+×]\s*\d/.test(stripped)) return null;
     const head = stripped.match(/^(?:(?:can|you|please|quote|order|send|need|qty|quantity|x|for|we|would|like|me|us)\b\s*[:=-]?\s*)*(\d{1,6})(?!\d)\s*(?:x\b|of\b)?\s*(.*)$/i);
-    if (head) return request(head[2], head[1], code);
+    if (head) return request2(head[2], head[1], code);
     const tail = stripped.match(/^(.*?)\s*(?:qty|x|quantity|[:=-])\s*[:=]?\s*(\d{1,6})\s*$/i);
-    return tail ? request(tail[1], tail[2], code) : null;
+    return tail ? request2(tail[1], tail[2], code) : null;
   }
   function parseBuyerLines(input) {
     if (input.length > 32e3) throw Error("Paste up to 32,000 characters at a time.");
     const lines = [], unmatched = [];
-    let header2 = null;
+    let header3 = null;
     for (const source of input.split(/\r?\n|;/).map(trim).filter(Boolean)) {
       const cells = columns(source);
       const titles2 = headings(cells);
       if (titles2) {
-        header2 = titles2;
+        header3 = titles2;
         continue;
       }
-      const row2 = header2 ? request(cells[header2.name], cells[header2.qty], cells[header2.item], cells[header2.size], cells[header2.spec]) : freeText(source);
-      if (row2) lines.push(row2);
+      const row3 = header3 ? request2(cells[header3.name], cells[header3.qty], cells[header3.item], cells[header3.size], cells[header3.spec]) : freeText(source);
+      if (row3) lines.push(row3);
       else unmatched.push(source);
     }
     if (lines.length > 40) throw Error("Review up to 40 requested lines at once.");
@@ -1236,23 +1236,23 @@
   function findCode(line, stock) {
     if (line.item) return normalizeBrainItem({ itemcode: line.item }).itemcode;
     const search = normalized(line.name);
-    const matches = stock.filter((row2) => compatible(row2, line) && [
-      row2.commonname,
-      row2.commonname + " " + row2.contsize,
-      row2.contsize + " " + row2.commonname
+    const matches = stock.filter((row3) => compatible(row3, line) && [
+      row3.commonname,
+      row3.commonname + " " + row3.contsize,
+      row3.contsize + " " + row3.commonname
     ].some((value2) => normalized(value2) === search));
-    const codes = new Set(matches.map((row2) => row2.itemcode));
+    const codes = new Set(matches.map((row3) => row3.itemcode));
     return codes.size === 1 ? [...codes][0] : "";
   }
   function quoteChoices(line, stock) {
     const code = findCode(line, stock);
-    const exact = stock.filter((row2) => row2.itemcode === code && compatible(row2, line));
-    const ready = (row2) => row2.eligible && row2.available >= line.qty;
+    const exact = stock.filter((row3) => row3.itemcode === code && compatible(row3, line));
+    const ready = (row3) => row3.eligible && row3.available >= line.qty;
     const choices = exact.filter(ready).sort(rankStock);
-    const seed = exact[0] || stock.find((row2) => row2.itemcode === code);
+    const seed = exact[0] || stock.find((row3) => row3.itemcode === code);
     if (choices.length || !seed) return { line, code, choices: choices.slice(0, 4), substitute: false };
     const spec = normalized(line.spec || seed.spec);
-    const alternatives = stock.filter((row2) => row2.itemcode !== code && ready(row2) && spec && spec === normalized(row2.spec) && normalized(row2.contsize) === normalized(line.size || seed.contsize) && normalized(seed.genus) && normalized(row2.genus) === normalized(seed.genus)).sort(rankStock);
+    const alternatives = stock.filter((row3) => row3.itemcode !== code && ready(row3) && spec && spec === normalized(row3.spec) && normalized(row3.contsize) === normalized(line.size || seed.contsize) && normalized(seed.genus) && normalized(row3.genus) === normalized(seed.genus)).sort(rankStock);
     return { line, code, choices: alternatives.slice(0, 4), substitute: true };
   }
   var itemPattern, trim, normalized;
@@ -1272,30 +1272,30 @@
     day3.setUTCDate(day3.getUTCDate() + 4 - (day3.getUTCDay() || 7));
     return Math.ceil(((day3 - Date.UTC(day3.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
   }
-  function commercialLine(row2, now = /* @__PURE__ */ new Date()) {
-    const unit = row2.last_unit_price, freight = row2.last_freight_per_item, list = row2.last_list_price;
-    const charges = Number(row2.last_handling_per_item || 0) + Number(row2.last_tagging_per_item || 0);
+  function commercialLine(row3, now = /* @__PURE__ */ new Date()) {
+    const unit = row3.last_unit_price, freight = row3.last_freight_per_item, list = row3.last_list_price;
+    const charges = Number(row3.last_handling_per_item || 0) + Number(row3.last_tagging_per_item || 0);
     const base = presentPrice(unit) && presentPrice(freight) ? Number(unit) + Number(freight) : null;
-    const landed = presentPrice(row2.last_landed_price) ? Number(row2.last_landed_price) : base === null ? null : base + charges;
+    const landed = presentPrice(row3.last_landed_price) ? Number(row3.last_landed_price) : base === null ? null : base + charges;
     const fields2 = [];
-    const money = (label, n) => {
+    const money2 = (label, n) => {
       if (presentPrice(n)) fields2.push(label + " " + priceUsd.format(n));
     };
-    money("Unit", unit);
-    money("List", list);
+    money2("Unit", unit);
+    money2("List", list);
     if (list > 0 && presentPrice(unit)) fields2.push(((unit - list) * 100 / list).toFixed(1) + "% vs list");
-    money("Freight", freight);
-    if (base !== null && landed !== null && Math.abs(landed - base) > 1e-5) money("Other charges", landed - base);
-    money("Landed", landed);
-    money("Retail", row2.last_retail_price);
-    money("Avg/Eunit", row2.avg_price_per_eunit);
-    if (unit > 0 && presentPrice(row2.unit_cost_ref)) fields2.push("Margin " + ((unit - row2.unit_cost_ref) * 100 / unit).toFixed(1) + "%");
-    if (row2.preferred_spec) fields2.push("Pref Spec " + row2.preferred_spec);
-    if (presentPrice(row2.typical_order_qty)) fields2.push("Typical Qty " + row2.typical_order_qty);
-    if (row2.last_order_date) fields2.push("Last Order " + row2.last_order_date);
-    const due = row2.open_soc === false && row2.peak_request_weeks?.includes(pricingWeek(now)) === true;
+    money2("Freight", freight);
+    if (base !== null && landed !== null && Math.abs(landed - base) > 1e-5) money2("Other charges", landed - base);
+    money2("Landed", landed);
+    money2("Retail", row3.last_retail_price);
+    money2("Avg/Eunit", row3.avg_price_per_eunit);
+    if (unit > 0 && presentPrice(row3.unit_cost_ref)) fields2.push("Margin " + ((unit - row3.unit_cost_ref) * 100 / unit).toFixed(1) + "%");
+    if (row3.preferred_spec) fields2.push("Pref Spec " + row3.preferred_spec);
+    if (presentPrice(row3.typical_order_qty)) fields2.push("Typical Qty " + row3.typical_order_qty);
+    if (row3.last_order_date) fields2.push("Last Order " + row3.last_order_date);
+    const due = row3.open_soc === false && row3.peak_request_weeks?.includes(pricingWeek(now)) === true;
     if (due) fields2.push("Due for Reorder");
-    const party = [row2.customername || row2.customer_key, row2.consigneename || row2.consignee_key].join(" / ");
+    const party = [row3.customername || row3.customer_key, row3.consigneename || row3.consignee_key].join(" / ");
     return { party, fields: fields2, landed, due };
   }
   var priceUsd, presentPrice;
@@ -1314,9 +1314,9 @@
     if (!party?.key || !customer || !consignee) throw Error("Select a buyer with customer and consignee IDs.");
     return { customer, consignee };
   }
-  function quotePrice(row2) {
-    if (!row2) return "No price on file for this consignee";
-    const { fields: fields2, landed } = commercialLine(row2);
+  function quotePrice(row3) {
+    if (!row3) return "No price on file for this consignee";
+    const { fields: fields2, landed } = commercialLine(row3);
     const parts = fields2.filter((label) => /^(Unit|Freight|Other charges) /.test(label));
     if (landed == null || parts.length < 2) return "Incomplete consignee pricing";
     return parts.join(" + ") + " = Landed " + priceUsd.format(landed);
@@ -1350,28 +1350,28 @@
     if (!key) throw new TypeError("Customer and consignee IDs are required.");
     return key;
   }
-  async function readBrainRow(request2, rpc, args, expected) {
-    return request2(async (client, signal) => {
+  async function readBrainRow(request3, rpc, args, expected) {
+    return request3(async (client, signal) => {
       const { data, error } = await client.rpc(rpc, args).abortSignal(signal);
       if (error) throw error;
       if (!Array.isArray(data) || data.length > 1) throw new Error("Invalid intelligence response.");
       if (!data.length) return null;
-      const row2 = data[0];
-      if (Object.entries(expected).some(([key, value2]) => row2?.[key] !== value2)) {
+      const row3 = data[0];
+      if (Object.entries(expected).some(([key, value2]) => row3?.[key] !== value2)) {
         throw new Error("Intelligence lookup identity changed.");
       }
-      return row2;
+      return row3;
     });
   }
-  function createBusinessBrainIntel(request2, farm) {
+  function createBusinessBrainIntel(request3, farm) {
     return {
-      buyers: (query) => readBuyerProfiles(request2, farm, query),
+      buyers: (query) => readBuyerProfiles(request3, farm, query),
       pricing(input) {
         const { itemcode } = normalizeBrainItem(input);
         const customer = brainPartyKey(input.customeridentityid);
         const consignee = brainPartyKey(input.consigneeidentityid);
         return readBrainRow(
-          request2,
+          request3,
           "get_gnc_customer_consignee_item_intel",
           { p_farm: farm, p_itemcode: itemcode, p_customer: customer, p_consignee: consignee },
           { farm_code: farm, itemcode, customer_key: customer, consignee_key: consignee }
@@ -1382,7 +1382,7 @@
         const week = input.iso_week;
         if (!Number.isInteger(week) || week < 1 || week > 53) throw new RangeError("Invalid ISO week.");
         return readBrainRow(
-          request2,
+          request3,
           "get_gnc_pipeline_forecast_intel",
           { p_farm: farm, p_itemcode: itemcode, p_iso_week: week },
           { farm_code: farm, itemcode, iso_week: week }
@@ -1390,7 +1390,7 @@
       }
     };
   }
-  async function readBuyerProfiles(request2, farm, query) {
+  async function readBuyerProfiles(request3, farm, query) {
     const items = [...new Set((query.items || []).map((itemcode) => normalizeBrainItem({ itemcode }).itemcode))];
     const buyer = String(query.customer || "").trim();
     const ship = String(query.consignee || "").trim();
@@ -1398,10 +1398,10 @@
     if (!items.length && !buyer && !ship && name.length < 2) return [];
     if (items.length > 40 || name.length > 120) throw new RangeError("Narrow the pricing selection.");
     const args = { p_farm: farm, p_items: items, p_customer: buyer, p_consignee: ship, p_name: name };
-    return request2(async (client, signal) => {
+    return request3(async (client, signal) => {
       const { data, error } = await client.rpc("get_gnc_customer_consignee_item_intel", args).abortSignal(signal);
       if (error) throw error;
-      const matches = (row2) => row2?.farm_code === farm && (!items.length || items.includes(row2.itemcode)) && (!buyer || buyer === row2.customer_key) && (!ship || ship === row2.consignee_key);
+      const matches = (row3) => row3?.farm_code === farm && (!items.length || items.includes(row3.itemcode)) && (!buyer || buyer === row3.customer_key) && (!ship || ship === row3.consignee_key);
       if (!Array.isArray(data) || data.length > 40 || !data.every(matches)) throw Error("Invalid pricing response.");
       return data;
     });
@@ -1413,7 +1413,7 @@
     if (!pricingGranted()) return [];
     const identity2 = getSupabaseReadIdentityScope();
     const current = () => pricingGranted() && identity2 === getSupabaseReadIdentityScope();
-    const request2 = async (operation) => {
+    const request3 = async (operation) => {
       const { client, owner } = await requireBloomscapesSession();
       const deadline = AbortSignal.timeout(12e3);
       const lifetime = signal ? AbortSignal.any([signal, deadline]) : deadline;
@@ -1423,7 +1423,7 @@
       if (!current() || lifetime.aborted) throw staleSupabaseReadScopeError();
       return data;
     };
-    return createBusinessBrainIntel(request2, getBloomscapesFarm()).buyers(query);
+    return createBusinessBrainIntel(request3, getBloomscapesFarm()).buyers(query);
   }
   var init_business_brain_intel = __esm({
     "src/services/business-brain-intel.js"() {
@@ -1453,14 +1453,14 @@
     const ids = expected ? buyerKeys(expected) : null;
     const term = ids ? "" : query.trim().toLowerCase();
     if (!ids && (term.length < 2 || term.length > 120)) throw Error("Enter 2 to 120 characters of the buyer name.");
-    const rows = await signedWorkspaceRpc(scope, "read_gnc_order_parties_v1", {
+    const rows2 = await signedWorkspaceRpc(scope, "read_gnc_order_parties_v1", {
       p_query: term,
       p_customer: ids?.customer || "",
       p_consignee: ids?.consignee || ""
     });
     confirmScope(scope);
-    if (!Array.isArray(rows) || rows.length > (ids ? 1 : 21)) throw Error("Unexpected buyer response.");
-    const items = rows.map((party) => partyChoice(party, term, ids)).filter(Boolean);
+    if (!Array.isArray(rows2) || rows2.length > (ids ? 1 : 21)) throw Error("Unexpected buyer response.");
+    const items = rows2.map((party) => partyChoice(party, term, ids)).filter(Boolean);
     return { items: items.slice(0, 20), hasMore: items.length > 20 };
   }
   async function resolveSalesQuote(scope, seed) {
@@ -1487,10 +1487,10 @@
     return { party, ready, text: "Item Code,Qty\n" + code + "," + (ready ? units : "") };
   }
   function saleLot(source) {
-    const row2 = resolveCanonicalInventoryRow(source) || source;
-    const value2 = (name) => String(row2[name] ?? row2[name.toLowerCase()] ?? "").trim();
-    const available = Number(getCardPtrAvailableValue(row2));
-    const eligible = available > 0 && shouldIncludeMasterItemInAvOpenView(row2) && !itemHasAvHoldCode(row2) && !itemHasAvStopCode(row2);
+    const row3 = resolveCanonicalInventoryRow(source) || source;
+    const value2 = (name) => String(row3[name] ?? row3[name.toLowerCase()] ?? "").trim();
+    const available = Number(getCardPtrAvailableValue(row3));
+    const eligible = available > 0 && shouldIncludeMasterItemInAvOpenView(row3) && !itemHasAvHoldCode(row3) && !itemHasAvStopCode(row3);
     return {
       unique_id: value2("UNIQUE_ID"),
       itemcode: value2("ITEMCODE"),
@@ -1502,7 +1502,7 @@
       lotcode: value2("LOTCODE"),
       available,
       eligible,
-      source: row2
+      source: row3
     };
   }
   function attachPhoto(lot) {
@@ -1516,13 +1516,13 @@
   }
   async function answerLines(scope, lines) {
     const codes = [...new Set(lines.map((line) => line.item).filter(Boolean))];
-    let results = [];
+    let results2 = [];
     if (codes.length && codes.length <= 32 && lines.every((line) => line.item)) {
-      const rows = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
+      const rows2 = await fetchDirectMasterInventoryItemRows(codes, { signal: scope.signal });
       confirmScope(scope);
-      const exact = formatFetchedRows(rows, "ph_master_inventory").filter(allowedLot).map(saleLot).map(attachPhoto);
-      results = lines.map((line) => quoteChoices(line, exact));
-      if (results.every((entry) => entry.choices.length)) return results;
+      const exact = formatFetchedRows(rows2, "ph_master_inventory").filter(allowedLot).map(saleLot).map(attachPhoto);
+      results2 = lines.map((line) => quoteChoices(line, exact));
+      if (results2.every((entry) => entry.choices.length)) return results2;
     }
     scope.notify("Checking names, stock and substitutes in AV\u2026");
     const loaded = await ensureDatasetLoaded("master", "full", { preserveRequestedMode: true });
@@ -1530,29 +1530,29 @@
     if (loaded === false) throw Error("AV is still loading. Try again shortly.");
     const lots = getAvSalesInventorySourceRows().filter(allowedLot).map(saleLot);
     return lines.map((line, index) => {
-      if (results[index]?.choices.length) return results[index];
+      if (results2[index]?.choices.length) return results2[index];
       const entry = quoteChoices(line, lots);
       entry.choices.forEach(attachPhoto);
       return entry;
     });
   }
-  function allowedLot(row2) {
-    return bloomscapesFarmRowIsVisible(row2) && isMasterInventoryRowVisibleToCurrentUser(row2);
+  function allowedLot(row3) {
+    return bloomscapesFarmRowIsVisible(row3) && isMasterInventoryRowVisibleToCurrentUser(row3);
   }
   async function draftQuote(scope, text2, party) {
     confirmScope(scope);
     const keys = buyerKeys(party);
     const { lines, unmatched } = parseBuyerLines(text2);
     if (!lines.length) throw Error("Enter a quantity and item per line, or paste a table with Qty and Item Code.");
-    const results = await answerLines(scope, lines);
-    const codes = [...new Set(results.flatMap((entry) => entry.choices.map((lot) => lot.itemcode)))];
+    const results2 = await answerLines(scope, lines);
+    const codes = [...new Set(results2.flatMap((entry) => entry.choices.map((lot) => lot.itemcode)))];
     const prices = /* @__PURE__ */ new Map();
     for (let i = 0; i < codes.length; i += 40) {
-      const rows = await commercialProfiles({ ...keys, items: codes.slice(i, i + 40) }, scope.signal);
+      const rows2 = await commercialProfiles({ ...keys, items: codes.slice(i, i + 40) }, scope.signal);
       confirmScope(scope);
-      for (const row2 of rows) prices.set(row2.itemcode, row2);
+      for (const row3 of rows2) prices.set(row3.itemcode, row3);
     }
-    return { party, results, unmatched, prices };
+    return { party, results: results2, unmatched, prices };
   }
   async function verifyAuraCartLots(lines, options) {
     const ids = new Set(lines.map((line) => line.unique_id));
@@ -1564,17 +1564,17 @@
     const farm = getBloomscapesFarm();
     const current = () => !options.signal?.aborted && isAuraWidgetAuthorized() && canAccessView("bloom") && owner === getSupabaseReadIdentityScope() && farm === "10-PH" && getBloomscapesFarm() === farm;
     const codes = [...new Set(lines.map((line) => line.itemcode))];
-    const rows = [];
+    const rows2 = [];
     for (let offset = 0; offset < codes.length; offset += 32) {
       if (!current()) throw Error("AURA access changed.");
       const batch = await fetchDirectMasterInventoryItemRows(codes.slice(offset, offset + 32), { signal: options.signal });
       if (!current()) throw Error("AURA access changed.");
-      rows.push(...batch.filter((row2) => ids.has(String(row2.unique_id))));
+      rows2.push(...batch.filter((row3) => ids.has(String(row3.unique_id))));
     }
-    return { valid: ids.size === rows.length, complete: true, rows };
+    return { valid: ids.size === rows2.length, complete: true, rows: rows2 };
   }
-  function prepareAuraCartLot(line, rows) {
-    const raw = rows.find((row2) => String(row2.unique_id) === String(line.unique_id));
+  function prepareAuraCartLot(line, rows2) {
+    const raw = rows2.find((row3) => String(row3.unique_id) === String(line.unique_id));
     const fields2 = ["itemcode", "contsize", "locationcode", "lotcode"];
     const available = raw && parseAppNumber(raw.ptravailable);
     if (!raw || fields2.some((key) => String(raw[key] ?? "").trim() !== String(line[key] ?? "").trim()) || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 999999 || available == null || !(available >= line.quantity)) {
@@ -1658,18 +1658,18 @@
       event.stopPropagation();
       return closeOptions(state);
     }
-    const count = state.items.length;
-    if (!count || event.isComposing) return;
+    const count2 = state.items.length;
+    if (!count2 || event.isComposing) return;
     if (key === "Enter") {
       event.preventDefault();
-      if (state.active >= 0 || count === 1) choose(state, state.items[Math.max(0, state.active)]);
+      if (state.active >= 0 || count2 === 1) choose(state, state.items[Math.max(0, state.active)]);
       return;
     }
     if (!["ArrowUp", "ArrowDown"].includes(key)) return;
     event.preventDefault();
     state.list.children[state.active]?.setAttribute("aria-selected", "false");
     const start = state.active < 0 && key === "ArrowUp" ? 0 : state.active;
-    state.active = (start + (key === "ArrowDown" ? 1 : -1) + count) % count;
+    state.active = (start + (key === "ArrowDown" ? 1 : -1) + count2) % count2;
     const option = state.list.children[state.active];
     state.input.setAttribute("aria-activedescendant", option.id);
     option.setAttribute("aria-selected", "true");
@@ -1893,7 +1893,7 @@
       stop?.();
       if (player.src) URL.revokeObjectURL(player.src);
     }, { once: true });
-    return row(trigger, player);
+    return row2(trigger, player);
   }
   var init_quote_dictation = __esm({
     "src/ui/quote-dictation.js"() {
@@ -1924,7 +1924,7 @@
     ].filter(Boolean).join(" \xB7 ")]));
     const confirm = part("input");
     confirm.type = "checkbox";
-    const evidence = row();
+    const evidence = row2();
     function renderLot() {
       confirm.checked = false;
       const lot = choices[select2.selectedIndex];
@@ -1943,8 +1943,8 @@
     return { card, approved };
   }
   function renderDraft(scope, output, draft) {
-    const { party, results, prices, unmatched } = draft;
-    const reviews = results.map((entry) => lineReview(entry, prices));
+    const { party, results: results2, prices, unmatched } = draft;
+    const reviews = results2.map((entry) => lineReview(entry, prices));
     const open = action("Load approved lines in Bloom Picker", () => {
       const approved = reviews.map((review) => review.approved()).filter(Boolean);
       void runAction(scope, "Verifying lots and cart\u2026", () => handoffQuote(scope, party, approved));
@@ -1986,7 +1986,7 @@
     text2.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
     const output = part("section");
     const match2 = action("Match against live AV", () => runAction(scope, "Checking AV lots and pricing\u2026", matchLines));
-    const actions = row(voiceOrderControls(scope, text2), match2);
+    const actions = row2(voiceOrderControls(scope, text2), match2);
     actions.dataset.draftActions = "";
     let party = initial?.party || null;
     let revision = 0;
@@ -2027,9 +2027,9 @@
     const n = Number(value2);
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
-  function pipelineBalance(row2) {
-    const stock = row2.stock || {};
-    const demand = Math.max(positive2(row2.velocity), positive2(row2.demand));
+  function pipelineBalance(row3) {
+    const stock = row3.stock || {};
+    const demand = Math.max(positive2(row3.velocity), positive2(row3.demand));
     const shortage = Math.max(0, Math.ceil(demand - positive2(stock.ph) - positive2(stock.confirmed)));
     const cpb = positive2(stock.cpb);
     const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive2(stock.hl))) : null;
@@ -2053,17 +2053,17 @@
     }
     return 0;
   }
-  function rankSwapRows(rows, evidence, friction) {
+  function rankSwapRows(rows2, evidence, friction) {
     const now = Date.now();
-    const scores = rows.map((row2) => ({ row: row2, rank: swapPriority(evidence(row2), friction, now) }));
+    const scores = rows2.map((row3) => ({ row: row3, rank: swapPriority(evidence(row3), friction, now) }));
     return scores.sort((a, b) => comparePriority(a.rank, b.rank)).map((entry) => entry.row);
   }
-  function priorityPhotoRoute(rows, alerts, now) {
+  function priorityPhotoRoute(rows2, alerts, now) {
     const upcoming = new Map(alerts.map((a) => [a.item, a]));
-    return rows.filter((row2) => {
-      const a = upcoming.get(row2.item);
-      if (!a || row2.held || !row2.uid || !row2.loc || !(row2.available > 0)) return false;
-      const expires = row2.photo > now || !row2.photo || row2.photo + 10 * day2 <= now + 3 * day2;
+    return rows2.filter((row3) => {
+      const a = upcoming.get(row3.item);
+      if (!a || row3.held || !row3.uid || !row3.loc || !(row3.available > 0)) return false;
+      const expires = row3.photo > now || !row3.photo || row3.photo + 10 * day2 <= now + 3 * day2;
       return expires && (a.start || positive2(a.demand) > 0 || positive2(a.velocity) > 0);
     }).sort((a, b) => {
       const first = upcoming.get(a.item), second = upcoming.get(b.item);
@@ -2079,16 +2079,16 @@
   });
 
   // src/views/pipeline-forecast.js
-  function itemCode(row2) {
-    return String(row2.ITEMCODE ?? row2.itemcode ?? "").trim();
+  function itemCode(row3) {
+    return String(row3.ITEMCODE ?? row3.itemcode ?? "").trim();
   }
-  function stockEvidence(row2) {
-    const item = resolveCanonicalInventoryRow(row2) || row2;
+  function stockEvidence(row3) {
+    const item = resolveCanonicalInventoryRow(row3) || row3;
     const links = currentCanonicalAvPhotoUrls(item);
     const times = links.map((url) => getPhotoEntryDateMs(url, item)).filter(Number.isFinite);
     return {
-      source: row2,
-      uid: row2.UNIQUE_ID ?? row2.unique_id,
+      source: row3,
+      uid: row3.UNIQUE_ID ?? row3.unique_id,
       item: itemCode(item),
       loc: String(item.LOCATIONCODE ?? item.locationcode ?? ""),
       photo: times.length ? Math.max(...times) : 0,
@@ -2098,11 +2098,11 @@
     };
   }
   async function priorityLocations(scope, alerts) {
-    const codes = new Set(alerts.map((row2) => row2.item));
+    const codes = new Set(alerts.map((row3) => row3.item));
     const matches = await readPipelineLots(scope, [...codes]);
     if (!scope.current()) return [];
-    const rows = matches.flatMap((row2) => row2.__physicalInventoryRows || [row2]);
-    const stock = rows.filter((row2) => codes.has(itemCode(row2)) && bloomscapesFarmRowIsVisible(row2)).map(stockEvidence);
+    const rows2 = matches.flatMap((row3) => row3.__physicalInventoryRows || [row3]);
+    const stock = rows2.filter((row3) => codes.has(itemCode(row3)) && bloomscapesFarmRowIsVisible(row3)).map(stockEvidence);
     return priorityPhotoRoute(stock, alerts, Date.now());
   }
   function command(label, action4) {
@@ -2118,39 +2118,39 @@
     host.append(line);
     return line;
   }
-  function routeStops(scope, rows) {
+  function routeStops(scope, rows2) {
     const { body } = scope;
-    message(body, rows.length + " stops \xB7 Missing, expired or within 72 hours of the 10-day photo limit");
-    const visible2 = rows.slice(0, 30);
-    for (const row2 of visible2) {
-      body.append(command(row2.loc + " \xB7 " + row2.item, () => {
+    message(body, rows2.length + " stops \xB7 Missing, expired or within 72 hours of the 10-day photo limit");
+    const visible2 = rows2.slice(0, 30);
+    for (const row3 of visible2) {
+      body.append(command(row3.loc + " \xB7 " + row3.item, () => {
         if (!scope.current()) return;
         body.closest("#drive-report-menu[open]")?.close();
         scope.close();
-        openDetail(row2.uid, "drive", { __masterDetailRow: row2.source });
+        openDetail(row3.uid, "drive", { __masterDetailRow: row3.source });
       }));
     }
-    if (rows.length > visible2.length) {
+    if (rows2.length > visible2.length) {
       body.append(command("Next stops", () => {
         body.replaceChildren();
-        routeStops(scope, rows.slice(visible2.length));
+        routeStops(scope, rows2.slice(visible2.length));
         body.parentElement.scrollTop = 0;
       }));
     }
   }
-  function scheduleLine(row2) {
-    const { shortage, transfer, loads, remainder } = pipelineBalance(row2);
+  function scheduleLine(row3) {
+    const { shortage, transfer, loads, remainder } = pipelineBalance(row3);
     const status = shortage ? "Short " + shortage : "Covered";
-    const plan = row2.plan?.plant ? " \xB7 Plant " + row2.plan.plant + " \xB7 " + row2.plan.required + " cans" : " \xB7 No matching planting date";
+    const plan = row3.plan?.plant ? " \xB7 Plant " + row3.plan.plant + " \xB7 " + row3.plan.required + " cans" : " \xB7 No matching planting date";
     const stock = transfer === null ? "Check HL availability and CPB" : "60-HL \u2192 10-PH \xB7 " + loads + " full CPB + " + remainder + " units";
-    return row2.item + " \xB7 T\u2212" + row2.days + "d \xB7 " + status + " through " + row2.through + plan + (shortage ? " \xB7 " + stock : "");
+    return row3.item + " \xB7 T\u2212" + row3.days + "d \xB7 " + status + " through " + row3.through + plan + (shortage ? " \xB7 " + stock : "");
   }
-  async function decide(scope, row2, choice, actions) {
+  async function decide(scope, row3, choice, actions) {
     if (!scope.current() || !scope.canDecide()) return;
     const buttons = actions.querySelectorAll("button");
     for (const node of buttons) node.disabled = true;
     try {
-      const decision = await recordForecastDecision(scope, row2, choice);
+      const decision = await recordForecastDecision(scope, row3, choice);
       if (scope.current()) actions.textContent = decision === "accept" ? "Accepted" : "Dismissed";
     } catch {
       if (!scope.current()) return;
@@ -2158,41 +2158,41 @@
       for (const node of buttons) node.disabled = false;
     }
   }
-  function auraAlert(scope, row2) {
-    const risk = row2.risk == null ? "Unknown risk" : Math.round(row2.risk * 100) + "% hold risk";
-    const line = message(scope.body, row2.item + " \xB7 " + Math.ceil(Math.max(row2.velocity || 0, row2.demand || 0)) + " units through " + row2.through + " \xB7 " + risk + " \xB7 " + (row2.reason || "No hold reason") + " \xB7 Recovery " + (row2.gdd ?? "unknown") + " GDD \xB7 " + row2.labs + " open lab samples");
-    if (row2.decision || !scope.canDecide()) {
-      if (row2.decision) line.append(" \xB7 " + row2.decision);
+  function auraAlert(scope, row3) {
+    const risk = row3.risk == null ? "Unknown risk" : Math.round(row3.risk * 100) + "% hold risk";
+    const line = message(scope.body, row3.item + " \xB7 " + Math.ceil(Math.max(row3.velocity || 0, row3.demand || 0)) + " units through " + row3.through + " \xB7 " + risk + " \xB7 " + (row3.reason || "No hold reason") + " \xB7 Recovery " + (row3.gdd ?? "unknown") + " GDD \xB7 " + row3.labs + " open lab samples");
+    if (row3.decision || !scope.canDecide()) {
+      if (row3.decision) line.append(" \xB7 " + row3.decision);
       return;
     }
     const actions = document.createElement("div");
     actions.append(
-      command("Accept", () => decide(scope, row2, "accept", actions)),
-      command("Dismiss", () => decide(scope, row2, "dismiss", actions)),
+      command("Accept", () => decide(scope, row3, "accept", actions)),
+      command("Dismiss", () => decide(scope, row3, "dismiss", actions)),
       document.createElement("span")
     );
     scope.body.append(actions);
   }
   async function showPipeline(scope) {
     const { mode, body } = scope;
-    const rows = await pipelineAlerts(scope, mode, scope.item ?? null);
+    const rows2 = await pipelineAlerts(scope, mode, scope.item ?? null);
     if (!scope.current()) return;
-    const stops = mode === "drive" && rows.length ? await priorityLocations(scope, rows) : null;
+    const stops = mode === "drive" && rows2.length ? await priorityLocations(scope, rows2) : null;
     if (!scope.current()) return;
     body.replaceChildren();
-    if (!rows.length) return message(body, "No active forecast matches this selection.");
+    if (!rows2.length) return message(body, "No active forecast matches this selection.");
     if (mode === "schedule") {
       message(body, "T\u221298d to T\u22120d \xB7 Weekly pressure after available stock and confirmed inbound");
-      for (const row2 of rows) message(body, scheduleLine(row2));
+      for (const row3 of rows2) message(body, scheduleLine(row3));
       return;
     }
     if (stops) return routeStops(scope, stops);
     if (mode === "suspend") {
-      scope.order((list) => scope.allowed() ? rankSwapRows(list, stockEvidence, rows[0].friction) : list);
+      scope.order((list) => scope.allowed() ? rankSwapRows(list, stockEvidence, rows2[0].friction) : list);
       message(body, "Available stock first \xB7 Photos under 10 days \xB7 Loc Photo Match \xB7 Fewer holds and swaps");
       return;
     }
-    for (const row2 of rows) auraAlert(scope, row2);
+    for (const row3 of rows2) auraAlert(scope, row3);
   }
   var init_pipeline_forecast = __esm({
     "src/views/pipeline-forecast.js"() {
@@ -2258,8 +2258,8 @@
   function validDriveReport(report, fields2) {
     return typeof report.name === "string" && Boolean(report.name.trim()) && report.name.length <= 100 && report.name.trim().toLowerCase() !== shftReportLabel.toLowerCase() && driveReportScopes.includes(report.visibility_scope) && Array.isArray(report.filter_rules) && report.filter_rules.length > 0 && report.filter_rules.length <= 32 && report.filter_rules.every((rule) => validRule(rule, fields2)) && Array.isArray(report.visible_columns) && report.visible_columns.length > 0 && report.visible_columns.every((key) => fields2.has(key)) && Array.isArray(report.sort_config) && report.sort_config.length <= 5 && report.sort_config.every((rule) => fields2.has(rule?.column) && ["asc", "desc"].includes(rule.direction));
   }
-  function rowValue(row2, field3) {
-    return String(row2.value(field3) ?? "").trim();
+  function rowValue(row3, field3) {
+    return String(row3.value(field3) ?? "").trim();
   }
   function compileRuleGroups(rules, fields2) {
     const positive3 = /* @__PURE__ */ new Map();
@@ -2267,7 +2267,7 @@
     for (const rule of rules) {
       const field3 = fields2.get(rule.field);
       const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field3, rule.operator) : [] };
-      const matches = (row2) => match(rowValue(row2, rule.field), compiled, field3);
+      const matches = (row3) => match(rowValue(row3, rule.field), compiled, field3);
       if (!positiveOperators.has(rule.operator)) {
         groups3.push([matches]);
         continue;
@@ -2280,13 +2280,13 @@
     }
     return groups3;
   }
-  function matchesRuleGroup(row2, group) {
-    return group.some((matches) => matches(row2));
+  function matchesRuleGroup(row3, group2) {
+    return group2.some((matches) => matches(row3));
   }
-  function filterDriveReport(rows, rules, fields2) {
+  function filterDriveReport(rows2, rules, fields2) {
     if (!rules.length || !rules.every((rule) => validRule(rule, fields2))) return [];
     const groups3 = compileRuleGroups(rules, fields2);
-    return rows.filter((row2) => groups3.every((group) => matchesRuleGroup(row2, group)));
+    return rows2.filter((row3) => groups3.every((group2) => matchesRuleGroup(row3, group2)));
   }
   var operators, driveReportOperators, driveReportCoreColumns, driveReportScopes, collator, comparisonOperators, positiveOperators;
   var init_drive_report_engine = __esm({
@@ -2416,7 +2416,7 @@
     const read = () => ({
       ...report && { id: report.id, updated_at: report.updated_at },
       name: name.value.trim(),
-      filter_rules: [...rules.children].map((row2) => row2.readRule()),
+      filter_rules: [...rules.children].map((row3) => row3.readRule()),
       visible_columns: columns2.read(),
       visibility_scope: form.elements.visibility_scope.value,
       sort_config: report?.sort_config || []
@@ -2428,9 +2428,9 @@
     };
     ctx.refresh = () => {
       const definition = read();
-      const count = options.count(definition.filter_rules);
-      counter.textContent = count === null ? "Matching Rows: Loading inventory\u2026" : "Matching Rows: " + count.toLocaleString();
-      submit.disabled = options.busy() || count === null || !validDriveReport(definition, options.fields);
+      const count2 = options.count(definition.filter_rules);
+      counter.textContent = count2 === null ? "Matching Rows: Loading inventory\u2026" : "Matching Rows: " + count2.toLocaleString();
+      submit.disabled = options.busy() || count2 === null || !validDriveReport(definition, options.fields);
       addRule.disabled = rules.children.length >= 32;
     };
     const addRule = action("Add Filter Rule", add);
@@ -2460,17 +2460,17 @@
     ctx.refresh();
     return ctx.refresh;
   }
-  async function saveDialogReport(options, dialog, definition, status, refresh) {
+  async function saveDialogReport(options, dialog, definition, status, refresh2) {
     if (options.busy() || !validDriveReport(definition, options.fields)) return;
     try {
       status.textContent = "";
       const pending = options.save(definition);
-      refresh();
+      refresh2();
       if (await pending && dialog.open) dialog.close();
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      if (dialog.open) refresh();
+      if (dialog.open) refresh2();
     }
   }
   function editorOptions(context, candidate, save) {
@@ -2480,11 +2480,11 @@
       save,
       busy: () => candidate.busy,
       count(rules) {
-        const rows = context.rows();
-        if (!rows) return null;
+        const rows2 = context.rows();
+        if (!rows2) return null;
         const signature = JSON.stringify(rules);
-        if (result?.rows !== rows || result.signature !== signature) {
-          result = { rows, signature, count: filterDriveReport(rows, rules, context.fields).length };
+        if (result?.rows !== rows2 || result.signature !== signature) {
+          result = { rows: rows2, signature, count: filterDriveReport(rows2, rules, context.fields).length };
         }
         return result.count;
       }
@@ -2516,6 +2516,326 @@
       init_workspace_controls();
     }
   });
+
+  // src/core/agmetric-sales-rep.mjs
+  var aliases = /* @__PURE__ */ new Map([
+    ["jd", "jd_jones"],
+    ["chace", "chance_alldredge"],
+    ["chance", "chance_alldredge"],
+    ["chance_alldredgr", "chance_alldredge"],
+    ["chance_alldredge_south_tx", "chance_alldredge"],
+    ["chance_south_tx_alldredge", "chance_alldredge"],
+    ["alyssa", "alyssa_beitz"],
+    ["dylan", "dylan_collyge"],
+    ["nally_aguilar", "nelly_aguilar"],
+    ["ben_machino", "ben_maschino"]
+  ]);
+  function normalizeAgMetricUsername(value2) {
+    if (/[^a-zA-Z0-9_,. '\s-]/.test(value2)) return value2.trim();
+    const parts = value2.toLowerCase().trim().split(",");
+    const name = parts.length === 2 ? parts[1] + " " + parts[0] : parts.join(" ");
+    const key = name.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    return aliases.get(key) || key || value2.trim();
+  }
+
+  // src/views/request-impact-model.js
+  function indexOrders(orders2) {
+    const index = /* @__PURE__ */ new Map();
+    for (const order of orders2) {
+      for (const id of order.request_ids) {
+        if (!index.has(id)) index.set(id, /* @__PURE__ */ new Map());
+        index.get(id).set(order.id, order);
+      }
+    }
+    return index;
+  }
+  function request(row3, index) {
+    const rep = normalizeAgMetricUsername(row3.sales_rep || "") || "Unassigned";
+    const customer = row3.customer_name || "Unspecified";
+    const consignee = row3.consignee_name || "N/A";
+    const confirmed = Number(row3.request_qty) > 0;
+    const plants = confirmed ? Number(row3.request_qty) : 25;
+    const price = Number(row3.unit_list_price) || 0;
+    const status = row3.source_table === "ph_requests_pending" ? "Pending" : "Completed";
+    const date = String(row3.requested_at || row3.created_at || "").slice(0, 10);
+    const title = [row3.itemcode, row3.commonname, row3.contsize].filter(Boolean).join(" \xB7 ");
+    const detail = [row3.locationcode, row3.lotcode, row3.request_folder].filter(Boolean).join(" \xB7 ");
+    const search = [rep, row3.sales_rep, customer, consignee, title, detail, row3.id].join(" ").replaceAll("_", " ").toLowerCase();
+    return {
+      rep,
+      customer,
+      consignee,
+      confirmed,
+      plants,
+      price,
+      status,
+      date,
+      title,
+      detail,
+      search,
+      id: String(row3.id),
+      item: row3.itemcode,
+      cents: Math.round(plants * price * 100),
+      orders: index.get(String(row3.id)) || /* @__PURE__ */ new Map()
+    };
+  }
+  function requestLedger(payload) {
+    const index = indexOrders(payload.soc_open || []);
+    return payload.line_items.map((row3) => request(row3, index));
+  }
+  function group(title) {
+    return {
+      title,
+      count: 0,
+      plants: 0,
+      cents: 0,
+      estimates: 0,
+      unpriced: 0,
+      orders: /* @__PURE__ */ new Map(),
+      orderQty: 0,
+      orderCents: 0,
+      missingPrice: 0,
+      children: /* @__PURE__ */ new Map()
+    };
+  }
+  function include(node, line) {
+    node.count++;
+    node.plants += line.plants;
+    node.cents += line.cents;
+    if (!line.confirmed) node.estimates++;
+    if (!line.price) node.unpriced++;
+    for (const [id, order] of line.orders) {
+      if (node.orders.has(id)) continue;
+      node.orders.set(id, order);
+      node.orderQty += Number(order.qty);
+      node.orderCents += Math.round(Number(order.value) * 100);
+      if (order.value == null) node.missingPrice++;
+    }
+    return node;
+  }
+  function child(parent, name, line) {
+    const key = name.toLowerCase().trim();
+    if (!parent.children.has(key)) parent.children.set(key, group(name));
+    return include(parent.children.get(key), line);
+  }
+  function impactTree(lines, filters = {}) {
+    const confirmed = group("Confirmed Qty Value");
+    const estimated = group("Unquantified \xB7 Est. Default-25 Value");
+    const visible2 = group("Requested");
+    const query = (filters.search || "").trim().toLowerCase().replaceAll("_", " ");
+    for (const line of lines) {
+      if (filters.status && filters.status !== line.status) continue;
+      if (filters.from && line.date < filters.from) continue;
+      if (filters.to && (!line.date || line.date > filters.to)) continue;
+      if (query && !line.search.includes(query)) continue;
+      include(line.confirmed ? confirmed : estimated, line);
+      if (!line.confirmed && !filters.estimates) continue;
+      const rep = child(include(visible2, line), line.rep.replaceAll("_", " "), line);
+      const account = child(rep, line.customer + " / " + line.consignee, line);
+      const entry = include(group(line.title), line);
+      account.children.set(line.id, { ...entry, line });
+    }
+    return { confirmed, estimated, visible: visible2 };
+  }
+  function impactSheets(tree) {
+    const rows2 = [];
+    for (const rep of tree.visible.children.values()) {
+      for (const account of rep.children.values()) {
+        for (const { line } of account.children.values()) rows2.push(exportLine(line));
+      }
+    }
+    const orders2 = Array.from(tree.visible.orders.values());
+    return [sheet("Requests", rows2), sheet("Matched SOC", orders2.map(exportOrder))];
+  }
+  function exportOrder(order) {
+    return {
+      Order: order.order_no,
+      Item: order.itemcode,
+      Consignee: order.consignee,
+      Stage: order.stage,
+      Qty: order.qty,
+      Value: order.value,
+      "Line ID": order.id
+    };
+  }
+  function exportLine(line) {
+    return {
+      Rep: line.rep,
+      Customer: line.customer,
+      Consignee: line.consignee,
+      Request: line.id,
+      Date: line.date,
+      Status: line.status,
+      Item: line.title,
+      Detail: line.detail,
+      Price: line.price,
+      "Entered qty": line.confirmed ? line.plants : "",
+      "Confirmed $": line.confirmed ? line.cents / 100 : "",
+      "Est. qty": line.confirmed ? "" : 25,
+      "Est. $": line.confirmed ? "" : line.cents / 100,
+      "SOC orders": Array.from(line.orders.values(), (order) => order.order_no).join(", ")
+    };
+  }
+  function sheet(name, rows2) {
+    const columns2 = Object.keys(rows2[0] || {}).map((key) => ({ key, label: key }));
+    return { name, title: name, rows: rows2, columns: columns2 };
+  }
+
+  // src/views/request-sales-impact.js
+  var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  var dollars = (cents) => money.format(cents / 100);
+  var count = (n) => n.toLocaleString("en-US");
+  var escape = (text2) => String(text2 ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  function header() {
+    return `<header class="ri-actions"><h1>Request Sales Impact</h1>
+        <button type="button" data-ri="refresh">Refresh</button>
+        <button type="button" data-ri="export">Export Excel</button></header>
+        <form class="ri-filters">
+            <label>Search<input type="search" name="search" placeholder="Rep, customer, item or request"></label>
+            <label>Status<select name="status"><option value="">All</option><option>Pending</option><option>Completed</option></select></label>
+            <label>From<input name="from" type="date"></label><label>Through<input name="to" type="date"></label>
+            <button type="reset">Clear</button>
+        </form><div class="ri-result"></div>`;
+  }
+  function kpi(node, basis) {
+    return `<article><span>${node.title}</span><strong>${dollars(node.cents)}</strong>
+        <small>${count(node.count)} lines \xB7 ${count(node.plants)} ${basis}</small>
+        ${node.unpriced ? "<small>" + node.unpriced + " without a positive list price</small>" : ""}</article>`;
+  }
+  function orders(node, available) {
+    if (!available) return "SOC unavailable";
+    if (!node.orders.size) return "No match";
+    const amount = node.missingPrice ? "Price incomplete" : dollars(node.orderCents);
+    const label = node.orders.size === 1 ? "line" : "lines";
+    return `${amount}<small>${count(node.orderQty)} qty \xB7 ${node.orders.size} ${label}</small>`;
+  }
+  function lineDetail(line) {
+    const list = Array.from(line.orders.values(), (order) => `<li>SOC ${escape(order.order_no)} \xB7 ${escape(order.stage)} \xB7 ${escape(order.consignee)}
+        \xB7 ${count(order.qty)} qty \xB7 ${order.value == null ? "Unpriced" : dollars(order.value * 100)}</li>`);
+    return `<div class="ri-detail">Request #${escape(line.id)} \xB7 ${escape(line.date)} \xB7 ${line.status}
+        <small>${escape(line.detail)}</small>
+        <small>${line.confirmed ? "Entered" : "Estimated"} ${line.plants} \xD7 ${money.format(line.price)} list price</small>
+        ${list.length ? "<ul>" + list.join("") + "</ul>" : ""}
+        <button type="button" data-ri="archive" data-item="${escape(line.item)}">Historical SOC Open Orders</button></div>`;
+  }
+  function row(node, state) {
+    const id = state.nodes.push(node) - 1;
+    const basis = node.estimates ? " \xB7 " + node.estimates + " est." : "";
+    return `<details data-row="${id}"><summary class="ri-grid">
+        <span>${escape(node.title)}<small>${count(node.count)} ${node.count === 1 ? "request" : "requests"}${basis}</small></span>
+        <span>${dollars(node.cents)}<small>${count(node.plants)} plants</small></span>
+        <span>${orders(node, state.available)}</span>
+        </summary></details>`;
+  }
+  function rows(node, state) {
+    if (node.line) return lineDetail(node.line);
+    return Array.from(node.children.values()).sort((a, b) => b.cents - a.cents || a.title.localeCompare(b.title)).map((child2) => row(child2, state)).join("") || "<p>No requests match this selection.</p>";
+  }
+  function results(state) {
+    const filters = Object.fromEntries(new FormData(state.host.querySelector("form")));
+    state.tree = impactTree(state.lines, { ...filters, estimates: state.estimates });
+    state.nodes = [];
+    const { confirmed, estimated, visible: visible2 } = state.tree;
+    state.host.querySelector('[data-ri="export"]').disabled = !visible2.count;
+    state.host.querySelector(".ri-result").innerHTML = `<section class="ri-kpis">${kpi(confirmed, "entered plants")}${kpi(estimated, "estimated plants")}</section>
+        <div class="ri-actions" role="group" aria-label="Quantity basis">
+        <button data-ri="confirmed" aria-pressed="${!state.estimates}">Confirmed Qty Only</button>
+        <button data-ri="estimates" aria-pressed="${state.estimates}">Include Default-25 Est.</button></div>
+        <p>10-PH \xB7 Requested at list price. Estimates use 25 plants per missing quantity.
+        Open SOC uses booked quantities at order price. Related lines count once per group and may overlap across groups.
+        Matches do not establish a sale.</p>
+        <div class="ri-grid ri-head"><strong>Sales rep / Customer / Item</strong><strong>Requested</strong><strong>Matched Open SOC Orders</strong></div>
+        ${rows(visible2, state)}`;
+  }
+  function archive(state, item) {
+    if (!state.bridge.openOrders()) return state.bridge.toast("Historical SOC", "Archive access is required.");
+    state.stop?.();
+    const root = document.getElementById("historical-requests-content");
+    if (!root) return;
+    const observer = new MutationObserver(select2);
+    const timeout = setTimeout(stop, 8e3);
+    function stop() {
+      clearTimeout(timeout);
+      observer.disconnect();
+    }
+    function select2() {
+      if (!root.getClientRects().length || state.disposed) return stop();
+      const tab = root.querySelector('[data-archive-tab="orders"]');
+      if (!tab) return;
+      if (tab.getAttribute("aria-pressed") !== "true") return tab.click();
+      const input = root.querySelector(".historical-archive__search input");
+      if (!input) return;
+      stop();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, item);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    state.stop = stop;
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
+    select2();
+  }
+  function notice(state, message2, retry) {
+    state.host.querySelector(".ri-notice").innerHTML = `<strong>${message2}</strong>
+        ${retry ? '<button data-ri="refresh">Retry</button>' : ""}`;
+  }
+  async function refresh(state) {
+    if (state.loading || state.disposed) return;
+    state.loading = true;
+    notice(state, "Calculating Request Sales Impact...", false);
+    try {
+      const response = await state.bridge.transport({ action: "request_sales_impact" });
+      if (state.disposed || !state.host.isConnected) return;
+      if (response.visible === false || response.enabled === false) return state.bridge.onForbidden();
+      if (!response.ok || !Array.isArray(response.line_items)) throw new Error("Missing ledger");
+      state.available = Array.isArray(response.soc_open);
+      state.lines = requestLedger(response);
+      if (!state.host.querySelector("form")) state.host.querySelector(".ri-body").innerHTML = header();
+      results(state);
+      state.host.querySelector(".ri-notice").replaceChildren();
+    } catch {
+      if (!state.disposed) notice(state, state.lines ? "Refresh failed. Showing previous results." : "Request Sales Impact could not load.", true);
+    } finally {
+      state.loading = false;
+    }
+  }
+  function handleClick(state, event) {
+    const button = event.target.closest("[data-ri]");
+    if (!button) return;
+    const action4 = button.dataset.ri;
+    if (action4 === "refresh") return refresh(state);
+    if (action4 === "archive") return archive(state, button.dataset.item);
+    if (action4 === "export") return state.bridge.exportWorkbook(impactSheets(state.tree).filter((sheet2) => sheet2.rows.length));
+    state.estimates = action4 === "estimates";
+    results(state);
+  }
+  function mountRequestSalesImpact(host, bridge) {
+    const state = { host, bridge, estimates: false };
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    host.innerHTML = '<section class="ri-shell"><div class="ri-notice"></div><div class="ri-body"></div></section>';
+    host.addEventListener("click", (event) => handleClick(state, event), options);
+    host.addEventListener("submit", (event) => event.preventDefault(), options);
+    host.addEventListener("input", () => results(state), options);
+    host.addEventListener("reset", () => queueMicrotask(() => {
+      if (!state.disposed) results(state);
+    }), options);
+    host.addEventListener("toggle", (event) => {
+      const target = event.target;
+      if (!target.open || !target.hasAttribute("data-row") || target.children.length > 1) return;
+      target.insertAdjacentHTML("beforeend", rows(state.nodes[target.dataset.row], state));
+    }, { ...options, capture: true });
+    refresh(state);
+    return {
+      update(next) {
+        if (next.scopeKey === bridge.scopeKey) state.bridge = next;
+      },
+      destroy() {
+        state.disposed = true;
+        state.stop?.();
+        controller.abort();
+        host.replaceChildren();
+      }
+    };
+  }
 
   // src/ui/workforce-access.js
   init_brain_command();
@@ -2732,8 +3052,8 @@
     };
     return { ...scope, body, current, notify, feature };
   }
-  async function selectTab(group, feature) {
-    const { scope, tabs, open } = group;
+  async function selectTab(group2, feature) {
+    const { scope, tabs, open } = group2;
     const tab = tabs.get(feature);
     if (!tab?.state.current()) return scope.close();
     for (const [id, entry] of tabs) {
@@ -2755,7 +3075,7 @@
   }
   function renderTabs(scope, features, open, selected) {
     const tabs = /* @__PURE__ */ new Map();
-    const group = { scope, tabs, open };
+    const group2 = { scope, tabs, open };
     const strip = part("div");
     strip.className = "gnc-enterprise-tabs";
     strip.setAttribute("role", "group");
@@ -2763,7 +3083,7 @@
     scope.body.append(strip);
     for (const feature of features.filter(scope.permits)) {
       const state = tabState(scope, feature);
-      const button = action(labels[feature], () => selectTab(group, feature));
+      const button = action(labels[feature], () => selectTab(group2, feature));
       tabs.set(feature, { button, state });
       strip.append(button);
       scope.body.append(state.body);
@@ -2772,8 +3092,8 @@
       if (!canAccessView("managers") || [...tabs.keys()].some((key) => !scope.permits(key))) scope.close();
     };
     window.addEventListener("agmetric-roster-policy", checkAccess, { signal: scope.signal });
-    scope.panel.selectEnterpriseTab = (feature) => selectTab(group, feature);
-    return selectTab(group, selected ?? scope.feature);
+    scope.panel.selectEnterpriseTab = (feature) => selectTab(group2, feature);
+    return selectTab(group2, selected ?? scope.feature);
   }
   function mountEnterpriseGroup(host, id, title, features, open) {
     const allowed = features.filter(permits);
@@ -2802,12 +3122,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.282");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.283");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.282");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.283");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -2823,12 +3143,12 @@
       "edi-pay-by-scan-852"
     ] }
   ];
-  var aliases = /* @__PURE__ */ new Map();
-  for (const group of groups) {
-    aliases.set(group.id, { group });
-    for (const key of group.features) {
-      aliases.set(key, { group, key });
-      aliases.set(key.replace(/^fin-/, ""), { group, key });
+  var aliases2 = /* @__PURE__ */ new Map();
+  for (const group2 of groups) {
+    aliases2.set(group2.id, { group: group2 });
+    for (const key of group2.features) {
+      aliases2.set(key, { group: group2, key });
+      aliases2.set(key.replace(/^fin-/, ""), { group: group2, key });
     }
   }
   var shortLinks = /* @__PURE__ */ new Map([
@@ -2839,31 +3159,31 @@
     ["pay-by-scan", "edi-pay-by-scan-852"]
   ]);
   function enterpriseDestination(route) {
-    return aliases.get(shortLinks.get(route) || route);
+    return aliases2.get(shortLinks.get(route) || route);
   }
   function enterpriseRouteNames() {
-    return [...aliases.keys(), ...shortLinks.keys()];
+    return [...aliases2.keys(), ...shortLinks.keys()];
   }
   function enterpriseTrigger(id) {
     const selector = '[data-enterprise-group="' + id + '"]';
     return [...document.querySelectorAll(selector)].find((button) => button.canOpen?.());
   }
-  function openEnterpriseDestination({ group, key }) {
+  function openEnterpriseDestination({ group: group2, key }) {
     if (!canAccessView("managers") || !canShowBloomscapesHomeTile("managers")) return;
-    const feature = key || group.features.find(permits);
+    const feature = key || group2.features.find(permits);
     if (!feature || !permits(feature)) return;
     const dialog = document.querySelector("dialog[open][data-enterprise]");
-    if (dialog?.selectEnterpriseTab && group.features.includes(dialog.dataset.enterprise)) {
+    if (dialog?.selectEnterpriseTab && group2.features.includes(dialog.dataset.enterprise)) {
       dialog.selectEnterpriseTab(feature);
       return;
     }
     if (dialog) dialog.close();
-    if (!enterpriseTrigger(group.id) && getCurrentVisibleViewId() !== "home") switchView("home");
-    enterpriseTrigger(group.id)?.openWorkspace(feature);
+    if (!enterpriseTrigger(group2.id) && getCurrentVisibleViewId() !== "home") switchView("home");
+    enterpriseTrigger(group2.id)?.openWorkspace(feature);
   }
   function mountEnterpriseActions(host) {
     if (!host || !canAccessView("managers")) return;
-    for (const group of groups) mountEnterpriseGroup(host, group.id, group.label, group.features, group.open);
+    for (const group2 of groups) mountEnterpriseGroup(host, group2.id, group2.label, group2.features, group2.open);
     if (!host.querySelector('[data-workspace-action="workforce"]')) return mountPayrollAction(host);
     const old = host.querySelector(':scope > [data-brain-action="hr-ag-h2a-payroll"]');
     old?.closePanel?.();
@@ -2895,19 +3215,19 @@
   var groups2 = [analytics, workforce];
   var destinations = /* @__PURE__ */ new Map([["reports-analytics", analytics], ["hr", workforce], ["hr-labor", workforce]]);
   var surfaces = /* @__PURE__ */ new Map();
-  for (const group of groups2) {
-    destinations.set(group.id, group);
-    for (const entry of group.entries) {
-      surfaces.set(entry.key, group);
-      if (!entry.route) destinations.set(entry.key, group);
+  for (const group2 of groups2) {
+    destinations.set(group2.id, group2);
+    for (const entry of group2.entries) {
+      surfaces.set(entry.key, group2);
+      if (!entry.route) destinations.set(entry.key, group2);
     }
   }
   destinations.set("manager-eval-reports", analytics);
   var groupOwners = /* @__PURE__ */ Object.create(null);
-  function assignGroupOwner(group, entry) {
+  function assignGroupOwner(group2, entry) {
     const route = entry?.route ? entry.key : "managers";
     for (const [key, owner] of destinations) {
-      if (owner !== group || surfaces.has(key) || key === "manager-eval-reports") continue;
+      if (owner !== group2 || surfaces.has(key) || key === "manager-eval-reports") continue;
       groupOwners[key] = route;
       groupOwners["#view-" + key] = route;
     }
@@ -2916,16 +3236,16 @@
     groupOwners[key] = "managers";
     groupOwners["#view-" + key] = "managers";
   }
-  for (const group of groups2) assignGroupOwner(group, group.entries[0]);
+  for (const group2 of groups2) assignGroupOwner(group2, group2.entries[0]);
   function managerGrants() {
     if (!canShowBloomscapesHomeTile("managers") || !canAccessView("managers")) return null;
     return getManagersToolAccess();
   }
-  function allowedEntries(group) {
+  function allowedEntries(group2) {
     if (typeof getManagersToolAccess !== "function" || !nativeAuthSessionActive) return [];
     const access = managerGrants();
-    if (group === workforce) return group.entries.filter((entry) => workforceAccess(entry, access));
-    return group.entries.filter((entry) => {
+    if (group2 === workforce) return group2.entries.filter((entry) => workforceAccess(entry, access));
+    return group2.entries.filter((entry) => {
       if (entry.route) {
         return canShowBloomscapesHomeTile(entry.key) && canAccessView(entry.key) && ["all", "own"].includes(getActiveEvalReportsAccess().scope);
       }
@@ -2953,8 +3273,8 @@
     }
     payrollTrigger()?.openWorkspace();
   }
-  function selectEntry(group, key) {
-    const entry = allowedEntries(group).find((option) => option.key === key);
+  function selectEntry(group2, key) {
+    const entry = allowedEntries(group2).find((option) => option.key === key);
     if (!entry) return;
     if (entry.route) return switchView(key);
     if (key === "hr-ag-h2a-payroll") return selectPayroll();
@@ -2965,39 +3285,39 @@
     return destinations.has(key);
   }
   function openOperationsLink(key) {
-    const group = destinations.get(key);
-    if (!group) return;
+    const group2 = destinations.get(key);
+    if (!group2) return;
     const target = key === "manager-eval-reports" ? "eval-reports-2" : key;
-    const entry = surfaces.has(target) ? target : allowedEntries(group)[0]?.key;
-    if (entry) selectEntry(group, entry);
+    const entry = surfaces.has(target) ? target : allowedEntries(group2)[0]?.key;
+    if (entry) selectEntry(group2, entry);
   }
-  function mountGroup(host, group) {
-    const choices = allowedEntries(group);
-    assignGroupOwner(group, choices[0]);
-    const previous = host.querySelector('[data-workspace-action="' + group.id + '"]');
+  function mountGroup(host, group2) {
+    const choices = allowedEntries(group2);
+    assignGroupOwner(group2, choices[0]);
+    const previous = host.querySelector('[data-workspace-action="' + group2.id + '"]');
     if (!choices.some((entry) => entry.key !== "hr-ag-h2a-payroll")) {
       previous?.remove();
       return;
     }
-    const button = previous || action(group.title, () => openOperationsLink(group.id));
-    button.dataset.workspaceAction = group.id;
+    const button = previous || action(group2.title, () => openOperationsLink(group2.id));
+    button.dataset.workspaceAction = group2.id;
     button.dataset.fastPressIgnore = "";
     button.dataset.searchTerms = choices.map((entry) => entry.title).join(" ");
-    if (host.id === "home-dashboard-grid") button.id = "home-tile-" + group.home;
+    if (host.id === "home-dashboard-grid") button.id = "home-tile-" + group2.home;
     if (!previous) host.append(button);
   }
   function mountOperationsActions(host) {
     if (!host) return;
-    for (const group of groups2) mountGroup(host, group);
+    for (const group2 of groups2) mountGroup(host, group2);
   }
   function renderOperationsTabs(root) {
     const view = root.id.slice(5);
     const key = view === "managers" && typeof activeHomeTab === "string" ? activeHomeTab : view;
-    const group = surfaces.get(key);
+    const group2 = surfaces.get(key);
     const id = "operations-tabs-" + view;
     const previous = document.getElementById(id);
-    if (!group && !previous) return;
-    const choices = group ? allowedEntries(group) : [];
+    if (!group2 && !previous) return;
+    const choices = group2 ? allowedEntries(group2) : [];
     if (!choices.some((entry) => entry.key === key)) {
       previous?.remove();
       return;
@@ -3008,9 +3328,9 @@
     tabs.id = id;
     tabs.dataset.operationsTabs = identity2;
     tabs.dataset.fastPressIgnore = "";
-    tabs.setAttribute("aria-label", group.title);
+    tabs.setAttribute("aria-label", group2.title);
     for (const entry of choices) {
-      const trigger = entry.key === "hr-ag-h2a-payroll" ? mountPayrollAction(tabs) : action(entry.title, () => selectEntry(group, entry.key));
+      const trigger = entry.key === "hr-ag-h2a-payroll" ? mountPayrollAction(tabs) : action(entry.title, () => selectEntry(group2, entry.key));
       if (!trigger) continue;
       trigger.dataset.workspaceTab = entry.key;
       trigger.setAttribute("aria-pressed", String(entry.key === key));
@@ -3115,7 +3435,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.282");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.283");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3124,17 +3444,17 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.282");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.283");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.282");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.283");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
     if (root.id === "view-docks" && canAccessView("docks")) {
-      const header2 = document.getElementById("docks-search-container");
-      return mountBrainAction(header2, "dock-barcode-cart-scan", "\u{1F4F7} Scan", scanYard);
+      const header3 = document.getElementById("docks-search-container");
+      return mountBrainAction(header3, "dock-barcode-cart-scan", "\u{1F4F7} Scan", scanYard);
     }
     if (root.id !== "view-shipping" || !canAccessView("shipping")) return;
     const host = root.querySelector("[data-dispatch-tools]");
@@ -3309,8 +3629,8 @@
       tools.append(document.createElement("span"));
       title.append(tools);
     }
-    const row2 = activeDetailSourceView === "drive" && activeItem ? resolveCanonicalInventoryRow(activeItem) : null;
-    tools.firstElementChild.textContent = row2?.ITEMCODE || row2?.itemcode || "";
+    const row3 = activeDetailSourceView === "drive" && activeItem ? resolveCanonicalInventoryRow(activeItem) : null;
+    tools.firstElementChild.textContent = row3?.ITEMCODE || row3?.itemcode || "";
     return tools;
   }
   function mountDetailActions(root) {
@@ -3468,8 +3788,8 @@
     return summary;
   }
   function fieldGroup(input, field3) {
-    const group = input.closest('[id$="-wrap"],[id$="-container-caliper"]');
-    if (group && group.querySelectorAll("input,textarea").length === 1) return group;
+    const group2 = input.closest('[id$="-wrap"],[id$="-container-caliper"]');
+    if (group2 && group2.querySelectorAll("input,textarea").length === 1) return group2;
     if (field3 === "av-note" && input.parentElement.parentElement.querySelectorAll("input,textarea").length === 1) return input.parentElement.parentElement;
     return input.parentElement;
   }
@@ -3514,16 +3834,16 @@
   function currentRosterRequestPolicy(username) {
     return globalThis.GncUserRosterAccess?.rosterRequestRepPolicy?.(username) || null;
   }
-  function pendingRequestRepVisible(row2, policy, username) {
-    const rep = row2.request_selected_rep_username || row2.request_selected_rep_display || row2.requested_by;
+  function pendingRequestRepVisible(row3, policy, username) {
+    const rep = row3.request_selected_rep_username || row3.request_selected_rep_display || row3.requested_by;
     return rosterRequestRepDecision(policy, username, rep) !== false;
   }
-  function signedRosterRequestPolicy(row2, username) {
-    if (row2?.username !== username || !row2.is_active || ["super-admin", "admin", "administrator", "manager"].includes(row2.role) || ["dylan_collyge", "megan_kelly"].includes(username)) return null;
-    return row2.request_rep_policy ? { view_all: row2.request_rep_default_view_all === true, ...row2.request_rep_policy } : null;
+  function signedRosterRequestPolicy(row3, username) {
+    if (row3?.username !== username || !row3.is_active || ["super-admin", "admin", "administrator", "manager"].includes(row3.role) || ["dylan_collyge", "megan_kelly"].includes(username)) return null;
+    return row3.request_rep_policy ? { view_all: row3.request_rep_default_view_all === true, ...row3.request_rep_policy } : null;
   }
-  function currentPendingRequestRepVisible(row2, actor) {
-    return pendingRequestRepVisible(row2, currentRosterRequestPolicy(actor), actor);
+  function currentPendingRequestRepVisible(row3, actor) {
+    return pendingRequestRepVisible(row3, currentRosterRequestPolicy(actor), actor);
   }
   function currentRequestCreationRepAllowed(rep, actor) {
     return rosterRequestRepDecision(currentRosterRequestPolicy(actor), actor, rep, true) !== false;
@@ -3643,7 +3963,7 @@
     return state.users.filter((user) => (!roles.value || roles.value === user.role) && (!farms.value || user.effective_farms.includes(farms.value)) && (!statuses.value || user.is_active === (statuses.value === "active")) && words.every((term) => (rosterSearchIndex.get(user) ?? rosterSearchToken(user, roleLabel)).includes(term)));
   }
   function rosterRange(layout2, limit) {
-    const { heights, scrollRoot, columns: columns2, rows, baseOffset, stickBottom } = layout2;
+    const { heights, scrollRoot, columns: columns2, rows: rows2, baseOffset, stickBottom } = layout2;
     const restore = layout2.options.restoreIndex;
     if (restore >= 0) {
       const band = Math.floor(restore / columns2);
@@ -3658,41 +3978,41 @@
     const anchor = heights.at(top);
     const bottom = stickBottom ? heights.count - 1 : heights.at(top + scrollRoot.clientHeight);
     const first = Math.max(0, Math.min(heights.count - capacity, Math.max(anchor - 3, bottom - capacity + 1)));
-    return { start: first * columns2, end: Math.min(rows.length, (first + capacity) * columns2) };
+    return { start: first * columns2, end: Math.min(rows2.length, (first + capacity) * columns2) };
   }
-  function placeRosterEntry(state, node, row2, index, count, render) {
-    node.append(...render(row2).childNodes);
+  function placeRosterEntry(state, node, row3, index, count2, render) {
+    node.append(...render(row3).childNodes);
     node.setAttribute("aria-posinset", String(index + 1));
-    node.setAttribute("aria-setsize", String(count));
+    node.setAttribute("aria-setsize", String(count2));
     node.style.setProperty("contain-intrinsic-size", "auto 84px", "important");
-    if (state.restoreId !== row2.roster_id) return;
+    if (state.restoreId !== row3.roster_id) return;
     node.querySelector("button")?.focus({ preventScroll: true });
     state.restoreId = null;
   }
-  function renderRosterWindow(state, rows, render) {
+  function renderRosterWindow(state, rows2, render) {
     const { list, doc, current } = state;
     const cards = doc.defaultView?.GncCardWindow;
-    if (rows.length <= maxCards || !cards) {
+    if (rows2.length <= maxCards || !cards) {
       cards?.destroy(list);
       state.restoreId = null;
-      list.replaceChildren(...rows.map(render));
-      list.dataset.rosterTotal = String(rows.length);
+      list.replaceChildren(...rows2.map(render));
+      list.dataset.rosterTotal = String(rows2.length);
       return;
     }
-    list.dataset.rosterTotal = String(rows.length);
-    const restoreIndex = state.restoreId == null ? -1 : rows.findIndex((row2) => row2.roster_id === state.restoreId);
+    list.dataset.rosterTotal = String(rows2.length);
+    const restoreIndex = state.restoreId == null ? -1 : rows2.findIndex((row3) => row3.roster_id === state.restoreId);
     if (restoreIndex < 0) state.restoreId = null;
     cards.mount(list, {
       restoreIndex,
       origin: state.listOrigin,
-      rows,
+      rows: rows2,
       scope: state.username,
       estimatedHeight: 275,
       initialRows: 4,
       readRange: rosterRange,
       isCurrent: () => current() && !list.hidden,
       renderRow: () => "<li></li>",
-      onMount: (node, row2, index) => placeRosterEntry(state, node, row2, index, rows.length, render)
+      onMount: (node, row3, index) => placeRosterEntry(state, node, row3, index, rows2.length, render)
     });
   }
 
@@ -3766,32 +4086,32 @@
     const key = rosterRoleKey(role);
     return Object.hasOwn(labels3, key) ? labels3[key] : role;
   }
-  function rosterRoleDefaults(row2) {
-    if (rosterRoleKey(row2.role) !== "rep") return row2;
+  function rosterRoleDefaults(row3) {
+    if (rosterRoleKey(row3.role) !== "rep") return row3;
     return {
-      ...row2,
+      ...row3,
       role: "rep",
-      module_toggles: row2.module_toggles ?? repModules,
-      sub_feature_toggles: row2.sub_feature_toggles ?? repFeatures
+      module_toggles: row3.module_toggles ?? repModules,
+      sub_feature_toggles: row3.sub_feature_toggles ?? repFeatures
     };
   }
-  function rosterUserPolicy(row2) {
-    if (rosterRoleKey(row2.role) !== "rep") return row2;
-    if (Number.isSafeInteger(row2.roster_id)) return { ...row2, role: "rep" };
+  function rosterUserPolicy(row3) {
+    if (rosterRoleKey(row3.role) !== "rep") return row3;
+    if (Number.isSafeInteger(row3.roster_id)) return { ...row3, role: "rep" };
     return {
-      ...row2,
+      ...row3,
       role: "rep",
-      effective_modules: restrictRosterFlags(repModules, row2.effective_modules),
-      effective_sub_features: restrictRosterFlags(repFeatures, row2.effective_sub_features),
+      effective_modules: restrictRosterFlags(repModules, row3.effective_modules),
+      effective_sub_features: restrictRosterFlags(repFeatures, row3.effective_sub_features),
       request_rep_default_view_all: false,
-      request_rep_policy: { ...row2.request_rep_policy, view_all: false }
+      request_rep_policy: { ...row3.request_rep_policy, view_all: false }
     };
   }
   function restrictRosterFlags(defaults, grants) {
     return Object.fromEntries(Object.entries(defaults).map(([key, allowed]) => [key, allowed && grants?.[key] === true]));
   }
   function rosterModuleKey(route) {
-    const aliases2 = {
+    const aliases3 = {
       "push-to-talk": "walkie",
       "communication": "walkie",
       "field-work-studio": "studio",
@@ -3800,9 +4120,9 @@
       "queue-pending": "request",
       "queue-suspend": "request"
     };
-    return Object.hasOwn(aliases2, route) ? aliases2[route] : route;
+    return Object.hasOwn(aliases3, route) ? aliases3[route] : route;
   }
-  function pickRosterPolicy(row2) {
+  function pickRosterPolicy(row3) {
     const {
       record_type,
       roster_id,
@@ -3817,7 +4137,7 @@
       manage_roster,
       request_rep_policy,
       request_rep_default_view_all
-    } = row2;
+    } = row3;
     return rosterUserPolicy({
       record_type,
       roster_id,
@@ -3834,20 +4154,20 @@
       request_rep_default_view_all
     });
   }
-  function isActiveRosterUser(row2) {
-    return row2?.record_type === "USER" && row2.is_active === true;
+  function isActiveRosterUser(row3) {
+    return row3?.record_type === "USER" && row3.is_active === true;
   }
   function hasGrantedFlag(flags, key) {
     return !!flags && Object.hasOwn(flags, key) && flags[key] === true;
   }
-  function canAccessFarm(row2, code) {
-    return isActiveRosterUser(row2) && Object.hasOwn(ROSTER_FARMS, code) && Array.isArray(row2.effective_farms) && row2.effective_farms.includes(code);
+  function canAccessFarm(row3, code) {
+    return isActiveRosterUser(row3) && Object.hasOwn(ROSTER_FARMS, code) && Array.isArray(row3.effective_farms) && row3.effective_farms.includes(code);
   }
-  function canAccessModule(row2, module) {
-    return isActiveRosterUser(row2) && Object.hasOwn(ROSTER_MODULES, module) && hasGrantedFlag(row2.effective_modules, module);
+  function canAccessModule(row3, module) {
+    return isActiveRosterUser(row3) && Object.hasOwn(ROSTER_MODULES, module) && hasGrantedFlag(row3.effective_modules, module);
   }
-  function canAccessSubFeature(row2, module, feature) {
-    return canAccessModule(row2, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && hasGrantedFlag(row2.effective_sub_features, module + "." + feature);
+  function canAccessSubFeature(row3, module, feature) {
+    return canAccessModule(row3, module) && Object.hasOwn(ROSTER_MODULES[module].features, feature) && hasGrantedFlag(row3.effective_sub_features, module + "." + feature);
   }
   var rosterSubviewKeys = {
     request: { "suspend-tag": "suspend", request: "requests", requests: "requests", consolidation: "consolidation" },
@@ -3914,13 +4234,13 @@
   }
   function renderRosterFarmInspector(context) {
     const { doc, values, fields: fields2, save, roleMode } = context;
-    const group = rosterElement(doc, "section");
-    group.className = "roster-farm-toggles";
-    group.append(rosterElement(doc, "h3", "Farm access"));
+    const group2 = rosterElement(doc, "section");
+    group2.className = "roster-farm-toggles";
+    group2.append(rosterElement(doc, "h3", "Farm access"));
     const farms = Object.keys(ROSTER_FARMS);
     for (const key of farms) {
       const change = (value2) => save(rosterFarmChange(context, key, value2));
-      group.append(rosterToggle(
+      group2.append(rosterToggle(
         doc,
         key + " \xB7 " + ROSTER_FARMS[key],
         inspectorGrant(fields2.farms, key),
@@ -3928,13 +4248,13 @@
         change
       ));
     }
-    if (roleMode) return group;
+    if (roleMode) return group2;
     const label = rosterElement(doc, "label", "Primary farm");
     const chooser = farmOptions(doc, farms.filter((farm) => inspectorGrant(fields2.farms, farm)), values.primary_farm);
     chooser.addEventListener("change", () => save({ primary_farm: chooser.value }));
     label.append(chooser);
-    group.append(label);
-    return group;
+    group2.append(label);
+    return group2;
   }
   function rosterFarmChange({ values, fields: fields2, roleMode }, key, value2) {
     const farms = { ...fields2.farms.overrides, [key]: value2 };
@@ -3952,9 +4272,9 @@
   };
   function renderShellTools(context) {
     const { doc, fields: fields2, roleMode, values, scope } = context;
-    const group = rosterElement(doc, "section");
-    group.className = "roster-global-tools";
-    group.append(rosterElement(doc, "h3", "Global Shell & Assistant Access"));
+    const group2 = rosterElement(doc, "section");
+    group2.className = "roster-global-tools";
+    group2.append(rosterElement(doc, "h3", "Global Shell & Assistant Access"));
     for (const [key, label] of Object.entries(globalTools)) {
       const module = key === "walkie";
       const field3 = module ? fields2.modules : fields2.features;
@@ -3966,9 +4286,9 @@
       const change = (value2) => changeRosterFlag(context, patch, key, value2);
       const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field3, key), change);
       control2.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
-      group.append(control2);
+      group2.append(control2);
     }
-    return group;
+    return group2;
   }
   function expansionActions(doc, host) {
     const actions = rosterElement(doc, "div");
@@ -4019,18 +4339,18 @@
     host.className = "roster-permission-inspector";
     host.append(renderShellTools(context), renderRosterFarmInspector(context), rosterElement(doc, "h3", "Modules"), expansionActions(doc, host));
     for (const [key, module] of Object.entries(ROSTER_MODULES)) {
-      const row2 = rosterElement(doc, "section");
-      row2.className = "roster-module";
+      const row3 = rosterElement(doc, "section");
+      row3.className = "roster-module";
       const change = (value2) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value2);
-      if (key !== "walkie") row2.append(rosterToggle(
+      if (key !== "walkie") row3.append(rosterToggle(
         doc,
         module.label,
         inspectorGrant(fields2.modules, key),
         inspectorMode(fields2.modules, key),
         change
       ));
-      row2.append(renderRosterModuleDetails(context, key, module));
-      host.append(row2);
+      row3.append(renderRosterModuleDetails(context, key, module));
+      host.append(row3);
     }
     return host;
   }
@@ -4041,8 +4361,8 @@
     const tier = user.tier_level ?? rosterRoleTier(user.role);
     return "Tier " + tier + " " + titles[tier];
   }
-  function rosterPerson(row2) {
-    if (!Object.hasOwn(row2, "farm")) return rosterUserPolicy(row2);
+  function rosterPerson(row3) {
+    if (!Object.hasOwn(row3, "farm")) return rosterUserPolicy(row3);
     const {
       name,
       farm,
@@ -4067,7 +4387,7 @@
       request_rep_policy,
       request_rep_default_view_all,
       ...fields2
-    } = row2;
+    } = row3;
     return rosterUserPolicy({
       record_type,
       roster_id,
@@ -4114,7 +4434,7 @@
     return kind === "feature" && canAccessSubFeature(actor, module, feature);
   }
   function rosterCeiling(users, username) {
-    const people = new Map(users.map((row2) => [row2.username, row2]));
+    const people = new Map(users.map((row3) => [row3.username, row3]));
     const actor = people.get(username);
     const chief = isChief(actor);
     const authorized = actor?.is_active && actor.manage_roster && actor.tier_level > 0;
@@ -4152,7 +4472,7 @@
   }
   function rosterEditContact(context, user, draft) {
     const { users, roles, scope } = context;
-    const base = roles.find((row2) => row2.role === rosterRoleKey(draft.role));
+    const base = roles.find((row3) => row3.role === rosterRoleKey(draft.role));
     if (!base || !scope.canEdit(user) || draft.role !== user.role && !scope.canRole(draft.role)) {
       throw Error("This user or role is outside your reporting chain.");
     }
@@ -4162,7 +4482,7 @@
     const nextTier = base.role === user.role ? user.tier_level : rosterRoleTier(base.role);
     const leader = Object.hasOwn(contact, "reports_to") ? contact.reports_to || null : user.reports_to;
     if (leader !== user.reports_to || leader && nextTier !== user.tier_level) {
-      const boss = users.find((row2) => row2.username === leader);
+      const boss = users.find((row3) => row3.username === leader);
       if (!(scope.chief && !leader) && !scope.canLead({ ...user, tier_level: nextTier }, boss)) {
         throw Error("Choose a higher-tier supervisor in your team.");
       }
@@ -4243,18 +4563,18 @@
   }
   function treeHeading(state, leader, pick) {
     const { doc, treePath } = state;
-    const row2 = rosterElement(doc, "li");
-    row2.className = "roster-tree-heading";
+    const row3 = rosterElement(doc, "li");
+    row3.className = "roster-tree-heading";
     const title = rosterElement(doc, "h3", leader ? "Reports to " + leader.username : unassigned);
     title.tabIndex = -1;
-    if (treePath.length) row2.append(rosterBackButton(doc, "\u2039 Previous level", () => previousBranch(state)));
-    row2.append(title);
+    if (treePath.length) row3.append(rosterBackButton(doc, "\u2039 Previous level", () => previousBranch(state)));
+    row3.append(title);
     if (leader) {
       const open = rosterButton(doc, rosterTierTitle(leader), () => pick(leader.roster_id));
       open.dataset.rosterEntry = String(leader.roster_id);
-      row2.append(open);
+      row3.append(open);
     }
-    return row2;
+    return row3;
   }
   function reportBranch(state, key, label) {
     const button = rosterButton(state.doc, label, () => openBranch(state, key));
@@ -4262,7 +4582,7 @@
     button.dataset.reports = key;
     return button;
   }
-  function orgCard(state, user, pick, count) {
+  function orgCard(state, user, pick, count2) {
     const { doc, users, scope } = state;
     const item = rosterElement(doc, "li");
     item.className = "roster-org-card";
@@ -4276,9 +4596,9 @@
       rosterElement(doc, "span", rosterTierTitle(user)),
       rosterElement(doc, "span", role)
     );
-    const label = count + " direct report" + (count === 1 ? "" : "s");
-    const reports = reportBranch(state, user.username, label + (count ? " \u203A" : ""));
-    reports.disabled = !count;
+    const label = count2 + " direct report" + (count2 === 1 ? "" : "s");
+    const reports = reportBranch(state, user.username, label + (count2 ? " \u203A" : ""));
+    reports.disabled = !count2;
     reports.setAttribute("aria-label", user.username + " \xB7 " + label);
     item.append(card, reports);
     if (!user.reports_to && scope.canEdit(user)) {
@@ -4303,18 +4623,18 @@
     const groups3 = groupReports(users);
     const eligible = new Set(visible2);
     const branches = (groups3.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
-    const rows = [treeHeading(state, leader, pick)];
+    const rows2 = [treeHeading(state, leader, pick)];
     const missing = (groups3.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     if (!treePath.length && missing.length) {
       const item = rosterElement(doc, "li");
       item.className = "roster-tree-bucket";
       item.append(reportBranch(state, unassigned, unassigned + " \xB7 " + missing.length + " \u203A"));
-      rows.push(item);
+      rows2.push(item);
     }
     branches.sort((a, b) => a.tier_level - b.tier_level || a.username.localeCompare(b.username));
-    for (const user of branches) rows.push(orgCard(state, user, pick, groups3.get(user.username)?.length || 0));
-    if (!branches.length) rows.push(rosterElement(doc, "li", key === unassigned ? "No unassigned matches" : "No matching direct reports"));
-    return rows;
+    for (const user of branches) rows2.push(orgCard(state, user, pick, groups3.get(user.username)?.length || 0));
+    if (!branches.length) rows2.push(rosterElement(doc, "li", key === unassigned ? "No unassigned matches" : "No matching direct reports"));
+    return rows2;
   }
 
   // src/views/user-roster-profile-modal.js
@@ -4376,7 +4696,7 @@
   function createRosterProfileForm(doc, model) {
     const form = rosterElement(doc, "form");
     form.className = "roster-profile-form";
-    const validRoles = model.roles.filter((row2) => row2.role !== "super-admin").map((row2) => row2.role);
+    const validRoles = model.roles.filter((row3) => row3.role !== "super-admin").map((row3) => row3.role);
     form.append(
       rosterFormField(doc, "display_name", "Full name", "", true),
       rosterFormField(doc, "username", "Username", "", true),
@@ -4386,7 +4706,7 @@
     );
     const role = form.elements.namedItem("role");
     const tier = rosterFormOptionField(doc, "tier_level", "Tier", [1, 2, 3, 4, 5, 6], rosterRoleTier(role.value));
-    const leaders = ["", ...(model.users || []).filter((row2) => row2.is_active).map((row2) => row2.username).sort()];
+    const leaders = ["", ...(model.users || []).filter((row3) => row3.is_active).map((row3) => row3.username).sort()];
     const leader = rosterFormOptionField(doc, "reports_to", "Reports To", leaders);
     leader.lastChild.required = false;
     leader.lastChild.firstChild.textContent = "Unassigned";
@@ -4592,15 +4912,15 @@
   }
   function accountReceipt(users, status) {
     if (status?.exempt_user !== "dylan_collyge" || typeof status.is_locked !== "boolean" || !Number.isSafeInteger(status.paused_count) || status.paused_count < 0) throw Error("Account status unavailable.");
-    const rows = users.map((row2) => {
-      const pair = status.accounts?.[row2.roster_id];
+    const rows2 = users.map((row3) => {
+      const pair = status.accounts?.[row3.roster_id];
       if (typeof pair?.[0] !== "boolean" || !Number.isSafeInteger(pair[1])) throw Error("Reopen the roster to refresh accounts.");
-      return { ...row2, is_active: pair[0], revision: pair[1] };
+      return { ...row3, is_active: pair[0], revision: pair[1] };
     });
-    if (rows.filter((row2) => row2.is_active).length !== status.active_count || Object.keys(status.accounts).length !== rows.length) {
+    if (rows2.filter((row3) => row3.is_active).length !== status.active_count || Object.keys(status.accounts).length !== rows2.length) {
       throw Error("Roster changed. Reopen to confirm account status.");
     }
-    return { users: rows, lockdown: status };
+    return { users: rows2, lockdown: status };
   }
   async function masterRosterView(data, username, owner) {
     const view = { ...data, username, lockdown: null };
@@ -4615,11 +4935,11 @@
     }
     return view;
   }
-  function checkRosterUser(row2) {
-    return row2?.record_type === "USER" && Number.isSafeInteger(row2.roster_id) && typeof row2.username === "string" && typeof row2.is_active === "boolean" && Array.isArray(row2.effective_farms) && row2.effective_modules;
+  function checkRosterUser(row3) {
+    return row3?.record_type === "USER" && Number.isSafeInteger(row3.roster_id) && typeof row3.username === "string" && typeof row3.is_active === "boolean" && Array.isArray(row3.effective_farms) && row3.effective_modules;
   }
-  function checkRosterRole(row2) {
-    return typeof row2?.role === "string" && row2.farm_toggles && row2.module_toggles;
+  function checkRosterRole(row3) {
+    return typeof row3?.role === "string" && row3.farm_toggles && row3.module_toggles;
   }
 
   // src/core/effective-capabilities.js
@@ -4661,93 +4981,93 @@
   };
   var fieldNames = { match: "loc-match", pick: "pick-note" };
   var requestActions = ["drive.create-request", "av.create-request", "request.make-request", "request.can-make-request"];
-  function on(row2, module, feature, baseline) {
-    if (!canAccessModule(row2, module)) return false;
-    const flags = row2.effective_sub_features ?? {};
+  function on(row3, module, feature, baseline) {
+    if (!canAccessModule(row3, module)) return false;
+    const flags = row3.effective_sub_features ?? {};
     const key = module + "." + feature;
     if (Object.hasOwn(flags, key)) return flags[key] === true;
     if (module === "request" && flags["request.requests"] === true) {
       const shared = { "edit-evaluation": "edit-evaluation", "upload-photos": "upload-photos", "complete-claim": "mark-done" };
-      if (Object.hasOwn(shared, feature)) return on(row2, "drive", shared[feature], baseline);
+      if (Object.hasOwn(shared, feature)) return on(row3, "drive", shared[feature], baseline);
     }
-    return row2.defaults?.[key] ?? baseline;
+    return row3.defaults?.[key] ?? baseline;
   }
-  function visible(row2, route, baseline) {
+  function visible(row3, route, baseline) {
     if (route === "home" || route === "menu") return true;
-    if (row2?.is_active !== true) return false;
-    if (route === "aura") return row2?.effective_sub_features?.["managers.aura"] ?? row2?.auraEnabled ?? null;
-    if (route === "bloom") return requestActions.some((key) => action2(row2, key, baseline));
+    if (row3?.is_active !== true) return false;
+    if (route === "aura") return row3?.effective_sub_features?.["managers.aura"] ?? row3?.auraEnabled ?? null;
+    if (route === "bloom") return requestActions.some((key) => action2(row3, key, baseline));
     const destination = Object.hasOwn(destinations2, route) ? destinations2[route] : rosterModuleKey(route);
     const [module, feature] = String(destination ?? "").split(".");
     if (!Object.hasOwn(ROSTER_MODULES, module)) return null;
-    if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row2, module, key, true))) return false;
-    if (module === "docks" && !feature) return on(row2, module, "browse", true);
-    return feature ? on(row2, module, feature, baseline) : canAccessModule(row2, module);
+    if (module === "request" && !feature && ["requests", "suspend", "consolidation", "moves"].every((key) => !on(row3, module, key, true))) return false;
+    if (module === "docks" && !feature) return on(row3, module, "browse", true);
+    return feature ? on(row3, module, feature, baseline) : canAccessModule(row3, module);
   }
-  function allowedAction(row2, key, unrestricted, baseline) {
-    if (!isOwnerDefaultAction(key)) return unrestricted || action2(row2, key, baseline);
-    if (!row2?.is_active || !unrestricted && !canAccessModule(row2, "sales")) return false;
-    const flags = row2.effective_sub_features ?? {};
-    return Object.hasOwn(flags, key) ? flags[key] === true : row2.username === "dylan_collyge";
+  function allowedAction(row3, key, unrestricted, baseline) {
+    if (!isOwnerDefaultAction(key)) return unrestricted || action2(row3, key, baseline);
+    if (!row3?.is_active || !unrestricted && !canAccessModule(row3, "sales")) return false;
+    const flags = row3.effective_sub_features ?? {};
+    return Object.hasOwn(flags, key) ? flags[key] === true : row3.username === "dylan_collyge";
   }
-  function action2(row2, key, baseline) {
+  function action2(row3, key, baseline) {
     const [module, feature] = key.split(".");
-    return on(row2, module, feature, baseline);
+    return on(row3, module, feature, baseline);
   }
-  function lane(row2, view, key, baseline) {
+  function lane(row3, view, key, baseline) {
     const module = rosterModuleKey(view);
     if (!Object.hasOwn(ROSTER_MODULES, module)) return baseline;
     const feature = laneNames[module]?.[key] ?? getRosterSubviewFeature(module, key);
-    if (module === "request" && (key === "projects" || key?.startsWith("work-")) && !canAccessModule(row2, "studio")) return false;
-    if (module === "historical-requests" && key === "docks" && !canAccessModule(row2, "docks")) return false;
-    if (module === "shipping" && key === "docks" && !canAccessModule(row2, "docks")) return false;
-    if (module === "request" && key === "moves" && !canAccessModule(row2, "studio")) return false;
+    if (module === "request" && (key === "projects" || key?.startsWith("work-")) && !canAccessModule(row3, "studio")) return false;
+    if (module === "historical-requests" && key === "docks" && !canAccessModule(row3, "docks")) return false;
+    if (module === "shipping" && key === "docks" && !canAccessModule(row3, "docks")) return false;
+    if (module === "request" && key === "moves" && !canAccessModule(row3, "studio")) return false;
     const lanes = { shipping: ["queue", "dock-setup", "order-pulling", "loading", "docks"], request: ["requests", "suspend", "consolidation", "moves"] };
-    const scoped = lanes[module]?.includes(feature) && lanes[module].some((name) => row2.effective_sub_features?.[module + "." + name] === true);
-    return on(row2, module, feature, !scoped && baseline);
+    const scoped = lanes[module]?.includes(feature) && lanes[module].some((name) => row3.effective_sub_features?.[module + "." + name] === true);
+    return on(row3, module, feature, !scoped && baseline);
   }
-  function resolveCapabilities(row2, selfAdmin = false) {
-    const unrestricted = selfAdmin && row2?.is_active !== false;
-    const sparse = !Object.keys(row2?.effective_sub_features ?? {}).length;
+  function resolveCapabilities(row3, selfAdmin = false) {
+    const unrestricted = selfAdmin && row3?.is_active !== false;
+    const sparse = !Object.keys(row3?.effective_sub_features ?? {}).length;
     return {
-      canAccessModule: (module) => unrestricted || canAccessModule(row2, module),
-      canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row2, route, baseline),
-      canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row2, view, key, baseline),
-      canPerformAction: (key, baseline = false) => allowedAction(row2, key, unrestricted, sparse && baseline),
+      canAccessModule: (module) => unrestricted || canAccessModule(row3, module),
+      canAccessView: (route, baseline = sparse) => unrestricted ? null : visible(row3, route, baseline),
+      canAccessSubview: (view, key, baseline = true) => unrestricted || lane(row3, view, key, baseline),
+      canPerformAction: (key, baseline = false) => allowedAction(row3, key, unrestricted, sparse && baseline),
       canEditField: (module, field3, baseline = false) => {
-        const group = on(row2, module, "edit-evaluation", sparse && baseline);
-        return unrestricted || on(row2, module, "edit-" + (fieldNames[field3] ?? field3), group);
+        const group2 = on(row3, module, "edit-evaluation", sparse && baseline);
+        return unrestricted || on(row3, module, "edit-" + (fieldNames[field3] ?? field3), group2);
       },
-      getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row2, farm))
+      getPermittedFarms: (farms) => farms.filter((farm) => unrestricted || canAccessFarm(row3, farm))
     };
   }
   var noRosterAccess = Object.freeze({ record_type: "USER", is_active: false });
-  function signedActionDefaults(row2) {
-    const request2 = row2.can_make_request === "Y";
-    const edit = row2.can_edit_all_rows === "Y" || row2.can_edit_assigned_items === "Y";
+  function signedActionDefaults(row3) {
+    const request3 = row3.can_make_request === "Y";
+    const edit = row3.can_edit_all_rows === "Y" || row3.can_edit_assigned_items === "Y";
     return {
-      "drive.create-request": request2,
-      "av.create-request": request2,
-      "request.make-request": request2,
-      "request.can-make-request": request2,
+      "drive.create-request": request3,
+      "av.create-request": request3,
+      "request.make-request": request3,
+      "request.can-make-request": request3,
       "drive.edit-evaluation": edit,
       "av.edit-evaluation": edit,
       "drive.upload-photos": edit,
       "drive.mark-done": edit,
-      "drive.stage-reclass": row2.submit_reclass === "Y",
-      "request.complete-suspend-tag": row2.complete_suspend_tag === "Y",
-      "request.approve-suspend-tags": row2.approve_suspend_tags === "Y",
-      "docks.can-assign-docks": row2.can_assign_docks === "Y",
-      "sales.create-project": row2.create_project === "Y",
-      "grower-inspections.edit-inspections": row2.edit_grower_inspections === "Y"
+      "drive.stage-reclass": row3.submit_reclass === "Y",
+      "request.complete-suspend-tag": row3.complete_suspend_tag === "Y",
+      "request.approve-suspend-tags": row3.approve_suspend_tags === "Y",
+      "docks.can-assign-docks": row3.can_assign_docks === "Y",
+      "sales.create-project": row3.create_project === "Y",
+      "grower-inspections.edit-inspections": row3.edit_grower_inspections === "Y"
     };
   }
   function boundRosterPolicy(effective, username, profile) {
     const access = globalThis.GncUserAccessControl?.state?.userAccess;
-    const row2 = access?.find((entry) => entry.username === username && entry.profile_id === profile);
-    if (!effective || !row2?.roster_effective_modules || row2.__pendingAccessWrite) return effective;
-    if (row2.roster_is_active === false) return noRosterAccess;
-    return { ...effective, auraEnabled: row2.use_aura_assistant === "Y", defaults: signedActionDefaults(row2) };
+    const row3 = access?.find((entry) => entry.username === username && entry.profile_id === profile);
+    if (!effective || !row3?.roster_effective_modules || row3.__pendingAccessWrite) return effective;
+    if (row3.roster_is_active === false) return noRosterAccess;
+    return { ...effective, auraEnabled: row3.use_aura_assistant === "Y", defaults: signedActionDefaults(row3) };
   }
 
   // src/core/user-roster-access-service.js
@@ -4821,8 +5141,8 @@
     if (!checkRosterUser(saved) || saved.roster_id !== user.roster_id || saved.is_active !== active3) {
       throw new Error("Account status could not be confirmed.");
     }
-    const { lockdown, ...row2 } = saved;
-    return { ...publishRosterUserPolicy(rosterPerson(row2)), lockdown };
+    const { lockdown, ...row3 } = saved;
+    return { ...publishRosterUserPolicy(rosterPerson(row3)), lockdown };
   }
   async function issueRosterEnrollmentLink(user, fields2) {
     if (!rosterCommandContext(ownRosterPolicyState(), user).scope.chief) throw Error("Super-Admin access required.");
@@ -4861,16 +5181,16 @@
   function publishRosterUserPolicy(saved) {
     const policy = ownRosterPolicyState();
     if (!policy) return saved;
-    const row2 = pickRosterPolicy(saved);
-    if (policy.previewReady) policy.users.set(row2.username, row2);
-    if (row2.username === policy.username) policy.self = row2;
+    const row3 = pickRosterPolicy(saved);
+    if (policy.previewReady) policy.users.set(row3.username, row3);
+    if (row3.username === policy.username) policy.self = row3;
     return saved;
   }
   function rememberRosterPolicies(users, roles) {
     const policy = ownRosterPolicyState();
     if (!policy) return;
-    policy.users = new Map(users.map((row2) => [row2.username, pickRosterPolicy(row2)]));
-    policy.roles = new Map(roles.map((row2) => [rosterRoleKey(row2.role), rosterRoleDefaults(row2)]));
+    policy.users = new Map(users.map((row3) => [row3.username, pickRosterPolicy(row3)]));
+    policy.roles = new Map(roles.map((row3) => [rosterRoleKey(row3.role), rosterRoleDefaults(row3)]));
     policy.self = policy.users.get(policy.username) ?? noRosterAccess;
     policy.previewReady = true;
   }
@@ -4910,7 +5230,7 @@
         throw new Error("Roster navigation response could not be verified.");
       }
       if (preview && Array.isArray(roles.data) && roles.data.every(checkRosterRole)) rememberRosterPolicies(users.data, roles.data);
-      else policy.self = users.data.map(pickRosterPolicy).find((row2) => row2.username === policy.username) ?? noRosterAccess;
+      else policy.self = users.data.map(pickRosterPolicy).find((row3) => row3.username === policy.username) ?? noRosterAccess;
       notifyRosterNavigation();
     } catch (error) {
       if (policy === ownRosterPolicyState()) window.GncRuntimeWatchdog?.capture?.(error, "rosterPolicy");
@@ -4945,15 +5265,15 @@
   function rosterPreviewPeople(users) {
     const policy = ownRosterPolicyState();
     if (!policy?.previewReady) return users;
-    const existing = new Map(users.map((row2) => [row2.username, row2]));
-    return [...policy.users.values()].map((row2) => ({
-      id: "user:" + row2.roster_id,
-      username: row2.username,
-      label: row2.username,
-      role: row2.role,
-      ...existing.get(row2.username),
-      farm_scopes: row2.effective_farms,
-      inactive: !row2.is_active
+    const existing = new Map(users.map((row3) => [row3.username, row3]));
+    return [...policy.users.values()].map((row3) => ({
+      id: "user:" + row3.roster_id,
+      username: row3.username,
+      label: row3.username,
+      role: row3.role,
+      ...existing.get(row3.username),
+      farm_scopes: row3.effective_farms,
+      inactive: !row3.is_active
     }));
   }
   function effectiveCapabilities() {
@@ -4961,8 +5281,8 @@
     if (!state) return null;
     const preview = typeof borrowedHelpPreview === "function" && borrowedHelpPreview();
     const selfAdmin = !preview && nativeAuthProfile.role === "super-admin" && nativeAuthProfile.username === state.username;
-    const row2 = effectiveRosterPolicy();
-    return resolveCapabilities(row2 ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
+    const row3 = effectiveRosterPolicy();
+    return resolveCapabilities(row3 ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
   }
   function rosterModuleDenied(route) {
     return effectiveCapabilities()?.canAccessView(route) === false;
@@ -5036,7 +5356,7 @@
     return control2;
   }
   function applyRosterUser(state, saved) {
-    state.users = state.users.map((row2) => row2.roster_id === saved.roster_id ? saved : row2);
+    state.users = state.users.map((row3) => row3.roster_id === saved.roster_id ? saved : row3);
   }
   function rosterChangeAccountStatus(state, user, active3) {
     return runRosterPanelCommand(
@@ -5045,7 +5365,7 @@
       ({ lockdown, ...saved }) => {
         applyRosterUser(state, saved);
         if (!state.lockdown) return;
-        const active_count = state.users.filter((row2) => row2.is_active).length;
+        const active_count = state.users.filter((row3) => row3.is_active).length;
         state.lockdown = lockdown || { ...state.lockdown, active_count };
         indexRosterSearch(state.users, rosterRoleLabel);
         state.doc.defaultView?.GncEnterpriseShellPoll?.rememberRoster?.(state.users);
@@ -5161,7 +5481,7 @@
     const changed = role.role !== entry.role;
     const tier = changed ? rosterRoleTier(role.role) : entry.tier_level;
     if (changed && !scope.canRole(role.role)) return "This role is above your authority.";
-    if (users.some((row2) => row2.reports_to === entry.username && row2.tier_level <= tier)) return "Reassign direct reports first.";
+    if (users.some((row3) => row3.reports_to === entry.username && row3.tier_level <= tier)) return "Reassign direct reports first.";
     try {
       rosterEditContact(model, entry, rosterRoleDraft(entry, role));
       return "";
@@ -5215,11 +5535,11 @@
     for (const option of farmGroup.querySelectorAll("option")) {
       option.disabled = !scope.canToggle("farm", option.value);
     }
-    panel.querySelectorAll(".roster-module").forEach((row2, index) => {
+    panel.querySelectorAll(".roster-module").forEach((row3, index) => {
       const [module, config] = modules[index];
       const features = Object.keys(config.features);
-      if (module !== "walkie") row2.querySelector("input").disabled = !scope.canToggle("module", module);
-      row2.querySelectorAll("details input").forEach((input, i) => {
+      if (module !== "walkie") row3.querySelector("input").disabled = !scope.canToggle("module", module);
+      row3.querySelectorAll("details input").forEach((input, i) => {
         input.disabled = !scope.canToggle("feature", module + "." + features[i]);
       });
     });
@@ -5232,16 +5552,16 @@
     const permissionPanel = renderRosterPermissionInspector(doc, { ...model, values: model.entry });
     restrictAccessFields(permissionPanel, model);
     permissionPanel.querySelector(".roster-farm-toggles h3")?.replaceChildren("Farm Access Toggles");
-    const heading = [...permissionPanel.children].find((child) => child.tagName === "H3");
+    const heading = [...permissionPanel.children].find((child2) => child2.tagName === "H3");
     heading?.replaceChildren("Module & View Access Toggles");
     fields2.append(permissionPanel);
     if (!model.roleMode && model.scope.chief && !["super-admin", "admin", "administrator", "manager"].includes(model.entry.role)) {
       fields2.append(renderRosterRepAccess(doc, model));
     }
     if (!model.statusOnly) return fields2;
-    const group = rosterElement(doc, "section");
-    group.append(renderRosterStatusSwitch(doc, model.entry, model.commands.changeStatus), fields2);
-    return group;
+    const group2 = rosterElement(doc, "section");
+    group2.append(renderRosterStatusSwitch(doc, model.entry, model.commands.changeStatus), fields2);
+    return group2;
   }
   function renderRosterRepAccess(doc, { entry, users, save, openModules }) {
     const policy = entry.request_rep_policy || {};
@@ -5293,10 +5613,10 @@
   }
   function accessMetric(doc, user) {
     const moduleKeys = Object.keys(ROSTER_MODULES);
-    const count = moduleKeys.filter((key) => user.effective_modules[key] === true).length;
+    const count2 = moduleKeys.filter((key) => user.effective_modules[key] === true).length;
     const custom = [user.user_module_overrides, user.user_sub_feature_overrides].some((toggles) => Object.keys(toggles || {}).length > 0);
     return rosterMetric(doc, "Access", [
-      rosterElement(doc, "span", count + "/" + moduleKeys.length + " Modules ON"),
+      rosterElement(doc, "span", count2 + "/" + moduleKeys.length + " Modules ON"),
       rosterBadge(doc, custom ? "+ Custom Toggles" : "Role Default")
     ]);
   }
@@ -5333,31 +5653,31 @@
     );
     return item;
   }
-  function renderRosterRoleCard(doc, role, count, pick) {
+  function renderRosterRoleCard(doc, role, count2, pick) {
     const { item, tiles } = rosterCard(doc, role.role, rosterRoleLabel(role.role), pick);
     const enabled = Object.values(ROSTER_MODULES).length;
     const active3 = Object.keys(ROSTER_MODULES).filter((key) => role.module_toggles[key] === true).length;
     const farms = Object.keys(role.farm_toggles).filter((key) => role.farm_toggles[key] === true);
     tiles.append(
-      rosterMetric(doc, "Users", [rosterElement(doc, "span", String(count))]),
+      rosterMetric(doc, "Users", [rosterElement(doc, "span", String(count2))]),
       rosterMetric(doc, "Farms", farms.map((farm) => rosterBadge(doc, farm))),
       rosterMetric(doc, "Access", [rosterElement(doc, "span", active3 + "/" + enabled + " Modules ON")])
     );
     return item;
   }
   function assignedItemsNotice(doc, { entry, commands }) {
-    const notice = rosterElement(doc, "aside");
-    notice.className = "roster-owner-notice";
+    const notice2 = rosterElement(doc, "aside");
+    notice2.className = "roster-owner-notice";
     const text2 = "Owns " + entry.assigned_item_count + " Assigned Items \u2014 kept intact. Reassign anytime in Table Management -> Assigned Items.";
-    notice.append(rosterElement(doc, "span", text2), rosterButton(doc, "Assigned Items", commands.assignedItems));
-    return notice;
+    notice2.append(rosterElement(doc, "span", text2), rosterButton(doc, "Assigned Items", commands.assignedItems));
+    return notice2;
   }
   function rosterRoleEntries(state, pick) {
     const counts = Object.groupBy(state.users, (user) => user.role);
     const term = String(state.controlQuery || "").trim().toLowerCase();
     const matching = state.roles.filter(({ role }) => rosterRoleLabel(role).toLowerCase().includes(term));
     const roles = matching.length ? matching : state.roles;
-    const templates = roles.filter((row2) => !counts[row2.role]);
+    const templates = roles.filter((row3) => !counts[row3.role]);
     state.templates.hidden = !templates.length;
     state.templates.replaceChildren(rosterElement(state.doc, "strong", "Unassigned role templates"));
     for (const { role } of templates) {
@@ -5365,7 +5685,7 @@
       button.dataset.rosterEntry = role;
       state.templates.append(button);
     }
-    return roles.filter((row2) => counts[row2.role]).map((row2) => renderRosterRoleCard(state.doc, row2, counts[row2.role].length, pick));
+    return roles.filter((row3) => counts[row3.role]).map((row3) => renderRosterRoleCard(state.doc, row3, counts[row3.role].length, pick));
   }
   function rosterDetailTabs(doc, model) {
     const tabs = rosterElement(doc, "div");
@@ -5382,8 +5702,8 @@
   function renderRosterCardDetail(doc, model) {
     const { entry, roleMode, activeTab } = model;
     const frame = rosterElement(doc, "section");
-    const header2 = rosterElement(doc, "header");
-    header2.className = "roster-detail-header";
+    const header3 = rosterElement(doc, "header");
+    header3.className = "roster-detail-header";
     const back = rosterBackButton(doc, roleMode ? "\u2039 Back to Roles" : "\u2039 Back to User Roster", model.back);
     const title = rosterElement(doc, "h2", roleMode ? rosterRoleLabel(entry.role) : entry.username.toLowerCase());
     title.tabIndex = -1;
@@ -5393,15 +5713,15 @@
     if (!roleMode && entry.is_active && model.scope?.canEdit(entry) && (model.scope.chief || model.scope.actor?.role === "admin")) {
       actions.append(credentialControls(doc, entry));
     }
-    header2.append(actions, title);
+    header3.append(actions, title);
     if (!roleMode) {
       const meta = rosterElement(doc, "div");
       meta.className = "roster-detail-meta";
       if (entry.display_name !== entry.username) meta.append(rosterElement(doc, "span", entry.display_name));
       meta.append(rosterBadge(doc, rosterRoleLabel(entry.role)), rosterBadge(doc, rosterTierTitle(entry)), accountBadge(doc, entry.is_active));
-      header2.append(meta, rosterDetailTabs(doc, model));
+      header3.append(meta, rosterDetailTabs(doc, model));
     }
-    frame.append(header2);
+    frame.append(header3);
     if (!roleMode && entry.assigned_item_count > 0) frame.append(assignedItemsNotice(doc, model));
     frame.append(roleMode || activeTab === "controls" ? renderRosterControls(doc, model) : renderRosterProfileEditor(doc, model));
     return frame;
@@ -5491,7 +5811,7 @@
 
   // src/views/user-roster-access-view.js
   function findRosterEntry(state) {
-    return state.mode !== "roles" ? state.users.find((row2) => row2.roster_id === state.selected) : state.roles.find((row2) => row2.role === state.selected);
+    return state.mode !== "roles" ? state.users.find((row3) => row3.roster_id === state.selected) : state.roles.find((row3) => row3.role === state.selected);
   }
   function renderRosterToolbar(state) {
     const { doc, host } = state;
@@ -5642,7 +5962,7 @@
   }
   function submitRosterRole(state, role) {
     return runRosterPanelCommand(state, () => saveUserRosterRole(role), (saved) => {
-      state.roles = [...state.roles.filter((row2) => row2.role !== saved.role), saved].sort((a, b) => a.role.localeCompare(b.role));
+      state.roles = [...state.roles.filter((row3) => row3.role !== saved.role), saved].sort((a, b) => a.role.localeCompare(b.role));
       state.selected = saved.role;
       void refreshRosterWorkspace(state);
     });
@@ -5756,13 +6076,13 @@
   function dockLines(scope, receipt2) {
     if (receipt2?.username !== scope.user || receipt2.farm_code !== scope.farm || receipt2.historical !== scope.history || receipt2.today !== scope.day || typeof receipt2.hasMore !== "boolean" || !Array.isArray(receipt2.rows) || receipt2.rows.length > 100 || receipt2.hasMore && receipt2.rows.length !== 100) throw Error("Dock selection changed.");
     const lines = /* @__PURE__ */ new Map();
-    for (const row2 of receipt2.rows) {
-      if (!row2.line_key || row2.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row2.planstart) || !scope.history && (row2.planstart < scope.day || row2.shipped)) throw Error("Invalid Dock snapshot.");
-      const first = lines.get(row2.line_key);
-      if (!first) lines.set(row2.line_key, { ...row2 });
+    for (const row3 of receipt2.rows) {
+      if (!row3.line_key || row3.warehouseid !== scope.farm || !/^\d{4}-\d\d-\d\d$/.test(row3.planstart) || !scope.history && (row3.planstart < scope.day || row3.shipped)) throw Error("Invalid Dock snapshot.");
+      const first = lines.get(row3.line_key);
+      if (!first) lines.set(row3.line_key, { ...row3 });
       else {
-        first.photo_urls = [...first.photo_urls, ...row2.photo_urls];
-        first.archive_photo_urls = { ...first.archive_photo_urls, ...row2.archive_photo_urls };
+        first.photo_urls = [...first.photo_urls, ...row3.photo_urls];
+        first.archive_photo_urls = { ...first.archive_photo_urls, ...row3.archive_photo_urls };
       }
     }
     return [...lines.values()];
@@ -5840,22 +6160,22 @@
     image.src = photo.sources[index + 1];
     return true;
   }
-  function lineField(row2, name) {
-    return String(row2[name] ?? row2[name.toUpperCase()] ?? "").trim().toUpperCase();
+  function lineField(row3, name) {
+    return String(row3[name] ?? row3[name.toUpperCase()] ?? "").trim().toUpperCase();
   }
-  function requestLineKey(row2) {
-    const id = lineField(row2, "request_id") || lineField(row2, "unique_id");
-    if (!id) return row2;
-    return JSON.stringify([id, ...["itemcode", "locationcode", "lotcode"].map((name) => lineField(row2, name))]);
+  function requestLineKey(row3) {
+    const id = lineField(row3, "request_id") || lineField(row3, "unique_id");
+    if (!id) return row3;
+    return JSON.stringify([id, ...["itemcode", "locationcode", "lotcode"].map((name) => lineField(row3, name))]);
   }
-  function requestLines(rows) {
+  function requestLines(rows2) {
     const lines = /* @__PURE__ */ new Map();
-    for (const row2 of rows) {
-      const key = requestLineKey(row2);
+    for (const row3 of rows2) {
+      const key = requestLineKey(row3);
       const current = lines.get(key);
-      const photos = [row2.PHOTOS, row2.photos, row2.REQ_PHOTO_LINK, row2.req_photo_link, row2.PHOTO_LINK, row2.photo_link, row2.photo_url];
-      const gallery = galleryEntries([current?.gallery, photos], row2.archive_photo_urls);
-      if (!current) lines.set(key, { ...row2, gallery });
+      const photos = [row3.PHOTOS, row3.photos, row3.REQ_PHOTO_LINK, row3.req_photo_link, row3.PHOTO_LINK, row3.photo_link, row3.photo_url];
+      const gallery = galleryEntries([current?.gallery, photos], row3.archive_photo_urls);
+      if (!current) lines.set(key, { ...row3, gallery });
       else current.gallery = gallery;
     }
     return [...lines.values()];
@@ -5882,21 +6202,21 @@
     cover.append(image);
     cover.appendChild(document.createElement("small")).textContent = "1/" + photos.length;
   }
-  function orderButton(row2) {
+  function orderButton(row3) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "rep-order-line";
-    card.dataset.orderLine = row2.line_key;
+    card.dataset.orderLine = row3.line_key;
     card.dataset.fastPressIgnore = "";
-    const photos = galleryEntries(row2.photo_urls, row2.archive_photo_urls);
+    const photos = galleryEntries(row3.photo_urls, row3.archive_photo_urls);
     orderCover(card, photos);
-    const title = [row2.commonname, row2.contsize].filter(Boolean).join(" ");
+    const title = [row3.commonname, row3.contsize].filter(Boolean).join(" ");
     const fields2 = [
       title,
-      [row2.itemcode, row2.locationcode, row2.lotcode, "Qty " + row2.quantityordered].filter(Boolean).join(" \xB7 "),
-      [...new Set([row2.customername, row2.consigneename].filter(Boolean))].join(" / "),
-      ["Dock " + String(row2.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row2.stopnumber || "\u2014"), "Trip " + (row2.tripnumber || "\u2014"), row2.planstart].join(" \xB7 "),
-      [row2.spec, row2.av_note].filter(Boolean).join(" \xB7 ")
+      [row3.itemcode, row3.locationcode, row3.lotcode, "Qty " + row3.quantityordered].filter(Boolean).join(" \xB7 "),
+      [...new Set([row3.customername, row3.consigneename].filter(Boolean))].join(" / "),
+      ["Dock " + String(row3.dock || "\u2014").replace(/^dock\s*/i, ""), "Drop " + (row3.stopnumber || "\u2014"), "Trip " + (row3.tripnumber || "\u2014"), row3.planstart].join(" \xB7 "),
+      [row3.spec, row3.av_note].filter(Boolean).join(" \xB7 ")
     ];
     for (const field3 of fields2.filter(Boolean)) card.appendChild(document.createElement("span")).textContent = field3;
     if (photos.length) card.onclick = () => openAvPhotoViewer(photos, title, 0, card);
@@ -5904,8 +6224,8 @@
     return card;
   }
   function paintOrders(list) {
-    const { host, rows, error, pending, more, scope } = list;
-    const nodes = Array.from(rows.values(), orderButton);
+    const { host, rows: rows2, error, pending, more, scope } = list;
+    const nodes = Array.from(rows2.values(), orderButton);
     if (!scope.user || !nodes.length || pending || error) {
       const message2 = document.createElement("p");
       message2.setAttribute("role", "status");
@@ -5931,7 +6251,7 @@
     try {
       const page = await readDockSnapshots(list);
       if (!current()) return;
-      for (const row2 of page.rows) list.rows.set(row2.line_key, row2);
+      for (const row3 of page.rows) list.rows.set(row3.line_key, row3);
       list.offset += page.count;
       list.more = page.more;
     } catch (error) {
@@ -5957,9 +6277,9 @@
     const { list } = active3;
     const term = input.value.trim();
     if (list.search === term && !active3.filtered) return;
-    const filtered = new Map([...list.rows].filter(([, row2]) => matchesBloomscapesModuleSearch(
+    const filtered = new Map([...list.rows].filter(([, row3]) => matchesBloomscapesModuleSearch(
       term,
-      [row2.commonname, row2.customername, row2.consigneename, row2.itemcode, "Dock", row2.dock, "Trip", row2.tripnumber, row2.locationcode]
+      [row3.commonname, row3.customername, row3.consigneename, row3.itemcode, "Dock", row3.dock, "Trip", row3.tripnumber, row3.locationcode]
     )));
     if (!list.more && !list.search && !list.pending) {
       active3.filtered = Boolean(term);
@@ -6007,11 +6327,11 @@
   }
 
   // src/ui/request-line-gallery.js
-  function requestGalleryMarkup(row2, evidence, detail) {
-    const photos = row2.gallery?.length ? row2.gallery : galleryEntries([
-      row2.PHOTOS,
-      row2.REQ_PHOTO_LINK,
-      row2.PHOTO_LINK,
+  function requestGalleryMarkup(row3, evidence, detail) {
+    const photos = row3.gallery?.length ? row3.gallery : galleryEntries([
+      row3.PHOTOS,
+      row3.REQ_PHOTO_LINK,
+      row3.PHOTO_LINK,
       evidence?.PHOTO_LINK,
       evidence?.photo_link
     ]);
@@ -6063,9 +6383,9 @@
     const valid = y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right;
     const cols = api.columns();
     const col = Math.floor((x - bounds.left) * cols / bounds.width);
-    const row2 = Math.floor((y - bounds.top) * (10 / cols) / bounds.height);
+    const row3 = Math.floor((y - bounds.top) * (10 / cols) / bounds.height);
     press.target?.removeAttribute("data-move-target");
-    press.target = valid ? api.slot(Math.min(9, row2 * cols + col)) : null;
+    press.target = valid ? api.slot(Math.min(9, row3 * cols + col)) : null;
     press.target?.setAttribute("data-move-target", "");
     return valid;
   }
@@ -6247,7 +6567,7 @@
     if (drawer) new MutationObserver(close).observe(drawer, { attributes: true, attributeFilter: ["class"] });
     return close;
   }
-  function header(grid) {
+  function header2(grid) {
     const doc = grid.ownerDocument;
     const bar = doc.createElement("div");
     bar.className = "launcher-tools";
@@ -6296,7 +6616,7 @@
     }
   }
   function launcherBar(grid, actions) {
-    const { edit, done, reset, status, close } = header(grid);
+    const { edit, done, reset, status, close } = header2(grid);
     edit.onclick = () => actions.edit(true);
     done.onclick = () => actions.edit(false);
     reset.onclick = actions.reset;
@@ -6308,10 +6628,10 @@
       done.hidden = reset.hidden = !editing;
       if (!allowed) status.textContent = "";
     }
-    function notice(entry, stored, error) {
+    function notice2(entry, stored, error) {
       status.textContent = layoutStatus(entry, stored, error);
     }
-    return { update, mode, notice };
+    return { update, mode, notice: notice2 };
   }
 
   // src/core/home-preferences.js
@@ -6386,7 +6706,7 @@
       if (!stored) entry.unavailable = true;
       notify(entry, stored);
     }
-    function refresh() {
+    function refresh2() {
       if (!running && current() && env.navigator.onLine !== false) {
         const get = () => entry;
         running = synchronize({ get, exchange, current, save, notify }).finally(() => {
@@ -6399,9 +6719,9 @@
       if (!current() || !validOrder(order)) return null;
       const next = order.length ? orderedApps([...order, ...entry.order], order).slice(0, 96) : [];
       save({ order: next, revision: entry.revision, pending: true });
-      return refresh();
+      return refresh2();
     }
-    return { change, refresh, order: () => entry.order };
+    return { change, refresh: refresh2, order: () => entry.order };
   }
 
   // src/ui/launcher-session.js
@@ -6912,11 +7232,11 @@
   }
   function positionBanner(doc, banner) {
     const nav = doc.getElementById("bottom-nav")?.getBoundingClientRect();
-    const header2 = doc.getElementById("app-top-chrome")?.getBoundingClientRect();
+    const header3 = doc.getElementById("app-top-chrome")?.getBoundingClientRect();
     const height = doc.documentElement.clientHeight;
     const bottom = nav?.height ? Math.min(height, nav.top) : height;
     banner.style.bottom = Math.max(12, height - bottom + 10) + "px";
-    banner.style.visibility = bottom - (header2?.bottom || 0) < 66 ? "hidden" : "visible";
+    banner.style.visibility = bottom - (header3?.bottom || 0) < 66 ? "hidden" : "visible";
   }
   function mountUpdateMenu(doc, utilities) {
     const env = doc.defaultView;
@@ -6977,8 +7297,8 @@
     const key = JSON.stringify([getSupabaseReadIdentityScope(), owner, username, farm]);
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
   }
-  function validDispatchCall(row2, scope) {
-    return row2 && dispatchId.test(row2.id) && dispatchId.test(row2.batchId) && row2.farm === scope.farm && row2.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row2.status) && typeof row2.briefing === "string" && row2.briefing.length <= 2e3 && Array.isArray(row2.route) && row2.route.length <= 50 && row2.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value2) => value2 === null || typeof value2 === "string")) && Number.isSafeInteger(row2.routeCount) && row2.routeCount >= row2.route.length && Number.isFinite(Date.parse(row2.expiresAt));
+  function validDispatchCall(row3, scope) {
+    return row3 && dispatchId.test(row3.id) && dispatchId.test(row3.batchId) && row3.farm === scope.farm && row3.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row3.status) && typeof row3.briefing === "string" && row3.briefing.length <= 2e3 && Array.isArray(row3.route) && row3.route.length <= 50 && row3.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value2) => value2 === null || typeof value2 === "string")) && Number.isSafeInteger(row3.routeCount) && row3.routeCount >= row3.route.length && Number.isFinite(Date.parse(row3.expiresAt));
   }
   async function dispatchRpc(scope, name, input, signal) {
     const session2 = await requireBloomscapesSession();
@@ -6993,20 +7313,20 @@
   async function readScopedDispatchCalls(scope, id, signal) {
     if (id !== null && !dispatchId.test(id)) throw Error("Invalid dispatch call.");
     const data = await dispatchRpc(scope, "prod_list_aura_dispatch_calls_v1", { p_call_id: id }, backgroundReadSignal(signal));
-    if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row2) => !validDispatchCall(row2, scope) || id && row2.id !== id)) {
+    if (data?.farm !== scope.farm || data.recipient !== scope.username || !Array.isArray(data.calls) || data.calls.length > 30 || data.calls.some((row3) => !validDispatchCall(row3, scope) || id && row3.id !== id)) {
       throw Error("Dispatch call receipt did not match this account.");
     }
     return data.calls;
   }
   async function readDispatchCalls(scope, id, signal) {
-    const rows = await readScopedDispatchCalls(scope, id, signal);
-    return id && !rows.some((row2) => ["ringing", "answered"].includes(row2.status)) ? readScopedDispatchCalls(scope, null, signal) : rows;
+    const rows2 = await readScopedDispatchCalls(scope, id, signal);
+    return id && !rows2.some((row3) => ["ringing", "answered"].includes(row3.status)) ? readScopedDispatchCalls(scope, null, signal) : rows2;
   }
   async function respondDispatchCall(scope, id, response, signal) {
     if (!dispatchId.test(id) || !["answered", "declined"].includes(response)) throw Error("Invalid dispatch response.");
-    const row2 = await dispatchRpc(scope, "prod_respond_aura_dispatch_call_v1", { p_call_id: id, p_response: response }, signal);
-    if (!validDispatchCall(row2, scope) || row2.id !== id || row2.status !== response) throw Error("Dispatch response was not confirmed.");
-    return row2;
+    const row3 = await dispatchRpc(scope, "prod_respond_aura_dispatch_call_v1", { p_call_id: id, p_response: response }, signal);
+    if (!validDispatchCall(row3, scope) || row3.id !== id || row3.status !== response) throw Error("Dispatch response was not confirmed.");
+    return row3;
   }
   function watchDispatchCalls(changed) {
     return subscribeBatteryRealtime("aura-dispatch", (events) => {
@@ -7319,7 +7639,7 @@
     if (!host || !stamp) return;
     const pill = doc.createElement("span");
     pill.className = "home-sync-time";
-    function refresh() {
+    function refresh2() {
       const line = stamp.querySelector('[data-sync-timestamp-line="2"]');
       const time = line?.textContent.replace(/:(\d\d)(?=\s*[AP]M)/, "");
       const label = time ? "Synced " + time : "Sync pending";
@@ -7327,8 +7647,8 @@
       pill.title = stamp.textContent;
       if (!host.contains(pill)) host.append(pill);
     }
-    refresh();
-    const observer = new MutationObserver(refresh);
+    refresh2();
+    const observer = new MutationObserver(refresh2);
     observer.observe(stamp, { childList: true, subtree: true });
     observer.observe(host, { childList: true });
   }
@@ -7358,15 +7678,15 @@
   }
   function mountDeviceAppearance(doc) {
     const dark = doc.querySelector('#drawer-footer button[data-ops-theme-mode="dark"]');
-    const group = dark?.parentElement;
-    if (!group || group.querySelector('[data-ops-theme-mode="auto"]')) return;
+    const group2 = dark?.parentElement;
+    if (!group2 || group2.querySelector('[data-ops-theme-mode="auto"]')) return;
     const auto = doc.createElement("button");
     auto.type = "button";
     auto.dataset.opsThemeMode = "auto";
     auto.textContent = "Auto";
-    group.insertBefore(dark, group.querySelector("button"));
-    group.append(auto);
-    for (const button of group.querySelectorAll("button[data-ops-theme-mode]")) {
+    group2.insertBefore(dark, group2.querySelector("button"));
+    group2.append(auto);
+    for (const button of group2.querySelectorAll("button[data-ops-theme-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.opsThemeMode === doc.body.dataset.opsThemeMode));
     }
   }
@@ -7399,7 +7719,7 @@
       return !this.disposed && this.scope === owner && owner.current();
     }
     paint(announce = false) {
-      const call = this.visible() && this.scope ? this.calls.find((row2) => row2.id === this.intent) || this.calls.find((row2) => row2.status === "ringing") : null;
+      const call = this.visible() && this.scope ? this.calls.find((row3) => row3.id === this.intent) || this.calls.find((row3) => row3.status === "ringing") : null;
       const idle = !call && !this.pending && !this.error;
       if (idle && this.idlePainted) return;
       const previous = this.idlePainted;
@@ -7431,10 +7751,10 @@
       if (this.reading) return this.reading;
       const controller = new AbortController(), version = this.revision;
       this.readAbort = controller;
-      const work = this.read(owner, this.intent, controller.signal).then((rows) => {
+      const work = this.read(owner, this.intent, controller.signal).then((rows2) => {
         if (!this.current(owner) || this.revision !== version || controller.signal.aborted) return;
-        this.calls = rows;
-        if (this.intent && !rows.some((row2) => row2.id === this.intent)) this.intent = null;
+        this.calls = rows2;
+        if (this.intent && !rows2.some((row3) => row3.id === this.intent)) this.intent = null;
         this.error = "";
         this.paint();
       }).catch((failure) => {
@@ -7466,19 +7786,19 @@
     async answer(id, response) {
       if (this.pending) return this.pending;
       const owner = this.scope;
-      if (!owner || !this.current(owner) || !this.calls.some((row2) => row2.id === id)) return;
+      if (!owner || !this.current(owner) || !this.calls.some((row3) => row3.id === id)) return;
       this.readAbort?.abort();
       this.revision++;
       this.error = "";
-      const work = this.respond(owner, id, response, new AbortController().signal).then((row2) => {
+      const work = this.respond(owner, id, response, new AbortController().signal).then((row3) => {
         if (!this.current(owner)) return;
         this.calls = this.calls.filter((call) => call.id !== id);
-        if (row2.status === "answered") {
-          this.calls.unshift(row2);
+        if (row3.status === "answered") {
+          this.calls.unshift(row3);
           this.intent = id;
         } else if (this.intent === id) this.intent = null;
         this.pending = null;
-        this.paint(row2.status === "answered" && this.visible());
+        this.paint(row3.status === "answered" && this.visible());
       }).catch((failure) => {
         if (!this.current(owner)) return;
         this.error = failure.message || "Your response was not confirmed.";
@@ -7492,9 +7812,9 @@
     }
     close() {
       if (this.pending) return;
-      const call = this.calls.find((row2) => row2.id === this.intent) || this.calls.find((row2) => row2.status === "ringing");
+      const call = this.calls.find((row3) => row3.id === this.intent) || this.calls.find((row3) => row3.status === "ringing");
       if (call?.status === "ringing") return this.answer(call.id, "declined");
-      this.calls = this.calls.filter((row2) => row2.id !== call?.id);
+      this.calls = this.calls.filter((row3) => row3.id !== call?.id);
       this.intent = null;
       this.paint();
       void this.refresh();
@@ -7508,7 +7828,7 @@
       this.readAbort?.abort();
       this.reading = null;
       this.revision++;
-      if (this.scope) return this.refresh().then(() => this.calls.find((row2) => row2.id === id) || null);
+      if (this.scope) return this.refresh().then(() => this.calls.find((row3) => row3.id === id) || null);
       this.sync();
       return Promise.resolve(null);
     }
@@ -7761,11 +8081,11 @@
     "prod_ph_cav_import",
     "prod_gnc_10_ph_production_schedule"
   ]);
-  function scopedRead({ request: request2, url, identity: identity2 }) {
+  function scopedRead({ request: request3, url, identity: identity2 }) {
     if (!identity2 || !url.pathname.startsWith("/rest/v1/")) return false;
     const path = url.pathname.slice("/rest/v1/".length);
-    if (request2.method === "GET") return routeTables.has(path);
-    return request2.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request2.headers.get("content-type")?.includes("application/json");
+    if (request3.method === "GET") return routeTables.has(path);
+    return request3.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request3.headers.get("content-type")?.includes("application/json");
   }
   function requireOwnedRead(context, signal) {
     if (!context.current() || context.request.signal.aborted || signal.aborted) {
@@ -7773,9 +8093,9 @@
     }
   }
   function readSignature(context, revision, body) {
-    const { identity: identity2, request: request2, url } = context;
+    const { identity: identity2, request: request3, url } = context;
     const fields2 = ["range", "range-unit", "prefer", "accept", "accept-profile", "content-profile", "if-modified-since", "if-none-match"];
-    return JSON.stringify(["visible", revision, identity2, request2.method, url.href, body, ...fields2.map((h) => request2.headers.get(h))]);
+    return JSON.stringify(["visible", revision, identity2, request3.method, url.href, body, ...fields2.map((h) => request3.headers.get(h))]);
   }
   function cacheableLanding(url, body) {
     const name = url.pathname.slice("/rest/v1/rpc/".length);
@@ -7821,14 +8141,14 @@
     return subscribeRouteRead(entry, client);
   }
   async function sendRouteRead(state, context, send, args, now, signal) {
-    const { request: request2 } = context;
-    const post = request2.method === "POST";
-    const body = post ? await request2.clone().text() : "";
+    const { request: request3 } = context;
+    const post = request3.method === "POST";
+    const body = post ? await request3.clone().text() : "";
     requireOwnedRead(context, signal);
     const version = state.revision;
     const key = readSignature(context, version, body);
     const cached = state.summaries.get(key);
-    if (cached && cached.until > now() && request2.cache !== "reload") return cached.response.clone();
+    if (cached && cached.until > now() && request3.cache !== "reload") return cached.response.clone();
     state.summaries.delete(key);
     const dispatch = async (active3) => {
       const [url, options] = args;
@@ -7837,7 +8157,7 @@
       if (post && version === state.revision && body.length < 4096 && cacheableLanding(context.url, body)) rememberRouteSummary(state, key, response2, now);
       return response2;
     };
-    const response = await sharedRouteResponse(state, key, dispatch, signal, request2.signal);
+    const response = await sharedRouteResponse(state, key, dispatch, signal, request3.signal);
     requireOwnedRead(context, signal);
     return response.clone();
   }
@@ -7855,9 +8175,9 @@
   function inventoryPageRange(key) {
     return IDBKeyRange.bound([...key, 0], [...key, Number.MAX_SAFE_INTEGER]);
   }
-  function readInventoryPages(store, key, header2, reader) {
-    const { inventoryPageSize, inventoryRowCount, revision, ...metadata } = header2;
-    if (key[2] !== "snapshot" || inventoryPageSize !== INVENTORY_PAGE_ROWS || !Number.isSafeInteger(inventoryRowCount) || inventoryRowCount <= inventoryPageSize || header2.farm !== key[0] || header2.cacheScope !== key[1]) return reader.finish(null);
+  function readInventoryPages(store, key, header3, reader) {
+    const { inventoryPageSize, inventoryRowCount, revision, ...metadata } = header3;
+    if (key[2] !== "snapshot" || inventoryPageSize !== INVENTORY_PAGE_ROWS || !Number.isSafeInteger(inventoryRowCount) || inventoryRowCount <= inventoryPageSize || header3.farm !== key[0] || header3.cacheScope !== key[1]) return reader.finish(null);
     const inventory = [];
     const pages2 = store.openCursor(inventoryPageRange(key));
     pages2.onerror = () => reader.finish(null);
@@ -7868,26 +8188,26 @@
         const saved = { ...metadata, revision, inventoryRowCount, inventory };
         return reader.finish(inventory.length === inventoryRowCount ? saved : null);
       }
-      const { rows, revision: pageRevision } = cursor.value || {};
-      const count = Math.min(inventoryPageSize, inventoryRowCount - inventory.length);
-      if (count <= 0 || cursor.key[3] !== inventory.length || pageRevision !== revision || !Array.isArray(rows) || rows.length !== count) return reader.finish(null);
-      inventory.push(...rows);
+      const { rows: rows2, revision: pageRevision } = cursor.value || {};
+      const count2 = Math.min(inventoryPageSize, inventoryRowCount - inventory.length);
+      if (count2 <= 0 || cursor.key[3] !== inventory.length || pageRevision !== revision || !Array.isArray(rows2) || rows2.length !== count2) return reader.finish(null);
+      inventory.push(...rows2);
       cursor.continue();
     };
   }
   function readInventorySnapshotEntry(store, key, deadlineMs, accept) {
     return new Promise((resolve) => {
-      const request2 = store.get(key);
+      const request3 = store.get(key);
       const reader = { done: false, finish(value2) {
         reader.done = true;
         clearTimeout(deadline);
         resolve(value2);
       } };
       const deadline = setTimeout(() => reader.finish(null), deadlineMs);
-      request2.onerror = () => reader.finish(null);
-      request2.onsuccess = () => {
+      request3.onerror = () => reader.finish(null);
+      request3.onsuccess = () => {
         if (reader.done) return;
-        const record3 = request2.result;
+        const record3 = request3.result;
         if (accept && !accept(record3)) return reader.finish(null);
         if (!record3?.inventoryPageSize) return reader.finish(record3 || null);
         readInventoryPages(store, key, record3, reader);
@@ -7903,7 +8223,7 @@
   var pendingSnapshotWrites = /* @__PURE__ */ new Map();
   function openInventorySnapshotDatabase(factory) {
     return new Promise((resolve) => {
-      const request2 = factory.open(SNAPSHOT_DATABASE, 1);
+      const request3 = factory.open(SNAPSHOT_DATABASE, 1);
       let expired = false;
       const finish = (database) => {
         clearTimeout(deadline);
@@ -7913,13 +8233,13 @@
         expired = true;
         finish(null);
       }, SNAPSHOT_READ_DEADLINE_MS);
-      request2.onupgradeneeded = () => request2.result.createObjectStore(SNAPSHOT_STORE);
-      request2.onerror = request2.onblocked = () => {
+      request3.onupgradeneeded = () => request3.result.createObjectStore(SNAPSHOT_STORE);
+      request3.onerror = request3.onblocked = () => {
         expired = true;
         finish(null);
       };
-      request2.onsuccess = () => {
-        const database = request2.result;
+      request3.onsuccess = () => {
+        const database = request3.result;
         if (expired) return database.close();
         database.onversionchange = () => database.close();
         finish(database);
@@ -8030,14 +8350,14 @@
     const token = typeof value2 === "number" ? String(value2) : value2;
     return typeof token === "string" && /^[a-zA-Z0-9.,_+:/ |-]{1,128}$/.test(token) ? token : "";
   }
-  function compactRow(row2) {
-    const key = row2?.roster_id ?? row2?.request_id ?? row2?.tag_line_id ?? row2?.unique_id ?? row2?.id ?? row2?.row_id ?? row2?.itemcode;
-    return [marker(key), marker(row2?.revision ?? row2?.updated_at ?? row2?.last_updated)];
+  function compactRow(row3) {
+    const key = row3?.roster_id ?? row3?.request_id ?? row3?.tag_line_id ?? row3?.unique_id ?? row3?.id ?? row3?.row_id ?? row3?.itemcode;
+    return [marker(key), marker(row3?.revision ?? row3?.updated_at ?? row3?.last_updated)];
   }
   function compactWindow(source) {
     if (!Array.isArray(source?.rows)) return null;
-    const rows = source.rows.slice(0, 36).map(compactRow).filter(([id]) => id);
-    return { count: source.rows.length, revision: marker(source.revision), epoch: marker(source.epoch), rows };
+    const rows2 = source.rows.slice(0, 36).map(compactRow).filter(([id]) => id);
+    return { count: source.rows.length, revision: marker(source.revision), epoch: marker(source.epoch), rows: rows2 };
   }
   function displayIndex(record3) {
     const index = {};
@@ -8172,8 +8492,8 @@
       active3.entry.tail = active3.entry.tail.then(write).catch(failed);
       return active3.entry.tail;
     }
-    function roster(session2, rows) {
-      return checkpoint(session2, null, () => ({ v_user_roster_access: { rows } }));
+    function roster(session2, rows2) {
+      return checkpoint(session2, null, () => ({ v_user_roster_access: { rows: rows2 } }));
     }
     async function retire(actor) {
       if (!actor) return false;
@@ -8230,24 +8550,24 @@
     return data?.farm_code === farm && /^[a-f0-9]{32}$/.test(data.watermark) && new TextEncoder().encode(JSON.stringify(data)).byteLength < 300;
   }
   async function checkQuotaRevision(state, input, revision) {
-    const { farm, signal, read, refresh, current } = input;
+    const { farm, signal, read, refresh: refresh2, current } = input;
     const pulse = await read(farm, signal);
     checkQuotaSignal(signal);
     if (!current()) throw quotaAbort();
     if (!validQuotaPulse(pulse, farm)) throw Error("Invalid farm revision receipt.");
     const key = JSON.stringify([input.owner, farm, input.view, pulse.watermark]);
     if (!input.force && state.applied === key && state.revision === revision) return false;
-    const refreshed = await refresh(signal, pulse);
+    const refreshed = await refresh2(signal, pulse);
     checkQuotaSignal(signal);
     if (!current()) throw quotaAbort();
     if (refreshed !== false && state.revision === revision) state.applied = key;
     return refreshed;
   }
-  function quotaReadKey(request2, url, identity2, revision) {
+  function quotaReadKey(request3, url, identity2, revision) {
     const table = url.pathname.match(/^\/rest\/v1\/(?:prod_)?([a-z_0-9]+)$/)?.[1];
-    if (request2.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
+    if (request3.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
     const headers = ["range", "range-unit", "prefer", "accept", "accept-profile", "if-none-match", "if-modified-since"];
-    return JSON.stringify([identity2, revision, url.href, request2.cache, ...headers.map((name) => request2.headers.get(name))]);
+    return JSON.stringify([identity2, revision, url.href, request3.cache, ...headers.map((name) => request3.headers.get(name))]);
   }
   function quotaMutation(method, path) {
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
@@ -8267,16 +8587,16 @@
     url.search = photo.search;
   }
   function quotaTransport(state, context, send, invalidate) {
-    const { request: request2, url, identity: identity2, normalize, current } = context;
-    if (request2.method === "GET") normalizeQuotaObject(url, normalize);
-    const key = quotaReadKey(request2, url, identity2, state.revision);
+    const { request: request3, url, identity: identity2, normalize, current } = context;
+    if (request3.method === "GET") normalizeQuotaObject(url, normalize);
+    const key = quotaReadKey(request3, url, identity2, state.revision);
     if (key) return async (...args) => {
-      const response = await shareQuotaRequest(state.flights, key, () => send(...args), request2.signal);
-      checkQuotaSignal(request2.signal);
+      const response = await shareQuotaRequest(state.flights, key, () => send(...args), request3.signal);
+      checkQuotaSignal(request3.signal);
       if (!current()) throw quotaAbort();
       return response.clone();
     };
-    if (!quotaMutation(request2.method, url.pathname)) return send;
+    if (!quotaMutation(request3.method, url.pathname)) return send;
     return async (...args) => {
       const response = await send(...args);
       if (response.ok && current()) {
@@ -8417,11 +8737,11 @@
     const cached = (owner, farm) => normalizeFarmWeather(receipts.get(key(owner, farm)) || readStoredForecast(storage, key(owner, farm)), farm);
     let pending;
     function cancel(reason) {
-      const request2 = pending;
+      const request3 = pending;
       pending = void 0;
-      request2?.controller.abort(reason);
+      request3?.controller.abort(reason);
     }
-    function refresh(owner, farm) {
+    function refresh2(owner, farm) {
       const id = key(owner, farm);
       if (pending?.id === id) return pending.result;
       if (pending) cancel("superseded_poll");
@@ -8445,7 +8765,7 @@
       pending = { id, controller, result };
       return result;
     }
-    return { cached, refresh, cancel };
+    return { cached, refresh: refresh2, cancel };
   }
   function forecastIsFresh(expires, retained, now) {
     if (expires !== void 0) return expires > now;
@@ -8505,11 +8825,11 @@
     host.dataset.weatherReceipt = receipt2;
     host.innerHTML = report ? renderHomeForecast(report) : zip ? '<button type="button" data-weather-expand class="home-weather-unavailable">' + farm + " \xB7 " + zip + " \xB7 View forecast</button>" : "";
   }
-  function mountForecastControls(host, refresh) {
+  function mountForecastControls(host, refresh2) {
     host.addEventListener("click", (event) => {
       if (!event.target.closest("[data-weather-expand]")) return;
       host.querySelector("dialog")?.showModal();
-      refresh(true);
+      refresh2(true);
     });
   }
   function updateRequestedForecast(host, farm, report) {
@@ -8534,7 +8854,7 @@
     host.hidden = true;
     const forecast = createHomeForecastReader({ storage: localForecastStorage() });
     let active3;
-    mountForecastControls(host, refresh);
+    mountForecastControls(host, refresh2);
     function clearSessionWeather() {
       forecast.cancel("user_logout");
       host.hidden = true;
@@ -8542,7 +8862,7 @@
       active3 = void 0;
     }
     window.addEventListener("agmetric:logout", clearSessionWeather);
-    function refresh(requested = false) {
+    function refresh2(requested = false) {
       const exiting = typeof hasExplicitLogoutMarker === "function" && hasExplicitLogoutMarker();
       if (exiting || typeof nativeAuthProfile === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id) {
         clearSessionWeather();
@@ -8564,7 +8884,7 @@
         updateRequestedForecast(host, farm, report);
       });
     }
-    return { host, refresh };
+    return { host, refresh: refresh2 };
   }
 
   // src/ui/agmetric-home-grid.js
@@ -8595,9 +8915,9 @@
     const nav = document.getElementById("bottom-nav");
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
-    const header2 = document.querySelector("#app-top-chrome .nav-header");
+    const header3 = document.querySelector("#app-top-chrome .nav-header");
     const controls2 = document.getElementById("global-header-search-row");
-    if (header2 && controls2) header2.append(controls2);
+    if (header3 && controls2) header3.append(controls2);
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;
@@ -8635,6 +8955,7 @@
     schedule();
   }
   if (typeof document !== "undefined") {
+    globalThis.AgMetricRequestImpact = Object.freeze({ mountRequestSalesImpact });
     globalThis.AgMetricRepDocks = Object.freeze({ liveOrders, clearLiveOrders, historicalOrders });
     globalThis.AgMetricLineGallery = Object.freeze({ galleryEntries, retryGalleryPhoto, requestLines, requestGalleryMarkup, activateRequestGallery });
     globalThis.GncUserRosterAccess = Object.freeze({
