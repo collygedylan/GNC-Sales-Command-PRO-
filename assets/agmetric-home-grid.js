@@ -561,8 +561,8 @@
     if (globalThis.navigator?.onLine === false) throw Error("Offline. Keep this review open and retry when connected.");
     if (scope.farm === "10-PH") return confirmVision(scope, input);
     const reply = await signedWorkspaceRpc(scope, "confirm_gnc_vision_v1", { p_farm: scope.farm, p_input: input, p_preview: false });
-    const identity2 = ["receipt", "inventory_uid", "itemcode", "locationcode", "lotcode", "empty_can_pct", "source"];
-    if (!scope.current() || scope.farm !== getBloomscapesFarm() || reply?.saved !== true || reply.actor !== scope.actor || reply.farm_code !== scope.farm || reply.approved_spec !== input.spec || reply.health_note !== input.note || !identity2.every((key) => input[key] === reply[key])) throw Error("Assessment did not match this farm, lot and review.");
+    const identity3 = ["receipt", "inventory_uid", "itemcode", "locationcode", "lotcode", "empty_can_pct", "source"];
+    if (!scope.current() || scope.farm !== getBloomscapesFarm() || reply?.saved !== true || reply.actor !== scope.actor || reply.farm_code !== scope.farm || reply.approved_spec !== input.spec || reply.health_note !== input.note || !identity3.every((key) => input[key] === reply[key])) throw Error("Assessment did not match this farm, lot and review.");
     return reply;
   }
   var short, field2;
@@ -674,10 +674,10 @@
   function visionContext(row3) {
     const item = resolveCanonicalInventoryRow(row3) || row3;
     const field3 = (key) => String(item[key] ?? item[key.toLowerCase()] ?? "").trim();
-    const identity2 = { inventory_uid: field3("UNIQUE_ID"), itemcode: field3("ITEMCODE"), lotcode: field3("LOTCODE"), locationcode: field3("LOCATIONCODE") };
-    if (Object.values(identity2).includes("") || !bloomscapesFarmRowIsVisible(item) || !isMasterInventoryRowVisibleToCurrentUser(item)) throw Error("Select one authorized Drive lot.");
+    const identity3 = { inventory_uid: field3("UNIQUE_ID"), itemcode: field3("ITEMCODE"), lotcode: field3("LOTCODE"), locationcode: field3("LOCATIONCODE") };
+    if (Object.values(identity3).includes("") || !bloomscapesFarmRowIsVisible(item) || !isMasterInventoryRowVisibleToCurrentUser(item)) throw Error("Select one authorized Drive lot.");
     const photos = getDetailPhotoUrls(item, "drive").filter(safePhoto);
-    return { identity: identity2, photos, item, spec: field3("SPEC"), name: field3("COMMONNAME") };
+    return { identity: identity3, photos, item, spec: field3("SPEC"), name: field3("COMMONNAME") };
   }
   async function inspectFoliage(scope, image, model, wide = false) {
     if (!scope.current()) throw Error("Review expired.");
@@ -893,9 +893,9 @@
     preview();
     const review = action("Open in Item Detail", () => {
       if (!scope.current()) return;
-      const { identity: identity2, item } = choices[select2.selectedIndex];
+      const { identity: identity3, item } = choices[select2.selectedIndex];
       scope.close();
-      openDetail(identity2.inventory_uid, "drive", { __masterDetailRow: item });
+      openDetail(identity3.inventory_uid, "drive", { __masterDetailRow: item });
       switchDetailTab("location");
     });
     scope.body.append(field("Recent Drive photos", select2), image, review);
@@ -1292,8 +1292,8 @@
   }
   async function commercialProfiles(query, signal) {
     if (!pricingGranted()) return [];
-    const identity2 = getSupabaseReadIdentityScope();
-    const current = () => pricingGranted() && identity2 === getSupabaseReadIdentityScope();
+    const identity3 = getSupabaseReadIdentityScope();
+    const current = () => pricingGranted() && identity3 === getSupabaseReadIdentityScope();
     const request3 = async (operation) => {
       const { client, owner } = await requireBloomscapesSession();
       const deadline = AbortSignal.timeout(12e3);
@@ -1628,10 +1628,10 @@
     }
   }
   async function openAuraBloomPickerDraft(draft, options = {}) {
-    const identity2 = getSupabaseReadIdentityScope();
+    const identity3 = getSupabaseReadIdentityScope();
     const assertCurrent = () => {
       if (options.signal?.aborted) throw Object.assign(new Error("AURA draft review cancelled."), { name: "AbortError", code: "REQUEST_ABORTED" });
-      if (!isAuraWidgetAuthorized() || identity2 !== getSupabaseReadIdentityScope()) throw Object.assign(new Error("AURA session changed."), { status: 403 });
+      if (!isAuraWidgetAuthorized() || identity3 !== getSupabaseReadIdentityScope()) throw Object.assign(new Error("AURA session changed."), { status: 403 });
     };
     assertCurrent();
     const lines = Array.isArray(draft?.lines) ? draft.lines : [];
@@ -2430,18 +2430,23 @@
     }
     return index;
   }
+  function identity(id, label) {
+    const key = String(id ?? "").trim();
+    return key && !/^(n\/a|unknown)$/i.test(key) ? "id:" + key : "label:" + label.toLowerCase().trim();
+  }
   function request(row3, index) {
-    const rep = normalizeAgMetricUsername(row3.sales_rep || "") || "Unassigned";
+    const rep = normalizeAgMetricUsername(row3.rep_username || row3.request_selected_rep_username || row3.sales_rep || "") || "Unassigned";
     const customer = row3.customer_name || "Unspecified";
     const consignee = row3.consignee_name || "N/A";
     const confirmed = Number(row3.request_qty) > 0;
     const plants = confirmed ? Number(row3.request_qty) : 25;
-    const price = Number(row3.unit_list_price) || 0;
+    const price = Math.max(0, Number(row3.unit_list_price) || 0);
+    const repId = row3.rep_username || row3.request_selected_rep_username || row3.salesrepid || row3.request_selected_salesrep_id;
     const status = row3.source_table === "ph_requests_pending" ? "Pending" : "Completed";
     const date = String(row3.requested_at || row3.created_at || "").slice(0, 10);
     const title = [row3.itemcode, row3.commonname, row3.contsize].filter(Boolean).join(" \xB7 ");
     const detail = [row3.locationcode, row3.lotcode, row3.request_folder].filter(Boolean).join(" \xB7 ");
-    const search = [rep, row3.sales_rep, customer, consignee, title, detail, row3.id].join(" ").replaceAll("_", " ").toLowerCase();
+    const search = [repId, row3.customeridentityid, row3.consigneeidentityid, rep, row3.sales_rep, customer, consignee, title, detail, row3.id].join(" ").replaceAll("_", " ").toLowerCase();
     return {
       rep,
       customer,
@@ -2454,9 +2459,13 @@
       title,
       detail,
       search,
+      repKey: identity(repId, rep),
+      customerKey: identity(row3.customeridentityid, customer),
+      consigneeKey: identity(row3.consigneeidentityid, consignee),
+      folder: row3.request_folder,
       id: String(row3.id),
       item: row3.itemcode,
-      cents: Math.round(plants * price * 100),
+      cents: Math.round((plants * price + Number.EPSILON) * 100),
       orders: index.get(String(row3.id)) || /* @__PURE__ */ new Map()
     };
   }
@@ -2494,14 +2503,13 @@
     }
     return node;
   }
-  function child(parent, name, line) {
-    const key = name.toLowerCase().trim();
+  function child(parent, key, name, line) {
     if (!parent.children.has(key)) parent.children.set(key, group(name));
     return include(parent.children.get(key), line);
   }
   function impactTree(lines, filters = {}) {
-    const confirmed = group("Confirmed Qty Value");
-    const estimated = group("Unquantified \xB7 Est. Default-25 Value");
+    const confirmed = group("Entered-Qty Request Value ($)");
+    const estimated = group("Estimated Default-25 Value ($)");
     const visible2 = group("Requested");
     const query = (filters.search || "").trim().toLowerCase().replaceAll("_", " ");
     for (const line of lines) {
@@ -2510,23 +2518,26 @@
       if (filters.to && (!line.date || line.date > filters.to)) continue;
       if (query && !line.search.includes(query)) continue;
       include(line.confirmed ? confirmed : estimated, line);
-      if (!line.confirmed && !filters.estimates) continue;
-      const rep = child(include(visible2, line), line.rep.replaceAll("_", " "), line);
-      const account = child(rep, line.customer + " / " + line.consignee, line);
+      if (filters.needsQty ? line.confirmed : !line.confirmed && !filters.estimates) continue;
+      const rep = child(include(visible2, line), line.repKey, line.rep.replaceAll("_", " "), line);
+      const account = child(rep, line.customerKey, line.customer, line);
+      const recipient = child(account, line.consigneeKey, line.consignee, line);
+      const label = [line.folder, "Request #" + line.id].filter(Boolean).join(" \xB7 ");
+      const request3 = child(recipient, line.id, label, line);
       const entry = include(group(line.title), line);
-      account.children.set(line.id, { ...entry, line });
+      request3.children.set(line.id, { ...entry, line });
     }
     return { confirmed, estimated, visible: visible2 };
   }
   function impactSheets(tree) {
     const rows2 = [];
-    for (const rep of tree.visible.children.values()) {
-      for (const account of rep.children.values()) {
-        for (const { line } of account.children.values()) rows2.push(exportLine(line));
-      }
-    }
+    collectRows(tree.visible, rows2);
     const orders2 = Array.from(tree.visible.orders.values());
     return [sheet("Requests", rows2), sheet("Matched SOC", orders2.map(exportOrder))];
+  }
+  function collectRows(node, rows2) {
+    if (node.line) rows2.push(exportLine(node.line));
+    for (const child2 of node.children.values()) collectRows(child2, rows2);
   }
   function exportOrder(order) {
     return {
@@ -2551,7 +2562,7 @@
       Detail: line.detail,
       Price: line.price,
       "Entered qty": line.confirmed ? line.plants : "",
-      "Confirmed $": line.confirmed ? line.cents / 100 : "",
+      "Entered $": line.confirmed ? line.cents / 100 : "",
       "Est. qty": line.confirmed ? "" : 25,
       "Est. $": line.confirmed ? "" : line.cents / 100,
       "SOC orders": Array.from(line.orders.values(), (order) => order.order_no).join(", ")
@@ -2592,12 +2603,23 @@
   }
   function lineDetail(line) {
     const list = Array.from(line.orders.values(), (order) => `<li>SOC ${escape(order.order_no)} \xB7 ${escape(order.stage)} \xB7 ${escape(order.consignee)}
-        \xB7 ${count(order.qty)} qty \xB7 ${order.value == null ? "Unpriced" : dollars(order.value * 100)}</li>`);
+        \xB7 ${count(order.qty)} qty \xB7 ${order.value == null ? "Unpriced" : dollars(order.value * 100)}
+        <button type="button" data-ri="archive" data-order="${escape(order.id)}">Historical SOC Open Orders</button></li>`);
     return `<div class="ri-detail">Request #${escape(line.id)} \xB7 ${escape(line.date)} \xB7 ${line.status}
         <small>${escape(line.detail)}</small>
-        <small>${line.confirmed ? "Entered" : "Estimated"} ${line.plants} \xD7 ${money.format(line.price)} list price</small>
-        ${list.length ? "<ul>" + list.join("") + "</ul>" : ""}
-        <button type="button" data-ri="archive" data-item="${escape(line.item)}">Historical SOC Open Orders</button></div>`;
+        <small>${line.confirmed ? "Entered" : "Estimated"} ${line.plants} \xD7 ${line.price ? money.format(line.price) + " list price" : "Unpriced (no positive list price)"}</small>
+        ${list.length ? "<ul>" + list.join("") + "</ul>" : "<small>No matched open SOC order</small>"}</div>`;
+  }
+  function reconciliation(payload) {
+    const audit = payload.source_table_audit || payload.source_audit || {};
+    const metric = (key) => Number.isFinite(audit[key]) ? count(audit[key]) : "Unavailable";
+    return `<details class="ri-audit"><summary>Data Quality &amp; Ledger Reconciliation</summary>
+        <div class="ri-detail">${escape(payload.ledgerLabel || "Full ledger")} \xB7 ${metric("active_rows")} active \xB7 ${metric("history_rows")} history
+        ${payload.ledgerLabel ? "" : "\xB7 " + metric("canonical_rows") + " canonical lines"} \xB7 ${metric("distinct_unique_ids")} distinct unique IDs
+        <p>${metric("missing_qty_lines")} missing quantity \xB7 ${metric("unpriced_lines")} without a positive list price</p>
+        <p>${metric("default_flag_lines")} default flags \xB7 ${metric("flag_mismatches")} mismatches
+        \xB7 ${metric("flagged_entered")} entered but flagged \xB7 ${metric("missing_without_flag")} missing without a flag.
+        Positive entered quantities take precedence.</p></div></details>`;
   }
   function row(node, state) {
     const id = state.nodes.push(node) - 1;
@@ -2614,21 +2636,23 @@
   }
   function results(state) {
     const filters = Object.fromEntries(new FormData(state.host.querySelector("form")));
-    state.tree = impactTree(state.lines, { ...filters, estimates: state.estimates });
+    state.tree = impactTree(state.lines, { ...filters, estimates: state.mode === "estimates", needsQty: state.mode === "missing" });
     state.nodes = [];
     const { confirmed, estimated, visible: visible2 } = state.tree;
     state.host.querySelector('[data-ri="export"]').disabled = !visible2.count;
     state.host.querySelector(".ri-result").innerHTML = `<section class="ri-kpis">${kpi(confirmed, "entered plants")}${kpi(estimated, "estimated plants")}</section>
         <div class="ri-actions" role="group" aria-label="Quantity basis">
-        <button data-ri="confirmed" aria-pressed="${!state.estimates}">Confirmed Qty Only</button>
-        <button data-ri="estimates" aria-pressed="${state.estimates}">Include Default-25 Est.</button></div>
-        <p>10-PH \xB7 Requested at list price. Estimates use 25 plants per missing quantity.
+        <button data-ri="confirmed" aria-pressed="${state.mode === "confirmed"}">Entered Qty Only</button>
+        <button data-ri="estimates" aria-pressed="${state.mode === "estimates"}">All Lines (Incl. Est. 25)</button>
+        <button data-ri="missing" aria-pressed="${state.mode === "missing"}">Needs Qty Entry</button></div>
+        <p>10-PH \xB7 ${count(visible2.count)} ranked lines \xB7 Requested at list price. Estimates use 25 plants per missing quantity.
         Open SOC uses booked quantities at order price. Related lines count once per group and may overlap across groups.
         Matches do not establish a sale.</p>
-        <div class="ri-grid ri-head"><strong>Sales rep / Customer / Item</strong><strong>Requested</strong><strong>Matched Open SOC Orders</strong></div>
-        ${rows(visible2, state)}`;
+        <div class="ri-grid ri-head"><strong>Rep / Customer / Consignee / Request / Item</strong><strong>Requested</strong><strong>Booked open SOC value</strong></div>
+        ${rows(visible2, state)}${state.audit}`;
   }
-  function archive(state, item) {
+  function archive(state, order) {
+    if (!order?.order_no) return;
     if (!state.bridge.openOrders()) return state.bridge.toast("Historical SOC", "Archive access is required.");
     state.stop?.();
     const root = document.getElementById("historical-requests-content");
@@ -2644,14 +2668,13 @@
       const tab = root.querySelector('[data-archive-tab="orders"]');
       if (!tab) return;
       if (tab.getAttribute("aria-pressed") !== "true") return tab.click();
-      const input = root.querySelector(".historical-archive__search input");
-      if (!input) return;
+      const panel = root.querySelector("[data-impact-orders]");
+      if (!panel) return;
       stop();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, item);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      panel.dispatchEvent(new CustomEvent("impact-order", { detail: { id: order.id, number: order.order_no } }));
     }
     state.stop = stop;
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed", "data-impact-orders"] });
     select2();
   }
   function notice(state, message2, retry) {
@@ -2669,6 +2692,7 @@
       if (!response.ok || !Array.isArray(response.line_items)) throw new Error("Missing ledger");
       state.available = Array.isArray(response.soc_open);
       state.lines = requestLedger(response);
+      state.audit = reconciliation(response);
       if (!state.host.querySelector("form")) state.host.querySelector(".ri-body").innerHTML = header();
       results(state);
       state.host.querySelector(".ri-notice").replaceChildren();
@@ -2683,13 +2707,13 @@
     if (!button) return;
     const action4 = button.dataset.ri;
     if (action4 === "refresh") return refresh(state);
-    if (action4 === "archive") return archive(state, button.dataset.item);
+    if (action4 === "archive") return archive(state, state.tree.visible.orders.get(button.dataset.order));
     if (action4 === "export") return state.bridge.exportWorkbook(impactSheets(state.tree).filter((sheet2) => sheet2.rows.length));
-    state.estimates = action4 === "estimates";
+    state.mode = action4;
     results(state);
   }
   function mountRequestSalesImpact(host, bridge) {
-    const state = { host, bridge, estimates: false };
+    const state = { host, bridge, mode: "confirmed" };
     const controller = new AbortController();
     const options = { signal: controller.signal };
     host.innerHTML = '<section class="ri-shell"><div class="ri-notice"></div><div class="ri-body"></div></section>';
@@ -2697,6 +2721,7 @@
     host.addEventListener("submit", (event) => event.preventDefault(), options);
     host.addEventListener("input", () => results(state), options);
     host.addEventListener("reset", () => queueMicrotask(() => {
+      state.mode = "confirmed";
       if (!state.disposed) results(state);
     }), options);
     host.addEventListener("toggle", (event) => {
@@ -2706,6 +2731,7 @@
     }, { ...options, capture: true });
     refresh(state);
     return {
+      refresh: () => refresh(state),
       update(next) {
         if (next.scopeKey === bridge.scopeKey) state.bridge = next;
       },
@@ -3003,12 +3029,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.287");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.288");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.287");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.288");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3203,11 +3229,11 @@
       previous?.remove();
       return;
     }
-    const identity2 = [key, ...choices.map((entry) => entry.key)].join("|");
-    if (previous?.dataset.operationsTabs === identity2) return;
+    const identity3 = [key, ...choices.map((entry) => entry.key)].join("|");
+    if (previous?.dataset.operationsTabs === identity3) return;
     const tabs = part("nav");
     tabs.id = id;
-    tabs.dataset.operationsTabs = identity2;
+    tabs.dataset.operationsTabs = identity3;
     tabs.dataset.fastPressIgnore = "";
     tabs.setAttribute("aria-label", group2.title);
     for (const entry of choices) {
@@ -3316,7 +3342,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.287");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.288");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3325,11 +3351,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.287");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.288");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.287");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.288");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -5052,10 +5078,10 @@
     return { scope: JSON.stringify([nativeAuthProfile.id, nativeAuthRecoveryEpoch, currentRole]), username: currentUser };
   }
   function ownRosterPolicyState() {
-    const identity2 = rosterSessionIdentity();
-    if (!identity2) return null;
-    if (signedRosterPolicy?.scope !== identity2.scope || signedRosterPolicy?.username !== identity2.username) {
-      signedRosterPolicy = { ...identity2, users: /* @__PURE__ */ new Map(), roles: /* @__PURE__ */ new Map(), self: null, previewReady: false };
+    const identity3 = rosterSessionIdentity();
+    if (!identity3) return null;
+    if (signedRosterPolicy?.scope !== identity3.scope || signedRosterPolicy?.username !== identity3.username) {
+      signedRosterPolicy = { ...identity3, users: /* @__PURE__ */ new Map(), roles: /* @__PURE__ */ new Map(), self: null, previewReady: false };
     }
     return signedRosterPolicy;
   }
@@ -6613,7 +6639,7 @@
     const key = nativeAuthProfile.id + ":" + getBloomscapesFarm();
     return grid.dataset.agmetricHomeReady === key ? nativeAuthProfile.id : "";
   }
-  function identity(grid) {
+  function identity2(grid) {
     const profile = signedProfile(grid);
     if (!profile) return "";
     return [profile, getBloomscapesFarm(), productionLiveSyncReadAuthEpoch].join(":");
@@ -6624,7 +6650,7 @@
     let controller;
     let preferences;
     function bind() {
-      const next = identity(grid);
+      const next = identity2(grid);
       if (owner === next) return false;
       controller?.abort();
       owner = next;
@@ -6633,7 +6659,7 @@
       controller = new AbortController();
       const { signal } = controller;
       const profile = signedProfile(grid);
-      const current = () => !signal.aborted && identity(grid) === next;
+      const current = () => !signal.aborted && identity2(grid) === next;
       preferences = homePreferences({ profile, env, signal, current, notify });
       env.addEventListener("online", preferences.refresh, { signal });
       env.requestAnimationFrame(() => {
@@ -6931,14 +6957,14 @@
     return JSON.stringify([owner, view, runtime?.revision, env.getAppUpdateInteractionKey?.()]);
   }
   function boundedSnapshot(env, work, remaining) {
-    const identity2 = homeIdentity(env);
+    const identity3 = homeIdentity(env);
     const previous = env.__agdataUpdateWorkRuntime?.receipt;
     let timer;
     const timeout = new Promise((resolve) => {
       timer = env.setTimeout(() => {
         const receipt2 = env.__agdataUpdateWorkRuntime?.receipt;
         if (receipt2 && receipt2 !== previous) return resolve(receipt2);
-        resolve(identity2 && { idleTimeout: () => identity2 === homeIdentity(env) });
+        resolve(identity3 && { idleTimeout: () => identity3 === homeIdentity(env) });
       }, remaining);
     });
     return Promise.race([work, timeout]).finally(() => env.clearTimeout(timer));
@@ -7962,8 +7988,8 @@
     "prod_ph_cav_import",
     "prod_gnc_10_ph_production_schedule"
   ]);
-  function scopedRead({ request: request3, url, identity: identity2 }) {
-    if (!identity2 || !url.pathname.startsWith("/rest/v1/")) return false;
+  function scopedRead({ request: request3, url, identity: identity3 }) {
+    if (!identity3 || !url.pathname.startsWith("/rest/v1/")) return false;
     const path = url.pathname.slice("/rest/v1/".length);
     if (request3.method === "GET") return routeTables.has(path);
     return request3.method === "POST" && path.startsWith("rpc/") && landingReads.has(path.slice(4)) && request3.headers.get("content-type")?.includes("application/json");
@@ -7974,9 +8000,9 @@
     }
   }
   function readSignature(context, revision, body) {
-    const { identity: identity2, request: request3, url } = context;
+    const { identity: identity3, request: request3, url } = context;
     const fields2 = ["range", "range-unit", "prefer", "accept", "accept-profile", "content-profile", "if-modified-since", "if-none-match"];
-    return JSON.stringify(["visible", revision, identity2, request3.method, url.href, body, ...fields2.map((h) => request3.headers.get(h))]);
+    return JSON.stringify(["visible", revision, identity3, request3.method, url.href, body, ...fields2.map((h) => request3.headers.get(h))]);
   }
   function cacheableLanding(url, body) {
     const name = url.pathname.slice("/rest/v1/rpc/".length);
@@ -8444,11 +8470,11 @@
     if (refreshed !== false && state.revision === revision) state.applied = key;
     return refreshed;
   }
-  function quotaReadKey(request3, url, identity2, revision) {
+  function quotaReadKey(request3, url, identity3, revision) {
     const table = url.pathname.match(/^\/rest\/v1\/(?:prod_)?([a-z_0-9]+)$/)?.[1];
-    if (request3.method !== "GET" || !quotaRelations.has(table) || !identity2) return "";
+    if (request3.method !== "GET" || !quotaRelations.has(table) || !identity3) return "";
     const headers = ["range", "range-unit", "prefer", "accept", "accept-profile", "if-none-match", "if-modified-since"];
-    return JSON.stringify([identity2, revision, url.href, request3.cache, ...headers.map((name) => request3.headers.get(name))]);
+    return JSON.stringify([identity3, revision, url.href, request3.cache, ...headers.map((name) => request3.headers.get(name))]);
   }
   function quotaMutation(method, path) {
     if (["DELETE", "PATCH", "PUT"].includes(method)) return true;
@@ -8468,9 +8494,9 @@
     url.search = photo.search;
   }
   function quotaTransport(state, context, send, invalidate) {
-    const { request: request3, url, identity: identity2, normalize, current } = context;
+    const { request: request3, url, identity: identity3, normalize, current } = context;
     if (request3.method === "GET") normalizeQuotaObject(url, normalize);
-    const key = quotaReadKey(request3, url, identity2, state.revision);
+    const key = quotaReadKey(request3, url, identity3, state.revision);
     if (key) return async (...args) => {
       const response = await shareQuotaRequest(state.flights, key, () => send(...args), request3.signal);
       checkQuotaSignal(request3.signal);
@@ -8927,15 +8953,15 @@
   function create() {
     const style = document.createElement('style');
     style.textContent = `
-      .phg-dialog{box-sizing:border-box;max-width:none!important;max-height:none!important;width:100vw;height:100dvh;margin:0;padding:0;border:0;background:#071b14;color:#edf8f2;font:16px system-ui;}
+      .phg-dialog{box-sizing:border-box;max-width:none!important;max-height:none!important;width:100vw;height:100dvh;margin:0;padding:0;border:0;background:var(--surface-card,#071b14);color:var(--text-primary,#edf8f2);font:16px system-ui;}
       .phg-dialog::backdrop{background:#000b}.phg-shell{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
-      .phg-dialog *{box-sizing:border-box}.phg-dialog button,.phg-dialog input,.phg-dialog select,.phg-dialog textarea{font:inherit;min-height:44px;border:1px solid #5acb9d;border-radius:9px;background:#102e22;color:#fff;padding:8px 12px;touch-action:manipulation}
-      .phg-dialog :focus-visible{outline:3px solid #a9dcff;outline-offset:2px}.phg-dialog button:disabled{opacity:.5}.phg-header{display:flex;align-items:center;gap:12px;padding:10px 0}.phg-header h2{font-size:22px;font-weight:800;flex:1;margin:0}
+      .phg-dialog *{box-sizing:border-box}.phg-dialog button,.phg-dialog input,.phg-dialog select,.phg-dialog textarea{font:inherit;min-height:44px;border:1px solid var(--border-subtle,#5acb9d);border-radius:9px;background:var(--surface-elevated,#102e22);color:var(--text-primary,#fff);padding:8px 12px;touch-action:manipulation}
+      .phg-dialog :focus-visible{outline:3px solid var(--surface-selected,#a9dcff);outline-offset:2px}.phg-dialog button:disabled{cursor:not-allowed;border-style:dashed}.phg-header{display:flex;align-items:center;gap:12px;padding:10px 0}.phg-header h2{font-size:22px;font-weight:800;flex:1;margin:0}
       .phg-dialog label{display:flex;flex-direction:column;gap:4px;font-size:13px}.phg-search{display:flex;gap:8px}.phg-search input{flex:1;min-width:0}.phg-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:8px 0}.phg-filters input{width:100%}
-      .phg-dialog summary{cursor:pointer;padding:8px 0;min-height:44px}.phg-muted{color:#b4cdc0;font-size:12px;margin:4px 0}.phg-scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:100px;position:relative;overflow-anchor:none}.phg-space{position:relative;min-height:100%}.phg-window{position:absolute;inset:0 0 auto;display:grid;gap:12px}
-      .phg-card{height:344px;min-width:0;border:1px solid #408c6c;border-radius:12px;overflow:hidden;background:#10271e;padding:8px;display:flex;flex-direction:column;gap:4px}.phg-card.selected{border:3px solid #45e7a5;padding:6px}.phg-card strong{font-size:14px;line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.phg-file{font:11px monospace;color:#c3e0d1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      .phg-preview{position:relative;background:#07120d;height:168px;flex-shrink:0;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center}.phg-preview img{width:100%;height:100%;object-fit:contain}.phg-preview button{position:absolute;inset:0;background:#10271e;max-height:168px}.phg-actions{display:flex;gap:6px;margin-top:auto}.phg-actions button{flex:1;padding:6px;font-size:13px}.phg-actions label{flex:1;display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer}.phg-actions input{width:24px;height:24px;min-height:24px;accent-color:#27df98}
-      .phg-tray{border-top:1px solid #5acb9d;padding:8px 0;flex-shrink:0}.phg-tray summary{font-weight:700}.phg-selected{display:flex;gap:5px;overflow-x:auto;padding:4px 0}.phg-selected button{white-space:nowrap;font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis}.phg-send-fields{display:flex;gap:8px;align-items:end}.phg-send-fields label{flex:1;min-width:0}.phg-send-fields textarea{width:100%;height:48px;resize:vertical;max-height:120px}.phg-dialog .phg-primary{background:#0c8054;font-weight:750}.phg-notice{border:1px solid #62d2a6;padding:6px 10px;border-radius:9px;display:flex;gap:10px;align-items:center;font-size:13px}.phg-notice span{flex:1}.phg-notice button{font-size:12px}.phg-notices{max-height:100px;overflow:auto}.phg-error{color:#ffca9d;font-size:13px;margin:2px 0;min-height:18px}.phg-viewer{padding:12px}.phg-viewer img{display:block;width:100%;height:calc(100% - 85px);object-fit:contain}
+      .phg-dialog summary{cursor:pointer;padding:8px 0;min-height:44px}.phg-muted{color:var(--text-muted,#b4cdc0);font-size:12px;margin:4px 0}.phg-scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:100px;position:relative;overflow-anchor:none}.phg-space{position:relative;min-height:100%}.phg-window{position:absolute;inset:0 0 auto;display:grid;gap:12px}
+      .phg-card{height:344px;min-width:0;border:1px solid var(--border-subtle,#408c6c);border-radius:12px;overflow:hidden;background:var(--surface-card,#10271e);padding:8px;display:flex;flex-direction:column;gap:4px}.phg-card.selected{border:3px solid var(--surface-selected,#45e7a5);padding:6px}.phg-card strong{font-size:14px;line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.phg-file{font:11px monospace;color:var(--text-muted,#c3e0d1);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .phg-preview{position:relative;background:#07120d;height:168px;flex-shrink:0;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center}.phg-preview img{width:100%;height:100%;object-fit:contain}.phg-preview button{position:absolute;inset:0;background:var(--surface-card,#10271e);max-height:168px}.phg-actions{display:flex;gap:6px;margin-top:auto}.phg-actions button{flex:1;padding:6px;font-size:13px}.phg-actions label{flex:1;display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer}.phg-actions input{width:24px;height:24px;min-height:24px;accent-color:var(--surface-selected,#27df98)}
+      .phg-tray{border-top:1px solid var(--border-subtle,#5acb9d);padding:8px 0;flex-shrink:0}.phg-tray summary{font-weight:700}.phg-selected{display:flex;gap:5px;overflow-x:auto;padding:4px 0}.phg-selected button{white-space:nowrap;font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis}.phg-send-fields{display:flex;gap:8px;align-items:end}.phg-send-fields label{flex:1;min-width:0}.phg-send-fields textarea{width:100%;height:48px;resize:vertical;max-height:120px}.phg-dialog .phg-primary{background:#006544;color:#fff;font-weight:750}.phg-notice{border:1px solid #62d2a6;padding:6px 10px;border-radius:9px;display:flex;gap:10px;align-items:center;font-size:13px}.phg-notice span{flex:1}.phg-notice button{font-size:12px}.phg-notices{max-height:100px;overflow:auto}.phg-error{color:var(--text-alert,#ffca9d);font-size:13px;margin:2px 0;min-height:18px}.phg-viewer{padding:12px}.phg-viewer img{display:block;width:100%;height:calc(100% - 85px);object-fit:contain}
       @media(max-width:640px){.phg-header h2{font-size:18px}.phg-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.phg-send-fields{flex-wrap:wrap}.phg-send-fields label{flex-basis:42%}.phg-send-fields button{width:100%}.phg-card{font-size:12px}.phg-shell{padding-left:8px;padding-right:8px}.phg-tray details[open]{max-height:42dvh;overflow:auto}}`;
     document.head.append(style);
     dialog = document.createElement('dialog');
