@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "9042e9c1d92b6f975d08479300ee9d0f14f128f8",
-  "release": "AgData v3.1.285",
+  "commit": "3947442d94f1d5f87cad66d920246474fc012a1e",
+  "release": "AgData v3.1.286",
   "files": [
     {
       "path": ".gitattributes",
@@ -30,8 +30,8 @@
     },
     {
       "path": "assets/agmetric-home-grid.js",
-      "bytes": 448241,
-      "sha256": "ac2d5373ccdd2f34f9eb6385535529d7c1c8808977bbda69f0812b42b5ab1eb8"
+      "bytes": 441110,
+      "sha256": "8dc4be600499f1ea2372f416bf5da853ed63122fd5420a0255c7bfed11285347"
     },
     {
       "path": "assets/alpha-command-center.js",
@@ -130,8 +130,8 @@
     },
     {
       "path": "assets/drive-custom-reports.js",
-      "bytes": 90982,
-      "sha256": "445040a2610f715aa0f1daf6f23c96c75009d4948ad28516acc8b77537b66725"
+      "bytes": 85036,
+      "sha256": "237c61f001c33cf4a211a815233bcf5c7914210cd4ed1405ce09bb0ba0f13663"
     },
     {
       "path": "assets/edi-payscan-payroll.mjs",
@@ -165,8 +165,8 @@
     },
     {
       "path": "assets/historical-requests.js",
-      "bytes": 113140,
-      "sha256": "5bd2721227553aab9d3dd87f44281bfa715a7badda16fd9e73e60c85d8981620"
+      "bytes": 107150,
+      "sha256": "63b138b5734ed629b8ccf3fc5c424378569a8b7baab1a5aed329037130795f32"
     },
     {
       "path": "assets/image-optimize-worker-v2026090401.js",
@@ -181,7 +181,7 @@
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
       "bytes": 9483999,
-      "sha256": "b90d9c0b77a0b397ca99f2dd3dff071f1cc1237d33940cec41b1a5c607eec84a"
+      "sha256": "e75ad4d29155eaf672af801b00a02984b45d28bf3509f866aee78352960e5c65"
     },
     {
       "path": "assets/live-app-update.js",
@@ -195,8 +195,8 @@
     },
     {
       "path": "assets/prod-shadow-transport.js",
-      "bytes": 176574,
-      "sha256": "cd509c62c6689ea3c6f4770145b29ed9ffe229a34ad27c738215509cf72701b0"
+      "bytes": 175691,
+      "sha256": "c61887d8f9e23deaaf3046de3d6489d322eb28326d02fe1f9864b472c37ce01b"
     },
     {
       "path": "assets/request-sales-impact.js",
@@ -291,27 +291,27 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "4109bc288caaf63374ee6e72bb8ea8a4b95201429e1bca57ad6e7e6f4b498368"
+      "sha256": "d3cb206c84f6b20e40a6c835117e4e811e6d1d56798fb3c419d78b29b4639c2a"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "4109bc288caaf63374ee6e72bb8ea8a4b95201429e1bca57ad6e7e6f4b498368"
+      "sha256": "d3cb206c84f6b20e40a6c835117e4e811e6d1d56798fb3c419d78b29b4639c2a"
     },
     {
-      "path": "deployments/9042e9c1d92b6f975d08479300ee9d0f14f128f8.json",
+      "path": "deployments/3947442d94f1d5f87cad66d920246474fc012a1e.json",
       "bytes": 188,
-      "sha256": "4109bc288caaf63374ee6e72bb8ea8a4b95201429e1bca57ad6e7e6f4b498368"
+      "sha256": "d3cb206c84f6b20e40a6c835117e4e811e6d1d56798fb3c419d78b29b4639c2a"
     },
     {
       "path": "index.html",
       "bytes": 901594,
-      "sha256": "e2dca9067d86600ac9a2f26b2ed3d7e0ce4967915fbbc8e72b1d6c139d76590e"
+      "sha256": "963fa0a18a705eff8d618900d5b3fabae6917fe0ac013e6118bb529ad9d9159b"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "c22a09dc77184996e77adb9f397da94bc0cedfcde0e9ffbfa1857be3dae85bab"
+      "sha256": "c686657fd2113d37dd43a1061cc08ffb1b874f7fb0d781ff4227d916aa4184e7"
     },
     {
       "path": "photo-gallery.html",
@@ -331,12 +331,12 @@
     {
       "path": "sw.js",
       "bytes": 30839,
-      "sha256": "422bcce0051983d5e1e92238607574e833a5fa14af8e66b3b171443f0848ad5c"
+      "sha256": "fd1505bce78ad9ff5ef5b0b5c90f3386be8e81569243a04c1c8ec5deda96cc01"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "208dc47f9ab48922f7caf1275a8d85496bae724690ccbbe90e582c343245dd23"
+      "sha256": "1b04c709b2b730a8e75073d09540f4706e7648cb57d3980406176acde44754ac"
     }
   ],
   "sourceInputs": {
@@ -346,6 +346,6 @@
       "v2": 84,
       "assets": 731
     },
-    "sha256": "cbe2bc7f70592baa05eacb8b46d4b59cf524f86601790c9798f4176cda470878"
+    "sha256": "d9acbc70e995155fcb836641601e0b8c859257d2463f2513662790fc5829171f"
   }
 }

@@ -93,8 +93,8 @@
     window.addEventListener("pagehide", close, { signal });
     document.body.append(panel);
     panel.showModal();
-    const notify = (text2) => {
-      if (current()) status.textContent = text2;
+    const notify = (text) => {
+      if (current()) status.textContent = text;
     };
     return { panel, body, notify, actor, owner, signal, current, close, permits, feature };
   }
@@ -142,9 +142,9 @@
   });
 
   // src/ui/workspace-controls.js
-  function part(tag, text2 = "") {
+  function part(tag, text = "") {
     const node = document.createElement(tag);
-    node.textContent = text2;
+    node.textContent = text;
     return node;
   }
   function action(label, command2) {
@@ -166,7 +166,7 @@
   }
   function selectOptions(pairs) {
     const select2 = part("select");
-    for (const [value2, label] of pairs) select2.add(new Option(label, String(value2)));
+    for (const [value, label] of pairs) select2.add(new Option(label, String(value)));
     return select2;
   }
   async function runAction(scope, message2, work) {
@@ -324,131 +324,12 @@
   });
 
   // src/engine/deterministic-eval-scorers.js
-  function photoFreshnessScore(row3, now) {
-    const date = value(row3, "photo_date") || value(row3, "loc_photo_date") || value(row3, "photo_updated_at");
-    const age = (now - Date.parse(date)) / day;
-    const urls = value(row3, "photos");
-    const photo = !!(text(value(row3, "photo_link")) || text(value(row3, "photo_url")) || Array.isArray(urls) && urls.some((u) => typeof u === "string" && text(u)));
-    const remaining = positive(value(row3, "loc_photo_match"));
-    const stock = positive(value(row3, "ptravailable"));
-    const fresh = photo && age >= 0 && age <= 10 && remaining > 0;
-    const coverage = stock ? Math.min(1, remaining / stock) : 0;
-    return score(fresh ? 100 * coverage : 0, { date, ageDays: Number.isFinite(age) ? age : null, photo, remaining, stock, coverage, fresh });
-  }
-  function evaluationCompletenessScore(row3, now) {
-    const spec = !!text(value(row3, "spec"));
-    const pct = value(row3, "match") ?? value(row3, "loc_match_pct");
-    const match2 = !!text(pct) && Number(pct) >= 0 && Number(pct) <= 100;
-    const note = ["comments", "av_note", "pic_note"].some((key) => text(value(row3, key)));
-    const evidence = photoFreshnessScore(row3, now).facts;
-    const date = value(row3, "eval_date") ?? value(row3, "evaluated_at");
-    return score(25 * [spec, match2, note, evidence.fresh].filter(Boolean).length, { spec, match: match2, note, date, evidence });
-  }
-  function saleReadinessScore(row3, now) {
-    const completeness = evaluationCompletenessScore(row3, now);
-    const photo = photoFreshnessScore(row3, now);
-    const hold = text(value(row3, "holdstopcode")).toUpperCase();
-    const pct = positive(value(row3, "match") ?? value(row3, "loc_match_pct"));
-    const blocked = ["H", "S", "HOLD", "STOP"].includes(hold) || !photo.facts.stock;
-    const readiness = blocked || !completeness.facts.match ? 0 : Math.min(pct, completeness.score, photo.score);
-    return score(readiness, { hold, blocked, pct, completeness, photo });
-  }
   function reviewPriorityScore(row3, now) {
-    const readiness = saleReadinessScore(row3, now);
-    const stock = positive(value(row3, "ptronhand") ?? value(row3, "ptravailable"));
-    const demand = positive(value(row3, "order_qty") ?? value(row3, "open_orders"));
-    const weight = 0.6 * stock / (100 + stock) + 0.4 * demand / (50 + demand);
-    return score((100 - readiness.score) * weight, { stock, demand, weight, readiness });
+    return globalThis.AgMetricReview.priority(row3, now);
   }
-  function reviewResult(rows2, now) {
-    let best = null;
-    for (const row3 of rows2) {
-      if (!row3) continue;
-      const next = reviewPriorityScore(row3, now);
-      if (!best || next.score > best.score) best = next;
-    }
-    return best;
-  }
-  function reviewBadge(rows2) {
-    const result = reviewResult(rows2, Date.now());
-    if (!result) return "";
-    const { readiness, stock, demand } = result.facts;
-    const { completeness, photo, blocked } = readiness.facts;
-    const explanation = "Highest review priority among shown lots. Stock " + stock + ", demand " + demand + ". Evaluation checks spec, match, notes and fresh evidence. Photo uses ten-day coverage. " + (blocked ? "Held or unavailable stock scores zero readiness." : "Readiness uses the lowest match, evaluation and photo score.");
-    const label = "Review " + result.score + " \xB7 Eval " + completeness.score + " \xB7 Photo " + photo.score + " \xB7 Ready " + readiness.score;
-    return `<small data-review-priority="${result.score}" title="${explanation}" aria-label="${label}. ${explanation}"
-        style="display:block;font-size:11px;line-height:1.45;font-weight:650;padding:2px 4px;border-radius:5px;background:#e4f5ec;color:#12563d">${label}</small>`;
-  }
-  function byReviewPriority(items, rows2) {
-    const now = Date.now();
-    return items.map((item) => ({ item, rank: reviewResult(rows2(item), now)?.score ?? -1 })).sort((a, b) => b.rank - a.rank).map((entry) => entry.item);
-  }
-  function requestReview(active3, redraw, selector, plan, options, evidence, pending, refresh2) {
-    redraw.set("Request", refresh2);
-    return [
-      (mode, crumb, items) => plan(mode, crumb, mode === "request:pending" && active3.has("Request") ? byReviewPriority(items, (item) => [evidence(item) || item]) : items),
-      (input) => {
-        const config = { ...options(input) };
-        if (pending()) {
-          config.prefixHtml = selector("Request") + (config.prefixHtml || "");
-        }
-        return config;
-      }
-    ];
-  }
-  function evalReview(active3, redraw, card, groups3, apply, rows2, current, refresh2) {
-    let positions = /* @__PURE__ */ new WeakMap();
-    const enabled = () => active3.has("Eval");
-    function order(state) {
-      if (!state?.rows?.length || !state.rows[0].itemCode && !state.rows[0].itemcode) return;
-      state.rows.forEach((item, index) => {
-        if (!positions.has(item)) positions.set(item, index);
-      });
-      state.rows = enabled() ? byReviewPriority(state.rows, rows2) : state.rows.slice().sort((a, b) => positions.get(a) - positions.get(b));
-      state.renderRevision = (state.renderRevision || 0) + 1;
-    }
-    redraw.set("Eval", () => {
-      order(current());
-      refresh2();
-    });
-    return [
-      (item, ...args) => card(item, ...args).replace("</article>", reviewBadge(rows2(item)) + "</article>"),
-      (...args) => enabled() ? byReviewPriority(groups3(...args), rows2) : groups3(...args),
-      (state, page, replace) => {
-        apply(state, page, replace);
-        if (replace) positions = /* @__PURE__ */ new WeakMap();
-        if (enabled()) order(state);
-      }
-    ];
-  }
-  function reviewControls() {
-    const active3 = /* @__PURE__ */ new Set();
-    const redraw = /* @__PURE__ */ new Map();
-    function selector(view) {
-      return `<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">Sort
-            <select aria-label="${view} sort" onchange="AgMetricReview.choose('${view}',this.value)">
-            <option value="default">Default order</option><option value="priority" ${active3.has(view) ? "selected" : ""}>Review Priority</option>
-            </select></label>`;
-    }
-    function choose2(view, order) {
-      if (order === "priority") active3.add(view);
-      else active3.delete(view);
-      redraw.get(view)?.();
-    }
-    const request3 = requestReview.bind(null, active3, redraw, selector);
-    const evaluation = evalReview.bind(null, active3, redraw);
-    return Object.freeze({ selector, choose: choose2, request: request3, evaluation, badge: reviewBadge });
-  }
-  var day, value, positive, text, score;
   var init_deterministic_eval_scorers = __esm({
     "src/engine/deterministic-eval-scorers.js"() {
       "use strict";
-      day = 864e5;
-      value = (row3, key) => row3[key] ?? row3[key.toUpperCase()];
-      positive = (n) => Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0;
-      text = (n) => String(n ?? "").trim();
-      score = (points, facts) => ({ score: Math.round(Math.min(100, Math.max(0, points))), facts });
-      if (typeof window !== "undefined" && !window.AgMetricReview) window.AgMetricReview = reviewControls();
     }
   });
 
@@ -574,12 +455,12 @@
     return row3;
   }
   function scanBatch(input) {
-    const text2 = String(input).trim();
-    if (!text2 || text2.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
+    const text = String(input).trim();
+    if (!text || text.length > 8e4) throw Error("Enter 1\u2013100 scans, up to 80 KB.");
     let rows2;
-    if (text2.startsWith("[")) rows2 = JSON.parse(text2);
+    if (text.startsWith("[")) rows2 = JSON.parse(text);
     else {
-      const [head, ...lines] = text2.split(/\r?\n/);
+      const [head, ...lines] = text.split(/\r?\n/);
       const keys = head.split(/[,\t]/).map((key) => key.trim().toLowerCase());
       if (new Set(keys).size !== fields.length || keys.length !== fields.length) throw Error("Check the eight scan columns.");
       rows2 = lines.filter((line) => line.trim()).map((line) => scanCells(line, keys));
@@ -690,7 +571,7 @@
       "use strict";
       init_vision_commands();
       init_workspace_rpc();
-      short = (value2) => String(value2 ?? "").slice(0, 500);
+      short = (value) => String(value ?? "").slice(0, 500);
       field2 = (row3, key) => row3?.[key] ?? row3?.[key.toUpperCase()];
     }
   });
@@ -1045,22 +926,22 @@
     });
     output.replaceChildren(...fragments);
   }
-  function importFile(scope, file, text2, clear) {
+  function importFile(scope, file, text, clear) {
     return runAction(scope, "Reading scan file\u2026", async () => {
       clear();
       const input = file.files[0];
       if (!input || input.size > 8e4) throw Error("Choose a file up to 80 KB.");
       const data = await input.text();
       if (!scope.current() || file.files[0] !== input) return;
-      text2.value = data;
+      text.value = data;
       scope.notify("Review the file and compare it to ERP.");
     });
   }
   function showScans(scope) {
     if (!scope.current()) return;
-    const text2 = part("textarea");
-    text2.rows = 5;
-    text2.placeholder = "scan_id,device,inventory_uid,itemcode,locationcode,lotcode,captured_at,observed";
+    const text = part("textarea");
+    text.rows = 5;
+    text.placeholder = "scan_id,device,inventory_uid,itemcode,locationcode,lotcode,captured_at,observed";
     const file = part("input");
     file.type = "file";
     file.accept = ".csv,.tsv,.json";
@@ -1073,21 +954,21 @@
     };
     const preview = action("Compare to ERP", () => runAction(scope, "Checking physical lots\u2026", compare2));
     const confirm = action("Record scans", () => runAction(scope, "Recording observations\u2026", save));
-    text2.oninput = clear;
-    file.onchange = () => importFile(scope, file, text2, clear);
+    text.oninput = clear;
+    file.onchange = () => importFile(scope, file, text, clear);
     async function compare2() {
       clear();
-      const raw = text2.value;
+      const raw = text.value;
       const rows2 = scanBatch(raw);
       const report = await sendBlockCounts(scope, rows2, false);
-      if (text2.value !== raw) return;
+      if (text.value !== raw) return;
       review = { raw, rows: rows2 };
       confirm.disabled = false;
       displayCounts(output, report);
       scope.notify(report.filter((r) => r.alert).length + " differences. Recording observations leaves ERP unchanged.");
     }
     async function save() {
-      if (!review || text2.value !== review.raw) throw Error("Compare this input again.");
+      if (!review || text.value !== review.raw) throw Error("Compare this input again.");
       const report = await sendBlockCounts(scope, review.rows, true);
       clear();
       displayCounts(output, report);
@@ -1096,8 +977,8 @@
     clear();
     scope.body.append(
       field("LiDAR or drone file", file),
-      part("code", text2.placeholder),
-      field("CSV, TSV or JSON observations", text2),
+      part("code", text.placeholder),
+      field("CSV, TSV or JSON observations", text),
       row2(preview, confirm),
       output
     );
@@ -1164,13 +1045,13 @@
   });
 
   // src/engine/aura-quote.js
-  function columns(text2) {
+  function columns(text) {
     const quoted = /"((?:[^"]|"")*)"|[^,\t"]+/g;
     const cells = [""];
     let pos = 0;
-    for (const token of text2.matchAll(quoted)) {
+    for (const token of text.matchAll(quoted)) {
       while (pos < token.index) {
-        if (text2[pos] === "," || text2[pos] === "	") cells.push("");
+        if (text[pos] === "," || text[pos] === "	") cells.push("");
         pos++;
       }
       cells[cells.length - 1] += token[1]?.replaceAll('""', '"') ?? token[0];
@@ -1179,8 +1060,8 @@
     return cells.map(trim);
   }
   function headings(cells) {
-    const fields2 = cells.map((value2) => normalized(value2).replaceAll(" ", ""));
-    const find = (names) => fields2.findIndex((value2) => names.includes(value2));
+    const fields2 = cells.map((value) => normalized(value).replaceAll(" ", ""));
+    const find = (names) => fields2.findIndex((value) => names.includes(value));
     const indexes = {
       item: find(["item", "itemcode", "sku", "product", "code"]),
       qty: find(["qty", "quantity", "units", "orderqty"]),
@@ -1198,10 +1079,10 @@
     if (!Number.isSafeInteger(qty) || qty < 1 || qty > 999999 || !(label || item)) return null;
     return { item: trim(item).toUpperCase(), name: label, qty, size: trim(size), spec: trim(spec) };
   }
-  function freeText(text2) {
-    if (text2.match(new RegExp(itemPattern.source, "gi"))?.length > 1) return null;
-    const code = text2.match(itemPattern)?.[0];
-    const stripped = text2.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
+  function freeText(text) {
+    if (text.match(new RegExp(itemPattern.source, "gi"))?.length > 1) return null;
+    const code = text.match(itemPattern)?.[0];
+    const stripped = text.replace(itemPattern, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[,;\t]/g, " ").trim();
     if (/\d[.]\d|\d\s*[-/+×]\s*\d/.test(stripped)) return null;
     const head = stripped.match(/^(?:(?:can|you|please|quote|order|send|need|qty|quantity|x|for|we|would|like|me|us)\b\s*[:=-]?\s*)*(\d{1,6})(?!\d)\s*(?:x\b|of\b)?\s*(.*)$/i);
     if (head) return request2(head[2], head[1], code);
@@ -1240,7 +1121,7 @@
       row3.commonname,
       row3.commonname + " " + row3.contsize,
       row3.contsize + " " + row3.commonname
-    ].some((value2) => normalized(value2) === search));
+    ].some((value) => normalized(value) === search));
     const codes = new Set(matches.map((row3) => row3.itemcode));
     return codes.size === 1 ? [...codes][0] : "";
   }
@@ -1261,16 +1142,16 @@
       "use strict";
       init_business_brain_normalizer();
       itemPattern = /\b\d{3,}\.[A-Z0-9]{1,6}\.[A-Z0-9]{1,6}\b/i;
-      trim = (value2) => String(value2 ?? "").trim();
-      normalized = (value2) => trim(value2).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      trim = (value) => String(value ?? "").trim();
+      normalized = (value) => trim(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     }
   });
 
   // src/engine/landed-pricing.js
   function pricingWeek(now) {
-    const day3 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    day3.setUTCDate(day3.getUTCDate() + 4 - (day3.getUTCDay() || 7));
-    return Math.ceil(((day3 - Date.UTC(day3.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+    const day2 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    day2.setUTCDate(day2.getUTCDate() + 4 - (day2.getUTCDay() || 7));
+    return Math.ceil(((day2 - Date.UTC(day2.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
   }
   function commercialLine(row3, now = /* @__PURE__ */ new Date()) {
     const unit = row3.last_unit_price, freight = row3.last_freight_per_item, list = row3.last_list_price;
@@ -1303,7 +1184,7 @@
     "src/engine/landed-pricing.js"() {
       "use strict";
       priceUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
-      presentPrice = (value2) => value2 != null && value2 !== "" && Number.isFinite(Number(value2));
+      presentPrice = (value) => value != null && value !== "" && Number.isFinite(Number(value));
     }
   });
 
@@ -1345,8 +1226,8 @@
   });
 
   // src/services/business-brain-intel.js
-  function brainPartyKey(value2) {
-    const key = String(value2 ?? "").trim();
+  function brainPartyKey(value) {
+    const key = String(value ?? "").trim();
     if (!key) throw new TypeError("Customer and consignee IDs are required.");
     return key;
   }
@@ -1357,7 +1238,7 @@
       if (!Array.isArray(data) || data.length > 1) throw new Error("Invalid intelligence response.");
       if (!data.length) return null;
       const row3 = data[0];
-      if (Object.entries(expected).some(([key, value2]) => row3?.[key] !== value2)) {
+      if (Object.entries(expected).some(([key, value]) => row3?.[key] !== value)) {
         throw new Error("Intelligence lookup identity changed.");
       }
       return row3;
@@ -1488,18 +1369,18 @@
   }
   function saleLot(source) {
     const row3 = resolveCanonicalInventoryRow(source) || source;
-    const value2 = (name) => String(row3[name] ?? row3[name.toLowerCase()] ?? "").trim();
+    const value = (name) => String(row3[name] ?? row3[name.toLowerCase()] ?? "").trim();
     const available = Number(getCardPtrAvailableValue(row3));
     const eligible = available > 0 && shouldIncludeMasterItemInAvOpenView(row3) && !itemHasAvHoldCode(row3) && !itemHasAvStopCode(row3);
     return {
-      unique_id: value2("UNIQUE_ID"),
-      itemcode: value2("ITEMCODE"),
-      commonname: value2("COMMONNAME"),
-      contsize: value2("CONTSIZE"),
-      spec: value2("SPEC"),
-      genus: value2("GENUSNAME"),
-      locationcode: value2("LOCATIONCODE"),
-      lotcode: value2("LOTCODE"),
+      unique_id: value("UNIQUE_ID"),
+      itemcode: value("ITEMCODE"),
+      commonname: value("COMMONNAME"),
+      contsize: value("CONTSIZE"),
+      spec: value("SPEC"),
+      genus: value("GENUSNAME"),
+      locationcode: value("LOCATIONCODE"),
+      lotcode: value("LOTCODE"),
       available,
       eligible,
       source: row3
@@ -1539,10 +1420,10 @@
   function allowedLot(row3) {
     return bloomscapesFarmRowIsVisible(row3) && isMasterInventoryRowVisibleToCurrentUser(row3);
   }
-  async function draftQuote(scope, text2, party) {
+  async function draftQuote(scope, text, party) {
     confirmScope(scope);
     const keys = buyerKeys(party);
-    const { lines, unmatched } = parseBuyerLines(text2);
+    const { lines, unmatched } = parseBuyerLines(text);
     if (!lines.length) throw Error("Enter a quantity and item per line, or paste a table with Qty and Item Code.");
     const results2 = await answerLines(scope, lines);
     const codes = [...new Set(results2.flatMap((entry) => entry.choices.map((lot) => lot.itemcode)))];
@@ -1804,8 +1685,8 @@
     speech.continuous = false;
     speech.interimResults = false;
     speech.onresult = (event) => {
-      const text2 = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
-      if (text2.trim()) append(text2);
+      const text = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
+      if (text.trim()) append(text);
     };
     speech.onend = finish;
     speech.onerror = (event) => scope.notify("Voice unavailable (" + event.error + "). Check microphone access or paste the order.");
@@ -1868,9 +1749,9 @@
       stop = null;
       trigger.textContent = label;
     };
-    const append = (text2) => {
-      if (!scope.current() || !text2) return;
-      input.value = [input.value.trim(), dictatedQuote(text2)].filter(Boolean).join("\n");
+    const append = (text) => {
+      if (!scope.current() || !text) return;
+      input.value = [input.value.trim(), dictatedQuote(text)].filter(Boolean).join("\n");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       scope.notify("Review the transcribed quantities and item names.");
     };
@@ -1980,19 +1861,19 @@
     const initial = seed ? await resolveSalesQuote(scope, seed) : null;
     if (!scope.current()) return;
     fitOrderEditor(scope);
-    const text2 = part("textarea");
-    text2.rows = 3;
-    text2.value = initial?.text || "";
-    text2.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
+    const text = part("textarea");
+    text.rows = 3;
+    text.value = initial?.text || "";
+    text.placeholder = "12 Forest Pansy\nOr paste an email, Excel rows or CSV";
     const output = part("section");
     const match2 = action("Match against live AV", () => runAction(scope, "Checking AV lots and pricing\u2026", matchLines));
-    const actions = row2(voiceOrderControls(scope, text2), match2);
+    const actions = row2(voiceOrderControls(scope, text), match2);
     actions.dataset.draftActions = "";
     let party = initial?.party || null;
     let revision = 0;
     function invalidate() {
       revision++;
-      match2.disabled = !party || !text2.value.trim();
+      match2.disabled = !party || !text.value.trim();
       output.replaceChildren();
     }
     const picker = orderPartyPicker(scope, (selection) => {
@@ -2001,12 +1882,12 @@
     }, party);
     async function matchLines() {
       const version = revision;
-      const draft = await draftQuote(scope, text2.value, party);
+      const draft = await draftQuote(scope, text.value, party);
       if (scope.current() && revision === version) renderDraft(scope, output, draft);
     }
-    text2.oninput = invalidate;
+    text.oninput = invalidate;
     invalidate();
-    scope.body.append(picker, field("Requested items", text2), actions, output);
+    scope.body.append(picker, field("Requested items", text), actions, output);
     if (initial?.ready) return runAction(scope, "Checking AV lots and pricing\u2026", matchLines);
     scope.notify(initial ? "Enter the requested quantity and match against live AV." : "Choose a customer and ship-to, then paste or dictate an order.");
   }
@@ -2023,28 +1904,28 @@
   });
 
   // src/engine/pipeline-outlook.js
-  function positive2(value2) {
-    const n = Number(value2);
+  function positive(value) {
+    const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
   function pipelineBalance(row3) {
     const stock = row3.stock || {};
-    const demand = Math.max(positive2(row3.velocity), positive2(row3.demand));
-    const shortage = Math.max(0, Math.ceil(demand - positive2(stock.ph) - positive2(stock.confirmed)));
-    const cpb = positive2(stock.cpb);
-    const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive2(stock.hl))) : null;
+    const demand = Math.max(positive(row3.velocity), positive(row3.demand));
+    const shortage = Math.max(0, Math.ceil(demand - positive(stock.ph) - positive(stock.confirmed)));
+    const cpb = positive(stock.cpb);
+    const transfer = cpb && stock.hl != null ? Math.min(shortage, Math.floor(positive(stock.hl))) : null;
     const loads = transfer === null ? null : Math.floor(transfer / cpb);
     return { shortage, transfer, loads, remainder: transfer === null ? null : transfer - loads * cpb };
   }
   function swapPriority(location2, friction, now) {
     const [holds, swaps] = friction?.[location2.loc] ?? [];
-    const fresh = location2.photo > now - 10 * day2 && location2.photo <= now;
+    const fresh = location2.photo > now - 10 * day && location2.photo <= now;
     return [
       Number(!location2.held && location2.available > 0),
       Number(fresh),
-      fresh ? positive2(location2.match) : 0,
-      -positive2(holds) - positive2(swaps),
-      positive2(location2.available)
+      fresh ? positive(location2.match) : 0,
+      -positive(holds) - positive(swaps),
+      positive(location2.available)
     ];
   }
   function comparePriority(a, b) {
@@ -2063,18 +1944,18 @@
     return rows2.filter((row3) => {
       const a = upcoming.get(row3.item);
       if (!a || row3.held || !row3.uid || !row3.loc || !(row3.available > 0)) return false;
-      const expires = row3.photo > now || !row3.photo || row3.photo + 10 * day2 <= now + 3 * day2;
-      return expires && (a.start || positive2(a.demand) > 0 || positive2(a.velocity) > 0);
+      const expires = row3.photo > now || !row3.photo || row3.photo + 10 * day <= now + 3 * day;
+      return expires && (a.start || positive(a.demand) > 0 || positive(a.velocity) > 0);
     }).sort((a, b) => {
       const first = upcoming.get(a.item), second = upcoming.get(b.item);
       return String(first.start || "9999").localeCompare(second.start || "9999") || (second.demand || 0) - (first.demand || 0) || a.loc.localeCompare(b.loc, void 0, { numeric: true });
     });
   }
-  var day2;
+  var day;
   var init_pipeline_outlook = __esm({
     "src/engine/pipeline-outlook.js"() {
       "use strict";
-      day2 = 864e5;
+      day = 864e5;
     }
   });
 
@@ -2112,9 +1993,9 @@
     button.addEventListener("click", action4);
     return button;
   }
-  function message(host, text2) {
+  function message(host, text) {
     const line = document.createElement("p");
-    line.textContent = text2;
+    line.textContent = text;
     host.append(line);
     return line;
   }
@@ -2215,16 +2096,16 @@
   function driveReportAcceptsList(operator) {
     return positiveOperators.has(operator) || operator === "in";
   }
-  function operands(value2, field3, operator) {
-    if (operator === "eq" && field3.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value2.trim())) return [value2.trim()];
-    return value2.split(operator === "in" ? /[,\n]/ : ",").map((part2) => part2.trim()).filter(Boolean);
+  function operands(value, field3, operator) {
+    if (operator === "eq" && field3.numeric && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?$/.test(value.trim())) return [value.trim()];
+    return value.split(operator === "in" ? /[,\n]/ : ",").map((part2) => part2.trim()).filter(Boolean);
   }
   function driveReportNeedsValue(operator) {
     return operator !== "blank" && operator !== "not-blank";
   }
-  function numeric(value2) {
-    const text2 = String(value2).replace(/,/g, "").replace(/%$/, "").trim();
-    return text2 && Number.isFinite(Number(text2)) ? Number(text2) : null;
+  function numeric(value) {
+    const text = String(value).replace(/,/g, "").replace(/%$/, "").trim();
+    return text && Number.isFinite(Number(text)) ? Number(text) : null;
   }
   function compare(left, right, field3) {
     if (field3.numeric) {
@@ -2233,14 +2114,14 @@
     }
     return collator.compare(left, right);
   }
-  function match(value2, rule, field3) {
+  function match(value, rule, field3) {
     const { operator, value: expected } = rule;
-    if (operator === "blank") return value2 === "";
-    if (operator === "not-blank") return value2 !== "";
-    if (operator === "contains") return rule.operands.some((part2) => value2.toLowerCase().includes(part2.toLowerCase()));
-    if (operator === "in" || operator === "eq") return rule.operands.some((part2) => compare(value2, part2, field3) === 0);
-    if (comparisonOperators.has(operator) && (!value2 || field3.numeric && numeric(value2) === null)) return false;
-    const order = compare(value2, expected, field3);
+    if (operator === "blank") return value === "";
+    if (operator === "not-blank") return value !== "";
+    if (operator === "contains") return rule.operands.some((part2) => value.toLowerCase().includes(part2.toLowerCase()));
+    if (operator === "in" || operator === "eq") return rule.operands.some((part2) => compare(value, part2, field3) === 0);
+    if (comparisonOperators.has(operator) && (!value || field3.numeric && numeric(value) === null)) return false;
+    const order = compare(value, expected, field3);
     if (operator === "ne") return order !== 0;
     if (operator === "ge") return order >= 0;
     if (operator === "le") return order <= 0;
@@ -2262,7 +2143,7 @@
     return String(row3.value(field3) ?? "").trim();
   }
   function compileRuleGroups(rules, fields2) {
-    const positive3 = /* @__PURE__ */ new Map();
+    const positive2 = /* @__PURE__ */ new Map();
     const groups3 = [];
     for (const rule of rules) {
       const field3 = fields2.get(rule.field);
@@ -2272,11 +2153,11 @@
         groups3.push([matches]);
         continue;
       }
-      if (!positive3.has(rule.field)) {
-        positive3.set(rule.field, []);
-        groups3.push(positive3.get(rule.field));
+      if (!positive2.has(rule.field)) {
+        positive2.set(rule.field, []);
+        groups3.push(positive2.get(rule.field));
       }
-      positive3.get(rule.field).push(matches);
+      positive2.get(rule.field).push(matches);
     }
     return groups3;
   }
@@ -2331,7 +2212,7 @@
     node.value = selected;
     return node;
   }
-  function ruleEditor({ field: field3, operator, value: value2 }, ctx) {
+  function ruleEditor({ field: field3, operator, value }, ctx) {
     const line = part("div");
     line.className = "drive-custom-rule";
     const fields2 = select(ctx.fieldOptions, field3, "Filter column");
@@ -2339,7 +2220,7 @@
     const input = part("input");
     input.setAttribute("aria-label", "Filter value");
     input.maxLength = 500;
-    input.value = value2;
+    input.value = value;
     const sync = () => {
       input.disabled = !driveReportNeedsValue(operators2.value);
       input.placeholder = driveReportAcceptsList(operators2.value) ? "Separate values with commas" : "Value";
@@ -2360,12 +2241,12 @@
     const fieldset = part("fieldset");
     const grid = part("div");
     grid.className = "drive-custom-columns";
-    const entries = ctx.fieldOptions.map(([key, text2]) => {
+    const entries = ctx.fieldOptions.map(([key, text]) => {
       const checkbox = part("input");
       checkbox.type = "checkbox";
       checkbox.value = key;
       checkbox.checked = selected.includes(key);
-      grid.append(field(text2, checkbox));
+      grid.append(field(text, checkbox));
       return checkbox;
     });
     const apply = (predicate) => {
@@ -2385,13 +2266,13 @@
   function visibilityPicker(selected) {
     const fieldset = part("fieldset");
     fieldset.append(part("legend", "Visibility / Sharing"));
-    for (const [value2, text2] of [
+    for (const [value, text] of [
       ["core_three", "Only Dylan, Megan, & JD"],
       ["drive_and_reports_users", "All Users with Drive Mode & Reports Access"]
     ]) {
       const input = part("input");
-      Object.assign(input, { type: "radio", name: "visibility_scope", value: value2, checked: value2 === selected });
-      fieldset.append(field(text2, input));
+      Object.assign(input, { type: "radio", name: "visibility_scope", value, checked: value === selected });
+      fieldset.append(field(text, input));
     }
     return fieldset;
   }
@@ -2530,12 +2411,12 @@
     ["nally_aguilar", "nelly_aguilar"],
     ["ben_machino", "ben_maschino"]
   ]);
-  function normalizeAgMetricUsername(value2) {
-    if (/[^a-zA-Z0-9_,. '\s-]/.test(value2)) return value2.trim();
-    const parts = value2.toLowerCase().trim().split(",");
+  function normalizeAgMetricUsername(value) {
+    if (/[^a-zA-Z0-9_,. '\s-]/.test(value)) return value.trim();
+    const parts = value.toLowerCase().trim().split(",");
     const name = parts.length === 2 ? parts[1] + " " + parts[0] : parts.join(" ");
     const key = name.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    return aliases.get(key) || key || value2.trim();
+    return aliases.get(key) || key || value.trim();
   }
 
   // src/views/request-impact-model.js
@@ -2685,7 +2566,7 @@
   var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
   var dollars = (cents) => money.format(cents / 100);
   var count = (n) => n.toLocaleString("en-US");
-  var escape = (text2) => String(text2 ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  var escape = (text) => String(text ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   function header() {
     return `<header class="ri-actions"><h1>Request Sales Impact</h1>
         <button type="button" data-ri="refresh">Refresh</button>
@@ -3045,10 +2926,10 @@
     body.hidden = true;
     body.dataset.enterprisePage = feature;
     const current = () => scope.current() && scope.permits(feature);
-    const notify = (text2) => {
+    const notify = (text) => {
       if (!current()) return;
-      body.dataset.status = text2;
-      if (!body.hidden) scope.notify(text2);
+      body.dataset.status = text;
+      if (!body.hidden) scope.notify(text);
     };
     return { ...scope, body, current, notify, feature };
   }
@@ -3122,12 +3003,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.285");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.286");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.285");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.286");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3395,10 +3276,10 @@
     return routes;
   }
   function linkConversation(id, key, options) {
-    const text2 = canDisplayNavigationView("messages") && canAccessView("messages") && canOpenCommunicationView("messages") && !globalThis.GncUserRosterAccess?.rosterModuleDenied?.("messages");
-    const route = text2 ? "messages" : "push-to-talk";
+    const text = canDisplayNavigationView("messages") && canAccessView("messages") && canOpenCommunicationView("messages") && !globalThis.GncUserRosterAccess?.rosterModuleDenied?.("messages");
+    const route = text ? "messages" : "push-to-talk";
     if (id === route) return false;
-    switchView(route, { ...options, voiceChannels: key !== "communication" || !text2 });
+    switchView(route, { ...options, voiceChannels: key !== "communication" || !text });
     return true;
   }
   function forwardWorkspace(id, options) {
@@ -3435,7 +3316,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.285");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.286");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3444,11 +3325,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.285");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.286");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.285");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.286");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -3780,10 +3661,10 @@
   }
   var captions = { spec: "Spec", caliper: "Caliper", match: "Loc match", pick: "Pick note", "av-note": "AV note", comments: "Comments" };
   function fieldSummary(input, field3) {
-    const value2 = input.value.trim();
-    if (!value2) return null;
+    const value = input.value.trim();
+    if (!value) return null;
     const summary = input.ownerDocument.createElement("p");
-    summary.textContent = captions[field3] + " \xB7 " + value2;
+    summary.textContent = captions[field3] + " \xB7 " + value;
     summary.style.cssText = "margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap";
     return summary;
   }
@@ -3824,7 +3705,7 @@
   function rosterRequestRepDecision(policy, actor, rep, creation = false) {
     if (!policy || typeof policy !== "object") return void 0;
     if (!creation && policy.view_all === true || creation && !Object.hasOwn(policy, "reps")) return true;
-    const normalize = (value2) => String(value2 || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const normalize = (value) => String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const name = normalize(rep);
     if (!name) return void 0;
     const reps = policy.reps || {};
@@ -3918,7 +3799,7 @@
   var rosterSearchIndex = /* @__PURE__ */ new WeakMap();
   function rosterSearchToken(user, roleLabel) {
     const { cell_phone, work_phone, home_phone, extension, email, department, job_title, salesrepid, fax } = user.contact || {};
-    const phones = [cell_phone, work_phone, home_phone].map((value2) => String(value2 || "").replace(/[^\d]/g, ""));
+    const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
     const token = [
       user.username,
       user.display_name,
@@ -4182,9 +4063,9 @@
   }
 
   // src/views/user-module-toggle-inspector.js
-  function rosterElement(doc, tag, text2 = "") {
+  function rosterElement(doc, tag, text = "") {
     const element2 = doc.createElement(tag);
-    if (text2) element2.textContent = text2;
+    if (text) element2.textContent = text;
     return element2;
   }
   function rosterButton(doc, title, action4) {
@@ -4218,8 +4099,8 @@
     if (!Object.hasOwn(fields2.overrides, key)) return "Role Default";
     return fields2.overrides[key] ? "+ Extra Grant" : "\u2212 Turned Off";
   }
-  function changeRosterFlag(context, field3, key, value2) {
-    context.save({ [field3]: { ...context.values[field3], [key]: value2 } });
+  function changeRosterFlag(context, field3, key, value) {
+    context.save({ [field3]: { ...context.values[field3], [key]: value } });
   }
   function farmOptions(doc, farms, current) {
     const chooser = rosterElement(doc, "select");
@@ -4239,7 +4120,7 @@
     group2.append(rosterElement(doc, "h3", "Farm access"));
     const farms = Object.keys(ROSTER_FARMS);
     for (const key of farms) {
-      const change = (value2) => save(rosterFarmChange(context, key, value2));
+      const change = (value) => save(rosterFarmChange(context, key, value));
       group2.append(rosterToggle(
         doc,
         key + " \xB7 " + ROSTER_FARMS[key],
@@ -4256,8 +4137,8 @@
     group2.append(label);
     return group2;
   }
-  function rosterFarmChange({ values, fields: fields2, roleMode }, key, value2) {
-    const farms = { ...fields2.farms.overrides, [key]: value2 };
+  function rosterFarmChange({ values, fields: fields2, roleMode }, key, value) {
+    const farms = { ...fields2.farms.overrides, [key]: value };
     if (roleMode) return { farm_toggles: farms };
     const effective = { ...fields2.farms.baseline, ...farms };
     const primary = effective[values.primary_farm] ? values.primary_farm : Object.keys(ROSTER_FARMS).find((farm) => effective[farm]);
@@ -4283,7 +4164,7 @@
       const forced = key === "managers.aura" && ["super-admin", "admin"].includes(values.role);
       const explicit = key === "request.view-all-requests" && !roleMode ? values.request_rep_policy?.view_all : void 0;
       const enabled = forced || (explicit ?? inspectorGrant(field3, key));
-      const change = (value2) => changeRosterFlag(context, patch, key, value2);
+      const change = (value) => changeRosterFlag(context, patch, key, value);
       const control2 = rosterToggle(doc, label, enabled, forced ? "Admin" : inspectorMode(field3, key), change);
       control2.querySelector("input").disabled = forced || !scope.canToggle(module ? "module" : "feature", key);
       group2.append(control2);
@@ -4315,7 +4196,7 @@
         label,
         enabled,
         chief ? "Super-Admin" : inspectorMode(fields2.features, subkey),
-        (value2) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value2)
+        (value) => changeRosterFlag(context, roleMode ? "sub_feature_toggles" : "user_sub_feature_overrides", subkey, value)
       );
       control2.querySelector("input").disabled = chief || !context.scope.canToggle("feature", subkey);
       details.append(control2);
@@ -4341,7 +4222,7 @@
     for (const [key, module] of Object.entries(ROSTER_MODULES)) {
       const row3 = rosterElement(doc, "section");
       row3.className = "roster-module";
-      const change = (value2) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value2);
+      const change = (value) => changeRosterFlag(context, roleMode ? "module_toggles" : "user_module_overrides", key, value);
       if (key !== "walkie") row3.append(rosterToggle(
         doc,
         module.label,
@@ -4668,18 +4549,18 @@
     emergency_contact_relation: "Emergency contact relationship",
     notes: "Notes"
   };
-  function rosterFormField(doc, name, caption, value2, required = false) {
+  function rosterFormField(doc, name, caption, value, required = false) {
     const label = rosterElement(doc, "label", caption);
     const input = rosterElement(doc, "input");
     input.name = name;
-    input.value = value2 || "";
+    input.value = value || "";
     input.required = required;
     input.maxLength = name === "notes" ? 800 : name === "department" ? 80 : 200;
     if (name === "email") input.type = "email";
     label.append(input);
     return label;
   }
-  function rosterFormOptionField(doc, name, caption, optionValues, value2) {
+  function rosterFormOptionField(doc, name, caption, optionValues, value) {
     const label = rosterElement(doc, "label", caption);
     const input = rosterElement(doc, "select");
     input.name = name;
@@ -4689,7 +4570,7 @@
       item.value = key;
       input.append(item);
     }
-    if (value2) input.value = value2;
+    if (value) input.value = value;
     label.append(input);
     return label;
   }
@@ -4835,7 +4716,7 @@
   }
   function changedProfileFields(form, initial) {
     const entries = Object.entries(Object.fromEntries(new form.ownerDocument.defaultView.FormData(form)));
-    return Object.fromEntries(entries.filter(([key, value2]) => Object.hasOwn(contactFields, key) && value2 !== (initial[key] || "")));
+    return Object.fromEntries(entries.filter(([key, value]) => Object.hasOwn(contactFields, key) && value !== (initial[key] || "")));
   }
   function renderRosterProfileEditor(doc, model) {
     const { entry: user, locked, commands } = model;
@@ -5317,7 +5198,7 @@
     master.replaceChildren();
     master.hidden = !scope.chief || !lockdown;
     if (master.hidden) return;
-    const text2 = describeAccounts(lockdown);
+    const text = describeAccounts(lockdown);
     const control2 = rosterElement(doc, "label");
     control2.className = "roster-switch";
     const input = rosterElement(doc, "input");
@@ -5328,7 +5209,7 @@
     const track2 = rosterElement(doc, "span");
     track2.className = "roster-switch-track";
     const copy = rosterElement(doc, "span");
-    copy.append(rosterElement(doc, "strong", text2.title), rosterElement(doc, "small", text2.hint));
+    copy.append(rosterElement(doc, "strong", text.title), rosterElement(doc, "small", text.hint));
     control2.append(input, track2, copy);
     master.dataset.locked = String(lockdown.is_locked);
     master.append(control2);
@@ -5336,7 +5217,7 @@
       input.checked = !lockdown.is_locked;
       if (state.busy || !state.current()) return;
       input.disabled = true;
-      const confirmed = await showAppConfirm(text2.prompt, {
+      const confirmed = await showAppConfirm(text.prompt, {
         title: "Master Account Access",
         confirmLabel: lockdown.is_locked ? "Restore accounts" : "Disable accounts",
         tone: lockdown.is_locked ? "normal" : "danger"
@@ -5348,9 +5229,9 @@
   function rosterFilterSelect(doc, label, values) {
     const control2 = rosterElement(doc, "select");
     control2.setAttribute("aria-label", label);
-    for (const [value2, title] of values) {
+    for (const [value, title] of values) {
       const option = rosterElement(doc, "option", title);
-      option.value = value2;
+      option.value = value;
       control2.append(option);
     }
     return control2;
@@ -5446,8 +5327,8 @@
     "can_manage_tag_room",
     "view_all_requests"
   ]);
-  function normalizeSignedAppUsername(value2) {
-    return String(value2 ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  function normalizeSignedAppUsername(value) {
+    return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
   }
 
   // src/views/user-controls-toggle-panel.js
@@ -5583,8 +5464,8 @@
   }
 
   // src/views/user-roster-card-drilldown.js
-  function rosterBadge(doc, value2, className = "") {
-    const badge = rosterElement(doc, "span", value2);
+  function rosterBadge(doc, value, className = "") {
+    const badge = rosterElement(doc, "span", value);
     badge.className = "roster-badge " + className;
     return badge;
   }
@@ -5668,8 +5549,8 @@
   function assignedItemsNotice(doc, { entry, commands }) {
     const notice2 = rosterElement(doc, "aside");
     notice2.className = "roster-owner-notice";
-    const text2 = "Owns " + entry.assigned_item_count + " Assigned Items \u2014 kept intact. Reassign anytime in Table Management -> Assigned Items.";
-    notice2.append(rosterElement(doc, "span", text2), rosterButton(doc, "Assigned Items", commands.assignedItems));
+    const text = "Owns " + entry.assigned_item_count + " Assigned Items \u2014 kept intact. Reassign anytime in Table Management -> Assigned Items.";
+    notice2.append(rosterElement(doc, "span", text), rosterButton(doc, "Assigned Items", commands.assignedItems));
     return notice2;
   }
   function rosterRoleEntries(state, pick) {
@@ -6041,10 +5922,10 @@
         state.sync = sync;
       },
       query: () => controls2() ? state.controlQuery : state.filters.search.value,
-      search: (value2) => {
-        if (controls2()) state.controlQuery = value2;
-        else state.filters.search.value = value2;
-        if (state.selected != null) globalThis.filterRosterInspector(state.detail, value2);
+      search: (value) => {
+        if (controls2()) state.controlQuery = value;
+        else state.filters.search.value = value;
+        if (state.selected != null) globalThis.filterRosterInspector(state.detail, value);
         else paintRosterList(state);
       },
       destroy: () => {
@@ -6126,17 +6007,17 @@
     const key = hash?.toLowerCase() || file || url.split(/[?#]/)[0];
     return { key, sources, url: sources[0] };
   }
-  function photoValues(value2) {
-    if (Array.isArray(value2)) return value2.flatMap(photoValues);
-    if (typeof value2 === "string" && value2.trim().startsWith("[")) {
+  function photoValues(value) {
+    if (Array.isArray(value)) return value.flatMap(photoValues);
+    if (typeof value === "string" && value.trim().startsWith("[")) {
       try {
-        return photoValues(JSON.parse(value2));
+        return photoValues(JSON.parse(value));
       } catch {
         return [];
       }
     }
-    const urls = String(value2?.url || value2?.photo_url || value2?.publicUrl || value2 || "");
-    return urls.split(/[,\s]+(?=https:\/\/)|,\s+/).map((url) => ({ url, digest: value2?.sha256 }));
+    const urls = String(value?.url || value?.photo_url || value?.publicUrl || value || "");
+    return urls.split(/[,\s]+(?=https:\/\/)|,\s+/).map((url) => ({ url, digest: value?.sha256 }));
   }
   function galleryEntries(values, copies = {}) {
     const entries = /* @__PURE__ */ new Map();
@@ -6512,10 +6393,10 @@
     if (error) return "Layout offline";
     return stored ? "" : "Device storage full";
   }
-  function control(doc, text2, label = text2) {
+  function control(doc, text, label = text) {
     const button = doc.createElement("button");
     button.type = "button";
-    button.textContent = text2;
+    button.textContent = text;
     button.setAttribute("aria-label", label);
     return button;
   }
@@ -6651,8 +6532,8 @@
     rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
     return rest;
   }
-  function verified(value2) {
-    return validOrder(value2?.order) && Number.isSafeInteger(value2.revision) && value2.revision >= 0;
+  function verified(value) {
+    return validOrder(value?.order) && Number.isSafeInteger(value.revision) && value.revision >= 0;
   }
   function revive(key, env) {
     try {
@@ -6671,12 +6552,12 @@
       return false;
     }
   }
-  function receipt(sent, value2) {
-    if (!verified(value2) || sent.pending && JSON.stringify(value2.order) !== JSON.stringify(sent.order)) {
+  function receipt(sent, value) {
+    if (!verified(value) || sent.pending && JSON.stringify(value.order) !== JSON.stringify(sent.order)) {
       throw Error("Home order could not be confirmed.");
     }
-    if (!sent.pending && value2.revision < sent.revision) return sent;
-    return { order: value2.order, revision: value2.revision, pending: false };
+    if (!sent.pending && value.revision < sent.revision) return sent;
+    return { order: value.order, revision: value.revision, pending: false };
   }
   async function synchronize({ get, exchange, current, save, notify }) {
     let sent;
@@ -7015,8 +6896,8 @@
     return () => {
       if (env.state?.cameraCaptureInFlight || doc.activeElement?.closest(fieldSelector)) return true;
       if ([...doc.querySelectorAll(modalSelector)].some((node) => node.getClientRects().length)) return true;
-      for (const [node, value2] of edits) {
-        if (dirtyField(node, value2)) return true;
+      for (const [node, value] of edits) {
+        if (dirtyField(node, value)) return true;
         edits.delete(node);
       }
       return false;
@@ -7298,7 +7179,7 @@
     return { owner, username, farm, key, current: () => key === dispatchCallScope()?.key };
   }
   function validDispatchCall(row3, scope) {
-    return row3 && dispatchId.test(row3.id) && dispatchId.test(row3.batchId) && row3.farm === scope.farm && row3.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row3.status) && typeof row3.briefing === "string" && row3.briefing.length <= 2e3 && Array.isArray(row3.route) && row3.route.length <= 50 && row3.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value2) => value2 === null || typeof value2 === "string")) && Number.isSafeInteger(row3.routeCount) && row3.routeCount >= row3.route.length && Number.isFinite(Date.parse(row3.expiresAt));
+    return row3 && dispatchId.test(row3.id) && dispatchId.test(row3.batchId) && row3.farm === scope.farm && row3.recipient === scope.username && ["ringing", "answered", "declined", "cancelled"].includes(row3.status) && typeof row3.briefing === "string" && row3.briefing.length <= 2e3 && Array.isArray(row3.route) && row3.route.length <= 50 && row3.route.every((stop) => stop && [stop.location, stop.dock, stop.quantity].every((value) => value === null || typeof value === "string")) && Number.isSafeInteger(row3.routeCount) && row3.routeCount >= row3.route.length && Number.isFinite(Date.parse(row3.expiresAt));
   }
   async function dispatchRpc(scope, name, input, signal) {
     const session2 = await requireBloomscapesSession();
@@ -7345,11 +7226,11 @@
     }, 8e3, "Dispatch push configuration");
     await requireBloomscapesOwner(session2.owner);
     if (!scope.current()) throw Error("Dispatch account changed.");
-    const value2 = await response.json();
-    if (!response.ok || value2?.configured !== true || !/^[A-Za-z0-9_-]{87}$/.test(value2.publicKey || "")) {
+    const value = await response.json();
+    if (!response.ok || value?.configured !== true || !/^[A-Za-z0-9_-]{87}$/.test(value.publicKey || "")) {
       throw Error("Dispatch alerts are temporarily unavailable.");
     }
-    return value2;
+    return value;
   }
   async function writeDispatchPushSubscription(scope, subscription, revision, enabled) {
     if (!Number.isSafeInteger(revision) || revision <= 0) throw Error("Invalid device intent.");
@@ -7361,9 +7242,9 @@
       p_expected_owner: scope.owner
     };
     const name = enabled ? "prod_upsert_web_push_subscription_v1" : "prod_remove_web_push_subscription_v1";
-    const value2 = await dispatchRpc(scope, name, input, new AbortController().signal);
-    if (value2?.owner !== scope.owner || value2.farm !== scope.farm || typeof value2.enabled !== "boolean" || (value2.superseded ? !Number.isSafeInteger(value2.requiredRevision) || value2.requiredRevision <= revision : value2.revision !== revision || value2.enabled !== enabled)) throw Error("Device intent was not confirmed.");
-    return value2;
+    const value = await dispatchRpc(scope, name, input, new AbortController().signal);
+    if (value?.owner !== scope.owner || value.farm !== scope.farm || typeof value.enabled !== "boolean" || (value.superseded ? !Number.isSafeInteger(value.requiredRevision) || value.requiredRevision <= revision : value.revision !== revision || value.enabled !== enabled)) throw Error("Device intent was not confirmed.");
+    return value;
   }
 
   // src/services/aura-dispatch-push-client.js
@@ -7391,8 +7272,8 @@
     }
     return bounded(response, 2e3, env).finally(() => channel.port1.close());
   }
-  function keyBytes(value2, env) {
-    const raw = env.atob(value2.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value2.length % 4) % 4));
+  function keyBytes(value, env) {
+    const raw = env.atob(value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - value.length % 4) % 4));
     return Uint8Array.from(raw, (char) => char.charCodeAt(0));
   }
   var DispatchPushClient = class {
@@ -7521,7 +7402,7 @@
       const existing = await registration.pushManager.getSubscription();
       if (existing) {
         const actual = new Uint8Array(existing.options.applicationServerKey || []);
-        if (actual.length !== expected.length || actual.some((value2, index) => value2 !== expected[index])) {
+        if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) {
           throw Error("Existing browser alerts need to be updated before dispatch alerts can be enabled.");
         }
         return existing;
@@ -7843,9 +7724,9 @@
   }
 
   // src/ui/aura-dispatch-call-modal.js
-  function element(tag, text2 = "") {
+  function element(tag, text = "") {
     const node = document.createElement(tag);
-    node.textContent = text2;
+    node.textContent = text;
     return node;
   }
   var DispatchCallModal = class {
@@ -8113,19 +7994,19 @@
     entry.clients++;
     return new Promise((resolve, reject) => {
       let live = true;
-      function finish(callback, value2) {
+      function finish(callback, value) {
         if (!live) return;
         live = false;
         signal.removeEventListener("abort", cancel);
         entry.clients--;
-        callback(value2);
+        callback(value);
       }
       function cancel() {
         finish(reject, new DOMException("Read released.", "AbortError"));
         if (!entry.clients) entry.controller.abort("superseded_poll");
       }
       signal.addEventListener("abort", cancel, { once: true });
-      entry.promise.then((value2) => finish(resolve, value2), (error) => finish(reject, error));
+      entry.promise.then((value) => finish(resolve, value), (error) => finish(reject, error));
       if (signal.aborted) cancel();
     });
   }
@@ -8198,10 +8079,10 @@
   function readInventorySnapshotEntry(store, key, deadlineMs, accept) {
     return new Promise((resolve) => {
       const request3 = store.get(key);
-      const reader = { done: false, finish(value2) {
+      const reader = { done: false, finish(value) {
         reader.done = true;
         clearTimeout(deadline);
-        resolve(value2);
+        resolve(value);
       } };
       const deadline = setTimeout(() => reader.finish(null), deadlineMs);
       request3.onerror = () => reader.finish(null);
@@ -8346,8 +8227,8 @@
   var datasets = ["ph_master_inventory", "ph_soc_master", "ph_requests_pending", "ph_suspend_tags", "v_user_roster_access"];
   var windowLifetime = 7 * 24 * 60 * 60 * 1e3;
   var maxFarms = 4;
-  function marker(value2) {
-    const token = typeof value2 === "number" ? String(value2) : value2;
+  function marker(value) {
+    const token = typeof value === "number" ? String(value) : value;
     return typeof token === "string" && /^[a-zA-Z0-9.,_+:/ |-]{1,128}$/.test(token) ? token : "";
   }
   function compactRow(row3) {
@@ -8662,11 +8543,11 @@
   function homeWeatherZip(farm) {
     return stations[farm]?.zip || "";
   }
-  function numbers(value2) {
-    return value2.every(Number.isFinite);
+  function numbers(value) {
+    return value.every(Number.isFinite);
   }
   function weatherDay(daily, date, index) {
-    const day3 = {
+    const day2 = {
       date,
       code: daily.weather_code?.[index],
       high: daily.temperature_2m_max?.[index],
@@ -8674,7 +8555,7 @@
       rain: daily.precipitation_probability_max?.[index],
       gust: daily.wind_gusts_10m_max?.[index]
     };
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day3.code, day3.high, day3.low, day3.rain, day3.gust]) ? day3 : null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && numbers([day2.code, day2.high, day2.low, day2.rain, day2.gust]) ? day2 : null;
   }
   function peakPrecipitation(hourly, date, current) {
     const entries = Array.isArray(hourly?.time) ? hourly.time : [];
@@ -8693,7 +8574,7 @@
     const wind = current?.wind_speed_10m;
     if (!numbers([temperature, code, wind]) || !Array.isArray(daily?.time) || !Number.isFinite(Date.parse(payload.forecast_at))) return null;
     const days = daily.time.slice(0, 5).map((date, index) => weatherDay(daily, date, index));
-    if (days.length !== 5 || days.some((day3) => day3 === null)) return null;
+    if (days.length !== 5 || days.some((day2) => day2 === null)) return null;
     return {
       farm,
       zip: station.zip,
@@ -8774,7 +8655,7 @@
   }
 
   // src/views/home-weather-widget.js
-  var degree = (value2) => Math.round(value2) + "\xB0";
+  var degree = (value) => Math.round(value) + "\xB0";
   var descriptions = /* @__PURE__ */ new Map([
     [0, ["\u2600", "Clear"]],
     [1, ["\u2600", "Mostly clear"]],
@@ -8797,10 +8678,10 @@
       report.hold ? "Weather Hold" : ""
     ].filter(Boolean);
   }
-  function miniDay(day3, index) {
-    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day3.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-    const [icon, name] = conditions(day3.code);
-    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day3.high) + "/" + degree(day3.low) + "</span><span>" + Math.round(day3.rain) + "%</span></span>";
+  function miniDay(day2, index) {
+    const label = index === 0 ? "Today" : (/* @__PURE__ */ new Date(day2.date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+    const [icon, name] = conditions(day2.code);
+    return '<span class="home-weather-day"><strong>' + label + '</strong><span aria-label="' + name + '">' + icon + "</span><span>" + degree(day2.high) + "/" + degree(day2.low) + "</span><span>" + Math.round(day2.rain) + "%</span></span>";
   }
   function primaryBand(report) {
     const [icon, name] = conditions(report.code);
@@ -8888,8 +8769,8 @@
   }
 
   // src/ui/agmetric-home-grid.js
-  function setDimension(element2, name, value2) {
-    if (element2.style.getPropertyValue(name) !== value2) element2.style.setProperty(name, value2);
+  function setDimension(element2, name, value) {
+    if (element2.style.getPropertyValue(name) !== value) element2.style.setProperty(name, value);
   }
   function layout(grid, nav) {
     const viewport = document.documentElement;
