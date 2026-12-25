@@ -1,3 +1,4 @@
+import {assertCliSetup} from './workflow-cli-contract.mjs';
 import test from 'node:test';
 import { registerBackendDeploymentTest } from '../src/core/backend-deployment-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -371,12 +372,7 @@ test('canonical schema contracts run as an isolated database-check gate', () => 
 
 test('pinned CLI fallback is restored after setup and remains active for all database steps', () => {
   const steps = databaseJob.steps;
-  const cli = steps.findIndex(step => step.uses === 'supabase/setup-cli@v1');
-  const registry = steps.findIndex(step => step.id === 'registry');
-  const start = steps.findIndex(step => step.id === 'stack');
-  assert.equal(steps[cli].with.version, '2.111.0');
-  assert.ok(cli < registry && registry < start);
-  assert.equal(steps[registry].run, 'echo "SUPABASE_INTERNAL_IMAGE_REGISTRY=" >> "$GITHUB_ENV"');
+  assertCliSetup(steps);
   assert.equal(excludedServices, 'studio,imgproxy,logflare,vector');
   assert.equal(databaseJob['timeout-minutes'], 35);
   assert.ok(steps.every(step => !step['continue-on-error']));

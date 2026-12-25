@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: chromium webkit
@@ -84,7 +84,7 @@ jobs:
           EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
           EXPECTED_RELEASE_DIGEST: ${{ needs.expanded-validation.outputs.digest }}
         run: node scripts/run-release-smoke.mjs
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: nightly-release-smoke-${{ github.run_id }}
@@ -129,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup-node-dependencies
       - name: Resolve the actual frontend publication
         id: live-baseline
@@ -193,7 +193,7 @@ jobs:
             browsers: chromium
             command: npx playwright test --config playwright.login-photo.config.ts --project=android --workers=1 --max-failures=1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup-browser-tests
         with:
           browsers: ${{ matrix.browsers }}
@@ -205,7 +205,7 @@ jobs:
           SESSION_RECOVERY_BASE_URL: https://agmetricapp.com
           LOGIN_PHOTO_BASE_URL: https://agmetricapp.com
         run: ${{ matrix.command }}
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: failure()
         with:
           name: live-${{ matrix.suite }}-${{ matrix.project }}-${{ github.run_attempt }}
@@ -318,14 +318,14 @@ jobs:
           });
           NODE
       - name: Upload the compiled validation report
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: nightly-validation-report-${{ github.run_id }}
           path: nightly-validation-report.txt
           if-no-files-found: error
           retention-days: 30
       - name: Email the compiled validation report
-        uses: dawidd6/action-send-mail@v3
+        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7 # v3.11.0
         with:
           server_address: ${{ secrets.SMTP_SERVER }}
           server_port: ${{ secrets.SMTP_PORT || '587' }}
