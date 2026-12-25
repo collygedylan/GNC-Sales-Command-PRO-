@@ -1,10 +1,10 @@
 {
   "name": "ERP-Watcher",
-  "version": 407,
-  "previousVersion": 406,
+  "version": 408,
+  "previousVersion": 407,
   "deploymentIdSha256": "01959631d955b8267986dd6226af7387873d2eeb999343e7db1bcf14847a0dfc",
-  "projectSha256": "81441f100bed387fe66096fe5e13249cc6d072996d809a0239bfb82c117349b2",
-  "headSha256": "4352309af24e119799dfa0bf831d88b0f1f72121e9369ddb884361cdd079f2fc",
+  "projectSha256": "34a0e1e642278cb7d4ffae6358fcf6580554c76411aa2d7b9c6fe546e9cb2587",
+  "headSha256": "7dbc2d205e3361bc8e1b66215327f4a23e3d637e9f0bb040e7ffec600ec28430",
   "sourceFiles": [
     {
       "name": "appsscript",
@@ -12,11 +12,11 @@
     },
     {
       "name": "BloomscapesCloudWorker_v3112",
-      "sha256": "283a0df4b721f191aa526724fb9377fe1a955c35fd7ce0b75ffe420c14df76b3"
+      "sha256": "50532e07d8e6423655759c0dfbd7bcf66d3e5e06a64ac2a7d0a1b75790b25e66"
     },
     {
       "name": "BloomscapesDropFolderTick",
-      "sha256": "f0346e0b9470cdba622965b6f1001d863f6f80590f49678238dae04859d45807"
+      "sha256": "e8e87755ac9ab74b1bc564e3681fa2530605f62ec31f95d934c181bffed9241c"
     },
     {
       "name": "Code",
@@ -34,11 +34,11 @@
     },
     {
       "name": "BloomscapesCloudWorker_v3112",
-      "sha256": "ef112a1df1cee503a8836d34445fb6e428073dcd462c7cc3d052f8963888193f"
+      "sha256": "f33853e85c700b15ccb4d012980412a0f3435dcac46feaebc8e7d940f77d9bdf"
     },
     {
       "name": "BloomscapesDropFolderTick",
-      "sha256": "f0346e0b9470cdba622965b6f1001d863f6f80590f49678238dae04859d45807"
+      "sha256": "e8e87755ac9ab74b1bc564e3681fa2530605f62ec31f95d934c181bffed9241c"
     },
     {
       "name": "Code",
