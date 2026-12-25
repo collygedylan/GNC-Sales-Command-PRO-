@@ -1,6 +1,6 @@
 {
-  "version": "3.1.300",
-  "release": "AgMetric v3.1.300",
+  "version": "3.1.301",
+  "release": "AgMetric v3.1.301",
   "autoApply": true,
-  "commit": "10d2f86b1faa154a6329e2c32396092a668dd5a6"
+  "commit": "12dbe10cdc047ee547ce05abc05822773930a04f"
 }
