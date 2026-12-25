@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
@@ -67,7 +67,7 @@ jobs:
           jq -s '.[0] + {liveBytes: .[1]}' "$receipt" "$proof" > "$receipt.tmp"
           mv "$receipt.tmp" "$receipt"
           jq -r '"HTTPS live bytes passed \(.matched)/\(.checks) with \(.sha256) SHA-256 and \(.head) HEAD checks"' "$proof" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-state-${{ github.event.workflow_run.head_sha || github.sha }}
           path: ${{ hashFiles('deployments/agmetric-production.json') != '' && format('{0}/release-evidence/agmetric-finalizer.json', runner.temp) || '.gnc-local/latest-state.md' }}
