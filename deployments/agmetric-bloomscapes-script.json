@@ -1,0 +1,179 @@
+{
+  "name": "Bloomscapes",
+  "version": 2,
+  "readOnly": true,
+  "projectSha256": "6a73854106a88d75357d9dc262358667a03ddc51c4f88bc55d941d281343d0eb",
+  "headSha256": "6a73854106a88d75357d9dc262358667a03ddc51c4f88bc55d941d281343d0eb",
+  "sourceFiles": [
+    {
+      "name": "appsscript",
+      "sha256": "5e593fd9d692c5bee254ee9c37a78891b8bdc8ad3d2121354a3f43f5202f088f"
+    },
+    {
+      "name": "Archive",
+      "sha256": "9438a6d43887ff1710d01ec8c434d68eed80ef75f5dd060c6f7f840ceb0f261e"
+    },
+    {
+      "name": "Code",
+      "sha256": "be698bd9a82b3cc78a6c47c140351b5c323ea1132eceff4d6778a4de0df55273"
+    },
+    {
+      "name": "Completion",
+      "sha256": "896968c4b3c9a597e10496ca7afedea01dee83403c22dad76eb7b9a6760ecafe"
+    },
+    {
+      "name": "Delivery",
+      "sha256": "62ca9cab25911c9ca09a11a0c36d91b9c3e8e61c0d3a54319e3b6de9f25c5290"
+    },
+    {
+      "name": "ErpCommand",
+      "sha256": "b3eb6f468987bbcf3729c6d8b879d5a0d440dc232f45446f0e330b7b4b758653"
+    },
+    {
+      "name": "ErpFolders",
+      "sha256": "5f5190dab871b05a410de999954984ef19d99c50fc0470d65c4ed81fdc58008e"
+    },
+    {
+      "name": "ErpGateway",
+      "sha256": "9280bcb7ec25f33518628e5c5da9510b52b4d1eaea3e9d3d1deebc1ebbd6b843"
+    },
+    {
+      "name": "ErpIdentity",
+      "sha256": "83062d9addd6a849c3586aff1f36871d704f9906d48d4feaa23ef2ac3c79bd8e"
+    },
+    {
+      "name": "ErpSync",
+      "sha256": "c4bd3512342bda48ad33510b943f0af9816948c424c8c53dec015035df71a90f"
+    },
+    {
+      "name": "ErpTargets",
+      "sha256": "9fdab6066a63ff10320ee2bfee5bd6eabc2b07c392e705ba50a7a905dfe58ef6"
+    },
+    {
+      "name": "RequestDelivery",
+      "sha256": "c6a00d1b030c681e4f8fba230b4a747820cf2864b779821b0e0d949eeaf89d3e"
+    }
+  ],
+  "localInputs": [
+    {
+      "name": "appsscript",
+      "path": "apps-script/bloomscapes/appsscript.json",
+      "sha256": "499ce89e5c3655c3aa6649234d7407748005990430b58c7b78f3dda7638bd21e",
+      "classification": "match",
+      "rawMatch": false,
+      "lfSha256": "499ce89e5c3655c3aa6649234d7407748005990430b58c7b78f3dda7638bd21e",
+      "installedLfSha256": "499ce89e5c3655c3aa6649234d7407748005990430b58c7b78f3dda7638bd21e",
+      "prodAppUsage": "separate local source, not included in the current Prod APP builder"
+    },
+    {
+      "name": "Archive",
+      "path": "apps-script/bloomscapes/Archive.gs",
+      "sha256": "9438a6d43887ff1710d01ec8c434d68eed80ef75f5dd060c6f7f840ceb0f261e",
+      "classification": "match",
+      "rawMatch": true,
+      "lfSha256": "9438a6d43887ff1710d01ec8c434d68eed80ef75f5dd060c6f7f840ceb0f261e",
+      "installedLfSha256": "9438a6d43887ff1710d01ec8c434d68eed80ef75f5dd060c6f7f840ceb0f261e",
+      "prodAppUsage": "separate local source, not included in the current Prod APP builder"
+    },
+    {
+      "name": "Code",
+      "path": "apps-script/bloomscapes/Code.gs",
+      "sha256": "e02151913b447dc9f8454be6200413ccc92f3bf17ab9f0ca81d6e91da4faae8a",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "e02151913b447dc9f8454be6200413ccc92f3bf17ab9f0ca81d6e91da4faae8a",
+      "installedLfSha256": "be698bd9a82b3cc78a6c47c140351b5c323ea1132eceff4d6778a4de0df55273",
+      "prodAppUsage": "separate local source, not included in the current Prod APP builder"
+    },
+    {
+      "name": "Completion",
+      "path": "apps-script/bloomscapes/Completion.gs",
+      "sha256": "896968c4b3c9a597e10496ca7afedea01dee83403c22dad76eb7b9a6760ecafe",
+      "classification": "match",
+      "rawMatch": true,
+      "lfSha256": "896968c4b3c9a597e10496ca7afedea01dee83403c22dad76eb7b9a6760ecafe",
+      "installedLfSha256": "896968c4b3c9a597e10496ca7afedea01dee83403c22dad76eb7b9a6760ecafe",
+      "prodAppUsage": "digest slice"
+    },
+    {
+      "name": "Delivery",
+      "path": "apps-script/bloomscapes/Delivery.gs",
+      "sha256": "2c84e7c2d7062270e812740bb143448b44c2056a097b2fead0f0c742dd00f1cb",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "2c84e7c2d7062270e812740bb143448b44c2056a097b2fead0f0c742dd00f1cb",
+      "installedLfSha256": "62ca9cab25911c9ca09a11a0c36d91b9c3e8e61c0d3a54319e3b6de9f25c5290",
+      "prodAppUsage": "MIME helper slice"
+    },
+    {
+      "name": "ErpCommand",
+      "path": "apps-script/bloomscapes/ErpCommand.gs",
+      "sha256": "0473c497539ea3449b311e225ed22b1c479b88f17bfc276346becd6ef46c4a36",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "0473c497539ea3449b311e225ed22b1c479b88f17bfc276346becd6ef46c4a36",
+      "installedLfSha256": "51447f16971759c530729ab70dadf6bb8aeb1c285712a199203d6446a6c63361",
+      "prodAppUsage": "bound module"
+    },
+    {
+      "name": "ErpFolders",
+      "path": "apps-script/bloomscapes/ErpFolders.gs",
+      "sha256": "848ad5850b65b005ff3f46d722146181bb989e5a5176cdf113cbeb549f562ba3",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "848ad5850b65b005ff3f46d722146181bb989e5a5176cdf113cbeb549f562ba3",
+      "installedLfSha256": "5f5190dab871b05a410de999954984ef19d99c50fc0470d65c4ed81fdc58008e",
+      "prodAppUsage": "bound module with replacement functions omitted"
+    },
+    {
+      "name": "ErpGateway",
+      "path": "apps-script/bloomscapes/ErpGateway.gs",
+      "sha256": "3845de848198514761a32fe76686b36986f95ee235bbf30aea2aafc4330c7fc0",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "3845de848198514761a32fe76686b36986f95ee235bbf30aea2aafc4330c7fc0",
+      "installedLfSha256": "c623565344dda2f8f0dfa10d393ebf262e535c0317ddf59af6d2c7266b835294",
+      "prodAppUsage": "signature comparison slice"
+    },
+    {
+      "name": "ErpIdentity",
+      "path": "apps-script/bloomscapes/ErpIdentity.gs",
+      "sha256": "83062d9addd6a849c3586aff1f36871d704f9906d48d4feaa23ef2ac3c79bd8e",
+      "classification": "match",
+      "rawMatch": true,
+      "lfSha256": "83062d9addd6a849c3586aff1f36871d704f9906d48d4feaa23ef2ac3c79bd8e",
+      "installedLfSha256": "83062d9addd6a849c3586aff1f36871d704f9906d48d4feaa23ef2ac3c79bd8e",
+      "prodAppUsage": "bound module"
+    },
+    {
+      "name": "ErpSync",
+      "path": "apps-script/bloomscapes/ErpSync.gs",
+      "sha256": "06b12b71418e6f5e638a1f3fd96edc5634d1e20e26880a5df5e09cc9c0c6cfa0",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "06b12b71418e6f5e638a1f3fd96edc5634d1e20e26880a5df5e09cc9c0c6cfa0",
+      "installedLfSha256": "c4bd3512342bda48ad33510b943f0af9816948c424c8c53dec015035df71a90f",
+      "prodAppUsage": "bound module excluding RPC transport"
+    },
+    {
+      "name": "ErpTargets",
+      "path": "apps-script/bloomscapes/ErpTargets.gs",
+      "sha256": "873d3c91f6be1a03eb742e65bc675a1b03092e3d04c6109b2182f0a3d9a31aa6",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "873d3c91f6be1a03eb742e65bc675a1b03092e3d04c6109b2182f0a3d9a31aa6",
+      "installedLfSha256": "9fdab6066a63ff10320ee2bfee5bd6eabc2b07c392e705ba50a7a905dfe58ef6",
+      "prodAppUsage": "production registry replacement"
+    },
+    {
+      "name": "RequestDelivery",
+      "path": "apps-script/bloomscapes/RequestDelivery.gs",
+      "sha256": "e9a1cd1a54f8b183fad7265ddefc006604ea449161d86a07d62b5fa8225ed6ea",
+      "classification": "donor",
+      "rawMatch": false,
+      "lfSha256": "e9a1cd1a54f8b183fad7265ddefc006604ea449161d86a07d62b5fa8225ed6ea",
+      "installedLfSha256": "c6a00d1b030c681e4f8fba230b4a747820cf2864b779821b0e0d949eeaf89d3e",
+      "prodAppUsage": "separate local source, not included in the current Prod APP builder"
+    }
+  ]
+}

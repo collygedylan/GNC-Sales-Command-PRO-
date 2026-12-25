@@ -1,6 +1,6 @@
 {
   "name": "Prod APP",
-  "version": 32,
+  "version": 33,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
   "sourceFiles": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "name": "AutoSortInbox",
-      "sha256": "491376fef2c68f0d3ae9afb027201561320188dffbf2d7617d51c634cb7f2dcc"
+      "sha256": "001bd59919098b58219f4b9fa65321050f0effefc70a1e290bd712d11c8e1c3a"
     },
     {
       "name": "DropFolderScan",
@@ -93,7 +93,7 @@
     },
     {
       "name": "PhotoArchive",
-      "sha256": "c3b74377d191b6be14873353a9c582da3a270c7542bb41c98ad51d472298ea40"
+      "sha256": "469c4087dc09dbc20a16e17d4967549a2e316bed29764cc8ba639c1fba1c959c"
     },
     {
       "name": "ReclassLandscapePdf",
@@ -245,10 +245,10 @@
     },
     {
       "name": "Workers",
-      "sha256": "8351a55fc438aa2f8c7a929f81908101ae88f10403f426d7bfe4738b14506938"
+      "sha256": "f1cacbdb5abc74f3bcc8baac0f02ba9108ecd0fab5a7628491ef57c9da11029f"
     }
   ],
-  "sourceManifestSha256": "9d07a57d27db31a7eb8190f1b5b7c7dcc7718fe1a12d21e67aac0d1beeff653e",
+  "sourceManifestSha256": "161b66c540c87256f1b467b600a87d9daad456f0f052d9890b90098497eee4b9",
   "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
-  "nativeSourceFilesDigest": "57da5fdc4c577efde50395a488b9d79dd2cbfbf1f782d5384725fa60a3281c1c"
+  "nativeSourceFilesDigest": "a2399273bf3fa48edec75fb9fd4063feb1b0ad13c7fff98e290039b28ae4eaf4"
 }

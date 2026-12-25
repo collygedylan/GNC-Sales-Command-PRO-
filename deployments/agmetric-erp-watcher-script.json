@@ -1,0 +1,57 @@
+{
+  "name": "ERP-Watcher",
+  "version": 407,
+  "previousVersion": 406,
+  "deploymentIdSha256": "01959631d955b8267986dd6226af7387873d2eeb999343e7db1bcf14847a0dfc",
+  "projectSha256": "81441f100bed387fe66096fe5e13249cc6d072996d809a0239bfb82c117349b2",
+  "headSha256": "4352309af24e119799dfa0bf831d88b0f1f72121e9369ddb884361cdd079f2fc",
+  "sourceFiles": [
+    {
+      "name": "appsscript",
+      "sha256": "7efa57b775733bfc9ec556367f9f0af1c7dd16a64ffa582953e312b577c5cfb3"
+    },
+    {
+      "name": "BloomscapesCloudWorker_v3112",
+      "sha256": "283a0df4b721f191aa526724fb9377fe1a955c35fd7ce0b75ffe420c14df76b3"
+    },
+    {
+      "name": "BloomscapesDropFolderTick",
+      "sha256": "f0346e0b9470cdba622965b6f1001d863f6f80590f49678238dae04859d45807"
+    },
+    {
+      "name": "Code",
+      "sha256": "93a30e84c4610ed43f6a5f35a84071674d6210849cda65fc6104637f1af4f001"
+    },
+    {
+      "name": "PhotoArchiveReceiver",
+      "sha256": "192fc86efd4516f7e04ad37717ec8abe87c939e638c3475380cfa78836491a37"
+    }
+  ],
+  "headFiles": [
+    {
+      "name": "appsscript",
+      "sha256": "7efa57b775733bfc9ec556367f9f0af1c7dd16a64ffa582953e312b577c5cfb3"
+    },
+    {
+      "name": "BloomscapesCloudWorker_v3112",
+      "sha256": "ef112a1df1cee503a8836d34445fb6e428073dcd462c7cc3d052f8963888193f"
+    },
+    {
+      "name": "BloomscapesDropFolderTick",
+      "sha256": "f0346e0b9470cdba622965b6f1001d863f6f80590f49678238dae04859d45807"
+    },
+    {
+      "name": "Code",
+      "sha256": "ca6cd7d5a40ba98f47dce05d67d4a181dd1ced864f3aae097a4eff11b49a0500"
+    }
+  ],
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/script.scriptapp",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.send_mail",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://mail.google.com/"
+  ]
+}
