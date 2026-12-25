@@ -156,12 +156,22 @@ jobs:
       # Exact commit parity belongs to the completed Pages workflow. A
       # five-minute scheduled run can otherwise see main while that workflow is
       # still building its full browser test suite, which is not an outage.
+      - name: Read the production origin from the checked-out release
+        id: production-origin
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('node:fs');
+          const host = fs.existsSync('CNAME') ? fs.readFileSync('CNAME', 'utf8').trim()
+            : require('./config/prod-app-environment.json').publicHostname;
+          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(host)) throw Error('Invalid production hostname');
+          console.log('url=https://' + host);
+          NODE
       - name: Verify the completed Pages deployment is the exact live release
         if: github.event_name == 'workflow_run' && hashFiles('deployments/agmetric-production.json') == ''
         id: live_release
         continue-on-error: true
         env:
-          CANARY_BASE_URL: https://agmetricapp.com
+          CANARY_BASE_URL: ${{ steps.production-origin.outputs.url }}
           EXPECTED_COMMIT: ${{ needs.published-release.outputs.expected-commit }}
           CANARY_WAIT_TIMEOUT_MS: '180000'
           CANARY_WAIT_INTERVAL_MS: '5000'

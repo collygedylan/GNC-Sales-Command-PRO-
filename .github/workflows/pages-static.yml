@@ -33,15 +33,13 @@ jobs:
   hosting-source:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {contents: read}
     outputs:
       promoted: ${{ steps.binding.outcome == 'success' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
+        with: {node-version: 22}
       - name: Verify promoted AgMetric descriptors
         if: hashFiles('deployments/agmetric-production.json') != ''
         id: binding
@@ -79,8 +77,7 @@ jobs:
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
             if (main.object.sha !== context.sha) throw new Error('FRONTEND_MAIN_SUPERSEDED');
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
+        with: {fetch-depth: 0}
       - name: Classify direct scope once; tooling never recovers runtime deployments
         id: classify
         env:
@@ -196,9 +193,7 @@ jobs:
     needs: [fast-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    permissions:
-      contents: read
-      actions: write
+    permissions: {contents: read, actions: write}
     steps:
       - name: Dispatch and verify the exact backend release
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
@@ -344,20 +339,17 @@ jobs:
         needs.backend-publication.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: write
-      actions: read
-      pages: write
+    permissions: {contents: write, actions: read, pages: write}
     environment:
       name: github-pages
-      url: https://agmetricapp.com/
+      url: ${{ steps.production-origin.outputs.url }}/
     outputs:
       build-commit: ${{ github.sha }}
+      origin: ${{ steps.production-origin.outputs.url }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
+        with: {node-version: 22}
       - uses: ./.github/actions/download-release
         with:
           digest: ${{ needs.fast-gate.outputs.digest }}
@@ -365,6 +357,16 @@ jobs:
           artifact-id: ${{ needs.fast-gate.outputs.site-id }}
           token: ${{ github.token }}
           commit: ${{ github.sha }}
+      - name: Read the production origin from the checked-out release
+        id: production-origin
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('node:fs');
+          const host = fs.existsSync('CNAME') ? fs.readFileSync('CNAME', 'utf8').trim()
+            : require('./config/prod-app-environment.json').publicHostname;
+          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(host)) throw Error('Invalid production hostname');
+          console.log('url=https://' + host);
+          NODE
       - name: Reject a stale main commit immediately before publication
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
@@ -454,23 +456,24 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
+        with: {node-version: 22}
       - name: Wait for the current live descriptor and immutable fingerprint
         env:
-          CANARY_BASE_URL: https://agmetricapp.com
+          CANARY_BASE_URL: ${{ needs.deploy.outputs.origin }}
           EXPECTED_COMMIT: ${{ needs.deploy.outputs.build-commit }}
           REQUIRE_CURRENT_LIVE_DESCRIPTOR: '1'
           CANARY_WAIT_TIMEOUT_MS: '600000'
           CANARY_WAIT_INTERVAL_MS: '5000'
         run: node scripts/wait-for-live-release.mjs
       - name: Verify the live version and entry document agree
+        env:
+          PRODUCTION_ORIGIN: ${{ needs.deploy.outputs.origin }}
         run: |
           node --input-type=module <<'NODE'
           import { readExpectedRelease } from './scripts/deployment-fingerprint-lib.mjs';
           const release = await readExpectedRelease();
           const version = release.slice('AgData v'.length);
-          const base = 'https://agmetricapp.com/';
+          const base = process.env.PRODUCTION_ORIGIN;
           const options = { cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12000) };
           const [descriptor, shell] = await Promise.all(['version.json', 'index.html'].map(file =>
             fetch(new URL(file + '?verify=' + version + '&t=' + Date.now(), base), options)));

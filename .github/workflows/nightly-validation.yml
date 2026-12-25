@@ -124,6 +124,8 @@ jobs:
       run-nightly-suites: true
 
   current-live-release:
+    outputs:
+      origin: ${{ steps.production-origin.outputs.url }}
     needs: central-time-gate
     if: github.ref == 'refs/heads/main' && needs.central-time-gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
@@ -131,6 +133,16 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup-node-dependencies
+      - name: Read the production origin from the checked-out release
+        id: production-origin
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('node:fs');
+          const host = fs.existsSync('CNAME') ? fs.readFileSync('CNAME', 'utf8').trim()
+            : require('./config/prod-app-environment.json').publicHostname;
+          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(host)) throw Error('Invalid production hostname');
+          console.log('url=https://' + host);
+          NODE
       - name: Resolve the actual frontend publication
         id: live-baseline
         env:
@@ -141,7 +153,7 @@ jobs:
       - name: Wait for the published frontend commit to be live
         env:
           EXPECTED_COMMIT: ${{ steps.live-baseline.outputs.commit }}
-          CANARY_BASE_URL: https://agmetricapp.com
+          CANARY_BASE_URL: ${{ steps.production-origin.outputs.url }}
           REQUIRE_CURRENT_LIVE_DESCRIPTOR: '1'
           CANARY_WAIT_TIMEOUT_MS: '600000'
           CANARY_WAIT_INTERVAL_MS: '5000'
@@ -199,11 +211,11 @@ jobs:
           browsers: ${{ matrix.browsers }}
       - name: Mutation-blocked live ${{ matrix.suite }} checks
         env:
-          CANARY_BASE_URL: https://agmetricapp.com
+          CANARY_BASE_URL: ${{ needs.current-live-release.outputs.origin }}
           EXPECTED_COMMIT: ${{ github.sha }}
-          APP_LIFECYCLE_BASE_URL: https://agmetricapp.com
-          SESSION_RECOVERY_BASE_URL: https://agmetricapp.com
-          LOGIN_PHOTO_BASE_URL: https://agmetricapp.com
+          APP_LIFECYCLE_BASE_URL: ${{ needs.current-live-release.outputs.origin }}
+          SESSION_RECOVERY_BASE_URL: ${{ needs.current-live-release.outputs.origin }}
+          LOGIN_PHOTO_BASE_URL: ${{ needs.current-live-release.outputs.origin }}
         run: ${{ matrix.command }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: failure()
