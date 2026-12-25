@@ -64,7 +64,7 @@ jobs:
       APPS_SCRIPT_SUPABASE_REQUIRED: ${{ inputs.supabase-required }}
       APPS_SCRIPT_SCRIPT_CHANGED: ${{ inputs.script-changed }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-dependencies
@@ -84,7 +84,7 @@ jobs:
         run: node scripts/sync-codegs-to-apps-script.js
       - name: Retain Apps Script publication evidence
         if: steps.authorize.outputs.script-changed == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: apps-script-publication-${{ github.sha }}-${{ github.run_attempt }}
           path: .gnc-local/apps-script-recovery-evidence.json
