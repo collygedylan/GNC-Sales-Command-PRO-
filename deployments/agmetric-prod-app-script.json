@@ -1,6 +1,6 @@
 {
   "name": "Prod APP",
-  "version": 31,
+  "version": 32,
   "deploymentId": "AKfycbwI_o4Isnm9RBllYebjvPWZpPtLGPgH-15lsh-6rRTHwMfPcJIl27-xLOPNvoDGA0aH",
   "sourceFiles": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "name": "AutoSortInbox",
-      "sha256": "e8fffa72d5b91ddf4c87d05c4f053ade100d92849b49be584ea7c8c6be5d287f"
+      "sha256": "491376fef2c68f0d3ae9afb027201561320188dffbf2d7617d51c634cb7f2dcc"
     },
     {
       "name": "DropFolderScan",
@@ -248,7 +248,7 @@
       "sha256": "8351a55fc438aa2f8c7a929f81908101ae88f10403f426d7bfe4738b14506938"
     }
   ],
-  "sourceManifestSha256": "7af7c1bb0197c5b64cf0d64c9968f2d2345fcbf19b5bde9d312381b5f974bca8",
+  "sourceManifestSha256": "9d07a57d27db31a7eb8190f1b5b7c7dcc7718fe1a12d21e67aac0d1beeff653e",
   "sourceManifestFormat": "SHA-256 of compact JSON array of API {name,sha256}, ordered with String.localeCompare; source digests use installed raw source",
-  "nativeSourceFilesDigest": "e0b74763adc980c4d7e01b4d3558f6e9820a6f257c0eea4252041bc342c05eb6"
+  "nativeSourceFilesDigest": "57da5fdc4c577efde50395a488b9d79dd2cbfbf1f782d5384725fa60a3281c1c"
 }
