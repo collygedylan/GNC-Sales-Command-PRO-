@@ -38,8 +38,8 @@ jobs:
     outputs:
       promoted: ${{ steps.binding.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - name: Verify promoted AgMetric descriptors
@@ -67,7 +67,7 @@ jobs:
       attempt: ${{ github.run_attempt }}
     steps:
       - name: Require the requested current main commit
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           EXPECTED_COMMIT: ${{ inputs.expected-commit }}
         with:
@@ -78,7 +78,7 @@ jobs:
             }
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
             if (main.object.sha !== context.sha) throw new Error('FRONTEND_MAIN_SUPERSEDED');
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
       - name: Classify direct scope once; tooling never recovers runtime deployments
@@ -179,7 +179,7 @@ jobs:
         run: node scripts/release-artifact.mjs seal
       - id: site
         if: steps.classify.outputs.frontend == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-site-${{ github.sha }}
           path: _site
@@ -201,7 +201,7 @@ jobs:
       actions: write
     steps:
       - name: Dispatch and verify the exact backend release
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
           COORDINATOR_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -354,8 +354,8 @@ jobs:
     outputs:
       build-commit: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - uses: ./.github/actions/download-release
@@ -366,7 +366,7 @@ jobs:
           token: ${{ github.token }}
           commit: ${{ github.sha }}
       - name: Reject a stale main commit immediately before publication
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           EXPECTED_COMMIT: ${{ inputs.expected-commit }}
           VALIDATED_RUN_ID: ${{ needs.fast-gate.outputs.run-id }}
@@ -396,7 +396,7 @@ jobs:
             attempt: Number(process.env.GITHUB_RUN_ATTEMPT)
           }));
           NODE
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: pages-publication-${{ github.run_attempt }}
           path: artifacts/pages-publication/publication.json
@@ -452,8 +452,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - name: Wait for the current live descriptor and immutable fingerprint

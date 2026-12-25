@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
-  issues: write
 
 concurrency:
   group: production-login-health
@@ -19,6 +17,9 @@ concurrency:
 
 jobs:
   published-release:
+    permissions:
+      actions: read
+      contents: read
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
@@ -28,7 +29,7 @@ jobs:
     steps:
       - name: Distinguish an actual publication from a failed or superseded candidate
         id: published
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
             if (context.eventName !== 'workflow_run') {
@@ -89,7 +90,7 @@ jobs:
               throw new Error('PAGES_PUBLICATION_DESCRIPTOR_ARTIFACT_INVALID');
             }
             core.setOutput('descriptor-id', String(descriptor.id));
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: github.event_name == 'workflow_run' && steps.published.outputs.should-probe == 'true' && steps.published.outputs.descriptor-id != ''
         with:
           artifact-ids: ${{ steps.published.outputs.descriptor-id }}
@@ -127,16 +128,19 @@ jobs:
           fs.appendFileSync(output, `expected-commit=${value.buildCommit}\n`);
           NODE
   probe:
+    permissions:
+      contents: read
+      issues: write
     needs: published-release
     if: needs.published-release.outputs.should-probe == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - name: Verify the production ledger and published Pages rollout
@@ -178,7 +182,7 @@ jobs:
         run: node scripts/probe-production-auth-health.mjs
       - name: Open or update the production health incident
         if: (github.event_name == 'workflow_run' && steps.live_release.outcome == 'failure') || steps.production_probe.outcome == 'failure'
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
             const title = '[Hosted Health] Production health check failing';
@@ -207,7 +211,7 @@ jobs:
             }
       - name: Close a recovered production health incident
         if: (github.event_name != 'workflow_run' || steps.live_release.outcome == 'success') && steps.production_probe.outcome == 'success'
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
             const title = '[Hosted Health] Production health check failing';

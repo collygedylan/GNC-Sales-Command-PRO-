@@ -11,7 +11,7 @@ const pages = yaml.load(read('.github/workflows/pages-static.yml'));
 const prValidation = yaml.load(read('.github/workflows/pr-validation.yml'));
 const backend = yaml.load(read('.github/workflows/apps-script-sync.yml'));
 const diagnostic = yaml.load(read('.github/workflows/apps-script-database-diagnostic.yml'));
-const script = workflow.jobs.publish.steps.find(step => step.uses === 'actions/github-script@v7').with.script;
+const script = workflow.jobs.publish.steps.find(step => step.uses === 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b').with.script;
 const repository = 'example/gnc';
 const headSha = '1'.repeat(40);
 const mergeSha = '2'.repeat(40);
@@ -214,12 +214,12 @@ test('a merge without a valid first parent cannot enter the coordinator', async 
 test('the dispatcher is trusted, least-scoped, and cannot recursively dispatch itself', () => {
   assert.deepEqual(workflow.on.workflow_run.workflows, ['PWA and Supabase performance']);
   assert.deepEqual(workflow.on.workflow_run.types, ['completed']);
-  assert.deepEqual(workflow.permissions, { contents: 'write', 'pull-requests': 'write', actions: 'write' });
+  assert.deepEqual(workflow.permissions, { contents: 'write', 'pull-requests': 'read', actions: 'write' });
   assert.match(workflow.jobs.publish.if, /workflow_run\.conclusion == 'success'/);
   assert.match(workflow.jobs.publish.if, /workflow_run\.event == 'pull_request'/);
   assert.match(workflow.jobs.publish.if, /head_repository\.full_name == github\.repository/);
   assert.equal(workflow.jobs.publish.steps.some(step => step.uses?.startsWith('actions/checkout@')), false);
-  assert.deepEqual(workflow.jobs.publish.steps.filter(step => step.uses).map(step => step.uses), ['actions/github-script@v7']);
+  assert.deepEqual(workflow.jobs.publish.steps.filter(step => step.uses).map(step => step.uses), ['actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b']);
   assert.match(script, /getWorkflowRun/);
   assert.match(script, /run\.head_sha !== event\.head_sha/);
   assert.match(script, /pulls\.merge\([\s\S]*sha: run\.head_sha/);
