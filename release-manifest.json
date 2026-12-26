@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gnc-release-artifact-v1",
-  "commit": "6c7ffd442ad239aa7b34d4a26f01deb266386b17",
-  "release": "AgData v3.1.311",
+  "commit": "bb534ba8fb1b5439c95e15fca90d59b36c3cee0d",
+  "release": "AgData v3.1.312",
   "files": [
     {
       "path": ".gitattributes",
@@ -31,7 +31,7 @@
     {
       "path": "assets/agmetric-home-grid.js",
       "bytes": 444083,
-      "sha256": "e8732cd709a680af2767a3c321b8a29b24ff83a6d57048b9072a49cc7cda68e0"
+      "sha256": "3cd55ab95c85536ebfc97eb39fd4729f1fde51ea0c05df9771801399d66bad1a"
     },
     {
       "path": "assets/alpha-command-center.js",
@@ -140,8 +140,8 @@
     },
     {
       "path": "assets/eval-reports-engine.js",
-      "bytes": 555692,
-      "sha256": "e73b431059a25086f121876d0078318fc6bc1521323734e9bf52682986be6930"
+      "bytes": 557965,
+      "sha256": "af095eaddc921a3309fe44c924abf5c143da8400a5b0de2463efadf5e6ffb1db"
     },
     {
       "path": "assets/field-counting.js",
@@ -180,8 +180,8 @@
     },
     {
       "path": "assets/live-app-runtime-v2026082010.min.js",
-      "bytes": 8122335,
-      "sha256": "f6db75dace0d48eea45c3aa9586305e3d1529dbbd4d5f8c542f7bcf862ca7f3d"
+      "bytes": 8132465,
+      "sha256": "4dbb4dab6f7a46984f4417c7d22cf886f00610e0aef6edcd89c781a1cfd74055"
     },
     {
       "path": "assets/live-app-update.js",
@@ -195,8 +195,8 @@
     },
     {
       "path": "assets/prod-shadow-transport.js",
-      "bytes": 181042,
-      "sha256": "4b868ace5264766bede9e751851f1c07c8d63bdc18c4bf6fd9277555012397e8"
+      "bytes": 181143,
+      "sha256": "1f98ea7c403f223efbcb980c023ad76cb61cef51a9b93ab407988e7305c4d6bb"
     },
     {
       "path": "assets/request-sales-impact.js",
@@ -291,27 +291,27 @@
     {
       "path": "deployment-fingerprint.json",
       "bytes": 188,
-      "sha256": "6a116bd4d8cce6e7fa5b77218b74498169580ce4de793728d74be4918916343e"
+      "sha256": "0d3677e4d41dd91005fcedf1718f6ab59127d56681f85dd8d0269ac74ba1c11d"
     },
     {
       "path": "deployment.json",
       "bytes": 188,
-      "sha256": "6a116bd4d8cce6e7fa5b77218b74498169580ce4de793728d74be4918916343e"
+      "sha256": "0d3677e4d41dd91005fcedf1718f6ab59127d56681f85dd8d0269ac74ba1c11d"
     },
     {
-      "path": "deployments/6c7ffd442ad239aa7b34d4a26f01deb266386b17.json",
+      "path": "deployments/bb534ba8fb1b5439c95e15fca90d59b36c3cee0d.json",
       "bytes": 188,
-      "sha256": "6a116bd4d8cce6e7fa5b77218b74498169580ce4de793728d74be4918916343e"
+      "sha256": "0d3677e4d41dd91005fcedf1718f6ab59127d56681f85dd8d0269ac74ba1c11d"
     },
     {
       "path": "index.html",
       "bytes": 904378,
-      "sha256": "df2a33f859c5ff7057be2fa7ec7bc27bac07eaffa1169a6c90af5e8093d8cf7a"
+      "sha256": "c3b58a4ccbacfffc76e38830c613f67c9fd382a579f3c910bde61ef3d638db90"
     },
     {
       "path": "manifest.json",
       "bytes": 749,
-      "sha256": "f2c880c6f3fec3a65bacaabcc3a8fd1ce089289fbd6da0d183dc905059f2228c"
+      "sha256": "46c0cb00d86f4b481bada3b6d063e70adb38b3f8a9963499ed58d20c9b5d59d7"
     },
     {
       "path": "photo-gallery.html",
@@ -331,12 +331,12 @@
     {
       "path": "sw.js",
       "bytes": 30839,
-      "sha256": "b919bb72b235b9d760e65c3cfa3ac3ba7b5c911c75c66396d149b3c46f205261"
+      "sha256": "7e68d64103c6acb83c4b58b41dca15e52d8e77c77ae7ca53f7a737ae64ba0981"
     },
     {
       "path": "version.json",
       "bytes": 138,
-      "sha256": "4b4d24d62bfc65a203f9fb56a6fbb7c8cc4fa500f339793fcd7b44eb11e5b89b"
+      "sha256": "cb2b9c698d37a36cd8188dbf5067bbc43beb44d4a9a50a4f4d0fd767c4f1aff6"
     }
   ],
   "sourceInputs": {
@@ -346,6 +346,6 @@
       "v2": 84,
       "assets": 731
     },
-    "sha256": "077e5acc1bcc808179281b084108092006790afc224f31672c5ad2abddb3d7b6"
+    "sha256": "5d8a0d861343ac02c32069e4c9af916e58cef76e6a0bbba51334ea1f576e666e"
   }
 }
