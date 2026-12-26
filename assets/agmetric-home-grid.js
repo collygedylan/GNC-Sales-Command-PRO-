@@ -544,12 +544,13 @@
       }
       const warehouse = field2(row3, "warehouse_id") || field2(row3, "farm_code");
       if (warehouse && warehouse !== scope.farm) return;
-      if (!field2(patch, "spec") && !field2(patch, "comments")) return;
+      const saved = field2(patch, "spec");
+      if (!saved && (scope.farm === "10-PH" || !field2(patch, "comments"))) return;
       if (String(field2(row3, "unique_id")) !== request3.inventory_uid) return;
       if (!["itemcode", "locationcode", "lotcode"].every((k) => String(field2(row3, k)) === request3[k])) return;
       delete globalThis.gncEvalReceipt;
       const human = {
-        spec: short(field2(patch, "spec") ?? field2(row3, "spec")),
+        spec: short(saved ?? field2(row3, "spec")),
         note: short(field2(patch, "comments") ?? field2(row3, "comments")),
         empty: request3.empty_can_pct
       };
@@ -3029,12 +3030,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.308");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.309");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.308");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.309");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3342,7 +3343,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.308");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.309");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3351,11 +3352,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.308");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.309");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.308");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.309");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
