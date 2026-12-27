@@ -3030,12 +3030,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.316");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.317");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.316");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.317");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3343,7 +3343,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.316");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.317");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3352,11 +3352,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.316");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.317");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.316");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.317");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -7584,7 +7584,7 @@
       const ticket = generation;
       tile.disabled = true;
       try {
-        const { openOperations } = await import("./vp-operations.mjs?v=3.1.316");
+        const { openOperations } = await import("./vp-operations.mjs?v=3.1.317");
         if (generation !== ticket || key !== operationsIdentity() || !tile.isConnected) return;
         const dialog = openOperations(doc);
         if (!dialog) return;
@@ -8933,7 +8933,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const { openFlyerStudio } = await import("./flyer-studio.mjs?v=3.1.316");
+        const { openFlyerStudio } = await import("./flyer-studio.mjs?v=3.1.317");
         if (request3.current()) await openFlyerStudio(request3);
       }
     });
