@@ -3030,12 +3030,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.313");
+    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.314");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.313");
+    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.314");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3343,7 +3343,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.313");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.314");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3352,11 +3352,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.313");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.314");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.313");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.314");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -7512,6 +7512,16 @@
   }
 
   // src/ui/menu-drawer-layout.js
+  function operationsIdentity() {
+    if (typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id || nativeAuthProfile.username !== currentUser || borrowedHelpPreview() || !canAccessView("managers")) return "";
+    const level = nativeAuthProfile.area_access?.managers ?? nativeAuthProfile.module_access?.managers;
+    if (level != null && !["VIEW_ONLY", "FULL_EDIT"].includes(level)) return "";
+    const farm = getBloomscapesFarm();
+    if (!getBloomscapesAllowedFarms().includes(farm)) return "";
+    if (globalThis.GncUserRosterAccess?.effectiveCapabilities()?.canAccessView("managers") === false) return "";
+    const identity3 = getSupabaseReadIdentityScope();
+    return identity3 ? JSON.stringify([identity3, farm, level, nativeAuthRecoveryEpoch]) : "";
+  }
   function mountMenuDrawerLayout(doc) {
     mountDeviceAppearance(doc);
     mountDispatchAlertsToggle(doc);
@@ -7532,6 +7542,7 @@
     print.textContent = "Print";
     print.onclick = () => doc.defaultView.print();
     utilities.append(print);
+    mountOperations(doc, utilities);
     mountUpdateMenu(doc, utilities);
     const manual = doc.getElementById("drawer-manual-sync");
     if (manual) {
@@ -7540,6 +7551,63 @@
       status.before(manual);
     }
     mountSyncPill(doc);
+  }
+  function operationsButton(doc) {
+    const tile = doc.createElement("button");
+    tile.type = "button";
+    tile.className = "drawer-action-tile";
+    tile.id = "vp-operations-entry";
+    tile.setAttribute("aria-haspopup", "dialog");
+    tile.textContent = "VP Operations";
+    tile.classList.add("hidden");
+    return tile;
+  }
+  function mountOperations(doc, host) {
+    const drawer = doc.getElementById("side-drawer");
+    if (!drawer || doc.getElementById("vp-operations-entry")) return;
+    const tile = operationsButton(doc);
+    host.append(tile);
+    let active3;
+    let generation = 0;
+    function update(event) {
+      const key = operationsIdentity();
+      if (event?.detail?.previous && event.detail.previous !== event.detail.view) {
+        generation++;
+        active3?.dialog.close();
+      }
+      tile.classList.toggle("hidden", !key);
+      if (active3 && active3.key !== key) active3.dialog.close();
+    }
+    async function launch() {
+      const key = operationsIdentity();
+      if (!key || active3 || tile.disabled) return;
+      const ticket = generation;
+      tile.disabled = true;
+      try {
+        const { openOperations } = await import("./vp-operations.mjs?v=3.1.314");
+        if (generation !== ticket || key !== operationsIdentity() || !tile.isConnected) return;
+        const dialog = openOperations(doc);
+        if (!dialog) return;
+        active3 = { dialog, key };
+        dialog.addEventListener("close", () => {
+          active3 = null;
+        }, { once: true });
+      } catch {
+        tile.textContent = "VP Operations \xB7 Retry";
+      } finally {
+        tile.disabled = false;
+      }
+    }
+    tile.addEventListener("click", launch);
+    new MutationObserver(update).observe(drawer, { attributes: true, attributeFilter: ["class"] });
+    for (const name of ["agmetric-roster-policy", "bloomscapes-farm-ready", "agmetric-surface-ready", "gnc-user-access-change"]) {
+      doc.defaultView.addEventListener(name, update);
+    }
+    doc.defaultView.addEventListener("agmetric:logout", () => {
+      generation++;
+      tile.classList.add("hidden");
+      active3?.dialog.close();
+    });
   }
   function mountSyncPill(doc) {
     const host = doc.querySelector("#view-home [data-home-weather]");
