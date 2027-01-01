@@ -3030,12 +3030,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.320");
+    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.321");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.320");
+    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.321");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3343,7 +3343,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.320");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.321");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3352,11 +3352,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.320");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.321");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.320");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.321");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -4895,8 +4895,8 @@
     const key = module + "." + feature;
     if (Object.hasOwn(flags, key)) return flags[key] === true;
     if (module === "request" && flags["request.requests"] === true) {
-      const shared = { "edit-evaluation": "edit-evaluation", "upload-photos": "upload-photos", "complete-claim": "mark-done" };
-      if (Object.hasOwn(shared, feature)) return on(row3, "drive", shared[feature], baseline);
+      const shared2 = { "edit-evaluation": "edit-evaluation", "upload-photos": "upload-photos", "complete-claim": "mark-done" };
+      if (Object.hasOwn(shared2, feature)) return on(row3, "drive", shared2[feature], baseline);
     }
     return row3.defaults?.[key] ?? baseline;
   }
@@ -6414,6 +6414,196 @@
     }, true);
   }
 
+  // version.json
+  var version_default = {
+    version: "3.1.321",
+    release: "AgData v3.1.321",
+    displayRelease: "AgMetric v3.1.321",
+    autoApply: true
+  };
+
+  // src/ui/ops-pilot-state.js
+  var RELEASE = version_default.release;
+  var LIST_ROOT_IDS = Object.freeze({
+    drive: "drive-content",
+    docks: "docks-content",
+    request: "request-content",
+    tasks: "task-content",
+    av: "av-content",
+    "sales-inventory": "sales-inventory-hub-grid",
+    office: "sales-office-content",
+    managers: "managers-content",
+    communication: "view-communication",
+    review: "review-content",
+    "low-stock": "view-low-stock",
+    "po-management": "po-management-content"
+  });
+  var DEFAULT_FLAGS = Object.freeze({ skin: false, preferences: false, card_grid: false, monitoring: false });
+  var DEFAULT_PREFERENCES = Object.freeze({ themeMode: "dark", displayMode: "cards", updatedAt: "" });
+  var PREMIUM_ICON_PATHS = Object.freeze({
+    "arrow-left": '<path d="m15 18-6-6 6-6"/><path d="M9 12h10"/>',
+    "arrows-clockwise": '<path d="M20 7h-5V2"/><path d="M20 7a8 8 0 0 0-13.7-2.7L4 7"/><path d="M4 17h5v5"/><path d="M4 17a8 8 0 0 0 13.7 2.7L20 17"/>',
+    "bell-ringing": '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+    "buildings": '<path d="M6 22V4h8v18"/><path d="M14 9h4l2 2v11"/><path d="M2 22h20"/><path d="M9 8h2M9 12h2M9 16h2M17 14h1M17 18h1"/>',
+    "calendar-check": '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="17" rx="2"/><path d="m9 16 2 2 4-5"/>',
+    "car": '<path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><path d="M5 12h14"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+    "chart-bar": '<path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7M2 20h20"/>',
+    "chat-circle-dots": '<path d="M21 12a8 8 0 0 1-9 8 9 9 0 0 1-4-.9L3 21l1.9-5A8 8 0 1 1 21 12Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
+    "chats-circle": '<path d="M15 5a7 7 0 0 0-11 8.6L3 18l4.4-1A7 7 0 0 0 18 11"/><path d="M17 3a5 5 0 0 1 4 8l1 3-3-1a5 5 0 0 1-5-1"/>',
+    "clipboard-text": '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h4"/>',
+    "database": '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    "envelope": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    "hammer": '<path d="m14 5 5 5"/><path d="m12 7 3-3 5 5-3 3"/><path d="m14 10-9 9-2-2 9-9"/>',
+    "handbag": '<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    "handshake": '<path d="m8 12 3 3a2 2 0 0 0 3 0l4-4"/><path d="m12 8-2-2-6 5 3 3"/><path d="m12 8 2-2 6 5-2 2"/><path d="m7 14 4 4a2 2 0 0 0 3 0l3-3"/>',
+    "house": '<path d="m3 11 9-8 9 8"/><path d="M5 10v11h14V10"/><path d="M9 21v-7h6v7"/>',
+    "list": '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    "list-checks": '<path d="m3 6 2 2 3-4M3 12l2 2 3-4M3 18l2 2 3-4"/><path d="M11 6h10M11 12h10M11 18h10"/>',
+    "map-pin-line": '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>',
+    "moon": '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
+    "notebook": '<path d="M5 3h14v18H5zM9 3v18M12 8h4M12 12h4"/>',
+    "palette": '<path d="M12 3a9 9 0 1 0 0 18h1.5a1.5 1.5 0 0 0 0-3H12a2 2 0 0 1 0-4h3a6 6 0 0 0 0-12h-3Z"/><circle cx="7" cy="10" r="1"/><circle cx="9" cy="6" r="1"/><circle cx="14" cy="6" r="1"/>',
+    "plant": '<path d="M12 22V10"/><path d="M12 14C7 14 4 11 4 6c5 0 8 3 8 8Z"/><path d="M12 11c0-5 3-8 8-8 0 5-3 8-8 8Z"/>',
+    "shield-check": '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-5"/>',
+    "sign-out": '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M14 3h6v18h-6"/>',
+    "storefront": '<path d="M4 10v10h16V10"/><path d="M3 4h18l-2 6H5L3 4Z"/><path d="M8 20v-6h8v6"/>',
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    "truck": '<path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+    "users-three": '<circle cx="12" cy="8" r="3"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/><path d="M6 20a6 6 0 0 1 12 0M1 19a4 4 0 0 1 5-4M23 19a4 4 0 0 0-5-4"/>'
+  });
+  var PREMIUM_ICON_SELECTOR = [
+    "#home-dashboard-grid > :is(div, button) > i",
+    "#home-rep-dashboard-grid > button > i",
+    "#bottom-nav .footer-nav-btn > i",
+    "#side-drawer .drawer-item > i",
+    "#side-drawer .ops-pilot-settings__eyebrow > i",
+    "#view-communication .communication-hub-card i",
+    "#global-header-inline-back > i",
+    ".nav-outdoor-toggle > i"
+  ].join(",");
+  var BROWSE_RAIL_SELECTOR = [
+    "#drive-plant-filters.drive-top-inline .drive-top-controls-row",
+    "#review-plant-filters.drive-top-inline .drive-top-controls-row",
+    "#move-up-plant-filters.drive-top-inline .drive-top-controls-row",
+    "#docks-filter-controls.docks-top-inline .docks-filter-row",
+    "#task-tabs-container.task-top-inline",
+    "#request-dylan-filter-panel.compact-filter-rail",
+    "#view-request .request-view-filters",
+    ".manager-eval2-drive-controls",
+    ".workflow-control-rail:not(:has(.docks-filter-row))"
+  ].join(",");
+  function createSessionId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+      if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+        const values = new Uint32Array(4);
+        window.crypto.getRandomValues(values);
+        return Array.from(values, (value) => value.toString(16).padStart(8, "0")).join("-");
+      }
+    } catch {
+    }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  }
+  var shared = {
+    bridge: null,
+    state: {
+      eligible: false,
+      userKey: "",
+      monitoringEligible: false,
+      flags: { ...DEFAULT_FLAGS },
+      preferences: { ...DEFAULT_PREFERENCES },
+      sessionId: createSessionId(),
+      activeView: "home",
+      initialized: false,
+      provisional: false
+    },
+    initializeSerial: 0,
+    preferenceSaveInFlight: null,
+    preferenceRetryTimer: null,
+    preferenceRetryAttempt: 0,
+    decorateFrame: 0,
+    mutationObserver: null,
+    monitoringReady: false,
+    monitoringLoadPromise: null,
+    longTaskCount: 0,
+    premiumDecorateFrame: 0,
+    layoutHealthTimer: 0,
+    healthRetryInFlight: false,
+    viewportResizeObserver: null,
+    compactBrowseRailFrame: 0,
+    hasCompactBrowseRails: false
+  };
+
+  // src/ui/ops-pilot-decoration.js
+  var actionPaths = {
+    substitute: '<path d="M3 7h17m-4-4 4 4-4 4m5 6H4m4-4-4 4 4 4"/>',
+    hold: '<circle cx="12" cy="12" r="9.5"/><path d="M9 8.5v7m6-7v7"/>',
+    tag: '<path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',
+    clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>',
+    truck: PREMIUM_ICON_PATHS.truck,
+    note: PREMIUM_ICON_PATHS["clipboard-text"],
+    "shield-check": PREMIUM_ICON_PATHS["shield-check"],
+    "bar-chart": '<path d="M3 3v17a1 1 0 0 0 1 1h17M8 16v-5m5 5V5m5 11V8"/>',
+    zap: '<path d="M13.5 2 3.8 13.5h7.1L10 22l10.2-12h-7.4z"/>',
+    printer: '<path d="M6 8V3h12v5m-12 9H3V9a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v8h-3M6 14h12v7H6zM17 11h1"/>',
+    camera: '<path d="M3 6.5h4L9 4h6l2 2.5h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
+    "refresh-cw": '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/>',
+    "check-circle": '<circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/>',
+    sliders: '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+    alert: '<path d="M12 3 2 21h20ZM12 9v5m0 3v.2"/>'
+  };
+  function spatialMotionAvailable(doc) {
+    if (!doc?.startViewTransition || doc.hidden || globalThis.GncCameraState?.cameraCaptureInFlight || globalThis.state?.cameraCaptureInFlight || globalThis.isCameraCaptureProtected?.()) return false;
+    let focus = doc.activeElement;
+    while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+    if (focus?.matches?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return false;
+    return globalThis.matchMedia?.("(prefers-reduced-motion: no-preference)").matches === true;
+  }
+  function releaseOnInteraction(doc, transition) {
+    const events = ["pointermove", "pointerdown", "keydown"];
+    const release = () => transition.skipTransition?.();
+    for (const type of events) doc.addEventListener(type, release, { passive: true, capture: true, once: true });
+    return () => {
+      for (const type of events) doc.removeEventListener(type, release, true);
+    };
+  }
+  var activeMotion;
+  function runSpatialViewTransition(direction, domUpdateFn) {
+    const doc = globalThis.document;
+    if (!spatialMotionAvailable(doc)) return domUpdateFn();
+    const root = doc.documentElement;
+    const visit = {};
+    activeMotion = visit;
+    root.dataset.spatialDirection = direction === "pop" ? "pop" : "push";
+    function clear() {
+      visit.remove?.();
+      if (activeMotion !== visit) return;
+      delete root.dataset.spatialDirection;
+      activeMotion = null;
+    }
+    let started = false;
+    function update() {
+      if (started) return;
+      started = true;
+      return domUpdateFn();
+    }
+    try {
+      const transition = doc.startViewTransition(update);
+      if (!transition?.finished) {
+        clear();
+        return update();
+      }
+      visit.remove = releaseOnInteraction(doc, transition);
+      transition.ready?.catch(() => transition.skipTransition?.());
+      transition.finished.then(clear, clear);
+      return transition.updateCallbackDone;
+    } catch (error) {
+      clear();
+      if (started) throw error;
+      return update();
+    }
+  }
+
   // src/core/pwa-update.js
   var fieldSelector = "input,textarea,select,[contenteditable]:not([contenteditable=false])";
   var modalSelector = '[role=alertdialog],[aria-modal=true],[id$="-modal"],dialog[open]';
@@ -7083,6 +7273,17 @@
     tile.classList.add("hidden");
     return tile;
   }
+  async function launchOperations(tile, show) {
+    tile.disabled = true;
+    try {
+      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.321"));if(!openOperations)return;
+      await runSpatialViewTransition("push", () => show(openOperations));
+    } catch {
+      tile.textContent = "VP Operations \xB7 Retry";
+    } finally {
+      tile.disabled = false;
+    }
+  }
   function mountOperations(doc, host) {
     const drawer = doc.getElementById("side-drawer");
     if (!drawer || doc.getElementById("vp-operations-entry")) return;
@@ -7099,25 +7300,20 @@
       tile.classList.toggle("hidden", !key);
       if (active3 && active3.key !== key) active3.dialog.close();
     }
-    async function launch() {
+    function launch() {
       const key = operationsIdentity();
       if (!key || active3 || tile.disabled) return;
       const ticket = generation;
-      tile.disabled = true;
-      try {
-        const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.320"));if(!openOperations)return;
+      void launchOperations(tile, (openOperations) => {
         if (generation !== ticket || key !== operationsIdentity() || !tile.isConnected) return;
         const dialog = openOperations(doc);
         if (!dialog) return;
         active3 = { dialog, key };
-        dialog.addEventListener("close", () => {
-          active3 = null;
-        }, { once: true });
-      } catch {
-        tile.textContent = "VP Operations \xB7 Retry";
-      } finally {
-        tile.disabled = false;
-      }
+        dialog.addEventListener("close", clear, { once: true });
+      });
+    }
+    function clear() {
+      active3 = null;
     }
     tile.addEventListener("click", launch);
     new MutationObserver(update).observe(drawer, { attributes: true, attributeFilter: ["class"] });
@@ -7276,11 +7472,17 @@
     nav.append(prev, dots, next);
     grid.after(nav);
     let current = 0;
-    prev.onclick = () => go(current - 1, true);
-    next.onclick = () => go(current + 1, true);
+    function navigate(index) {
+      if (index === current) return;
+      runSpatialViewTransition(index < current ? "pop" : "push", () => {
+        if (grid.isConnected) go(index, false);
+      });
+    }
+    prev.onclick = () => navigate(current - 1);
+    next.onclick = () => navigate(current + 1);
     return (index, pages2) => {
       current = index;
-      if (dots.childElementCount !== pages2) rebuildDots(dots, pages2, go);
+      if (dots.childElementCount !== pages2) rebuildDots(dots, pages2, navigate);
       for (const [i, dot] of [...dots.children].entries()) {
         dot.setAttribute("aria-current", i === index ? "page" : "false");
       }
@@ -7293,7 +7495,7 @@
     dots.replaceChildren();
     for (let i = 0; i < pages2; i++) {
       const dot = control(dots.ownerDocument, "", "App page " + (i + 1) + " of " + pages2);
-      dot.onclick = () => go(i, true);
+      dot.onclick = () => go(i);
       dots.append(dot);
     }
   }
@@ -8934,7 +9136,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.320"));if(!openFlyerStudio)return;
+        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.321"));if(!openFlyerStudio)return;
         if (request3.current()) await openFlyerStudio(request3);
       }
     });
