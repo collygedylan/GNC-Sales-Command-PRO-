@@ -269,7 +269,44 @@ if (!(typeof window !== 'undefined' ? window : globalThis).GncLiveAppUpdate) {
         }).finally(()=>{applyFlight=null;});
         return applyFlight;
     }
+    // The sign-in owner observes authenticated mounts, page visibility and controller changes.
+    // Also fence the runtime restore handoff and lifecycle events without a DOM transition.
+    let idleRequest;
+    function suspendHydration(loggedOut = false) {
+        if (idleRequest !== undefined) root.cancelIdleCallback(idleRequest);
+        idleRequest = undefined;
+        postHydration(false,loggedOut);
+    }
+    function postHydration(idle,loggedOut = false) {
+        const build = root.__APP_SHELL_BUILD__;
+        if (!build || !root.GncSignInEntry || !serviceWorker?.controller) return;
+        const authenticated = !loggedOut && root.GncSignInEntry.authenticatedReady() === true;
+        try {
+            serviceWorker.controller.postMessage({type:'GNC_SHELL_IDLE',build,authenticated,
+                idle:idle && authenticated && visible() && !reloading});
+        } catch (error) {
+            reportUnexpected(error,'SHELL_IDLE_MESSAGE_FAILED');
+        }
+    }
+    function resumeHydration() {
+        if (!root.GncSignInEntry?.authenticatedReady() || !visible() || !root.requestIdleCallback) return;
+        if (idleRequest !== undefined) return;
+        idleRequest = root.requestIdleCallback(()=>{
+            idleRequest = undefined;
+            postHydration(true);
+        });
+    }
+    doc.addEventListener('freeze',()=>suspendHydration());
+    doc.addEventListener('resume',resumeHydration);
+    root.addEventListener('offline',()=>suspendHydration());
+    root.addEventListener('online',resumeHydration);
+    root.addEventListener('agmetric:logout',()=>suspendHydration(true));
+    root.addEventListener('storage',event=>{
+        if (event.key==='gnc_explicit_logout_v1' && event.newValue==='1') suspendHydration(true);
+    });
+    root.addEventListener('pagehide',()=>suspendHydration());
     function onUpdateRuntimeReady() {
+        resumeHydration();
         restoreReady = true;
         void retryPendingRestore();
         void resumeReloadHandoff();

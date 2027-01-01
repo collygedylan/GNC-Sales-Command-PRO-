@@ -3030,12 +3030,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./edi-payscan-payroll.mjs?v=3.1.319");
+    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.320");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./finance-core-erp.mjs?v=3.1.319");
+    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.320");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3343,7 +3343,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.319");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.320");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3352,11 +3352,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.319");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.320");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.319");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.320");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -6414,486 +6414,6 @@
     }, true);
   }
 
-  // src/ui/launcher-bar.js
-  function layoutStatus(entry, stored, error) {
-    if (entry.pending) return stored ? "Sync pending" : "In this tab";
-    if (error) return "Layout offline";
-    return stored ? "" : "Device storage full";
-  }
-  function control(doc, text, label = text) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.setAttribute("aria-label", label);
-    return button;
-  }
-  function borrowPanel(node, panel) {
-    const doc = panel.ownerDocument;
-    const anchor = doc.createComment("Menu control");
-    const holder = doc.createElement("div");
-    const expanded = node.open;
-    node.replaceWith(anchor);
-    holder.append(node);
-    panel.append(holder);
-    if (node.tagName === "DETAILS") node.open = true;
-    return () => {
-      if (node.tagName === "DETAILS") node.open = expanded;
-      anchor.replaceWith(...holder.childNodes);
-      holder.remove();
-    };
-  }
-  function widgetPanel(bar, trigger) {
-    const doc = bar.ownerDocument;
-    const drawer = doc.getElementById("side-drawer");
-    const panel = doc.createElement("div");
-    panel.id = "launcher-utilities";
-    panel.hidden = true;
-    bar.append(panel);
-    trigger.setAttribute("aria-controls", panel.id);
-    trigger.setAttribute("aria-expanded", "false");
-    let restore = [];
-    function close() {
-      if (panel.hidden) return;
-      for (const putBack of restore.splice(0)) putBack();
-      panel.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-    }
-    function show() {
-      if (!panel.hidden) return close();
-      if (typeof mountBloomscapesStaticBody === "function") mountBloomscapesStaticBody("side-drawer");
-      if (typeof syncGoogleScriptButton === "function") syncGoogleScriptButton();
-      const ids = ["drawer-manual-sync", "dashboard-print-btn", "dashboard-sync-accordion"];
-      const nodes = ids.map((id) => doc.getElementById(id)).filter(Boolean);
-      restore = nodes.map((node) => borrowPanel(node, panel));
-      panel.hidden = false;
-      trigger.setAttribute("aria-expanded", "true");
-    }
-    trigger.addEventListener("click", show);
-    doc.addEventListener("pointerdown", (event) => {
-      if (!panel.hidden && !bar.contains(event.target)) close();
-    }, { capture: true, passive: true });
-    if (drawer) new MutationObserver(close).observe(drawer, { attributes: true, attributeFilter: ["class"] });
-    return close;
-  }
-  function header2(grid) {
-    const doc = grid.ownerDocument;
-    const bar = doc.createElement("div");
-    bar.className = "launcher-tools";
-    const toggle = control(doc, "Sync & print \u25BE", "Sync and print");
-    const edit = control(doc, "Edit", "Edit app order");
-    const done = control(doc, "Done");
-    const reset = control(doc, "Reset", "Reset app order");
-    const status = doc.createElement("span");
-    status.setAttribute("role", "status");
-    bar.append(toggle, status, edit, reset, done);
-    grid.before(bar);
-    const close = widgetPanel(bar, toggle);
-    return { edit, reset, done, status, close };
-  }
-  function indicators(grid, go) {
-    const doc = grid.ownerDocument;
-    const nav = doc.createElement("div");
-    nav.className = "launcher-pages";
-    nav.setAttribute("role", "group");
-    nav.setAttribute("aria-label", "App pages");
-    const prev = control(doc, "\u2039", "Previous app page");
-    const next = control(doc, "\u203A", "Next app page");
-    const dots = doc.createElement("div");
-    nav.append(prev, dots, next);
-    grid.after(nav);
-    let current = 0;
-    prev.onclick = () => go(current - 1, true);
-    next.onclick = () => go(current + 1, true);
-    return (index, pages2) => {
-      current = index;
-      if (dots.childElementCount !== pages2) rebuildDots(dots, pages2, go);
-      for (const [i, dot] of [...dots.children].entries()) {
-        dot.setAttribute("aria-current", i === index ? "page" : "false");
-      }
-      prev.disabled = index === 0;
-      next.disabled = index === pages2 - 1;
-      nav.hidden = pages2 === 1;
-    };
-  }
-  function rebuildDots(dots, pages2, go) {
-    dots.replaceChildren();
-    for (let i = 0; i < pages2; i++) {
-      const dot = control(dots.ownerDocument, "", "App page " + (i + 1) + " of " + pages2);
-      dot.onclick = () => go(i, true);
-      dots.append(dot);
-    }
-  }
-  function launcherBar(grid, actions) {
-    const { edit, done, reset, status, close } = header2(grid);
-    edit.onclick = () => actions.edit(true);
-    done.onclick = () => actions.edit(false);
-    reset.onclick = actions.reset;
-    const update = indicators(grid, actions.go);
-    function mode(editing, allowed) {
-      close();
-      grid.toggleAttribute("data-editing", editing);
-      edit.hidden = !allowed || editing;
-      done.hidden = reset.hidden = !editing;
-      if (!allowed) status.textContent = "";
-    }
-    function notice2(entry, stored, error) {
-      status.textContent = layoutStatus(entry, stored, error);
-    }
-    return { update, mode, notice: notice2 };
-  }
-
-  // src/core/home-preferences.js
-  init_workspace_rpc();
-  var validId = /^[a-z][a-z0-9-]{0,62}$/;
-  function validOrder(order) {
-    return Array.isArray(order) && order.length <= 96 && new Set(order).size === order.length && order.every((id) => typeof id === "string" && validId.test(id));
-  }
-  function orderedApps(ids, preferred) {
-    const allowed = new Set(ids);
-    const selected = validOrder(preferred) ? preferred.filter((id) => allowed.delete(id)) : [];
-    return [...selected, ...allowed];
-  }
-  function moveHomeApp(ids, id, index) {
-    if (!ids.includes(id) || !Number.isInteger(index)) return ids;
-    const rest = ids.filter((item) => item !== id);
-    rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
-    return rest;
-  }
-  function verified(value) {
-    return validOrder(value?.order) && Number.isSafeInteger(value.revision) && value.revision >= 0;
-  }
-  function revive(key, env) {
-    try {
-      const cached = JSON.parse(env.localStorage.getItem(key));
-      if (verified(cached)) return { ...cached, pending: cached.pending === true };
-    } catch {
-      return { order: [], revision: 0, pending: false, unavailable: true };
-    }
-    return { order: [], revision: 0, pending: false };
-  }
-  function record2(key, env, entry) {
-    try {
-      env.localStorage.setItem(key, JSON.stringify(entry));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  function receipt(sent, value) {
-    if (!verified(value) || sent.pending && JSON.stringify(value.order) !== JSON.stringify(sent.order)) {
-      throw Error("Home order could not be confirmed.");
-    }
-    if (!sent.pending && value.revision < sent.revision) return sent;
-    return { order: value.order, revision: value.revision, pending: false };
-  }
-  async function synchronize({ get, exchange, current, save, notify }) {
-    let sent;
-    do {
-      sent = get();
-      try {
-        const result = await exchange(sent.pending ? sent.order : null);
-        if (current() && sent === get()) save(receipt(sent, result));
-      } catch {
-        if (current() && sent === get()) notify(get(), !get().unavailable, true);
-      }
-    } while (current() && sent !== get() && get().pending);
-  }
-  function homePreferences(context) {
-    const { profile, env, current, notify } = context;
-    const exchange = context.exchange ?? ((order) => signedWorkspaceRpc(context, "gnc_home_layout_v1", {
-      p_profile: profile,
-      p_order: order,
-      p_preview: order === null
-    }));
-    const key = "agmetric.home.v1." + profile;
-    let entry = revive(key, env);
-    let running = null;
-    function save(next) {
-      entry = next;
-      const stored = record2(key, env, entry);
-      if (!stored) entry.unavailable = true;
-      notify(entry, stored);
-    }
-    function refresh2() {
-      if (!running && current() && env.navigator.onLine !== false) {
-        const get = () => entry;
-        running = synchronize({ get, exchange, current, save, notify }).finally(() => {
-          running = null;
-        });
-      }
-      return running;
-    }
-    function change(order) {
-      if (!current() || !validOrder(order)) return null;
-      const next = order.length ? orderedApps([...order, ...entry.order], order).slice(0, 96) : [];
-      save({ order: next, revision: entry.revision, pending: true });
-      return refresh2();
-    }
-    return { change, refresh: refresh2, order: () => entry.order };
-  }
-
-  // src/ui/launcher-session.js
-  function signedProfile(grid) {
-    if (!grid.isConnected || typeof nativeAuthProfile === "undefined" || !nativeAuthProfile?.id) return "";
-    if (typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || nativeAuthSessionUserId !== nativeAuthProfile.id) return "";
-    if (typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) return "";
-    const key = nativeAuthProfile.id + ":" + getBloomscapesFarm();
-    return grid.dataset.agmetricHomeReady === key ? nativeAuthProfile.id : "";
-  }
-  function identity2(grid) {
-    const profile = signedProfile(grid);
-    if (!profile) return "";
-    return [profile, getBloomscapesFarm(), productionLiveSyncReadAuthEpoch].join(":");
-  }
-  function launcherSession(grid, notify) {
-    const env = grid.ownerDocument.defaultView;
-    let owner = "";
-    let controller;
-    let preferences;
-    function bind() {
-      const next = identity2(grid);
-      if (owner === next) return false;
-      controller?.abort();
-      owner = next;
-      preferences = null;
-      if (!owner) return true;
-      controller = new AbortController();
-      const { signal } = controller;
-      const profile = signedProfile(grid);
-      const current = () => !signal.aborted && identity2(grid) === next;
-      preferences = homePreferences({ profile, env, signal, current, notify });
-      env.addEventListener("online", preferences.refresh, { signal });
-      env.requestAnimationFrame(() => {
-        if (current()) void preferences.refresh();
-      });
-      return true;
-    }
-    return { bind, allowed: () => !!preferences, order: () => preferences?.order() ?? [], change: (ids) => preferences?.change(ids) };
-  }
-
-  // src/ui/home-module-catalog.js
-  var sections = [
-    ["sales", "Sales & Eval", "Sales & Inventory Evaluation"],
-    ["inventory", "Inventory & Field", "Inventory, Field & Consolidation"],
-    ["shipping", "Shipping & Docks", "Docks, Shipping, Traffic & Tagging"],
-    ["production", "Production & QC", "Production & Plant Health"],
-    ["management", "Management & Comms", "Management, Workforce & Comms"]
-  ];
-  function routesInHomeSection(id) {
-    return Object.keys(ROSTER_MODULES).filter((route) => ROSTER_MODULES[route].section === id);
-  }
-  var HOME_SECTIONS = Object.freeze(sections.map(([id, filter, title]) => Object.freeze({ id, filter, title, routes: Object.freeze(routesInHomeSection(id)) })));
-
-  // src/ui/launcher-apps.js
-  var icons = {
-    analytics: "chart-bar",
-    workforce: "clock",
-    "fin-general-ledger": "notebook",
-    "fin-crop-wip-costing": "chart-bar",
-    "fin-ar-invoicing": "list-checks",
-    "fin-ap-vouchers": "shield-check",
-    "fin-bank-recon": "buildings",
-    "edi-wholesale-asn-810": "storefront",
-    "edi-pay-by-scan-852": "arrows-clockwise",
-    "hr-ag-h2a-payroll": "users-three"
-  };
-  var catalog = [...HOME_SECTIONS.flatMap((section) => section.routes), ...Object.keys(icons)];
-  function decorate(button, id) {
-    if (!button.dataset.homeModuleView && !button.dataset.launcherApp) {
-      const caption = button.ownerDocument.createElement("span");
-      const icon = button.ownerDocument.createElement("i");
-      caption.textContent = button.textContent;
-      icon.className = "ph ph-" + icons[id];
-      icon.setAttribute("aria-hidden", "true");
-      button.replaceChildren(icon, caption);
-    }
-    if (button.dataset.launcherApp !== id) button.dataset.launcherApp = id;
-  }
-  function visibleButtons(grid, filter) {
-    const nodes = grid.querySelectorAll(filter);
-    return [...nodes].filter((node) => !node.matches('[hidden],.hidden,[aria-hidden="true"]'));
-  }
-  function launcherApps(grid, order) {
-    const base = visibleButtons(grid, ":scope > button[data-home-module-view]");
-    const visible2 = new Set(base);
-    for (const button of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
-      if (!visible2.has(button)) delete button.dataset.launcherApp;
-    }
-    const apps = new Map(base.map((button) => [button.dataset.homeModuleView, button]));
-    mountHomeShortcuts(grid, new Set(apps.keys()));
-    const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-workspace-action]");
-    for (const node of commands) apps.set(node.dataset.workspaceAction || node.dataset.brainAction, node);
-    const ids = orderedApps(orderedApps([...apps.keys()], catalog), order);
-    return ids.map((id) => {
-      const tile = apps.get(id);
-      decorate(tile, id);
-      return tile;
-    });
-  }
-  function arrange(grid, buttons) {
-    let cursor = grid.firstElementChild;
-    for (const entry of buttons) {
-      if (entry === cursor) cursor = cursor.nextElementSibling;
-      else if (grid.moveBefore && entry.parentElement === grid) grid.moveBefore(entry, cursor);
-      else grid.insertBefore(entry, cursor);
-    }
-  }
-  function positionApps(grid, buttons, columns2) {
-    arrange(grid, buttons);
-    grid.dataset.launcherColumns = String(columns2);
-    grid.style.setProperty("--launcher-cols", String(columns2));
-    grid.style.setProperty("--launcher-rows", String(10 / columns2));
-    grid.style.setProperty("--launcher-tracks", String(Math.max(1, Math.ceil(buttons.length / 10)) * columns2));
-    for (const [i, tile] of buttons.entries()) {
-      const page = Math.floor(i / 10);
-      tile.dataset.launcherPage = String(page);
-      tile.toggleAttribute("data-page-start", i % 10 === 0);
-      tile.style.setProperty("--app-column", String(1 + page * columns2 + i % columns2));
-      tile.style.setProperty("--app-row", String(1 + Math.floor(i % 10 / columns2)));
-    }
-  }
-
-  // src/ui/home-organized-layout.js
-  function bindCollapsedMenuExit(grid) {
-    const doc = grid.ownerDocument;
-    const env = doc.defaultView;
-    if (!env?.AgMetricLifecycle?.subscribe || !doc.documentElement.hasAttribute("data-agmetric-shadow")) return;
-    const release = env.AgMetricLifecycle.subscribe(({ type }) => {
-      if (!grid.isConnected) {
-        release?.();
-        return;
-      }
-      if (type !== "view") return;
-      const drawer = doc.getElementById("side-drawer");
-      if (!drawer?.firstElementChild || drawer.classList.contains("open") || drawer.contains(doc.activeElement)) return;
-      env.detachBloomscapesStaticBody?.("side-drawer");
-    });
-  }
-  function active2(grid) {
-    return !grid.closest('.hidden,[hidden],[aria-hidden="true"]');
-  }
-  function readyForKeys(grid, event) {
-    const target = event.target;
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !active2(grid)) return false;
-    if (target.closest?.('input,textarea,select,[contenteditable="true"]')) return false;
-    return !grid.ownerDocument.querySelector('dialog[open],#side-drawer.open,[aria-modal="true"]:not(.hidden,[hidden])');
-  }
-  function bindKeyboard(grid, api) {
-    grid.ownerDocument.addEventListener("keydown", (event) => {
-      if (!readyForKeys(grid, event)) return;
-      if (event.key === "Escape") return api.edit(false);
-      const app = event.target.closest?.("[data-launcher-app]");
-      if (api.editing() && app && ["Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return api.edit(false);
-      }
-      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -api.columns(), ArrowDown: api.columns() }[event.key];
-      if (!offset) return;
-      const move = api.editing() && app;
-      if (!move && Math.abs(offset) !== 1) return;
-      event.preventDefault();
-      if (move) api.shift(app, offset);
-      else api.page(offset, true);
-    }, true);
-  }
-  function pages(grid, state) {
-    const update = () => state.bar.update(state.index, state.pages);
-    function go(number, smooth = false) {
-      state.index = Math.min(Math.max(0, number), state.pages - 1);
-      const animate = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      grid.scrollTo({ left: grid.clientWidth * state.index, behavior: animate ? "smooth" : "instant" });
-      update();
-    }
-    let frame = 0;
-    grid.addEventListener("scroll", () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (!grid.clientWidth || grid.hasAttribute("data-swiping")) return;
-        const index = Math.min(state.pages - 1, Math.max(0, Math.round(grid.scrollLeft / grid.clientWidth)));
-        if (index === state.index) return;
-        state.index = index;
-        update();
-      });
-    }, { passive: true });
-    return { go, page: (step, smooth) => go(state.index + step, smooth), index: () => state.index };
-  }
-  function movements(state, api) {
-    function drop(tile, target) {
-      const index = state.tiles.indexOf(target);
-      if (index < 0 || tile === target || !state.tiles.includes(tile)) return;
-      const ids = state.tiles.map((node) => node.dataset.launcherApp);
-      void state.session.change(moveHomeApp(ids, tile.dataset.launcherApp, index));
-      state.refresh();
-      api.go(Math.floor(index / 10));
-    }
-    function shift(app, amount) {
-      const target = state.tiles[state.tiles.indexOf(app) + amount];
-      if (!target) return;
-      drop(app, target);
-      app.focus({ preventScroll: true });
-    }
-    function edit(enable) {
-      if (!enable) state.cancel();
-      state.editing = !!enable && state.session.allowed();
-      state.bar.mode(state.editing, state.session.allowed());
-      if (!enable) state.refresh();
-    }
-    function reset() {
-      state.cancel();
-      void state.session.change([]);
-      state.refresh();
-      api.go(0);
-    }
-    const slot = (i) => state.tiles[Math.min(state.tiles.length - 1, state.index * 10 + i)];
-    const canEdit = () => state.session.allowed();
-    return { shift, drop, edit, reset, slot, canEdit, editing: () => state.editing, columns: () => state.columns };
-  }
-  function refreshGrid(grid, state, api) {
-    if (state.session.bind()) {
-      state.cancel();
-      state.editing = false;
-      state.index = 0;
-      state.bar.mode(false, state.session.allowed());
-    }
-    if (!active2(grid)) {
-      state.cancel();
-      state.editing = false;
-      state.bar.mode(false, state.session.allowed());
-      return;
-    }
-    const next = launcherApps(grid, state.session.order());
-    const columns2 = homeTileColumns(innerWidth, innerHeight);
-    const width = grid.clientWidth;
-    if (state.width === width && state.columns === columns2 && next.length === state.tiles.length && next.every((tile, i) => tile === state.tiles[i])) return;
-    state.cancel();
-    state.tiles = next;
-    state.columns = columns2;
-    state.width = width;
-    state.pages = Math.max(1, Math.ceil(next.length / 10));
-    positionApps(grid, next, columns2);
-    api.go(state.index);
-  }
-  function mountHomeOrganizedLayout(grid) {
-    bindCollapsedMenuExit(grid);
-    installCardIntent(grid.ownerDocument);
-    const state = { tiles: [], index: 0, editing: false, pages: 1, columns: 2 };
-    const paging = pages(grid, state);
-    const api = { ...paging, ...movements(state, paging) };
-    state.refresh = () => refreshGrid(grid, state, api);
-    state.session = launcherSession(grid, (...args) => {
-      state.bar.notice(...args);
-      if (!state.editing) state.refresh();
-    });
-    state.bar = launcherBar(grid, api);
-    state.bar.mode(false, false);
-    state.cancel = bindLauncherGestures(grid, api);
-    bindKeyboard(grid, api);
-    grid.dataset.homeOrganized = "";
-    return state.refresh;
-  }
-
   // src/core/pwa-update.js
   var fieldSelector = "input,textarea,select,[contenteditable]:not([contenteditable=false])";
   var modalSelector = '[role=alertdialog],[aria-modal=true],[id$="-modal"],dialog[open]';
@@ -7523,6 +7043,7 @@
     return identity3 ? JSON.stringify([identity3, farm, level, nativeAuthRecoveryEpoch]) : "";
   }
   function mountMenuDrawerLayout(doc) {
+    if (typeof mountBloomscapesStaticBody === "function") mountBloomscapesStaticBody("side-drawer");
     mountDeviceAppearance(doc);
     mountDispatchAlertsToggle(doc);
     const status = doc.getElementById("drawer-device-status");
@@ -7584,7 +7105,7 @@
       const ticket = generation;
       tile.disabled = true;
       try {
-        const { openOperations } = await import("./vp-operations.mjs?v=3.1.319");
+        const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.320"));if(!openOperations)return;
         if (generation !== ticket || key !== operationsIdentity() || !tile.isConnected) return;
         const dialog = openOperations(doc);
         if (!dialog) return;
@@ -7665,6 +7186,486 @@
     for (const button of group2.querySelectorAll("button[data-ops-theme-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.opsThemeMode === doc.body.dataset.opsThemeMode));
     }
+  }
+
+  // src/ui/launcher-bar.js
+  function layoutStatus(entry, stored, error) {
+    if (entry.pending) return stored ? "Sync pending" : "In this tab";
+    if (error) return "Layout offline";
+    return stored ? "" : "Device storage full";
+  }
+  function control(doc, text, label = text) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.setAttribute("aria-label", label);
+    return button;
+  }
+  function borrowPanel(node, panel) {
+    const doc = panel.ownerDocument;
+    const anchor = doc.createComment("Menu control");
+    const holder = doc.createElement("div");
+    const expanded = node.open;
+    node.replaceWith(anchor);
+    holder.append(node);
+    panel.append(holder);
+    if (node.tagName === "DETAILS") node.open = true;
+    return () => {
+      if (node.tagName === "DETAILS") node.open = expanded;
+      anchor.replaceWith(...holder.childNodes);
+      holder.remove();
+    };
+  }
+  function widgetPanel(bar, trigger) {
+    const doc = bar.ownerDocument;
+    const drawer = doc.getElementById("side-drawer");
+    const panel = doc.createElement("div");
+    panel.id = "launcher-utilities";
+    panel.hidden = true;
+    bar.append(panel);
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("aria-expanded", "false");
+    let restore = [];
+    function close() {
+      if (panel.hidden) return;
+      for (const putBack of restore.splice(0)) putBack();
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+    }
+    function show() {
+      if (!panel.hidden) return close();
+      mountMenuDrawerLayout(doc);
+      if (typeof syncGoogleScriptButton === "function") syncGoogleScriptButton();
+      const ids = ["drawer-manual-sync", "dashboard-print-btn", "dashboard-sync-accordion"];
+      const nodes = ids.map((id) => doc.getElementById(id)).filter(Boolean);
+      restore = nodes.map((node) => borrowPanel(node, panel));
+      panel.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+    }
+    trigger.addEventListener("click", show);
+    doc.addEventListener("pointerdown", (event) => {
+      if (!panel.hidden && !bar.contains(event.target)) close();
+    }, { capture: true, passive: true });
+    if (drawer) new MutationObserver(close).observe(drawer, { attributes: true, attributeFilter: ["class"] });
+    return close;
+  }
+  function header2(grid) {
+    const doc = grid.ownerDocument;
+    const bar = doc.createElement("div");
+    bar.className = "launcher-tools";
+    const toggle = control(doc, "Sync & print \u25BE", "Sync and print");
+    const edit = control(doc, "Edit", "Edit app order");
+    const done = control(doc, "Done");
+    const reset = control(doc, "Reset", "Reset app order");
+    const status = doc.createElement("span");
+    status.setAttribute("role", "status");
+    bar.append(toggle, status, edit, reset, done);
+    grid.before(bar);
+    const close = widgetPanel(bar, toggle);
+    return { edit, reset, done, status, close };
+  }
+  function indicators(grid, go) {
+    const doc = grid.ownerDocument;
+    const nav = doc.createElement("div");
+    nav.className = "launcher-pages";
+    nav.setAttribute("role", "group");
+    nav.setAttribute("aria-label", "App pages");
+    const prev = control(doc, "\u2039", "Previous app page");
+    const next = control(doc, "\u203A", "Next app page");
+    const dots = doc.createElement("div");
+    nav.append(prev, dots, next);
+    grid.after(nav);
+    let current = 0;
+    prev.onclick = () => go(current - 1, true);
+    next.onclick = () => go(current + 1, true);
+    return (index, pages2) => {
+      current = index;
+      if (dots.childElementCount !== pages2) rebuildDots(dots, pages2, go);
+      for (const [i, dot] of [...dots.children].entries()) {
+        dot.setAttribute("aria-current", i === index ? "page" : "false");
+      }
+      prev.disabled = index === 0;
+      next.disabled = index === pages2 - 1;
+      nav.hidden = pages2 === 1;
+    };
+  }
+  function rebuildDots(dots, pages2, go) {
+    dots.replaceChildren();
+    for (let i = 0; i < pages2; i++) {
+      const dot = control(dots.ownerDocument, "", "App page " + (i + 1) + " of " + pages2);
+      dot.onclick = () => go(i, true);
+      dots.append(dot);
+    }
+  }
+  function launcherBar(grid, actions) {
+    const { edit, done, reset, status, close } = header2(grid);
+    edit.onclick = () => actions.edit(true);
+    done.onclick = () => actions.edit(false);
+    reset.onclick = actions.reset;
+    const update = indicators(grid, actions.go);
+    function mode(editing, allowed) {
+      close();
+      grid.toggleAttribute("data-editing", editing);
+      edit.hidden = !allowed || editing;
+      done.hidden = reset.hidden = !editing;
+      if (!allowed) status.textContent = "";
+    }
+    function notice2(entry, stored, error) {
+      status.textContent = layoutStatus(entry, stored, error);
+    }
+    return { update, mode, notice: notice2 };
+  }
+
+  // src/core/home-preferences.js
+  init_workspace_rpc();
+  var validId = /^[a-z][a-z0-9-]{0,62}$/;
+  function validOrder(order) {
+    return Array.isArray(order) && order.length <= 96 && new Set(order).size === order.length && order.every((id) => typeof id === "string" && validId.test(id));
+  }
+  function orderedApps(ids, preferred) {
+    const allowed = new Set(ids);
+    const selected = validOrder(preferred) ? preferred.filter((id) => allowed.delete(id)) : [];
+    return [...selected, ...allowed];
+  }
+  function moveHomeApp(ids, id, index) {
+    if (!ids.includes(id) || !Number.isInteger(index)) return ids;
+    const rest = ids.filter((item) => item !== id);
+    rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
+    return rest;
+  }
+  function verified(value) {
+    return validOrder(value?.order) && Number.isSafeInteger(value.revision) && value.revision >= 0;
+  }
+  function revive(key, env) {
+    try {
+      const cached = JSON.parse(env.localStorage.getItem(key));
+      if (verified(cached)) return { ...cached, pending: cached.pending === true };
+    } catch {
+      return { order: [], revision: 0, pending: false, unavailable: true };
+    }
+    return { order: [], revision: 0, pending: false };
+  }
+  function record2(key, env, entry) {
+    try {
+      env.localStorage.setItem(key, JSON.stringify(entry));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function receipt(sent, value) {
+    if (!verified(value) || sent.pending && JSON.stringify(value.order) !== JSON.stringify(sent.order)) {
+      throw Error("Home order could not be confirmed.");
+    }
+    if (!sent.pending && value.revision < sent.revision) return sent;
+    return { order: value.order, revision: value.revision, pending: false };
+  }
+  async function synchronize({ get, exchange, current, save, notify }) {
+    let sent;
+    do {
+      sent = get();
+      try {
+        const result = await exchange(sent.pending ? sent.order : null);
+        if (current() && sent === get()) save(receipt(sent, result));
+      } catch {
+        if (current() && sent === get()) notify(get(), !get().unavailable, true);
+      }
+    } while (current() && sent !== get() && get().pending);
+  }
+  function homePreferences(context) {
+    const { profile, env, current, notify } = context;
+    const exchange = context.exchange ?? ((order) => signedWorkspaceRpc(context, "gnc_home_layout_v1", {
+      p_profile: profile,
+      p_order: order,
+      p_preview: order === null
+    }));
+    const key = "agmetric.home.v1." + profile;
+    let entry = revive(key, env);
+    let running = null;
+    function save(next) {
+      entry = next;
+      const stored = record2(key, env, entry);
+      if (!stored) entry.unavailable = true;
+      notify(entry, stored);
+    }
+    function refresh2() {
+      if (!running && current() && env.navigator.onLine !== false) {
+        const get = () => entry;
+        running = synchronize({ get, exchange, current, save, notify }).finally(() => {
+          running = null;
+        });
+      }
+      return running;
+    }
+    function change(order) {
+      if (!current() || !validOrder(order)) return null;
+      const next = order.length ? orderedApps([...order, ...entry.order], order).slice(0, 96) : [];
+      save({ order: next, revision: entry.revision, pending: true });
+      return refresh2();
+    }
+    return { change, refresh: refresh2, order: () => entry.order };
+  }
+
+  // src/ui/launcher-session.js
+  function signedProfile(grid) {
+    if (!grid.isConnected || typeof nativeAuthProfile === "undefined" || !nativeAuthProfile?.id) return "";
+    if (typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || nativeAuthSessionUserId !== nativeAuthProfile.id) return "";
+    if (typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) return "";
+    const key = nativeAuthProfile.id + ":" + getBloomscapesFarm();
+    return grid.dataset.agmetricHomeReady === key ? nativeAuthProfile.id : "";
+  }
+  function identity2(grid) {
+    const profile = signedProfile(grid);
+    if (!profile) return "";
+    return [profile, getBloomscapesFarm(), productionLiveSyncReadAuthEpoch].join(":");
+  }
+  function launcherSession(grid, notify) {
+    const env = grid.ownerDocument.defaultView;
+    let owner = "";
+    let controller;
+    let preferences;
+    function bind() {
+      const next = identity2(grid);
+      if (owner === next) return false;
+      controller?.abort();
+      owner = next;
+      preferences = null;
+      if (!owner) return true;
+      controller = new AbortController();
+      const { signal } = controller;
+      const profile = signedProfile(grid);
+      const current = () => !signal.aborted && identity2(grid) === next;
+      preferences = homePreferences({ profile, env, signal, current, notify });
+      env.addEventListener("online", preferences.refresh, { signal });
+      env.requestAnimationFrame(() => {
+        if (current()) void preferences.refresh();
+      });
+      return true;
+    }
+    return { bind, allowed: () => !!preferences, order: () => preferences?.order() ?? [], change: (ids) => preferences?.change(ids) };
+  }
+
+  // src/ui/home-module-catalog.js
+  var sections = [
+    ["sales", "Sales & Eval", "Sales & Inventory Evaluation"],
+    ["inventory", "Inventory & Field", "Inventory, Field & Consolidation"],
+    ["shipping", "Shipping & Docks", "Docks, Shipping, Traffic & Tagging"],
+    ["production", "Production & QC", "Production & Plant Health"],
+    ["management", "Management & Comms", "Management, Workforce & Comms"]
+  ];
+  function routesInHomeSection(id) {
+    return Object.keys(ROSTER_MODULES).filter((route) => ROSTER_MODULES[route].section === id);
+  }
+  var HOME_SECTIONS = Object.freeze(sections.map(([id, filter, title]) => Object.freeze({ id, filter, title, routes: Object.freeze(routesInHomeSection(id)) })));
+
+  // src/ui/launcher-apps.js
+  var icons = {
+    analytics: "chart-bar",
+    workforce: "clock",
+    "fin-general-ledger": "notebook",
+    "fin-crop-wip-costing": "chart-bar",
+    "fin-ar-invoicing": "list-checks",
+    "fin-ap-vouchers": "shield-check",
+    "fin-bank-recon": "buildings",
+    "edi-wholesale-asn-810": "storefront",
+    "edi-pay-by-scan-852": "arrows-clockwise",
+    "hr-ag-h2a-payroll": "users-three"
+  };
+  var catalog = [...HOME_SECTIONS.flatMap((section) => section.routes), ...Object.keys(icons)];
+  function decorate(button, id) {
+    if (!button.dataset.homeModuleView && !button.dataset.launcherApp) {
+      const caption = button.ownerDocument.createElement("span");
+      const icon = button.ownerDocument.createElement("i");
+      caption.textContent = button.textContent;
+      icon.className = "ph ph-" + icons[id];
+      icon.setAttribute("aria-hidden", "true");
+      button.replaceChildren(icon, caption);
+    }
+    if (button.dataset.launcherApp !== id) button.dataset.launcherApp = id;
+  }
+  function visibleButtons(grid, filter) {
+    const nodes = grid.querySelectorAll(filter);
+    return [...nodes].filter((node) => !node.matches('[hidden],.hidden,[aria-hidden="true"]'));
+  }
+  function launcherApps(grid, order) {
+    const base = visibleButtons(grid, ":scope > button[data-home-module-view]");
+    const visible2 = new Set(base);
+    for (const button of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
+      if (!visible2.has(button)) delete button.dataset.launcherApp;
+    }
+    const apps = new Map(base.map((button) => [button.dataset.homeModuleView, button]));
+    mountHomeShortcuts(grid, new Set(apps.keys()));
+    const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-workspace-action]");
+    for (const node of commands) apps.set(node.dataset.workspaceAction || node.dataset.brainAction, node);
+    const ids = orderedApps(orderedApps([...apps.keys()], catalog), order);
+    return ids.map((id) => {
+      const tile = apps.get(id);
+      decorate(tile, id);
+      return tile;
+    });
+  }
+  function arrange(grid, buttons) {
+    let cursor = grid.firstElementChild;
+    for (const entry of buttons) {
+      if (entry === cursor) cursor = cursor.nextElementSibling;
+      else if (grid.moveBefore && entry.parentElement === grid) grid.moveBefore(entry, cursor);
+      else grid.insertBefore(entry, cursor);
+    }
+  }
+  function positionApps(grid, buttons, columns2) {
+    arrange(grid, buttons);
+    grid.dataset.launcherColumns = String(columns2);
+    grid.style.setProperty("--launcher-cols", String(columns2));
+    grid.style.setProperty("--launcher-rows", String(10 / columns2));
+    grid.style.setProperty("--launcher-tracks", String(Math.max(1, Math.ceil(buttons.length / 10)) * columns2));
+    for (const [i, tile] of buttons.entries()) {
+      const page = Math.floor(i / 10);
+      tile.dataset.launcherPage = String(page);
+      tile.toggleAttribute("data-page-start", i % 10 === 0);
+      tile.style.setProperty("--app-column", String(1 + page * columns2 + i % columns2));
+      tile.style.setProperty("--app-row", String(1 + Math.floor(i % 10 / columns2)));
+    }
+  }
+
+  // src/ui/home-organized-layout.js
+  function bindCollapsedMenuExit(grid) {
+    const doc = grid.ownerDocument;
+    const env = doc.defaultView;
+    if (!env?.AgMetricLifecycle?.subscribe || !doc.documentElement.hasAttribute("data-agmetric-shadow")) return;
+    const release = env.AgMetricLifecycle.subscribe(({ type }) => {
+      if (!grid.isConnected) {
+        release?.();
+        return;
+      }
+      if (type !== "view") return;
+      const drawer = doc.getElementById("side-drawer");
+      if (!drawer?.firstElementChild || drawer.classList.contains("open") || drawer.contains(doc.activeElement)) return;
+      env.detachBloomscapesStaticBody?.("side-drawer");
+    });
+  }
+  function active2(grid) {
+    return !grid.closest('.hidden,[hidden],[aria-hidden="true"]');
+  }
+  function readyForKeys(grid, event) {
+    const target = event.target;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !active2(grid)) return false;
+    if (target.closest?.('input,textarea,select,[contenteditable="true"]')) return false;
+    return !grid.ownerDocument.querySelector('dialog[open],#side-drawer.open,[aria-modal="true"]:not(.hidden,[hidden])');
+  }
+  function bindKeyboard(grid, api) {
+    grid.ownerDocument.addEventListener("keydown", (event) => {
+      if (!readyForKeys(grid, event)) return;
+      if (event.key === "Escape") return api.edit(false);
+      const app = event.target.closest?.("[data-launcher-app]");
+      if (api.editing() && app && ["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return api.edit(false);
+      }
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -api.columns(), ArrowDown: api.columns() }[event.key];
+      if (!offset) return;
+      const move = api.editing() && app;
+      if (!move && Math.abs(offset) !== 1) return;
+      event.preventDefault();
+      if (move) api.shift(app, offset);
+      else api.page(offset, true);
+    }, true);
+  }
+  function pages(grid, state) {
+    const update = () => state.bar.update(state.index, state.pages);
+    function go(number, smooth = false) {
+      state.index = Math.min(Math.max(0, number), state.pages - 1);
+      const animate = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      grid.scrollTo({ left: grid.clientWidth * state.index, behavior: animate ? "smooth" : "instant" });
+      update();
+    }
+    let frame = 0;
+    grid.addEventListener("scroll", () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!grid.clientWidth || grid.hasAttribute("data-swiping")) return;
+        const index = Math.min(state.pages - 1, Math.max(0, Math.round(grid.scrollLeft / grid.clientWidth)));
+        if (index === state.index) return;
+        state.index = index;
+        update();
+      });
+    }, { passive: true });
+    return { go, page: (step, smooth) => go(state.index + step, smooth), index: () => state.index };
+  }
+  function movements(state, api) {
+    function drop(tile, target) {
+      const index = state.tiles.indexOf(target);
+      if (index < 0 || tile === target || !state.tiles.includes(tile)) return;
+      const ids = state.tiles.map((node) => node.dataset.launcherApp);
+      void state.session.change(moveHomeApp(ids, tile.dataset.launcherApp, index));
+      state.refresh();
+      api.go(Math.floor(index / 10));
+    }
+    function shift(app, amount) {
+      const target = state.tiles[state.tiles.indexOf(app) + amount];
+      if (!target) return;
+      drop(app, target);
+      app.focus({ preventScroll: true });
+    }
+    function edit(enable) {
+      if (!enable) state.cancel();
+      state.editing = !!enable && state.session.allowed();
+      state.bar.mode(state.editing, state.session.allowed());
+      if (!enable) state.refresh();
+    }
+    function reset() {
+      state.cancel();
+      void state.session.change([]);
+      state.refresh();
+      api.go(0);
+    }
+    const slot = (i) => state.tiles[Math.min(state.tiles.length - 1, state.index * 10 + i)];
+    const canEdit = () => state.session.allowed();
+    return { shift, drop, edit, reset, slot, canEdit, editing: () => state.editing, columns: () => state.columns };
+  }
+  function refreshGrid(grid, state, api) {
+    if (state.session.bind()) {
+      state.cancel();
+      state.editing = false;
+      state.index = 0;
+      state.bar.mode(false, state.session.allowed());
+    }
+    if (!active2(grid)) {
+      state.cancel();
+      state.editing = false;
+      state.bar.mode(false, state.session.allowed());
+      return;
+    }
+    const next = launcherApps(grid, state.session.order());
+    const columns2 = homeTileColumns(innerWidth, innerHeight);
+    const width = grid.clientWidth;
+    if (state.width === width && state.columns === columns2 && next.length === state.tiles.length && next.every((tile, i) => tile === state.tiles[i])) return;
+    state.cancel();
+    state.tiles = next;
+    state.columns = columns2;
+    state.width = width;
+    state.pages = Math.max(1, Math.ceil(next.length / 10));
+    positionApps(grid, next, columns2);
+    api.go(state.index);
+  }
+  function mountHomeOrganizedLayout(grid) {
+    bindCollapsedMenuExit(grid);
+    installCardIntent(grid.ownerDocument);
+    const state = { tiles: [], index: 0, editing: false, pages: 1, columns: 2 };
+    const paging = pages(grid, state);
+    const api = { ...paging, ...movements(state, paging) };
+    state.refresh = () => refreshGrid(grid, state, api);
+    state.session = launcherSession(grid, (...args) => {
+      state.bar.notice(...args);
+      if (!state.editing) state.refresh();
+    });
+    state.bar = launcherBar(grid, api);
+    state.bar.mode(false, false);
+    state.cancel = bindLauncherGestures(grid, api);
+    bindKeyboard(grid, api);
+    grid.dataset.homeOrganized = "";
+    return state.refresh;
   }
 
   // src/services/aura-dispatch-call-service.js
@@ -8933,7 +8934,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const { openFlyerStudio } = await import("./flyer-studio.mjs?v=3.1.319");
+        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.320"));if(!openFlyerStudio)return;
         if (request3.current()) await openFlyerStudio(request3);
       }
     });

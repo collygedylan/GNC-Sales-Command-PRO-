@@ -29,6 +29,58 @@ function shellNoticeOptions(data,assigned) {
     }
     return options;
 }
+function confirmLiveRadio(client,burst) {
+    if (typeof MessageChannel==='undefined') return false;
+    const {port1,port2}=new MessageChannel();
+    return new Promise(resolve=>{
+        const finish=active=>{
+            clearTimeout(deadline);
+            port1.close();
+            resolve(active);
+        };
+        const deadline=setTimeout(()=>finish(false),350);
+        port1.onmessage=event=>finish(event.data?.active===true);
+        port1.onmessageerror=()=>finish(false);
+        client.postMessage({type:'GNC_PTT_PROBE',channelId:burst.channelId,farm:burst.farm},[port2]);
+    });
+}
+
+function foregroundRadioWindow(client) {
+    return isProductionShellUrl(client.url) && client.visibilityState==='visible' && client.focused===true;
+}
+
+async function forwardLiveRadio(burst) {
+    try {
+        const windows=await clients.matchAll({type:'window',includeUncontrolled:true});
+        const client=windows.find(foregroundRadioWindow);
+        if (!client || !await confirmLiveRadio(client,burst)) return false;
+        const current=clients.get && client.id ? await clients.get(client.id) : client;
+        if (!current || !foregroundRadioWindow(current)) return false;
+        current.postMessage({...burst,type:'GNC_PTT_LIVE_BURST'});
+        return true;
+    } catch {
+        // A closing window must not swallow a lock-screen alert.
+        return false;
+    }
+}
+
+async function showRadioBurst(data) {
+    const {channelId,audioPath='',durationSeconds=0,farm=''}=data;
+    const burst={callId:data.callId || data.radioCallId,channelId,audioPath,durationSeconds,farm};
+    if (await forwardLiveRadio(burst)) return;
+    const sender=String(data.sender || data.title || 'Team').replace(/^📻\s*/, '').split(' · ')[0];
+    const channel=data.channelName || data.channel || burst.channelId;
+    const seconds=Math.ceil(burst.durationSeconds);
+    const options=shellNoticeOptions(data,false);
+    const safeChannelKey=encodeURIComponent(burst.channelId);
+    Object.assign(options.data,burst,{autoReplay:true});
+    Object.assign(options,{
+        tag:'agmetric-ptt-'+safeChannelKey,renotify:true,vibrate:[120,60,120],silent:false,
+        body:seconds>0 ? 'Tap to listen ('+seconds+'s)' : 'Tap to listen'
+    });
+    return self.registration.showNotification(sender+' · '+channel,options);
+}
+
 function handleBloomscapesShellPush(event) {
     let data={};
     if(event.data) {
@@ -37,6 +89,10 @@ function handleBloomscapesShellPush(event) {
     }
     if(data.type==='aura_dispatch_call') {
         event.waitUntil(showDispatchNotice(data));
+        return;
+    }
+    if (data.type==='bloomscapes_radio' && data.channelId && (data.callId || data.radioCallId)) {
+        event.waitUntil(showRadioBurst(data));
         return;
     }
     const assigned=data.homeTab==='assigned-items-export';
@@ -56,11 +112,31 @@ function postShellNotice(client,payload,action) {
     if(payload.type==='bloomscapes_radio')client.postMessage({type:'BLOOMSCAPES_RADIO_CALL',
         action,callId:payload.radioCallId,farm:payload.farm});
 }
+async function replayRadioBurst(payload,windows) {
+    const {callId,channelId}=payload;
+    const roots=windows.filter(client=>isProductionShellUrl(client.url) && typeof client.focus==='function');
+    const client=roots.find(foregroundRadioWindow) || roots[0];
+    const target=new URL(self.registration.scope);
+    target.searchParams.set('ptt_replay',callId);
+    target.searchParams.set('channel',channelId);
+    if (!client) return clients.openWindow(target.href);
+    try {
+        await client.focus();
+        client.postMessage({type:'GNC_PTT_REPLAY_BURST',callId,channelId});
+        return client;
+    } catch {
+        return clients.openWindow(target.href);
+    }
+}
+
 async function openShellNotice(event) {
     const payload=event.notification.data || {};
     if(payload.type==='aura_dispatch_call')return openDispatchNotice(payload);
     await retainSuspendNoticeAction(event,payload);
     const windows=await clients.matchAll({type:'window',includeUncontrolled:true});
+    if (payload.type==='bloomscapes_radio' && payload.autoReplay && event.action!=='open_walkie') {
+        return replayRadioBurst(payload,windows);
+    }
     const client=windows.find(candidate=>isProductionShellUrl(candidate.url) && 'focus' in candidate);
     if(client) {
         await client.focus();

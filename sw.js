@@ -1,7 +1,7 @@
-// AgData source commit: 5d0e6dcd92537d46c890bbbdf47d9d7ea4008ea4
-const APP_SHELL_BUILD = 'AgData v3.1.319';
+// AgData source commit: c5c931fc98cdc3eef129f100a1063e0eb9b76e3d
+const APP_SHELL_BUILD = 'AgData v3.1.320';
 const APP_SHELL_RUNTIME_REVISION = 'cloud-relay-cache-r2';
-const APP_ASSET_VERSION = '3.1.319';
+const APP_ASSET_VERSION = '3.1.320';
 (function (root, factory) {
     const api = factory();
     if (typeof module === 'object' && module.exports) module.exports = api;
@@ -102,8 +102,8 @@ const { installCurrentShell, fetchWithTimeout, handleShellResourceRequest, relea
 const APP_SHELL_QUERY_PARAM = 'shellv';
 const APP_SHELL_URL = './index.html?shellv=' + encodeURIComponent(APP_SHELL_BUILD);
 const INSTALL_ASSET_TIMEOUT_MS = 8500;
-const CACHE_VERSION = 'agdata-v3.1.319';
-const CACHE_RUNTIME_REVISION = '5d0e6dcd92537d46c890bbbdf47d9d7ea4008ea4';
+const CACHE_VERSION = 'agdata-v3.1.320';
+const CACHE_RUNTIME_REVISION = 'c5c931fc98cdc3eef129f100a1063e0eb9b76e3d';
 const CACHE_NAME = CACHE_VERSION + '-reclass-cleanup-' + CACHE_RUNTIME_REVISION;
 const SHELL_FETCH_TIMEOUT_MS = 1200;
 const IMAGE_CACHE_NAME = 'agdata-photo-cache-v1';
@@ -160,8 +160,11 @@ const BRANDING_CANONICAL_ASSETS = Object.freeze([
   "./assets/branding/ag-data-solutions-splash-v2026081709.png"
 ]);
 // END GENERATED BRANDING ASSETS
+const PRIVATE_NETWORK_PATH_REGEX = /\/(?:auth\/v1|rest\/v1|functions\/v1|storage\/v1\/object\/sign)(?:\/|$)/i;
+const optionalShellAssets = new Set();
 const SHELL_INSTALL_RECEIPT = './__agdata_shell_install_complete__';
 const ASSETS_TO_CACHE = [
+  './assets/v2-workspace.js',
   './', './index.html', APP_SHELL_URL, './manifest.json',
   "./assets/agmetric-home-grid.js",
   "./assets/app-styles.css",
@@ -179,7 +182,6 @@ const ASSETS_TO_CACHE = [
   "./assets/grower-workspace.mjs",
   "./assets/historical-requests.js",
   "./assets/image-optimize-worker-v2026090401.js",
-  "./assets/inventory.js",
   "./assets/live-app-runtime-v2026082010.min.js",
   "./assets/live-app-update.js",
   "./assets/portal-yard-scanning.mjs",
@@ -195,7 +197,6 @@ const ASSETS_TO_CACHE = [
   "./assets/vendor/phosphor/light/Phosphor-Light.woff2",
   "./assets/vendor/phosphor/regular/Phosphor.woff2",
   "./assets/vendor/supabase-browser-2.112.3.min.js",
-  "./assets/workspace.js",
   "./services/bunch-note-pdf.mjs",
   "./src/core/live-shell-worker.js",
   ...BRANDING_CANONICAL_ASSETS
@@ -203,11 +204,120 @@ const ASSETS_TO_CACHE = [
   if (!/\.(?:css|js|mjs)(?:\?|$)/i.test(asset)) return asset;
   const revision = new URL(asset, 'https://cache.invalid/').searchParams.get('v') || '';
   const version = revision.startsWith(APP_ASSET_VERSION + '.') ? revision : APP_ASSET_VERSION;
-  return asset.split('?')[0] + '?v=' + version + '&rev=5d0e6dcd92537d46c890bbbdf47d9d7ea4008ea4';
-});
-const RUNTIME_CACHE_EXTENSION_REGEX = /\.(?:css|js|mjs|json|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
+  return asset.split('?')[0] + '?v=' + version + '&rev=c5c931fc98cdc3eef129f100a1063e0eb9b76e3d';
+}).filter(partitionShellAsset).concat('./version.json', './sw.js');
+// Only exact, public entries from this release may enter the idle queue.
+function partitionShellAsset(asset) {
+  const path = asset.split('?')[0];
+  if (asset === APP_SHELL_URL || path === './manifest.json') return true;
+  if (!/^\.\/(?:assets|src|services)\/[\w./-]+\.(?:css|m?js|png|webp|woff2)$/.test(path)) return false;
+  if (asset.includes('?') && !/\.(?:css|m?js)\?v=[\d.]+(?:&rev=[a-f0-9]{40})?$/.test(asset)) return false;
+  if (path.includes('..') || shouldBypassServiceWorkerCache(asset)) return false;
+  if (/\/(?:app-lifecycle|location-code|av-derived-rows|bounded-snapshot-cache|live-sync-(?:registry|adapters|coordinator))\.js$/.test(path)) return true;
+  if (/\/(?:boot|workspace|inventory|prod-shadow-transport|mobile-workspace|app-runtime|live-app-runtime-v\d+\.min|live-app-update|app-update-state|app-update-restore|preboot-recovery|env-config|login-continuity|agmetric-account-enrollment|v2-signin)\.js$/.test(path)) return true;
+  if (/\/(?:app-styles|app-shell-prepaint|live-app-styles-base-v\d+|v2-signin)\.css$/.test(path)) return true;
+  if (/\/ag-data-solutions-logo-v\d+\.png$/.test(path)) return true;
+  optionalShellAssets.add(asset);
+  return false;
+}
+
+function publicShellResponse(response) {
+  const headers = response?.headers;
+  return response?.status === 200 && !response.redirected && response.type !== 'opaque'
+    && !/private|no-store/i.test(headers.get('cache-control')) && !headers.has('set-cookie')
+    && !/cookie|authorization|\*/i.test(headers.get('vary'));
+}
+
+async function shellCapacity() {
+  const estimate = await self.navigator?.storage?.estimate?.();
+  if (!estimate) return;
+  if (!(estimate.quota - estimate.usage >= 16 * 1024 * 1024)) throw Error('SHELL_CAPACITY');
+}
+
+async function hydrateAsset(cache, asset, signal) {
+  if (await cache.match(asset)) return;
+  await shellCapacity();
+  if (signal.aborted) return;
+  const response = await fetch(asset, {
+    signal, credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer'
+  });
+  if (signal.aborted) return;
+  if (response.status === 429 || response.status >= 500) throw Error('SHELL_UNAVAILABLE');
+  if (!shouldRuntimeCacheRequest(asset, response) || (response.url && response.url !== getAbsoluteAssetUrl(asset))) return;
+  if (!/^(?:(?:application|text)\/(?:javascript|ecmascript)|text\/css|image\/(?:png|webp)|font\/woff2)\b/i.test(response.headers.get('content-type'))) return;
+  if (Number(response.headers.get('content-length')) > 6 * 1024 * 1024) return;
+  await cache.put(asset, response);
+}
+
+async function hydrateLane(job, cache, pending) {
+  while (!job.signal.aborted && pending.length) {
+    try {
+      const client = await self.clients.get(job.clientId);
+      if (!client || !isProductionShellUrl(client.url) || job.signal.aborted) return;
+      const asset = pending.shift();
+      if (asset) await hydrateAsset(cache, asset, job.signal);
+    } catch (error) {
+      job.controller.abort(error);
+      return;
+    }
+  }
+}
+
+let hydrationFlight;
+let hydrationFailures = 0;
+let retryHydrationAt = 0;
+async function hydrateShell(job) {
+  const timeout = setTimeout(() => job.controller.abort(), 60_000);
+  try {
+    if (!await hasCompleteShellInstall() || job.signal.aborted) return;
+    const cache = await caches.open(CACHE_NAME);
+    const pending = [...optionalShellAssets];
+    await Promise.all([hydrateLane(job, cache, pending), hydrateLane(job, cache, pending)]);
+    if (!job.signal.aborted) hydrationFailures = 0;
+  } catch (error) {
+    job.controller.abort(error);
+  } finally {
+    if (job.signal.aborted && !job.cancelled) {
+      retryHydrationAt = Date.now() + Math.min(300_000, 5000 * 2 ** hydrationFailures++);
+    }
+    clearTimeout(timeout);
+    hydrationFlight = null;
+  }
+}
+
+function handleShellIdle(event, data) {
+  if (data.build !== APP_SHELL_BUILD || !event.source.id || event.source.type !== 'window') return;
+  if (data.authenticated === false || data.idle === false) {
+    if (!hydrationFlight || (data.authenticated !== false && hydrationFlight.clientId !== event.source.id)) return;
+    hydrationFlight.resume = null;
+    hydrationFlight.cancelled = true;
+    hydrationFlight.controller.abort();
+    return;
+  }
+  if (data.authenticated !== true || data.idle !== true || Date.now() < retryHydrationAt) return;
+  if (hydrationFlight?.cancelled) {
+    const resume = hydrationFlight;
+    resume.resume = event;
+    event.waitUntil(resume.done.then(() => {
+      if (resume.resume === event) return startShellHydration(event.source.id);
+    }));
+    return;
+  }
+  event.waitUntil(startShellHydration(event.source.id));
+}
+
+function startShellHydration(clientId) {
+  if (!hydrationFlight) {
+    const controller = new AbortController();
+    hydrationFlight = {clientId, controller, signal: controller.signal};
+    hydrationFlight.done = hydrateShell(hydrationFlight);
+  }
+  return hydrationFlight.done;
+}
+
+const publicAssetUrls = new Set([...ASSETS_TO_CACHE, ...optionalShellAssets].map(getAbsoluteAssetUrl));
+const publicAssetPaths = new Set([...publicAssetUrls].map(url => url.split('?')[0]));
 const CONTENT_VERSION_REGEX = /(?:[._-](?:v?20\d{6,}|[a-f0-9]{8,})[._-]|\/assets\/vendor\/)/i;
-const PRIVATE_NETWORK_PATH_REGEX = /\/(?:auth\/v1|rest\/v1|functions\/v1|storage\/v1\/object\/sign)(?:\/|$)/i;
 function normalizeShellBuild(value = '') {
   return String(value || '').trim();
 }
@@ -236,13 +346,18 @@ async function matchRootCache(request, options) {
     const alias = installedBundle(request,self.registration.scope,APP_ASSET_VERSION,APP_SHELL_BUILD,ASSETS_TO_CACHE);
     const current = await cache.match(alias || request, options);
     if (current) return current;
+    if (typeof installedBundle === 'function') {
+      const alias = installedBundle(request, self.registration.scope, APP_ASSET_VERSION, APP_SHELL_BUILD, [...optionalShellAssets]);
+      const hydrated = alias && await cache.match(alias, options);
+      if (hydrated) return hydrated;
+    }
     for (const name of (await caches.keys()).filter(name => isRetiredRootCacheName(name) && /^(?:agdata-(?:v|shell-)|ag-data-v4\.3-rebuild-)/.test(name)).reverse()) {
       const previous = await caches.open(name);
       const response = await previous.match(request, options);
       if (response) return response;
     }
     return undefined;
-  } catch (error) {
+  } catch {
     return undefined;
   }
 }
@@ -288,44 +403,42 @@ async function handleBrandingAliasRequest(canonicalUrl) {
   const cached = cache ? await cache.match(canonicalUrl.href).catch(() => null) : null;
   if (cached) return cached;
   try {
-    const response = await fetch(canonicalUrl.href, { cache: 'no-store', credentials: 'same-origin' });
-    if (cache && response && response.status === 200
+    const response = await fetch(canonicalUrl.href, { cache: 'no-store', credentials: 'omit' });
+    if (cache && shouldRuntimeCacheRequest(canonicalUrl, response)
       && (!response.url || new URL(response.url).href === canonicalUrl.href)) {
       await cache.put(canonicalUrl.href, response.clone()).catch(() => {});
     }
     return response || Response.error();
-  } catch (error) {
+  } catch {
     return Response.error();
   }
 }
 
 function isPrecachedRuntimeAssetUrl(url = null) {
   if (!url) return false;
-  const href = typeof url === 'string' ? url : url.href;
-  if (!href) return false;
-  return ASSETS_TO_CACHE.some((asset) => getAbsoluteAssetUrl(asset) === href);
+  return publicAssetUrls.has(typeof url === 'string' ? url : url.href);
 }
 
 function shouldRuntimeCacheRequest(request, response) {
-  if (!request || !response || response.status !== 200) return false;
+  if (!request || !publicShellResponse(response)) return false;
   if (isIndependentAppRequest(request)) return false;
   const requestUrl = getRequestUrl(request);
   if (!requestUrl) return false;
-  if (requestUrl.origin !== self.location.origin) return isPrecachedRuntimeAssetUrl(requestUrl);
-  if (/\/index\.html$/i.test(requestUrl.pathname)) return false;
-  return RUNTIME_CACHE_EXTENSION_REGEX.test(requestUrl.pathname);
+  if (requestUrl.origin !== self.location.origin || !/\.(?:m?js|css|woff2|png|webp)$/i.test(requestUrl.pathname)) return false;
+  if (requestUrl.search) return isPrecachedRuntimeAssetUrl(requestUrl);
+  return publicAssetPaths.has(requestUrl.href);
 }
 
 function shouldBypassServiceWorkerCache(request) {
   const requestUrl = getRequestUrl(request);
-  if (!requestUrl) return true;
+  if (!requestUrl || request.headers?.has('authorization')) return true;
   if (isIndependentAppRequest(request)) return true;
   // AURA is loaded only after a verified authorized session. Never persist its modules
   // in the shared origin's service-worker cache on devices with multiple users.
   if (/\/(?:services\/(?:auraVoiceService|auraConversation|auraGeminiSpeech)|utils\/(?:auraIntentParser|auraLingo)|components\/common\/(?:auraVoiceWidget|auraQueryPanel)|src\/ui\/aura-widget\/[a-z-]+)\.js$/i.test(requestUrl.pathname)) return true;
   if (/\/assets\/aura-voice\.js$/i.test(requestUrl.pathname)) return true;
   if (/\/assets\/alpha-command-center\.(?:js|css)$/i.test(requestUrl.pathname)) return true;
-  if (requestUrl.origin !== self.location.origin && PRIVATE_NETWORK_PATH_REGEX.test(requestUrl.pathname)) return true;
+  if ([...requestUrl.searchParams.keys()].some(key => /token|signature|password|secret|session|api[_-]?key/i.test(key))) return true;
   if (PRIVATE_NETWORK_PATH_REGEX.test(requestUrl.pathname)) return true;
   if (/\btoken=|\bsignature=|\bsigned=/i.test(requestUrl.search)) return true;
   return false;
@@ -410,14 +523,14 @@ async function handleRuntimeImageRequest(event) {
       for (const client of clients) client.postMessage({ type: 'AGDATA_STORAGE_FAILURE', url: request.url, status: response.status });
     }));
   }
-  if (response && (response.ok || response.type === 'opaque')) {
+  if (publicShellResponse(response) && !new URL(request.url).search && /^image\//i.test(response.headers.get('content-type'))) {
     const copy = response.clone();
     // Serialize metadata/touches so overlapping photos cannot lose LRU updates or exceed the cap.
     runtimeImageCacheQueue = runtimeImageCacheQueue.catch(() => {}).then(async () => {
       const cache = await caches.open(IMAGE_CACHE_NAME);
       const metadata = await readImageCacheMetadata();
       const contentLength = Number(response.headers.get('content-length') || 0);
-      metadata.entries[request.url] = { cachedAt: Date.now(), size: contentLength || (response.type === 'opaque' ? OPAQUE_IMAGE_ESTIMATED_BYTES : 0) };
+      metadata.entries[request.url] = { cachedAt: Date.now(), size: contentLength || OPAQUE_IMAGE_ESTIMATED_BYTES };
       if (!cachedResponse) await cache.put(request, copy);
       await pruneRuntimeImageCache(cache, metadata);
     }).catch(() => {});
@@ -447,9 +560,7 @@ async function navigateInactiveClientToCurrentShell(clientId = '', reason = 'ina
 async function navigateClientToForcedUpgrade(client, reportedBuild = '') {
   if (!client || !isProductionShellUrl(client.url)) return false;
   const build = reportedBuild || getRequestedShellBuild(client.url);
-  const remoteVersion = APP_SHELL_BUILD;
-  const localVersion = build;
-  if (!(remoteVersion !== localVersion)) return false;
+  if (build === APP_SHELL_BUILD) return false;
   // Activation follows the complete install receipt. Legacy clients may ignore messages.
   try { client.postMessage({ type: 'GNC_SHELL_VERSION', build: APP_SHELL_BUILD, version: APP_SHELL_BUILD, shellUrl: APP_SHELL_URL }); return true; } catch { return false; }
 }
@@ -472,6 +583,7 @@ self.addEventListener('message', (event) => {
   if (!data || typeof data !== 'object') return;
   if (!event.source || !isProductionShellUrl(event.source.url)) return;
   if (data.type === 'GNC_TAKE_SUSPEND_ACTION') { consumeSuspendNotificationAction(event); return; }
+  if (data.type === 'GNC_SHELL_IDLE') return handleShellIdle(event, data);
   if (data.type === 'GNC_SHELL_READY' && data.build === APP_SHELL_BUILD) {
     event.waitUntil(retireUnusedShellGenerations());
     return;
