@@ -3061,12 +3061,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.322");
+    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.323");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.322");
+    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.323");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3374,7 +3374,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.322");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.323");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3383,11 +3383,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.322");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.323");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.322");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.323");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -5020,6 +5020,8 @@
     "scout-radar": "request.scout-radar"
   };
   var destinations3 = {
+    "consolidate-inventory": "field-work-consolidation",
+    "inventory-consolidation": "field-work-consolidation",
     "queue-pending": "request.requests",
     "queue-suspend": "request.suspend",
     suspend: "request.suspend",
@@ -5066,6 +5068,9 @@
   }
   function shiftLane(view, key) {
     if (view === "request" && Object.hasOwn(queueTasks, key)) return queueTasks[key];
+    if (view === "production" && ["bloomscapes-consolidation", "consolidate", "consolidate-inventory"].includes(key)) {
+      return "field-work-consolidation";
+    }
     if (view === "shipping" && key === "drill-order-pulling") return "shipping.order-pulling";
     return view + "." + key;
   }
@@ -5086,6 +5091,9 @@
       canAccessSubview: (view, key, ...args) => views2.has(shiftLane(view, key)) || base.canAccessSubview(view, key, ...args),
       canPerformAction: (key, ...args) => {
         if (rowEdits.test(key)) return false;
+        if (key === "consolidate-inventory" || key === "field_work_consolidation") {
+          return full("field-work-consolidation") || base.canPerformAction(key, ...args);
+        }
         if (requestKeys.has(key) && create) return true;
         return full(shiftCatalog[key]?.route ?? key) || base.canPerformAction(key, ...args);
       },
@@ -5095,16 +5103,50 @@
 
   // src/core/quick-view-grants-service.js
   var shiftDurations = Object.freeze(["15m", "30m", "45m", "1h", "2h", "4h", "End of Shift", "Until Moved"]);
-  function shiftInput({ users, task, level, duration, shiftEnd: shiftEnd2 = null }) {
+  function shiftInput({ users, task, level, duration, shiftEnd = null }) {
     if (!Array.isArray(users) || !users.length || users.length > 250 || new Set(users).size !== users.length || users.some((name) => typeof name !== "string" || !name.trim())) throw Error("Select distinct crew members.");
     if (!Object.hasOwn(shiftCatalog, task) || !["VIEW_ONLY", "FULL_EDIT"].includes(level) || !shiftDurations.includes(duration)) throw Error("Invalid shift assignment.");
-    if (duration === "End of Shift" && !Number.isFinite(Date.parse(shiftEnd2))) throw Error("Specify the shift end.");
+    if (duration === "End of Shift" && !Number.isFinite(Date.parse(shiftEnd))) throw Error("Specify the shift end.");
     return {
       p_users: [...users],
       p_task: task,
       p_level: level,
       p_duration: duration,
-      p_shift_end: duration === "End of Shift" ? new Date(shiftEnd2).toISOString() : null
+      p_shift_end: duration === "End of Shift" ? new Date(shiftEnd).toISOString() : null
+    };
+  }
+  var grantIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  function activeCrewRow(row3, now) {
+    return grantIdPattern.test(row3?.grant_id) && typeof row3.username === "string" && !!row3.username && Object.hasOwn(shiftCatalog, row3.task) && ["VIEW_ONLY", "FULL_EDIT"].includes(row3.level) && typeof row3.can_manage === "boolean" && !row3.revoked_at && (row3.expires_at === null || Date.parse(row3.expires_at) > now);
+  }
+  function crewControls(refresh2, command2) {
+    async function listActiveCrewTaskGrants(farm) {
+      if (!["10-PH", "20-TX", "40-NC", "60-HL"].includes(farm)) throw Error("Invalid farm.");
+      const result = await command2("list_active_crew_task_grants_v1", { p_farm: farm });
+      const now = Date.parse(result?.as_of);
+      if (result?.farm !== farm || !Number.isFinite(now) || !Array.isArray(result.grants) || !result.grants.every((row3) => activeCrewRow(row3, now)) || new Set(result.grants.map((row3) => row3.grant_id)).size !== result.grants.length) {
+        throw Error("Invalid crew assignment list.");
+      }
+      return result;
+    }
+    async function change(action4, id, minutes) {
+      const extend = action4 === "extend";
+      if (!grantIdPattern.test(id) || extend && minutes !== 30) throw Error("Invalid grant command.");
+      const args = { p_grant_id: id };
+      if (extend) args.p_add_minutes = minutes;
+      const result = await command2(extend ? "extend_user_task_grant_v1" : "revoke_user_task_grant_v1", args);
+      const now = Date.parse(result?.as_of);
+      const valid = extend ? result?.revoked_at === null && Date.parse(result.expires_at) > now : Date.parse(result?.revoked_at) === now;
+      if (result?.grant_id !== id || result.action !== action4 || !Number.isFinite(now) || !valid) {
+        throw Error("Unconfirmed grant change.");
+      }
+      await refresh2();
+      return result;
+    }
+    return {
+      listActiveCrewTaskGrants,
+      extendTaskGrant: (id, minutes = 30) => change("extend", id, minutes),
+      revokeTaskGrant: (id) => change("revoke", id)
     };
   }
   function quickViewCommands(refresh2, command2 = runRosterCommand) {
@@ -5118,6 +5160,7 @@
     return Object.freeze({
       catalog: shiftCatalog,
       durations: shiftDurations,
+      ...crewControls(refresh2, command2),
       moveUsersToTask: (input) => dispatch("move", input),
       stackUserTaskGrants: (input) => dispatch("stack", input)
     });
@@ -5158,11 +5201,16 @@
     };
   }
   function signedCommands(refresh2, current, signal) {
-    return quickViewCommands(refresh2, (name, args) => {
+    function assertCurrent() {
       if (signal.aborted || !current() || typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) {
         throw Error("The roster session changed.");
       }
-      return runRosterCommand(name, args);
+    }
+    return quickViewCommands(refresh2, async (name, args) => {
+      assertCurrent();
+      const result = await runRosterCommand(name, args);
+      assertCurrent();
+      return result;
     });
   }
   function watchQuickViews({ username, current, notify, report, read = readQuickViews }) {
@@ -5635,20 +5683,14 @@
     return { key, title, group: department(key, route), search: (title + " " + key + " " + route).toLowerCase().replace(/[-_.]/g, " ") };
   });
   function button(doc, action4, key, label, selected) {
-    const node = doc.createElement("button");
-    node.type = "button";
+    const node = Object.assign(doc.createElement("button"), { type: "button", textContent: label });
     node.dataset[action4] = key;
-    node.textContent = label;
     if (selected !== void 0) node.setAttribute("aria-pressed", String(selected));
     return node;
   }
   function rosterChoices(actor, users) {
-    return users.filter((user) => {
-      if (!user.is_active || !user.username) return false;
-      if (actor.role === "super-admin") return true;
-      if (managers.has(user.role) || !user.effective_farms?.length || !user.effective_farms.every((farm) => actor.effective_farms?.includes(farm))) return false;
-      return managers.has(actor.role) || user.reports_to === actor.username && user.tier_level > actor.tier_level;
-    });
+    const eligible = (user) => !managers.has(user.role) && user.effective_farms?.length && user.effective_farms.every((farm) => actor.effective_farms?.includes(farm)) && (managers.has(actor.role) || user.reports_to === actor.username && user.tier_level > actor.tier_level);
+    return users.filter((user) => user.is_active && user.username && (actor.role === "super-admin" || eligible(user)));
   }
   function crewList(s) {
     const term = s.get("person").value.trim().toLowerCase();
@@ -5687,9 +5729,8 @@
   }
   function controls2(s) {
     const ready = s.names.size > 0 && s.task && !s.busy;
-    const edit = s.get("edit");
-    edit.disabled = s.task === "av";
-    if (edit.disabled) s.level = "VIEW_ONLY";
+    s.get("edit").disabled = s.task === "av";
+    if (s.task === "av") s.level = "VIEW_ONLY";
     for (const el of s.dialog.querySelectorAll("[data-level]")) el.setAttribute("aria-pressed", String(el.dataset.level === s.level));
     const options = shiftDurations.map((name) => button(s.doc, "duration", name, name, s.duration === name));
     s.get("times").replaceChildren(...options);
@@ -5704,10 +5745,7 @@
       else s.names.add(data.worker);
       crewList(s);
     }
-    if (data.task) s.task = data.task;
-    if (data.group) s.group = data.group;
-    if (data.level) s.level = data.level;
-    if (data.duration) s.duration = data.duration;
+    for (const field3 of ["task", "group", "level", "duration"]) if (data[field3]) s[field3] = data[field3];
     if (data.qv === "pin" && s.task) {
       const pins = s.prefs.pins;
       s.prefs.pins = pins.includes(s.task) ? pins.filter((id) => id !== s.task) : [s.task, ...pins].slice(0, 5);
@@ -5716,38 +5754,61 @@
     if (data.task || data.group || data.qv === "pin") taskList(s);
     controls2(s);
   }
-  function shiftEnd(s) {
-    if (s.duration !== "End of Shift") return null;
-    const end = Date.parse(s.get("until").value);
-    if (!(end > Date.now() && end <= Date.now() + 864e5)) return false;
-    return new Date(end).toISOString();
+  function grantRow(s, row3, now) {
+    const line = s.doc.createElement("div");
+    line.className = "qv-choice";
+    const time = row3.expires_at ? Math.ceil((Date.parse(row3.expires_at) - now) / 6e4) + "m left" : "Until moved";
+    const title = tasks.find((item) => item.key === row3.task).title;
+    line.append([row3.display_name || row3.username, title, row3.level === "FULL_EDIT" ? "Edit" : "See", time].join(" \xB7 "));
+    if (row3.can_manage && row3.expires_at) line.append(button(s.doc, "extend", row3.grant_id, "+30m"));
+    if (row3.can_manage) line.append(button(s.doc, "revoke", row3.grant_id, "End"));
+    return line;
   }
-  async function send(s, stack) {
-    const shiftEndAt = shiftEnd(s);
-    const note = s.get("result");
-    if (shiftEndAt === false) {
-      note.textContent = "Choose a future shift end within 24 hours.";
-      return;
-    }
-    const input = { users: [...s.names], task: s.task, level: s.level, duration: s.duration, shiftEnd: shiftEndAt };
-    s.busy = true;
-    s.get("fields").disabled = true;
-    controls2(s);
-    note.textContent = "Confirming assignment\u2026";
+  async function activeShifts(s) {
+    const list = s.get("active"), sequence = ++s.sequence;
     try {
-      const saved = await (stack ? s.commands.stackUserTaskGrants(input) : s.commands.moveUsersToTask(input));
+      const { grants, as_of } = await s.commands.listActiveCrewTaskGrants(s.farm);
       if (!s.current()) return s.dialog.close();
-      s.prefs.recent = [s.task, ...s.prefs.recent.filter((id) => id !== s.task)].slice(0, 5);
-      preferences(s, true);
-      taskList(s);
-      const until = saved.expires_at ? "until " + new Date(saved.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "until moved";
-      note.textContent = (stack ? "Stacked" : "Moved") + " \xB7 " + saved.count + " \xB7 " + s.get("picked").textContent + " \xB7 " + until;
-      s.get("move").textContent = "Move Now";
+      if (sequence !== s.sequence) return;
+      const stamp = Date.parse(as_of);
+      list.replaceChildren(...grants.length ? grants.map((row3) => grantRow(s, row3, stamp)) : ["No active shifts."]);
+      s.get("refresh").textContent = "Refresh shifts \xB7 " + s.farm + " \xB7 " + new Date(stamp).toLocaleTimeString();
     } catch {
-      note.textContent = "Assignment unconfirmed. Check crew permissions and refresh before retrying.";
+      if (sequence === s.sequence) list.textContent = "Active shifts unavailable. Refresh to retry.";
+    }
+  }
+  async function assign(s, stack) {
+    const end = s.duration === "End of Shift" ? Date.parse(s.get("until").value) : null;
+    if (end !== null && !(end > Date.now() && end <= Date.now() + 864e5)) return "Choose a future shift end within 24 hours.";
+    const input = { users: [...s.names], task: s.task, level: s.level, duration: s.duration, shiftEnd: end && new Date(end).toISOString() };
+    const saved = await (stack ? s.commands.stackUserTaskGrants(input) : s.commands.moveUsersToTask(input));
+    if (!s.current()) return;
+    s.prefs.recent = [s.task, ...s.prefs.recent.filter((id) => id !== s.task)].slice(0, 5);
+    preferences(s, true);
+    taskList(s);
+    s.get("move").textContent = "Move Now";
+    const until = saved.expires_at ? "until " + new Date(saved.expires_at).toLocaleTimeString() : "until moved";
+    return (stack ? "Stacked" : "Moved") + " \xB7 " + saved.count + " \xB7 " + s.get("picked").textContent + " \xB7 " + until;
+  }
+  async function send(s, { extend, revoke, qv }) {
+    const note = s.get("result");
+    s.busy = s.get("fields").disabled = true;
+    controls2(s);
+    note.textContent = "Checking shifts\u2026";
+    try {
+      let message2 = "";
+      if (extend || revoke) {
+        const receipt2 = await (extend ? s.commands.extendTaskGrant(extend, 30) : s.commands.revokeTaskGrant(revoke));
+        message2 = receipt2.action === "extend" ? "Extended by 30 minutes." : "Shift ended.";
+      } else if (qv !== "refresh") message2 = await assign(s, qv === "stack");
+      if (!s.current()) return s.dialog.close();
+      note.textContent = message2;
+      await activeShifts(s);
+    } catch {
+      note.textContent = "Assignment unconfirmed. Refresh shifts before retrying.";
+      s.get("active").replaceChildren();
     } finally {
-      s.busy = false;
-      s.get("fields").disabled = false;
+      s.busy = s.get("fields").disabled = false;
       controls2(s);
     }
   }
@@ -5758,7 +5819,7 @@
       if (!target || target.disabled || s.busy) return;
       const key = target.dataset.qv;
       if (!s.current() || key === "close") return dialog.close();
-      if (key === "move" || key === "stack") return void send(s, key === "stack");
+      if (target.dataset.extend || target.dataset.revoke || ["move", "stack", "refresh"].includes(key)) return void send(s, target.dataset);
       if (key === "permanent") {
         dialog.close();
         return s.permanent(s.people.find((user) => s.names.has(user.username)));
@@ -5769,47 +5830,34 @@
       if (event.target === s.get("search")) taskList(s);
       if (event.target === s.get("person")) crewList(s);
     });
-    const close = () => dialog.close();
-    const guard = () => {
-      if (!s.current()) close();
-    };
-    const win = s.doc.defaultView;
-    win.addEventListener("agmetric:logout", close);
-    win.addEventListener("agmetric-roster-policy", guard);
+    const life = new AbortController();
+    const options = { signal: life.signal };
+    s.doc.defaultView.addEventListener("agmetric:logout", () => dialog.close(), options);
+    s.doc.defaultView.addEventListener("agmetric-roster-policy", () => {
+      if (!s.current()) dialog.close();
+    }, options);
     dialog.addEventListener("cancel", (event) => {
       if (s.busy) event.preventDefault();
     });
-    dialog.addEventListener("close", () => {
-      win.removeEventListener("agmetric:logout", close);
-      win.removeEventListener("agmetric-roster-policy", guard);
-      dialog.remove();
-    }, { once: true });
+    dialog.addEventListener("close", () => life.abort(), { once: true });
+    life.signal.addEventListener("abort", () => dialog.remove(), { once: true });
   }
   var markup = `<header><strong>Move Crew / Quick View</strong><button type="button" data-qv="close" aria-label="Close">\xD7</button></header>
-<fieldset data-qv="fields"><section><b>Crew</b> <small data-qv="count"></small>
-<input data-qv="person" type="search" placeholder="Find crew\u2026" aria-label="Find crew">
-<div class="qv-strip" data-qv="people"></div></section>
-<section><div hidden><b>Recent / Pinned Tasks</b><div class="qv-strip" data-qv="recent"></div></div>
-<input data-qv="search" type="search" placeholder="Search Views\u2026" aria-label="Search Views">
-<div class="qv-strip" data-qv="groups"></div><div data-qv="tasks"></div>
-<div class="qv-choice"><strong data-qv="picked"></strong><button type="button" data-qv="pin">Pin</button></div>
-<small data-qv="memory"></small></section>
-<section><div class="qv-pair"><button type="button" data-level="VIEW_ONLY">Work / See</button>
-<button type="button" data-level="FULL_EDIT" data-qv="edit">Build / Edit</button></div>
-<div data-qv="times"></div><label data-qv="end" hidden>Shift end \xB7 device time<input data-qv="until" type="datetime-local"></label>
-<button type="button" data-qv="permanent" hidden>Permanent \xB7 Change By User \u2197</button></section></fieldset>
+<fieldset data-qv="fields"><section><button type="button" data-qv="refresh">Active crew shifts</button><div data-qv="active" aria-live="polite"></div></section>
+<section><b>Crew</b> <small data-qv="count"></small><input data-qv="person" type="search" placeholder="Find crew\u2026" aria-label="Find crew"><div class="qv-strip" data-qv="people"></div></section>
+<section><div hidden><b>Recent / Pinned Tasks</b><div class="qv-strip" data-qv="recent"></div></div><input data-qv="search" type="search" placeholder="Search Views\u2026" aria-label="Search Views"><div class="qv-strip" data-qv="groups"></div><div data-qv="tasks"></div>
+<div class="qv-choice"><strong data-qv="picked"></strong><button type="button" data-qv="pin">Pin</button></div><small data-qv="memory"></small></section>
+<section><div class="qv-pair"><button type="button" data-level="VIEW_ONLY">Work / See</button><button type="button" data-level="FULL_EDIT" data-qv="edit">Build / Edit</button></div>
+<div data-qv="times"></div><label data-qv="end" hidden>Shift end \xB7 device time<input data-qv="until" type="datetime-local"></label><button type="button" data-qv="permanent" hidden>Permanent \xB7 Change By User \u2197</button></section></fieldset>
 <footer><output role="status" data-qv="result">Move replaces temporary tasks. Stack keeps them.</output>
-<div class="qv-pair"><button type="button" data-qv="move">Move To Task</button>
-<button type="button" data-qv="stack">+ Stack Extra View</button></div></footer>`;
+<div class="qv-pair"><button type="button" data-qv="move">Move To Task</button><button type="button" data-qv="stack">+ Stack Extra View</button></div></footer>`;
   function openCrewDrawer(doc, options) {
     const { actor, users, commands, current } = options;
     if (!actor?.is_active || !dispatchers.has(actor.role) || !commands || !current()) return null;
     const existing = doc.querySelector("dialog.qv-drawer[open]");
     if (existing) return existing;
-    const dialog = doc.createElement("dialog");
-    dialog.className = "qv-drawer";
+    const dialog = Object.assign(doc.createElement("dialog"), { className: "qv-drawer", innerHTML: markup });
     dialog.setAttribute("aria-label", "Move Crew / Quick View");
-    dialog.innerHTML = markup;
     const get = (name) => dialog.querySelector('[data-qv="' + name + '"]');
     const s = {
       ...options,
@@ -5823,7 +5871,8 @@
       level: "VIEW_ONLY",
       duration: "30m",
       task: "",
-      busy: false
+      busy: false,
+      sequence: 0
     };
     get("pin").insertAdjacentHTML("afterbegin", doc.defaultView.AgMetricActionIcons?.pin || "");
     preferences(s);
@@ -5833,6 +5882,7 @@
     bindDrawer(s);
     doc.body.append(dialog);
     dialog.showModal();
+    void activeShifts(s);
     return dialog;
   }
   function mountCrewLauncher(host, source, permanent) {
@@ -5841,18 +5891,17 @@
     const trigger = button(doc, "qvLaunch", "crew", "Move Crew / Quick View");
     trigger.insertAdjacentHTML("afterbegin", doc.defaultView.AgMetricActionIcons?.zap || "");
     trigger.setAttribute("aria-haspopup", "dialog");
-    const status = doc.createElement("span");
-    status.setAttribute("role", "status");
+    const status = Object.assign(doc.createElement("span"), { role: "status" });
     trigger.addEventListener("click", async () => {
       const access = () => doc.defaultView.GncUserRosterAccess?.effectiveCapabilities()?.quickViews;
       const commands = access();
-      const current = () => !!commands && commands === access() && host.isConnected;
+      const farm = getBloomscapesFarm();
+      const current = () => !!commands && commands === access() && host.isConnected && farm === getBloomscapesFarm();
       trigger.disabled = true;
       status.textContent = "Loading crew\u2026";
       try {
         const { users, username } = await source();
-        const actor = users.find((row3) => row3.username === username);
-        const dialog = openCrewDrawer(doc, { actor, users, commands, current, permanent });
+        const dialog = openCrewDrawer(doc, { actor: users.find((row3) => row3.username === username), users, commands, current, permanent, farm });
         status.textContent = dialog ? "" : "Signed dispatch access required.";
       } catch {
         status.textContent = "Crew unavailable. Reopen after the roster loads.";
@@ -6932,9 +6981,9 @@
 
   // version.json
   var version_default = {
-    version: "3.1.322",
-    release: "AgData v3.1.322",
-    displayRelease: "AgMetric v3.1.322",
+    version: "3.1.323",
+    release: "AgData v3.1.323",
+    displayRelease: "AgMetric v3.1.323",
     autoApply: true
   };
 
@@ -7813,7 +7862,7 @@
   async function launchOperations(tile, show) {
     tile.disabled = true;
     try {
-      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.322"));if(!openOperations)return;
+      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.323"));if(!openOperations)return;
       await runSpatialViewTransition("push", () => show(openOperations));
     } catch {
       tile.textContent = "VP Operations \xB7 Retry";
@@ -9792,7 +9841,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.322"));if(!openFlyerStudio)return;
+        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.323"));if(!openFlyerStudio)return;
         if (request3.current()) await openFlyerStudio(request3);
       }
     });
