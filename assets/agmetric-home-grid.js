@@ -1988,11 +1988,11 @@
     return priorityPhotoRoute(stock, alerts, Date.now());
   }
   function command(label, action4) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", action4);
-    return button;
+    const button2 = document.createElement("button");
+    button2.type = "button";
+    button2.textContent = label;
+    button2.addEventListener("click", action4);
+    return button2;
   }
   function message(host, text) {
     const line = document.createElement("p");
@@ -2145,30 +2145,30 @@
   }
   function compileRuleGroups(rules, fields2) {
     const positive2 = /* @__PURE__ */ new Map();
-    const groups3 = [];
+    const groups4 = [];
     for (const rule of rules) {
       const field3 = fields2.get(rule.field);
       const compiled = { ...rule, operands: driveReportAcceptsList(rule.operator) ? operands(rule.value, field3, rule.operator) : [] };
       const matches = (row3) => match(rowValue(row3, rule.field), compiled, field3);
       if (!positiveOperators.has(rule.operator)) {
-        groups3.push([matches]);
+        groups4.push([matches]);
         continue;
       }
       if (!positive2.has(rule.field)) {
         positive2.set(rule.field, []);
-        groups3.push(positive2.get(rule.field));
+        groups4.push(positive2.get(rule.field));
       }
       positive2.get(rule.field).push(matches);
     }
-    return groups3;
+    return groups4;
   }
   function matchesRuleGroup(row3, group2) {
     return group2.some((matches) => matches(row3));
   }
   function filterDriveReport(rows2, rules, fields2) {
     if (!rules.length || !rules.every((rule) => validRule(rule, fields2))) return [];
-    const groups3 = compileRuleGroups(rules, fields2);
-    return rows2.filter((row3) => groups3.every((group2) => matchesRuleGroup(row3, group2)));
+    const groups4 = compileRuleGroups(rules, fields2);
+    return rows2.filter((row3) => groups4.every((group2) => matchesRuleGroup(row3, group2)));
   }
   var operators, driveReportOperators, driveReportCoreColumns, driveReportScopes, collator, comparisonOperators, positiveOperators;
   var init_drive_report_engine = __esm({
@@ -2704,11 +2704,11 @@
     }
   }
   function handleClick(state, event) {
-    const button = event.target.closest("[data-ri]");
-    if (!button) return;
-    const action4 = button.dataset.ri;
+    const button2 = event.target.closest("[data-ri]");
+    if (!button2) return;
+    const action4 = button2.dataset.ri;
     if (action4 === "refresh") return refresh(state);
-    if (action4 === "archive") return archive(state, state.tree.visible.orders.get(button.dataset.order));
+    if (action4 === "archive") return archive(state, state.tree.visible.orders.get(button2.dataset.order));
     if (action4 === "export") return state.bridge.exportWorkbook(impactSheets(state.tree).filter((sheet2) => sheet2.rows.length));
     state.mode = action4;
     results(state);
@@ -2835,8 +2835,7 @@
     av: ["sales", "AV", {
       "photo-gallery": "Photo Gallery View",
       "create-request": "Create Sales Request",
-      "flyer-folders": "Flyer Folders",
-      "edit-evaluation": "Edit AV Notes / Spec"
+      "flyer-folders": "Flyer Folders"
     }],
     request: ["sales", "Que", {
       requests: "Que \u2192 REQUEST View",
@@ -2897,7 +2896,11 @@
       "swap-location": "Swap Invoiced Location",
       checker: "Docks Checker",
       inspector: "Docks Inspector",
-      "can-assign-docks": "Assign Docks"
+      "can-assign-docks": "Assign Docks",
+      mistake_guy: "Mistake Guy",
+      tagging: "Dock Tagging",
+      loading: "Loading Crew",
+      supervisor: "Dock Supervisor"
     }],
     shipping: ["shipping", "Shipping", {
       "can-assign-shipping": "Assign Shipping",
@@ -2940,6 +2943,34 @@
     messages: ["management", "Messages", { inbox: "Message Inbox", send: "Send Messages" }],
     walkie: ["management", "Push to Talk", { inbox: "Voice Inbox", transmit: "Transmit Voice Messages" }]
   };
+  var shiftDestinations = {
+    ta_list: ["TA List", "request.ta-list"],
+    shear_list: ["Shear List", "request.shear-list"],
+    create_request: ["Create Request", "request.make-request"],
+    work_projects: ["Work Projects", "request.projects"],
+    nursery_map: ["Nursery GPS Map", "block-walks.nursery-map"],
+    qc_archive: ["QC Archive", "disease-pest.qc-archive"],
+    water: ["Water", "production.water"],
+    production: ["Production", "production"],
+    scout: ["Scout", "request.scout-radar"],
+    ipm: ["IPM", "disease-pest.ipm"],
+    lab: ["Lab", "disease-pest.plant-health"],
+    eval_reports_2: ["Eval Reports #2", "managers.eval-reports-2"],
+    custom_reports: ["Custom Reports", "drive.custom-reports"],
+    reclass: ["Reclass", "drive.stage-reclass"],
+    flyers: ["Flyers", "sales.view-flyers"]
+  };
+  function shiftEntries([module, [, label, features]]) {
+    const actions = Object.entries(features).map(([feature, name]) => {
+      const key = module + "." + feature;
+      return [key, [name, key]];
+    });
+    return [[module, [label, module]], ...actions];
+  }
+  var shiftCatalog = Object.freeze(Object.fromEntries([
+    ...Object.entries(rosterModules).flatMap(shiftEntries),
+    ...Object.entries(shiftDestinations)
+  ].map(([key, [label, route]]) => [key, Object.freeze({ label, route })])));
   function isOwnerDefaultAction(key) {
     return key.startsWith("sales.") && Object.hasOwn(commercialActions, key.slice(6));
   }
@@ -2991,9 +3022,9 @@
     scope.body.append(strip);
     for (const feature of features.filter(scope.permits)) {
       const state = tabState(scope, feature);
-      const button = action(labels[feature], () => selectTab(group2, feature));
-      tabs.set(feature, { button, state });
-      strip.append(button);
+      const button2 = action(labels[feature], () => selectTab(group2, feature));
+      tabs.set(feature, { button: button2, state });
+      strip.append(button2);
       scope.body.append(state.body);
     }
     const checkAccess = () => {
@@ -3012,10 +3043,10 @@
     }
     if (!allowed.length) return;
     const display = (scope, selected) => renderTabs(scope, features, open, selected);
-    const button = mountBrainAction(host, allowed[0], title, display);
-    if (!button) return;
-    button.dataset.enterpriseGroup = id;
-    button.dataset.searchTerms = allowed.map((key) => labels[key]).join(" ");
+    const button2 = mountBrainAction(host, allowed[0], title, display);
+    if (!button2) return;
+    button2.dataset.enterpriseGroup = id;
+    button2.dataset.searchTerms = allowed.map((key) => labels[key]).join(" ");
   }
 
   // src/ui/enterprise-actions.js
@@ -3030,12 +3061,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.321");
+    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.322");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.321");
+    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.322");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3074,7 +3105,7 @@
   }
   function enterpriseTrigger(id) {
     const selector = '[data-enterprise-group="' + id + '"]';
-    return [...document.querySelectorAll(selector)].find((button) => button.canOpen?.());
+    return [...document.querySelectorAll(selector)].find((button2) => button2.canOpen?.());
   }
   function openEnterpriseDestination({ group: group2, key }) {
     if (!canAccessView("managers") || !canShowBloomscapesHomeTile("managers")) return;
@@ -3169,7 +3200,7 @@
     if (getCurrentVisibleViewId() === "managers") setHomeTab(key);
   }
   function payrollTrigger() {
-    return [...document.querySelectorAll('[data-brain-action="hr-ag-h2a-payroll"]')].find((button) => button.canOpen?.());
+    return [...document.querySelectorAll('[data-brain-action="hr-ag-h2a-payroll"]')].find((button2) => button2.canOpen?.());
   }
   function selectPayroll() {
     if (!payrollTrigger()) {
@@ -3207,12 +3238,12 @@
       previous?.remove();
       return;
     }
-    const button = previous || action(group2.title, () => openOperationsLink(group2.id));
-    button.dataset.workspaceAction = group2.id;
-    button.dataset.fastPressIgnore = "";
-    button.dataset.searchTerms = choices.map((entry) => entry.title).join(" ");
-    if (host.id === "home-dashboard-grid") button.id = "home-tile-" + group2.home;
-    if (!previous) host.append(button);
+    const button2 = previous || action(group2.title, () => openOperationsLink(group2.id));
+    button2.dataset.workspaceAction = group2.id;
+    button2.dataset.fastPressIgnore = "";
+    button2.dataset.searchTerms = choices.map((entry) => entry.title).join(" ");
+    if (host.id === "home-dashboard-grid") button2.id = "home-tile-" + group2.home;
+    if (!previous) host.append(button2);
   }
   function mountOperationsActions(host) {
     if (!host) return;
@@ -3250,10 +3281,10 @@
   }
   function revealWorkspaceTab(tabs) {
     if (!tabs.isConnected) return;
-    const button = tabs.querySelector('[aria-pressed="true"]');
-    if (!button) return;
-    const left = button.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
-    const end = left + button.offsetWidth - tabs.clientWidth;
+    const button2 = tabs.querySelector('[aria-pressed="true"]');
+    if (!button2) return;
+    const left = button2.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+    const end = left + button2.offsetWidth - tabs.clientWidth;
     if (left < 0 || end > 0) tabs.scrollLeft += left < 0 ? left : end;
   }
 
@@ -3343,7 +3374,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.321");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.322");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3352,11 +3383,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.321");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.322");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.321");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.322");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -3487,18 +3518,18 @@
   }
   function styleManagerWorkspaces(host) {
     if (!host?.hasAttribute("data-agmetric-manager-hub")) return;
-    for (const button of host.querySelectorAll(":scope > [data-workspace-action],:scope > [data-brain-action]")) {
-      const key = button.dataset.workspaceAction || button.dataset.enterpriseGroup || button.dataset.brainAction;
-      const title = button.textContent.trim();
-      if (!button.classList.contains("department-hub-tile")) {
+    for (const button2 of host.querySelectorAll(":scope > [data-workspace-action],:scope > [data-brain-action]")) {
+      const key = button2.dataset.workspaceAction || button2.dataset.enterpriseGroup || button2.dataset.brainAction;
+      const title = button2.textContent.trim();
+      if (!button2.classList.contains("department-hub-tile")) {
         const label = document.createElement("span");
         label.className = "manager-module-title";
         label.textContent = title;
-        button.replaceChildren(label);
-        button.insertAdjacentHTML("afterbegin", departmentHubIcon(key, "managers"));
-        button.classList.add("department-hub-tile", "manager-module-card");
+        button2.replaceChildren(label);
+        button2.insertAdjacentHTML("afterbegin", departmentHubIcon(key, "managers"));
+        button2.classList.add("department-hub-tile", "manager-module-card");
       }
-      button.hidden = !managerTextMatchesSearch([title, key, button.dataset.searchTerms || ""]);
+      button2.hidden = !managerTextMatchesSearch([title, key, button2.dataset.searchTerms || ""]);
     }
   }
   function renderRoute(root) {
@@ -3825,7 +3856,7 @@
   }
   var rosterSearchIndex = /* @__PURE__ */ new WeakMap();
   function rosterSearchToken(user, roleLabel) {
-    const { cell_phone, work_phone, home_phone, extension, email, department, job_title, salesrepid, fax } = user.contact || {};
+    const { cell_phone, work_phone, home_phone, extension, email, department: department2, job_title, salesrepid, fax } = user.contact || {};
     const phones = [cell_phone, work_phone, home_phone].map((value) => String(value || "").replace(/[^\d]/g, ""));
     const token = [
       user.username,
@@ -3837,7 +3868,7 @@
       home_phone,
       extension,
       email,
-      department,
+      department2,
       user.contact?.department_number,
       user.reports_to,
       job_title,
@@ -4096,10 +4127,10 @@
     return element2;
   }
   function rosterButton(doc, title, action4) {
-    const button = rosterElement(doc, "button", title);
-    button.type = "button";
-    button.addEventListener("click", action4);
-    return button;
+    const button2 = rosterElement(doc, "button", title);
+    button2.type = "button";
+    button2.addEventListener("click", action4);
+    return button2;
   }
   function rosterToggle(doc, label, checked, mode, onChange) {
     const control2 = rosterElement(doc, "label");
@@ -4384,8 +4415,8 @@
     if (!base || !scope.canEdit(user) || draft.role !== user.role && !scope.canRole(draft.role)) {
       throw Error("This user or role is outside your reporting chain.");
     }
-    const { department, ...contact } = draft.contact || {};
-    if (department !== void 0) contact.department_name = department;
+    const { department: department2, ...contact } = draft.contact || {};
+    if (department2 !== void 0) contact.department_name = department2;
     if (["10", "20", "40", "60"].includes(contact.department_number?.trim())) throw Error("Enter a department number separate from Farm.");
     const nextTier = base.role === user.role ? user.tier_level : rosterRoleTier(base.role);
     const leader = Object.hasOwn(contact, "reports_to") ? contact.reports_to || null : user.reports_to;
@@ -4425,16 +4456,16 @@
     return tabs;
   }
   function rosterBackButton(doc, label, action4) {
-    const button = rosterButton(doc, label, action4);
-    button.dataset.secondaryBack = "true";
-    button.dataset.rosterBack = "true";
+    const button2 = rosterButton(doc, label, action4);
+    button2.dataset.secondaryBack = "true";
+    button2.dataset.rosterBack = "true";
     if (doc.documentElement.hasAttribute("data-agmetric-shadow")) {
-      button.tabIndex = -1;
-      button.setAttribute("aria-hidden", "true");
+      button2.tabIndex = -1;
+      button2.setAttribute("aria-hidden", "true");
     }
-    return button;
+    return button2;
   }
-  function rosterLeaderField(doc, { users, scope, entry }, choose2) {
+  function rosterLeaderField(doc, { users, scope, entry }, choose3) {
     const field3 = rosterElement(doc, "label", "Reports To");
     const select2 = rosterElement(doc, "select");
     select2.name = "reports_to";
@@ -4450,7 +4481,7 @@
     }
     select2.value = current;
     select2.disabled = !scope.canEdit(entry) || leaders.length < 2;
-    if (choose2) select2.addEventListener("change", () => choose2(select2.value));
+    if (choose3) select2.addEventListener("change", () => choose3(select2.value));
     field3.append(select2);
     return field3;
   }
@@ -4466,7 +4497,7 @@
     state.paint();
     state.list.scrollTop = scroll;
     const buttons = state.list.querySelectorAll("[data-reports]");
-    [...buttons].find((button) => button.dataset.reports === key)?.focus({ preventScroll: true });
+    [...buttons].find((button2) => button2.dataset.reports === key)?.focus({ preventScroll: true });
     globalThis.updateGlobalBackButton?.();
   }
   function treeHeading(state, leader, pick) {
@@ -4485,10 +4516,10 @@
     return row3;
   }
   function reportBranch(state, key, label) {
-    const button = rosterButton(state.doc, label, () => openBranch(state, key));
-    button.className = "roster-badge roster-report-count";
-    button.dataset.reports = key;
-    return button;
+    const button2 = rosterButton(state.doc, label, () => openBranch(state, key));
+    button2.className = "roster-badge roster-report-count";
+    button2.dataset.reports = key;
+    return button2;
   }
   function orgCard(state, user, pick, count2) {
     const { doc, users, scope } = state;
@@ -4515,24 +4546,24 @@
     return item;
   }
   function groupReports(users) {
-    const groups3 = /* @__PURE__ */ new Map();
+    const groups4 = /* @__PURE__ */ new Map();
     for (const user of users) {
       const key = user.reports_to || unassigned;
-      if (!groups3.has(key)) groups3.set(key, []);
-      groups3.get(key).push(user);
+      if (!groups4.has(key)) groups4.set(key, []);
+      groups4.get(key).push(user);
     }
-    return groups3;
+    return groups4;
   }
   function rosterTreeRows(state, visible2, pick) {
     const { users, treePath, scope, doc } = state;
     if (!scope.actor) return [];
     const key = treePath.at(-1)?.key || scope.actor.username;
     const leader = users.find((user) => user.username === key);
-    const groups3 = groupReports(users);
+    const groups4 = groupReports(users);
     const eligible = new Set(visible2);
-    const branches = (groups3.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
+    const branches = (groups4.get(key) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     const rows2 = [treeHeading(state, leader, pick)];
-    const missing = (groups3.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
+    const missing = (groups4.get(unassigned) || []).filter((user) => eligible.has(user) && user !== scope.actor);
     if (!treePath.length && missing.length) {
       const item = rosterElement(doc, "li");
       item.className = "roster-tree-bucket";
@@ -4540,7 +4571,7 @@
       rows2.push(item);
     }
     branches.sort((a, b) => a.tier_level - b.tier_level || a.username.localeCompare(b.username));
-    for (const user of branches) rows2.push(orgCard(state, user, pick, groups3.get(user.username)?.length || 0));
+    for (const user of branches) rows2.push(orgCard(state, user, pick, groups4.get(user.username)?.length || 0));
     if (!branches.length) rows2.push(rosterElement(doc, "li", key === unassigned ? "No unassigned matches" : "No matching direct reports"));
     return rows2;
   }
@@ -4792,11 +4823,11 @@
     setTimeout(() => prompt.remove(), 15e3);
   }
   function showPlatformAvailability() {
-    const button = document.getElementById("login-passkey-button");
-    if (!button || !window.GncPlatformPasskey) return;
+    const button2 = document.getElementById("login-passkey-button");
+    if (!button2 || !window.GncPlatformPasskey) return;
     void window.GncPlatformPasskey.available().then((available) => {
-      button.disabled = !available;
-      button.title = available ? "Use a passkey on this device" : "A device screen lock with passkey support is required.";
+      button2.disabled = !available;
+      button2.title = available ? "Use a passkey on this device" : "A device screen lock with passkey support is required.";
     });
   }
   if (typeof window !== "undefined" && typeof document !== "undefined" && window.addEventListener) {
@@ -4978,6 +5009,228 @@
     return { ...effective, auraEnabled: row3.use_aura_assistant === "Y", defaults: signedActionDefaults(row3) };
   }
 
+  // src/engine/effective-user-access.js
+  var queueTasks = {
+    pending: "request.requests",
+    "suspend-tag": "request.suspend",
+    "ta-list": "request.ta-list",
+    "shear-list": "request.shear-list",
+    "inventory-consolidation": "field-work-consolidation",
+    projects: "request.projects",
+    "scout-radar": "request.scout-radar"
+  };
+  var destinations3 = {
+    "queue-pending": "request.requests",
+    "queue-suspend": "request.suspend",
+    suspend: "request.suspend",
+    requests: "request.requests",
+    "ta-list": "request.ta-list",
+    "shear-list": "request.shear-list",
+    "nursery-map": "block-walks.nursery-map",
+    "work-projects": "request.projects",
+    "order-pulling": "shipping.order-pulling",
+    "qc-archive": "disease-pest.qc-archive",
+    "manager-eval-reports": "managers.eval-reports-2",
+    reports: "managers.eval-reports-2",
+    "custom-reports": "drive.custom-reports",
+    "field-work-studio": "studio",
+    tasks: "studio.jobs",
+    bloom: "request.make-request",
+    que: "request",
+    queue: "request"
+  };
+  var requestKeys = /* @__PURE__ */ new Set(["drive.create-request", "av.create-request", "request.make-request", "request.can-make-request"]);
+  var queueRoutes = /* @__PURE__ */ new Set(["field-work-consolidation", "studio", "studio.jobs", "request.projects"]);
+  var rowEdits = /^av\.(?:edit|upload|delete|mark-done|unlock|reassign|can-edit)/;
+  function activeLevels(grants, now) {
+    const levels = /* @__PURE__ */ new Map();
+    for (const { task, level, expires_at: expires } of grants) {
+      if (!Object.hasOwn(shiftCatalog, task) || !["FULL_EDIT", "VIEW_ONLY"].includes(level)) continue;
+      if (expires !== null && !(Date.parse(expires) > now)) continue;
+      const key = shiftCatalog[task].route;
+      if (levels.get(key) !== "FULL_EDIT") levels.set(key, level);
+    }
+    return levels;
+  }
+  function shiftViews(levels) {
+    const views2 = /* @__PURE__ */ new Set();
+    for (const key of levels.keys()) {
+      views2.add(key);
+      views2.add(key.split(".")[0]);
+      if (queueRoutes.has(key)) views2.add("request");
+      if (key === "request.projects") views2.add("studio");
+      if (key === "disease-pest.qc-archive") views2.add("docks");
+      if (key === "request.make-request") views2.add("av");
+    }
+    return views2;
+  }
+  function shiftLane(view, key) {
+    if (view === "request" && Object.hasOwn(queueTasks, key)) return queueTasks[key];
+    if (view === "shipping" && key === "drill-order-pulling") return "shipping.order-pulling";
+    return view + "." + key;
+  }
+  function effectiveUserAccess(base, grants = [], now = Date.now()) {
+    const levels = activeLevels(grants, now);
+    const views2 = shiftViews(levels);
+    const full = (key) => levels.get(key) === "FULL_EDIT";
+    const create = Array.from(requestKeys).some(full);
+    return {
+      ...base,
+      shiftLevel: (key) => levels.get(shiftCatalog[key]?.route ?? key) ?? null,
+      canAccessModule: (key) => views2.has(key) || base.canAccessModule(key),
+      canAccessView: (route, ...args) => {
+        const key = Object.hasOwn(destinations3, route) ? destinations3[route] : shiftCatalog[route]?.route ?? route;
+        if (route === "bloom" && create) return true;
+        return views2.has(key) || base.canAccessView(route, ...args);
+      },
+      canAccessSubview: (view, key, ...args) => views2.has(shiftLane(view, key)) || base.canAccessSubview(view, key, ...args),
+      canPerformAction: (key, ...args) => {
+        if (rowEdits.test(key)) return false;
+        if (requestKeys.has(key) && create) return true;
+        return full(shiftCatalog[key]?.route ?? key) || base.canPerformAction(key, ...args);
+      },
+      canEditField: (module, field3, ...args) => module !== "av" && (full(module + ".edit-" + field3) || base.canEditField(module, field3, ...args))
+    };
+  }
+
+  // src/core/quick-view-grants-service.js
+  var shiftDurations = Object.freeze(["15m", "30m", "45m", "1h", "2h", "4h", "End of Shift", "Until Moved"]);
+  function shiftInput({ users, task, level, duration, shiftEnd: shiftEnd2 = null }) {
+    if (!Array.isArray(users) || !users.length || users.length > 250 || new Set(users).size !== users.length || users.some((name) => typeof name !== "string" || !name.trim())) throw Error("Select distinct crew members.");
+    if (!Object.hasOwn(shiftCatalog, task) || !["VIEW_ONLY", "FULL_EDIT"].includes(level) || !shiftDurations.includes(duration)) throw Error("Invalid shift assignment.");
+    if (duration === "End of Shift" && !Number.isFinite(Date.parse(shiftEnd2))) throw Error("Specify the shift end.");
+    return {
+      p_users: [...users],
+      p_task: task,
+      p_level: level,
+      p_duration: duration,
+      p_shift_end: duration === "End of Shift" ? new Date(shiftEnd2).toISOString() : null
+    };
+  }
+  function quickViewCommands(refresh2, command2 = runRosterCommand) {
+    async function dispatch(mode, input) {
+      const args = shiftInput(input);
+      const receipt2 = await command2("prod_save_roster_access_v1", { ...args, p_shift_mode: mode });
+      if (receipt2?.mode !== mode || receipt2.task !== args.p_task || receipt2.level !== args.p_level || receipt2.count !== args.p_users.length || !receipt2.batch_id) throw Error("Unconfirmed crew assignment.");
+      await refresh2();
+      return receipt2;
+    }
+    return Object.freeze({
+      catalog: shiftCatalog,
+      durations: shiftDurations,
+      moveUsersToTask: (input) => dispatch("move", input),
+      stackUserTaskGrants: (input) => dispatch("stack", input)
+    });
+  }
+  async function readQuickViews(username) {
+    const { client, owner } = await requireBloomscapesSession();
+    const { data, error } = await client.from("v_user_roster_access").select("username,quick_view_grants").eq("username", username).abortSignal(AbortSignal.timeout(8e3)).single();
+    await requireBloomscapesOwner(owner);
+    if (error) throw error;
+    if (data?.username !== username) throw Error("Unexpected shift owner.");
+    return data.quick_view_grants;
+  }
+  function nextRead(grants, now) {
+    const expiries = grants.map((row3) => Date.parse(row3.expires_at) - now).filter((ms) => ms > 0);
+    return Math.max(1e3, Math.min(6e4, ...expiries));
+  }
+  function grantSnapshot(notify) {
+    return {
+      grants: [],
+      offset: 0,
+      now() {
+        return Date.now() + this.offset;
+      },
+      apply(receipt2) {
+        const time = Date.parse(receipt2?.as_of);
+        if (!Array.isArray(receipt2?.grants) || !Number.isFinite(time)) throw Error("Missing shift receipt.");
+        this.offset = time - Date.now();
+        const changed = JSON.stringify(this.grants) !== JSON.stringify(receipt2.grants);
+        this.grants = receipt2.grants;
+        if (changed) notify();
+      },
+      expire() {
+        const active3 = this.grants.filter((row3) => row3.expires_at === null || Date.parse(row3.expires_at) > this.now());
+        if (active3.length === this.grants.length) return;
+        this.grants = active3;
+        notify();
+      }
+    };
+  }
+  function signedCommands(refresh2, current, signal) {
+    return quickViewCommands(refresh2, (name, args) => {
+      if (signal.aborted || !current() || typeof borrowedHelpPreview === "function" && borrowedHelpPreview()) {
+        throw Error("The roster session changed.");
+      }
+      return runRosterCommand(name, args);
+    });
+  }
+  function watchQuickViews({ username, current, notify, report, read = readQuickViews }) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const state = grantSnapshot(notify);
+    let failures = 0, timer, flight;
+    function dispose() {
+      clearTimeout(timer);
+      controller.abort();
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if (!current() || signal.aborted) return dispose();
+      if (document.hidden) return;
+      const wait = failures ? Math.min(3e5, 3e4 * 2 ** failures) : nextRead(state.grants, state.now());
+      timer = setTimeout(refresh2, wait);
+    }
+    async function update() {
+      try {
+        const receipt2 = await read(username);
+        if (!current() || signal.aborted) return;
+        state.apply(receipt2);
+        failures = 0;
+      } catch (error) {
+        if (current() && !signal.aborted && ++failures === 1) report(error);
+      }
+    }
+    function refresh2() {
+      if (!current() || signal.aborted) return dispose();
+      if (flight) return flight;
+      clearTimeout(timer);
+      if (document.hidden) return;
+      state.expire();
+      flight = update().finally(() => {
+        flight = null;
+        schedule();
+      });
+      return flight;
+    }
+    document.addEventListener("visibilitychange", refresh2, { signal });
+    window.addEventListener("online", refresh2, { signal });
+    window.addEventListener("pageshow", refresh2, { signal });
+    const commands = signedCommands(refresh2, current, signal);
+    return { refresh: refresh2, dispose, commands, snapshot: () => ({ grants: state.grants, now: state.now() }) };
+  }
+  function bindQuickViews(policy, ownRosterPolicyState2, notifyRosterNavigation2) {
+    if (policy.shifts || !policy.self?.is_active) return;
+    policy.shifts = watchQuickViews({
+      username: policy.username,
+      current: () => policy === ownRosterPolicyState2() && policy.self?.is_active === true,
+      report: (error) => window.GncRuntimeWatchdog?.capture?.(error, "quickViewGrants"),
+      notify: () => {
+        void window.GncUserAccessControl?.loadSelf?.({ force: true });
+        notifyRosterNavigation2();
+        window.dispatchEvent(new Event("agmetric-roster-policy"));
+        if (typeof syncRequestRenderChrome === "function" && getCurrentVisibleViewId() === "request") syncRequestRenderChrome();
+        if (typeof scheduleDocksRender === "function" && getCurrentVisibleViewId() === "docks") scheduleDocksRender(0);
+      }
+    });
+    void policy.shifts.refresh();
+  }
+  function withQuickViews(base, shifts) {
+    const snapshot = shifts ? shifts.snapshot() : null;
+    const access = effectiveUserAccess(base, snapshot?.grants, snapshot?.now);
+    return shifts ? { ...access, quickViews: shifts.commands } : access;
+  }
+
   // src/core/user-roster-access-service.js
   async function loadUserRosterAccess() {
     const { client, owner } = await requireBloomscapesSession();
@@ -5080,8 +5333,13 @@
   }
   function ownRosterPolicyState() {
     const identity3 = rosterSessionIdentity();
-    if (!identity3) return null;
+    if (!identity3) {
+      signedRosterPolicy?.shifts?.dispose();
+      signedRosterPolicy = null;
+      return null;
+    }
     if (signedRosterPolicy?.scope !== identity3.scope || signedRosterPolicy?.username !== identity3.username) {
+      signedRosterPolicy?.shifts?.dispose();
       signedRosterPolicy = { ...identity3, users: /* @__PURE__ */ new Map(), roles: /* @__PURE__ */ new Map(), self: null, previewReady: false };
     }
     return signedRosterPolicy;
@@ -5139,6 +5397,7 @@
       }
       if (preview && Array.isArray(roles.data) && roles.data.every(checkRosterRole)) rememberRosterPolicies(users.data, roles.data);
       else policy.self = users.data.map(pickRosterPolicy).find((row3) => row3.username === policy.username) ?? noRosterAccess;
+      bindQuickViews(policy, ownRosterPolicyState, notifyRosterNavigation);
       notifyRosterNavigation();
     } catch (error) {
       if (policy === ownRosterPolicyState()) window.GncRuntimeWatchdog?.capture?.(error, "rosterPolicy");
@@ -5190,7 +5449,8 @@
     const preview = typeof borrowedHelpPreview === "function" && borrowedHelpPreview();
     const selfAdmin = !preview && nativeAuthProfile.role === "super-admin" && nativeAuthProfile.username === state.username;
     const row3 = effectiveRosterPolicy();
-    return resolveCapabilities(row3 ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
+    const base = resolveCapabilities(row3 ?? (selfAdmin ? null : noRosterAccess), selfAdmin);
+    return withQuickViews(base, !preview && row3?.is_active && state.shifts);
   }
   function rosterModuleDenied(route) {
     return effectiveCapabilities()?.canAccessView(route) === false;
@@ -5358,6 +5618,251 @@
     return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
   }
 
+  // src/ui/quick-view-grant-drawer.js
+  var groups3 = ["All", "Field & TA", "Inventory", "Docks & Shipping", "Health & Sales", "Reports"];
+  var managers = /* @__PURE__ */ new Set(["super-admin", "admin", "administrator"]);
+  var dispatchers = /* @__PURE__ */ new Set([...managers, "foreman", "supervisor", "qc-foreman", "qc-supervisor", "data-entry-supervisor"]);
+  function department(key, route) {
+    if (/report|archive|historical|watchdog|intel/.test(key)) return groups3[5];
+    if (/^(docks|shipping|traffic|tagging|department-field-tagging)/.test(route)) return groups3[3];
+    if (/^(drive|av|inventory|field-work-consolidation|hl-order)/.test(route)) return groups3[2];
+    if (/^(sales|smart-moves|grower|disease|request\.scout)/.test(route) || key === "create_request") return groups3[4];
+    return groups3[1];
+  }
+  var tasks = Object.entries(shiftCatalog).map(([key, { label, route }]) => {
+    const module = rosterModules[route.split(".")[0]]?.[1] || "Field";
+    const title = key.includes(".") ? module + " \u203A " + label : label;
+    return { key, title, group: department(key, route), search: (title + " " + key + " " + route).toLowerCase().replace(/[-_.]/g, " ") };
+  });
+  function button(doc, action4, key, label, selected) {
+    const node = doc.createElement("button");
+    node.type = "button";
+    node.dataset[action4] = key;
+    node.textContent = label;
+    if (selected !== void 0) node.setAttribute("aria-pressed", String(selected));
+    return node;
+  }
+  function rosterChoices(actor, users) {
+    return users.filter((user) => {
+      if (!user.is_active || !user.username) return false;
+      if (actor.role === "super-admin") return true;
+      if (managers.has(user.role) || !user.effective_farms?.length || !user.effective_farms.every((farm) => actor.effective_farms?.includes(farm))) return false;
+      return managers.has(actor.role) || user.reports_to === actor.username && user.tier_level > actor.tier_level;
+    });
+  }
+  function crewList(s) {
+    const term = s.get("person").value.trim().toLowerCase();
+    const rows2 = s.people.filter((user) => (user.display_name + " " + user.username).toLowerCase().includes(term));
+    const buttons = rows2.map((user) => button(s.doc, "worker", user.username, user.display_name || user.username, s.names.has(user.username)));
+    s.get("people").replaceChildren(...buttons);
+    if (!rows2.length) s.get("people").textContent = term ? "No matching crew." : "No eligible crew in your roster.";
+    s.get("count").textContent = s.names.size + " selected";
+  }
+  function preferences(s, write = false) {
+    const key = "agmetric.shift.tasks." + s.actor.username;
+    try {
+      if (write) return s.doc.defaultView.localStorage.setItem(key, JSON.stringify(s.prefs));
+      const saved = JSON.parse(s.doc.defaultView.localStorage.getItem(key) || "{}");
+      const known = (id) => Object.hasOwn(shiftCatalog, id);
+      for (const name of ["recent", "pins"])
+        s.prefs[name] = Array.isArray(saved[name]) ? saved[name].filter(known).slice(0, 5) : [];
+    } catch {
+      s.get("memory").textContent = "Recent tasks and pins are available in this drawer only.";
+    }
+  }
+  function taskList(s) {
+    const words = s.get("search").value.trim().toLowerCase().split(/\s+/);
+    const visible2 = tasks.filter((item) => (s.group === "All" || item.group === s.group) && words.every((word) => item.search.includes(word)));
+    const title = (key) => tasks.find((task) => task.key === key).title;
+    const option = (key) => button(s.doc, "task", key, title(key), key === s.task);
+    const favorites = [.../* @__PURE__ */ new Set([...s.prefs.pins, ...s.prefs.recent])];
+    s.get("recent").replaceChildren(...favorites.map(option));
+    s.get("recent").parentElement.hidden = !favorites.length;
+    s.get("groups").replaceChildren(...groups3.map((name) => button(s.doc, "group", name, name, s.group === name)));
+    s.get("tasks").replaceChildren(...visible2.map((item) => option(item.key)));
+    if (!visible2.length) s.get("tasks").textContent = "No matching views.";
+    s.get("picked").textContent = s.task ? title(s.task) : "Choose a view";
+    s.get("pin").disabled = !s.task;
+    s.get("pin").setAttribute("aria-pressed", String(s.prefs.pins.includes(s.task)));
+  }
+  function controls2(s) {
+    const ready = s.names.size > 0 && s.task && !s.busy;
+    const edit = s.get("edit");
+    edit.disabled = s.task === "av";
+    if (edit.disabled) s.level = "VIEW_ONLY";
+    for (const el of s.dialog.querySelectorAll("[data-level]")) el.setAttribute("aria-pressed", String(el.dataset.level === s.level));
+    const options = shiftDurations.map((name) => button(s.doc, "duration", name, name, s.duration === name));
+    s.get("times").replaceChildren(...options);
+    s.get("end").hidden = s.duration !== "End of Shift";
+    s.get("move").disabled = s.get("stack").disabled = !ready;
+    s.get("permanent").hidden = !managers.has(s.actor.role) || !s.permanent;
+    s.get("permanent").disabled = s.busy || s.names.size !== 1;
+  }
+  function choose2(s, data) {
+    if (data.worker) {
+      if (s.names.has(data.worker)) s.names.delete(data.worker);
+      else s.names.add(data.worker);
+      crewList(s);
+    }
+    if (data.task) s.task = data.task;
+    if (data.group) s.group = data.group;
+    if (data.level) s.level = data.level;
+    if (data.duration) s.duration = data.duration;
+    if (data.qv === "pin" && s.task) {
+      const pins = s.prefs.pins;
+      s.prefs.pins = pins.includes(s.task) ? pins.filter((id) => id !== s.task) : [s.task, ...pins].slice(0, 5);
+      preferences(s, true);
+    }
+    if (data.task || data.group || data.qv === "pin") taskList(s);
+    controls2(s);
+  }
+  function shiftEnd(s) {
+    if (s.duration !== "End of Shift") return null;
+    const end = Date.parse(s.get("until").value);
+    if (!(end > Date.now() && end <= Date.now() + 864e5)) return false;
+    return new Date(end).toISOString();
+  }
+  async function send(s, stack) {
+    const shiftEndAt = shiftEnd(s);
+    const note = s.get("result");
+    if (shiftEndAt === false) {
+      note.textContent = "Choose a future shift end within 24 hours.";
+      return;
+    }
+    const input = { users: [...s.names], task: s.task, level: s.level, duration: s.duration, shiftEnd: shiftEndAt };
+    s.busy = true;
+    s.get("fields").disabled = true;
+    controls2(s);
+    note.textContent = "Confirming assignment\u2026";
+    try {
+      const saved = await (stack ? s.commands.stackUserTaskGrants(input) : s.commands.moveUsersToTask(input));
+      if (!s.current()) return s.dialog.close();
+      s.prefs.recent = [s.task, ...s.prefs.recent.filter((id) => id !== s.task)].slice(0, 5);
+      preferences(s, true);
+      taskList(s);
+      const until = saved.expires_at ? "until " + new Date(saved.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "until moved";
+      note.textContent = (stack ? "Stacked" : "Moved") + " \xB7 " + saved.count + " \xB7 " + s.get("picked").textContent + " \xB7 " + until;
+      s.get("move").textContent = "Move Now";
+    } catch {
+      note.textContent = "Assignment unconfirmed. Check crew permissions and refresh before retrying.";
+    } finally {
+      s.busy = false;
+      s.get("fields").disabled = false;
+      controls2(s);
+    }
+  }
+  function bindDrawer(s) {
+    const { dialog } = s;
+    dialog.addEventListener("click", (event) => {
+      const target = event.target.closest("button");
+      if (!target || target.disabled || s.busy) return;
+      const key = target.dataset.qv;
+      if (!s.current() || key === "close") return dialog.close();
+      if (key === "move" || key === "stack") return void send(s, key === "stack");
+      if (key === "permanent") {
+        dialog.close();
+        return s.permanent(s.people.find((user) => s.names.has(user.username)));
+      }
+      choose2(s, target.dataset);
+    });
+    dialog.addEventListener("input", (event) => {
+      if (event.target === s.get("search")) taskList(s);
+      if (event.target === s.get("person")) crewList(s);
+    });
+    const close = () => dialog.close();
+    const guard = () => {
+      if (!s.current()) close();
+    };
+    const win = s.doc.defaultView;
+    win.addEventListener("agmetric:logout", close);
+    win.addEventListener("agmetric-roster-policy", guard);
+    dialog.addEventListener("cancel", (event) => {
+      if (s.busy) event.preventDefault();
+    });
+    dialog.addEventListener("close", () => {
+      win.removeEventListener("agmetric:logout", close);
+      win.removeEventListener("agmetric-roster-policy", guard);
+      dialog.remove();
+    }, { once: true });
+  }
+  var markup = `<header><strong>Move Crew / Quick View</strong><button type="button" data-qv="close" aria-label="Close">\xD7</button></header>
+<fieldset data-qv="fields"><section><b>Crew</b> <small data-qv="count"></small>
+<input data-qv="person" type="search" placeholder="Find crew\u2026" aria-label="Find crew">
+<div class="qv-strip" data-qv="people"></div></section>
+<section><div hidden><b>Recent / Pinned Tasks</b><div class="qv-strip" data-qv="recent"></div></div>
+<input data-qv="search" type="search" placeholder="Search Views\u2026" aria-label="Search Views">
+<div class="qv-strip" data-qv="groups"></div><div data-qv="tasks"></div>
+<div class="qv-choice"><strong data-qv="picked"></strong><button type="button" data-qv="pin">Pin</button></div>
+<small data-qv="memory"></small></section>
+<section><div class="qv-pair"><button type="button" data-level="VIEW_ONLY">Work / See</button>
+<button type="button" data-level="FULL_EDIT" data-qv="edit">Build / Edit</button></div>
+<div data-qv="times"></div><label data-qv="end" hidden>Shift end \xB7 device time<input data-qv="until" type="datetime-local"></label>
+<button type="button" data-qv="permanent" hidden>Permanent \xB7 Change By User \u2197</button></section></fieldset>
+<footer><output role="status" data-qv="result">Move replaces temporary tasks. Stack keeps them.</output>
+<div class="qv-pair"><button type="button" data-qv="move">Move To Task</button>
+<button type="button" data-qv="stack">+ Stack Extra View</button></div></footer>`;
+  function openCrewDrawer(doc, options) {
+    const { actor, users, commands, current } = options;
+    if (!actor?.is_active || !dispatchers.has(actor.role) || !commands || !current()) return null;
+    const existing = doc.querySelector("dialog.qv-drawer[open]");
+    if (existing) return existing;
+    const dialog = doc.createElement("dialog");
+    dialog.className = "qv-drawer";
+    dialog.setAttribute("aria-label", "Move Crew / Quick View");
+    dialog.innerHTML = markup;
+    const get = (name) => dialog.querySelector('[data-qv="' + name + '"]');
+    const s = {
+      ...options,
+      doc,
+      dialog,
+      get,
+      people: rosterChoices(actor, users),
+      names: /* @__PURE__ */ new Set(),
+      group: "All",
+      prefs: { pins: [], recent: [] },
+      level: "VIEW_ONLY",
+      duration: "30m",
+      task: "",
+      busy: false
+    };
+    get("pin").insertAdjacentHTML("afterbegin", doc.defaultView.AgMetricActionIcons?.pin || "");
+    preferences(s);
+    crewList(s);
+    taskList(s);
+    controls2(s);
+    bindDrawer(s);
+    doc.body.append(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+  function mountCrewLauncher(host, source, permanent) {
+    const doc = host.ownerDocument;
+    if (host.querySelector("[data-qv-launch]")) return;
+    const trigger = button(doc, "qvLaunch", "crew", "Move Crew / Quick View");
+    trigger.insertAdjacentHTML("afterbegin", doc.defaultView.AgMetricActionIcons?.zap || "");
+    trigger.setAttribute("aria-haspopup", "dialog");
+    const status = doc.createElement("span");
+    status.setAttribute("role", "status");
+    trigger.addEventListener("click", async () => {
+      const access = () => doc.defaultView.GncUserRosterAccess?.effectiveCapabilities()?.quickViews;
+      const commands = access();
+      const current = () => !!commands && commands === access() && host.isConnected;
+      trigger.disabled = true;
+      status.textContent = "Loading crew\u2026";
+      try {
+        const { users, username } = await source();
+        const actor = users.find((row3) => row3.username === username);
+        const dialog = openCrewDrawer(doc, { actor, users, commands, current, permanent });
+        status.textContent = dialog ? "" : "Signed dispatch access required.";
+      } catch {
+        status.textContent = "Crew unavailable. Reopen after the roster loads.";
+      } finally {
+        trigger.disabled = false;
+      }
+    });
+    host.append(trigger, status);
+  }
+
   // src/views/user-controls-toggle-panel.js
   function renderRosterStatusSwitch(doc, entry, changeStatus) {
     const label = rosterElement(doc, "label");
@@ -5420,18 +5925,18 @@
   }
   function renderRosterAccountControls(doc, model) {
     const { entry, commands, baseline } = model;
-    const controls2 = rosterElement(doc, "div");
-    controls2.className = "roster-actions roster-quick-controls";
+    const controls3 = rosterElement(doc, "div");
+    controls3.className = "roster-actions roster-quick-controls";
     const reset = rosterButton(doc, "Reset Toggles to Role Default", commands.reset);
-    if (!model.statusOnly) controls2.append(renderRosterStatusSwitch(doc, entry, commands.changeStatus));
+    if (!model.statusOnly) controls3.append(renderRosterStatusSwitch(doc, entry, commands.changeStatus));
     reset.title = roleDenial(model, baseline);
     reset.disabled = Boolean(reset.title);
-    controls2.append(
+    controls3.append(
       renderRosterRoleChoice(doc, model),
       rosterLeaderField(doc, model, (reports_to) => model.save({ contact: { reports_to } }))
     );
-    controls2.append(reset);
-    return controls2;
+    controls3.append(reset);
+    return controls3;
   }
   function restrictAccessFields(panel, { scope }) {
     const farms = Object.keys(ROSTER_FARMS);
@@ -5589,9 +6094,9 @@
     state.templates.hidden = !templates.length;
     state.templates.replaceChildren(rosterElement(state.doc, "strong", "Unassigned role templates"));
     for (const { role } of templates) {
-      const button = rosterButton(state.doc, rosterRoleLabel(role), () => pick(role));
-      button.dataset.rosterEntry = role;
-      state.templates.append(button);
+      const button2 = rosterButton(state.doc, rosterRoleLabel(role), () => pick(role));
+      button2.dataset.rosterEntry = role;
+      state.templates.append(button2);
     }
     return roles.filter((row3) => counts[row3.role]).map((row3) => renderRosterRoleCard(state.doc, row3, counts[row3.role].length, pick));
   }
@@ -5668,15 +6173,15 @@
     fields2.append(label, reset);
     form.append(fields2);
     dialog.replaceChildren(rosterElement(doc, "strong", entry.username), status, form, close);
-    const controls2 = { dialog, fields: fields2, status, entry, password };
+    const controls3 = { dialog, fields: fields2, status, entry, password };
     const revoke = (version) => {
       if (doc.defaultView.confirm("Revoke all passkeys and sessions for " + entry.username + "?")) {
-        void changeCredentials(controls2, version);
+        void changeCredentials(controls3, version);
       }
     };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void changeCredentials(controls2, null);
+      void changeCredentials(controls3, null);
     });
     try {
       const keys = await administerRosterCredential(entry);
@@ -5737,6 +6242,16 @@
     state.add = rosterButton(doc, "Add user", () => rosterAddAction(state));
     state.add.hidden = true;
     tools.append(state.add);
+    state.crew = rosterElement(doc, "div");
+    tools.append(state.crew);
+    mountCrewLauncher(state.crew, () => state, (user) => {
+      if (!state.current() || !state.scope.canEdit(user)) {
+        state.status.textContent = "Permanent access requires edit rights for this user.";
+        return;
+      }
+      state.mode = "users";
+      selectRosterEntry(state, user.roster_id);
+    });
     state.toolbar = rosterElement(doc, "div");
     state.templates = rosterElement(doc, "section");
     state.templates.className = "roster-actions roster-templates";
@@ -5762,10 +6277,10 @@
     state.restoreId = id;
     paintRosterWorkspace(state);
     state.list.scrollTop = state.listOrigin;
-    state.host.querySelectorAll("button[data-roster-entry]").forEach((button) => {
-      if (button.dataset.rosterEntry !== String(id)) return;
+    state.host.querySelectorAll("button[data-roster-entry]").forEach((button2) => {
+      if (button2.dataset.rosterEntry !== String(id)) return;
       state.restoreId = null;
-      button.focus({ preventScroll: true });
+      button2.focus({ preventScroll: true });
     });
     globalThis.updateGlobalBackButton?.();
   }
@@ -5838,12 +6353,13 @@
   }
   function paintRosterWorkspace(state) {
     state.scope = rosterCeiling(state.users, state.username);
+    state.crew.hidden = !state.scope.actor || state.busy || state.mode === "roles";
     paintMasterAccounts(state, (lock) => runRosterPanelCommand(state, () => setMasterAccounts(state.users, lock), (result) => {
       Object.assign(state, result);
       indexRosterSearch(state.users, rosterRoleLabel);
       state.doc.defaultView?.GncEnterpriseShellPoll?.rememberRoster?.(state.users);
     }));
-    for (const [key, button] of state.tabs) button.hidden = key === "roles" && !state.scope.chief;
+    for (const [key, button2] of state.tabs) button2.hidden = key === "roles" && !state.scope.chief;
     if (state.mode === "roles" && !state.scope.chief) state.mode = "users";
     const entry = findRosterEntry(state);
     state.sync?.();
@@ -5857,7 +6373,7 @@
       return;
     }
     state.detail.replaceChildren();
-    state.tabs.forEach(([key, button]) => button.setAttribute("aria-pressed", String(state.mode === key)));
+    state.tabs.forEach(([key, button2]) => button2.setAttribute("aria-pressed", String(state.mode === key)));
     paintRosterList(state);
   }
   function submitRosterUser(state, user, patch, repaintOnFailure = true) {
@@ -5942,15 +6458,15 @@
     host.append(state.status, body);
     paintRosterWorkspace(state);
     void refreshRosterWorkspace(state);
-    const controls2 = () => state.selected != null || state.mode === "roles";
+    const controls3 = () => state.selected != null || state.mode === "roles";
     return {
-      controls: controls2,
+      controls: controls3,
       onRender: (sync) => {
         state.sync = sync;
       },
-      query: () => controls2() ? state.controlQuery : state.filters.search.value,
+      query: () => controls3() ? state.controlQuery : state.filters.search.value,
       search: (value) => {
-        if (controls2()) state.controlQuery = value;
+        if (controls3()) state.controlQuery = value;
         else state.filters.search.value = value;
         if (state.selected != null) globalThis.filterRosterInspector(state.detail, value);
         else paintRosterList(state);
@@ -6416,9 +6932,9 @@
 
   // version.json
   var version_default = {
-    version: "3.1.321",
-    release: "AgData v3.1.321",
-    displayRelease: "AgMetric v3.1.321",
+    version: "3.1.322",
+    release: "AgData v3.1.322",
+    displayRelease: "AgMetric v3.1.322",
     autoApply: true
   };
 
@@ -6536,11 +7052,31 @@
 
   // src/ui/ops-pilot-decoration.js
   var actionPaths = {
+    pin: '<path d="m14 3 7 7-4 1-4 5v4l-9-9h4l5-4zM9 15l-6 6"/>',
+    lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+    save: '<path d="M4 3h13l4 4v14H3V3zM8 3v6h8V3M7 21v-8h10v8"/>',
+    ruler: '<path d="m3 15 12-12 6 6L9 21zM7 11l3 3m0-6 2 2m1-5 3 3"/>',
+    missing: '<path d="m4 7 8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4m-8 4v10M2 2l20 20"/>',
+    reject: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+    file: '<path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/>',
+    location: PREMIUM_ICON_PATHS["map-pin-line"],
+    home: PREMIUM_ICON_PATHS.house,
+    plant: PREMIUM_ICON_PATHS.plant,
+    link: PREMIUM_ICON_PATHS.handshake,
+    cards: '<rect x="3" y="3" width="14" height="14" rx="2"/><path d="M7 7h6m-6 5h4m10-5v12a2 2 0 0 1-2 2H7"/>',
     substitute: '<path d="M3 7h17m-4-4 4 4-4 4m5 6H4m4-4-4 4 4 4"/>',
     hold: '<circle cx="12" cy="12" r="9.5"/><path d="M9 8.5v7m6-7v7"/>',
     tag: '<path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',
     clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>',
     truck: PREMIUM_ICON_PATHS.truck,
+    "map-pin": PREMIUM_ICON_PATHS["map-pin-line"],
+    mail: PREMIUM_ICON_PATHS.envelope,
+    droplet: '<path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13ZM9 15a3 3 0 0 0 3 3"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+    plus: '<path d="M5 12h14M12 5v14"/>',
+    package: '<path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 4l9 5"/>',
+    fuel: '<path d="M3 21h12M5 21V3h8v18M5 10h8m0 3h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V8l-4-4m1 1v5h3"/>',
     note: PREMIUM_ICON_PATHS["clipboard-text"],
     "shield-check": PREMIUM_ICON_PATHS["shield-check"],
     "bar-chart": '<path d="M3 3v17a1 1 0 0 0 1 1h17M8 16v-5m5 5V5m5 11V8"/>',
@@ -6556,6 +7092,7 @@
     if (!doc?.startViewTransition || doc.hidden || globalThis.GncCameraState?.cameraCaptureInFlight || globalThis.state?.cameraCaptureInFlight || globalThis.isCameraCaptureProtected?.()) return false;
     let focus = doc.activeElement;
     while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+    if (focus?.closest?.(".launcher-pages")) return false;
     if (focus?.matches?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return false;
     return globalThis.matchMedia?.("(prefers-reduced-motion: no-preference)").matches === true;
   }
@@ -6823,11 +7360,11 @@
 
   // src/ui/pwa-update.js
   function action3(doc, label) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.style.cssText = "min-height:44px;padding:0 14px;color:inherit;background:transparent;border:none;font:inherit";
-    return button;
+    const button2 = doc.createElement("button");
+    button2.type = "button";
+    button2.textContent = label;
+    button2.style.cssText = "min-height:44px;padding:0 14px;color:inherit;background:transparent;border:none;font:inherit";
+    return button2;
   }
   function updateBanner(doc) {
     const banner = doc.createElement("aside");
@@ -6869,7 +7406,7 @@
     utilities.append(check);
     const { banner, apply, dismiss } = updateBanner(doc);
     const position = () => positionBanner(doc, banner);
-    const controls2 = connectUpdateControls(env, {
+    const controls3 = connectUpdateControls(env, {
       present(target, updating, saving) {
         const label = saving ? "Saving & Updating\u2026" : "Updating\u2026";
         if (updating) check.textContent = label;
@@ -6882,9 +7419,9 @@
       },
       notify: (message2) => env.showToast(message2, "")
     });
-    check.addEventListener("click", controls2.check);
-    dismiss.addEventListener("click", controls2.dismiss);
-    apply.addEventListener("click", controls2.check);
+    check.addEventListener("click", controls3.check);
+    dismiss.addEventListener("click", controls3.dismiss);
+    apply.addEventListener("click", controls3.check);
     env.addEventListener("resize", position, { passive: true });
     const observer = new env.ResizeObserver(position);
     for (const id of ["bottom-nav", "app-top-chrome"]) {
@@ -7276,7 +7813,7 @@
   async function launchOperations(tile, show) {
     tile.disabled = true;
     try {
-      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.321"));if(!openOperations)return;
+      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.322"));if(!openOperations)return;
       await runSpatialViewTransition("push", () => show(openOperations));
     } catch {
       tile.textContent = "VP Operations \xB7 Retry";
@@ -7348,24 +7885,24 @@
   function mountDispatchAlertsToggle(doc) {
     const footer = doc.getElementById("drawer-footer");
     if (!footer || doc.getElementById("menu-dispatch-alerts")) return;
-    const wrapper = doc.createElement("div"), button = doc.createElement("button"), status = doc.createElement("p");
-    button.id = "menu-dispatch-alerts";
-    button.type = "button";
-    button.setAttribute("role", "switch");
-    button.style.cssText = "width:100%;min-height:44px;border:1px solid #84ad91;border-radius:12px;padding:8px;background:var(--bg-surface-muted,#123526);color:var(--text-primary,#f1faf4)";
+    const wrapper = doc.createElement("div"), button2 = doc.createElement("button"), status = doc.createElement("p");
+    button2.id = "menu-dispatch-alerts";
+    button2.type = "button";
+    button2.setAttribute("role", "switch");
+    button2.style.cssText = "width:100%;min-height:44px;border:1px solid #84ad91;border-radius:12px;padding:8px;background:var(--bg-surface-muted,#123526);color:var(--text-primary,#f1faf4)";
     status.style.cssText = "font-size:.75rem;margin:3px 0 8px;line-height:1.2;overflow-wrap:anywhere";
     status.setAttribute("role", "status");
-    wrapper.append(button, status);
+    wrapper.append(button2, status);
     footer.prepend(wrapper);
     const client = createDispatchPushClient({ env: doc.defaultView, render: (model) => {
       wrapper.hidden = !model.visible;
       wrapper.style.display = model.visible ? "block" : "none";
-      button.textContent = model.enabled ? "Disable Dispatch Alerts" : "Enable Dispatch Alerts";
-      button.disabled = model.busy;
-      button.setAttribute("aria-checked", String(model.enabled));
+      button2.textContent = model.enabled ? "Disable Dispatch Alerts" : "Enable Dispatch Alerts";
+      button2.disabled = model.busy;
+      button2.setAttribute("aria-checked", String(model.enabled));
       status.textContent = model.message;
     } });
-    button.onclick = () => {
+    button2.onclick = () => {
       void client.toggle();
     };
   }
@@ -7379,8 +7916,8 @@
     auto.textContent = "Auto";
     group2.insertBefore(dark, group2.querySelector("button"));
     group2.append(auto);
-    for (const button of group2.querySelectorAll("button[data-ops-theme-mode]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.opsThemeMode === doc.body.dataset.opsThemeMode));
+    for (const button2 of group2.querySelectorAll("button[data-ops-theme-mode]")) {
+      button2.setAttribute("aria-pressed", String(button2.dataset.opsThemeMode === doc.body.dataset.opsThemeMode));
     }
   }
 
@@ -7391,11 +7928,11 @@
     return stored ? "" : "Device storage full";
   }
   function control(doc, text, label = text) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.setAttribute("aria-label", label);
-    return button;
+    const button2 = doc.createElement("button");
+    button2.type = "button";
+    button2.textContent = text;
+    button2.setAttribute("aria-label", label);
+    return button2;
   }
   function borrowPanel(node, panel) {
     const doc = panel.ownerDocument;
@@ -7431,8 +7968,7 @@
     function show() {
       if (!panel.hidden) return close();
       mountMenuDrawerLayout(doc);
-      if (typeof syncGoogleScriptButton === "function") syncGoogleScriptButton();
-      const ids = ["drawer-manual-sync", "dashboard-print-btn", "dashboard-sync-accordion"];
+      const ids = ["dashboard-print-btn", "dashboard-sync-accordion"];
       const nodes = ids.map((id) => doc.getElementById(id)).filter(Boolean);
       restore = nodes.map((node) => borrowPanel(node, panel));
       panel.hidden = false;
@@ -7445,17 +7981,102 @@
     if (drawer) new MutationObserver(close).observe(drawer, { attributes: true, attributeFilter: ["class"] });
     return close;
   }
+  function lastErpRevision(grid) {
+    if (typeof getBloomscapesWarmFarm !== "function" || typeof hasVerifiedBloomscapesFarmPermission !== "function" || typeof nativeAuthSessionActive === "undefined" || !nativeAuthSessionActive || !nativeAuthProfile?.id || nativeAuthSessionUserId !== nativeAuthProfile.id || !hasVerifiedBloomscapesFarmPermission()) return null;
+    const farm = getBloomscapesFarm();
+    if (grid.dataset.agmetricHomeReady !== nativeAuthProfile.id + ":" + farm || !getBloomscapesAllowedFarms().includes(farm)) return null;
+    const pulse = getBloomscapesWarmFarm(farm)?.lastSyncRevisionAt;
+    const micros = pulse?.erp_sync_max_updated_at;
+    return Number.isSafeInteger(micros) && micros > 0 ? Math.floor(micros / 1e3) : null;
+  }
+  function syncAge(minutes) {
+    if (minutes < 1) return "Just now";
+    if (minutes < 60) return minutes + "m ago";
+    if (minutes < 1440) return Math.floor(minutes / 60) + "h ago";
+    return Math.floor(minutes / 1440) + "d ago";
+  }
+  function taskPill(grid, badge) {
+    const pill = grid.ownerDocument.createElement("span");
+    pill.className = "qv-on-task";
+    pill.hidden = true;
+    badge.append(pill);
+    let current = [];
+    let offset = 0;
+    function paint() {
+      const now = Date.now() + offset;
+      const active3 = current.filter((task) => task.expires_at === null || Date.parse(task.expires_at) > now);
+      pill.hidden = !active3.length;
+      const labels3 = active3.map((task) => {
+        const minutes = Math.ceil((Date.parse(task.expires_at) - now) / 6e4);
+        return task.label + " \xB7 " + (task.expires_at === null ? "Until Moved" : minutes + "m left");
+      });
+      pill.textContent = active3.length ? "On Task \xB7 " + labels3[0] + (active3.length > 1 ? " +" + (active3.length - 1) : "") : "";
+      pill.title = labels3.join(" / ");
+    }
+    grid.addEventListener("agmetric-active-task", ({ detail }) => {
+      const catalog2 = globalThis.GncUserRosterAccess?.effectiveCapabilities?.()?.quickViews?.catalog;
+      offset = (Date.parse(detail?.as_of) || Date.now()) - Date.now();
+      current = (detail?.grants || []).filter((item) => catalog2?.[item.task]).map((item) => ({ ...item, label: catalog2[item.task].label }));
+      paint();
+    });
+    return paint;
+  }
+  function freshnessBadge(grid) {
+    const doc = grid.ownerDocument;
+    const badge = doc.createElement("span");
+    badge.className = "launcher-freshness";
+    badge.setAttribute("role", "status");
+    badge.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><use href="#ops-icon-clock"></use></svg><span>Cloud Auto-Sync</span><time></time>';
+    const time = badge.querySelector("time");
+    const updateTask = taskPill(grid, badge);
+    function paint() {
+      updateTask();
+      const stamp = lastErpRevision(grid);
+      const minutes = Math.floor((Date.now() - stamp) / 6e4);
+      const ready = stamp !== null && minutes >= 0;
+      const label = ready ? syncAge(minutes) : "Pending";
+      if (time.textContent !== label) time.textContent = label;
+      if (ready) time.dateTime = new Date(stamp).toISOString();
+      else time.removeAttribute("datetime");
+      badge.title = ready ? "Last ERP update " + new Date(stamp).toLocaleString() : "Awaiting ERP revision";
+      return ready || !badge.querySelector(".qv-on-task").hidden;
+    }
+    bindFreshnessClock(grid, paint);
+    return badge;
+  }
+  function bindFreshnessClock(grid, paint) {
+    const doc = grid.ownerDocument;
+    const env = doc.defaultView;
+    let inFlight;
+    function refresh2() {
+      env.clearTimeout(inFlight);
+      if (doc.hidden || !grid.isConnected || grid.closest(".hidden,[hidden]")) return;
+      const ready = paint();
+      const pendingBackoff = 12e4;
+      inFlight = ready ? env.setTimeout(refresh2, 6e4) : env.setTimeout(refresh2, pendingBackoff);
+    }
+    const observer = new MutationObserver(refresh2);
+    observer.observe(grid, { attributes: true, attributeFilter: ["data-agmetric-home-ready"] });
+    const home = grid.closest("#view-home");
+    if (home) observer.observe(home, { attributes: true, attributeFilter: ["class", "hidden"] });
+    for (const event of ["bloomscapes-farm-ready", "gnc-user-access-change", "agmetric:logout", "pageshow"]) {
+      env.addEventListener(event, refresh2);
+    }
+    doc.addEventListener("visibilitychange", refresh2);
+    refresh2();
+  }
   function header2(grid) {
     const doc = grid.ownerDocument;
     const bar = doc.createElement("div");
     bar.className = "launcher-tools";
-    const toggle = control(doc, "Sync & print \u25BE", "Sync and print");
+    const toggle = control(doc, "Files & print \u25BE", "Files and print");
     const edit = control(doc, "Edit", "Edit app order");
     const done = control(doc, "Done");
     const reset = control(doc, "Reset", "Reset app order");
     const status = doc.createElement("span");
     status.setAttribute("role", "status");
-    bar.append(toggle, status, edit, reset, done);
+    const badge = freshnessBadge(grid);
+    bar.append(badge, status, toggle, edit, reset, done);
     grid.before(bar);
     const close = widgetPanel(bar, toggle);
     return { edit, reset, done, status, close };
@@ -7625,26 +8246,26 @@
     const env = grid.ownerDocument.defaultView;
     let owner = "";
     let controller;
-    let preferences;
+    let preferences2;
     function bind() {
       const next = identity2(grid);
       if (owner === next) return false;
       controller?.abort();
       owner = next;
-      preferences = null;
+      preferences2 = null;
       if (!owner) return true;
       controller = new AbortController();
       const { signal } = controller;
       const profile = signedProfile(grid);
       const current = () => !signal.aborted && identity2(grid) === next;
-      preferences = homePreferences({ profile, env, signal, current, notify });
-      env.addEventListener("online", preferences.refresh, { signal });
+      preferences2 = homePreferences({ profile, env, signal, current, notify });
+      env.addEventListener("online", preferences2.refresh, { signal });
       env.requestAnimationFrame(() => {
-        if (current()) void preferences.refresh();
+        if (current()) void preferences2.refresh();
       });
       return true;
     }
-    return { bind, allowed: () => !!preferences, order: () => preferences?.order() ?? [], change: (ids) => preferences?.change(ids) };
+    return { bind, allowed: () => !!preferences2, order: () => preferences2?.order() ?? [], change: (ids) => preferences2?.change(ids) };
   }
 
   // src/ui/home-module-catalog.js
@@ -7674,16 +8295,16 @@
     "hr-ag-h2a-payroll": "users-three"
   };
   var catalog = [...HOME_SECTIONS.flatMap((section) => section.routes), ...Object.keys(icons)];
-  function decorate(button, id) {
-    if (!button.dataset.homeModuleView && !button.dataset.launcherApp) {
-      const caption = button.ownerDocument.createElement("span");
-      const icon = button.ownerDocument.createElement("i");
-      caption.textContent = button.textContent;
+  function decorate(button2, id) {
+    if (!button2.dataset.homeModuleView && !button2.dataset.launcherApp) {
+      const caption = button2.ownerDocument.createElement("span");
+      const icon = button2.ownerDocument.createElement("i");
+      caption.textContent = button2.textContent;
       icon.className = "ph ph-" + icons[id];
       icon.setAttribute("aria-hidden", "true");
-      button.replaceChildren(icon, caption);
+      button2.replaceChildren(icon, caption);
     }
-    if (button.dataset.launcherApp !== id) button.dataset.launcherApp = id;
+    if (button2.dataset.launcherApp !== id) button2.dataset.launcherApp = id;
   }
   function visibleButtons(grid, filter) {
     const nodes = grid.querySelectorAll(filter);
@@ -7692,10 +8313,10 @@
   function launcherApps(grid, order) {
     const base = visibleButtons(grid, ":scope > button[data-home-module-view]");
     const visible2 = new Set(base);
-    for (const button of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
-      if (!visible2.has(button)) delete button.dataset.launcherApp;
+    for (const button2 of grid.querySelectorAll(":scope > [data-launcher-app][data-home-module-view]")) {
+      if (!visible2.has(button2)) delete button2.dataset.launcherApp;
     }
-    const apps = new Map(base.map((button) => [button.dataset.homeModuleView, button]));
+    const apps = new Map(base.map((button2) => [button2.dataset.homeModuleView, button2]));
     mountHomeShortcuts(grid, new Set(apps.keys()));
     const commands = visibleButtons(grid, ":scope > button[data-brain-action],:scope > button[data-workspace-action]");
     for (const node of commands) apps.set(node.dataset.workspaceAction || node.dataset.brainAction, node);
@@ -8308,18 +8929,18 @@
       if (signal.aborted) cancel();
     });
   }
-  function sharedRouteResponse(state, key, send, signal, client) {
+  function sharedRouteResponse(state, key, send2, signal, client) {
     const pending = state.flights.get(key);
     if (pending && !pending.signal.aborted) return subscribeRouteRead(pending, client);
     const controller = new AbortController();
     const entry = { controller, signal: AbortSignal.any([signal, controller.signal]), clients: 0 };
-    entry.promise = send(entry.signal).finally(() => {
+    entry.promise = send2(entry.signal).finally(() => {
       if (state.flights.get(key) === entry) state.flights.delete(key);
     });
     state.flights.set(key, entry);
     return subscribeRouteRead(entry, client);
   }
-  async function sendRouteRead(state, context, send, args, now, signal) {
+  async function sendRouteRead(state, context, send2, args, now, signal) {
     const { request: request3 } = context;
     const post = request3.method === "POST";
     const body = post ? await request3.clone().text() : "";
@@ -8331,7 +8952,7 @@
     state.summaries.delete(key);
     const dispatch = async (active3) => {
       const [url, options] = args;
-      const response2 = await send(url, { ...options, signal: active3 });
+      const response2 = await send2(url, { ...options, signal: active3 });
       if (!context.current() || active3.aborted) throw new DOMException("View exited.", "AbortError");
       if (post && version === state.revision && body.length < 4096 && cacheableLanding(context.url, body)) rememberRouteSummary(state, key, response2, now);
       return response2;
@@ -8340,10 +8961,10 @@
     requireOwnedRead(context, signal);
     return response.clone();
   }
-  function routeReadTransport(state, context, send, now) {
+  function routeReadTransport(state, context, send2, now) {
     if (!scopedRead(context)) return null;
     const { signal } = state.route;
-    return (...args) => sendRouteRead(state, context, send, args, now, signal);
+    return (...args) => sendRouteRead(state, context, send2, args, now, signal);
   }
 
   // src/core/indexeddb-snapshot-pages.js
@@ -8765,19 +9386,19 @@
     if (/^\d{10,16}$/.test(photo.searchParams.get("t"))) photo.searchParams.delete("t");
     url.search = photo.search;
   }
-  function quotaTransport(state, context, send, invalidate) {
+  function quotaTransport(state, context, send2, invalidate) {
     const { request: request3, url, identity: identity3, normalize, current } = context;
     if (request3.method === "GET") normalizeQuotaObject(url, normalize);
     const key = quotaReadKey(request3, url, identity3, state.revision);
     if (key) return async (...args) => {
-      const response = await shareQuotaRequest(state.flights, key, () => send(...args), request3.signal);
+      const response = await shareQuotaRequest(state.flights, key, () => send2(...args), request3.signal);
       checkQuotaSignal(request3.signal);
       if (!current()) throw quotaAbort();
       return response.clone();
     };
-    if (!quotaMutation(request3.method, url.pathname)) return send;
+    if (!quotaMutation(request3.method, url.pathname)) return send2;
     return async (...args) => {
-      const response = await send(...args);
+      const response = await send2(...args);
       if (response.ok && current()) {
         invalidate();
         context.onMutation?.();
@@ -8819,7 +9440,7 @@
       check,
       invalidate,
       cancelRoute,
-      transport: (context, send) => routeReadTransport(state, context, send, now) ?? quotaTransport(state, context, send, invalidate),
+      transport: (context, send2) => routeReadTransport(state, context, send2, now) ?? quotaTransport(state, context, send2, invalidate),
       preferences: (key, run) => quotaPreferences(state, key, run, now)
     });
   }
@@ -9089,14 +9710,48 @@
       if (grid.dataset.agmetricHomeReady !== owner) grid.dataset.agmetricHomeReady = owner;
     }
   }
+  function trackHomeShift(grid) {
+    let request3;
+    let owner;
+    let revision = 0;
+    async function read() {
+      const id = ++revision;
+      const access = effectiveCapabilities();
+      const commands = access?.quickViews;
+      request3?.abort();
+      owner = commands;
+      grid.dispatchEvent(new CustomEvent("agmetric-active-task"));
+      if (!commands || typeof fetchDirectPostgrestReadPage !== "function" || typeof currentUser !== "string") return;
+      if (!Object.keys(commands.catalog).some((key) => access.shiftLevel(key))) return;
+      request3 = new AbortController();
+      const { signal } = request3;
+      const name = currentUser;
+      const query = "select=username,quick_view_grants&limit=1&username=eq." + encodeURIComponent(name);
+      try {
+        const result = await fetchDirectPostgrestReadPage("v_user_roster_access", query, { timeoutMs: 8e3, signal });
+        if (signal.aborted || id !== revision || owner !== effectiveCapabilities()?.quickViews) return;
+        const row3 = result?.rows?.[0];
+        if (row3?.username !== name || !Array.isArray(row3.quick_view_grants?.grants)) return;
+        grid.dispatchEvent(new CustomEvent("agmetric-active-task", { detail: row3.quick_view_grants }));
+      } catch (error) {
+        if (!signal.aborted) window.GncRuntimeWatchdog?.capture?.(error, "activeTask");
+      }
+    }
+    function reset() {
+      if (owner && owner !== effectiveCapabilities()?.quickViews) void read();
+    }
+    window.addEventListener("agmetric-roster-policy", read);
+    window.addEventListener("agmetric:logout", reset);
+    window.addEventListener("gnc-user-access-change", reset);
+  }
   function mountHomeGrid() {
     const grid = document.querySelector("#view-home #home-dashboard-grid");
     const nav = document.getElementById("bottom-nav");
     const home = grid?.closest("#view-home");
     if (!home || !nav) return;
     const header3 = document.querySelector("#app-top-chrome .nav-header");
-    const controls2 = document.getElementById("global-header-search-row");
-    if (header3 && controls2) header3.append(controls2);
+    const controls3 = document.getElementById("global-header-search-row");
+    if (header3 && controls3) header3.append(controls3);
     const weather = mountHomeWeatherWidget(grid);
     mountMenuDrawerLayout(document);
     let frame = 0;
@@ -9113,6 +9768,7 @@
       if (!frame) frame = requestAnimationFrame(paintHome);
     }
     const organize = mountHomeOrganizedLayout(grid);
+    trackHomeShift(grid);
     grid.addEventListener("agmetric-home-visibility", () => {
       if (!home.hidden && !home.classList.contains("hidden")) organize();
       schedule();
@@ -9136,7 +9792,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.321"));if(!openFlyerStudio)return;
+        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.322"));if(!openFlyerStudio)return;
         if (request3.current()) await openFlyerStudio(request3);
       }
     });
@@ -9144,6 +9800,7 @@
     globalThis.AgMetricRepDocks = Object.freeze({ liveOrders, clearLiveOrders, historicalOrders });
     globalThis.AgMetricLineGallery = Object.freeze({ galleryEntries, retryGalleryPhoto, requestLines, requestGalleryMarkup, activateRequestGallery });
     globalThis.GncUserRosterAccess = Object.freeze({
+      mountBorrowedCrew: (host) => mountCrewLauncher(host, loadUserRosterAccess),
       workspaceTargets: workspaceTargets(),
       forwardWorkspace,
       isWorkspaceFragment,
