@@ -3061,12 +3061,12 @@
   }
   async function openRetail(scope) {
     prepareWorkspace(scope);
-    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.323");
+    const { showRetailOperations } = await import("./portal-yard-scanning.mjs?v=3.1.324");
     if (scope.current()) await showRetailOperations(scope);
   }
   async function openFinance(scope) {
     prepareWorkspace(scope);
-    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.323");
+    const { showFinance } = await import("./portal-yard-scanning.mjs?v=3.1.324");
     if (scope.current()) await showFinance(scope);
   }
   var groups = [
@@ -3374,7 +3374,7 @@
   // src/ui/yard-actions.js
   init_brain_command();
   async function buyerPortal(scope) {
-    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.323");
+    const { showBuyerPortal } = await import("./portal-yard-scanning.mjs?v=3.1.324");
     if (scope.current()) showBuyerPortal(scope);
   }
   function mountBuyerPortal(host) {
@@ -3383,11 +3383,11 @@
     mountBrainAction(host, "consignee-buyer-portal-mode", "Buyer Portal Preview", buyerPortal);
   }
   async function supplyPlan(scope) {
-    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.323");
+    const { openSupplyPlan } = await import("./portal-yard-scanning.mjs?v=3.1.324");
     await openSupplyPlan(scope);
   }
   async function scanYard(scope) {
-    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.323");
+    const { openScanWorkspace } = await import("./portal-yard-scanning.mjs?v=3.1.324");
     openScanWorkspace(scope);
   }
   function mountYardScan(root) {
@@ -6981,9 +6981,9 @@
 
   // version.json
   var version_default = {
-    version: "3.1.323",
-    release: "AgData v3.1.323",
-    displayRelease: "AgMetric v3.1.323",
+    version: "3.1.324",
+    release: "AgData v3.1.324",
+    displayRelease: "AgMetric v3.1.324",
     autoApply: true
   };
 
@@ -7862,7 +7862,7 @@
   async function launchOperations(tile, show) {
     tile.disabled = true;
     try {
-      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.323"));if(!openOperations)return;
+      const {openOperations}=await globalThis.AgMetricRoutes.workspace("vp-operations",()=>import("./vp-operations.mjs?v=3.1.324"));if(!openOperations)return;
       await runSpatialViewTransition("push", () => show(openOperations));
     } catch {
       tile.textContent = "VP Operations \xB7 Retry";
@@ -9841,7 +9841,7 @@
   if (typeof document !== "undefined") {
     globalThis.AgMetricFlyerStudio = Object.freeze({
       async open(request3) {
-        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.323"));if(!openFlyerStudio)return;
+        const {openFlyerStudio}=await globalThis.AgMetricRoutes.workspace("flyer-studio",()=>import("./flyer-studio.mjs?v=3.1.324"));if(!openFlyerStudio)return;
         if (request3.current()) await openFlyerStudio(request3);
       }
     });
